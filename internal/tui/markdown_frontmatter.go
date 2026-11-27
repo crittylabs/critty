@@ -28,6 +28,9 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 		return 0
 	}
 	m.markMarkdownRows(0, end-1, nil, true)
+	for i := range end {
+		m.lines[i].fenceOpening = 1
+	}
 	if end > 2 {
 		mark := m.markMarkdownRows(1, end-2, nil, true)
 		mark.body = m.source[m.offsets[1]:m.offsets[end-1]]
@@ -36,7 +39,9 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	for _, i := range []int{0, end - 1} {
 		line := &m.lines[i]
 		line.tokens = []markdownToken{{end: len(line.source), text: line.source, style: markdownDelimiter}}
+		line.fenceEdge = markdownFenceEdge{start: len(line.source) - len(strings.TrimPrefix(line.source, "\ufeff")), width: 3, opening: i == 0}
 	}
+	m.lines[0].fenceEdge.label = "frontmatter"
 	stop := m.offsets[end-1] + len(m.lines[end-1].source)
 	iterator, err := lexers.Get("yaml").Tokenise(&chroma.TokeniseOptions{State: "root", EnsureLF: false}, m.source[:stop])
 	if err != nil {

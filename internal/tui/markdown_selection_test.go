@@ -43,7 +43,7 @@ func TestCopyMarkdownSource(t *testing.T) {
 		{"fence body", "```go\nfirst\nsecond\n```", "first", 2, 0, 2, 5},
 		{"quoted fence", "> ```go\n> first\n> second\n> ```", "> ```go\n> first\n> ```", 1, 0, 2, len("▎ first")},
 		{"empty quoted fence", "> ```\n> ```", "> ```\n> ```", 1, 0, 2, len("▎ ```")},
-		{"fence opener only", "```go\nbody\n```", "```go\n```", 1, 0, 1, 5},
+		{"fence opener only", "```go\nbody\n```", "```go\n```", 1, 0, 1, len("``` go")},
 		{"fence inside literal body", "````md\n```go\nbody\n````", "```go\nbody", 2, 0, 3, 4},
 		{"unclosed fence", "~~~go\nfirst", "~~~go\nfirst\n~~~", 1, 0, 2, 5},
 	} {

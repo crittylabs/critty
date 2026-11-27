@@ -37,14 +37,11 @@ func TestMarkdownCodeBlocks(t *testing.T) {
 			found := false
 			for _, line := range parsed.lines {
 				want := displaySourceText(line.source)
-				if tt.name == "quote" {
-					want = "▎ " + strings.TrimPrefix(want, "> ")
-				}
-				if got := ansi.Strip(line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)); got != want {
+				if got := ansi.Strip(line.renderTokens(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil, true)); got != want {
 					t.Fatalf("rendered = %q, want %q", got, want)
 				}
 				for _, token := range line.tokens {
-					if token.style&markdownAtomic == 0 && line.source[token.start:token.end] != token.text {
+					if token.decoration == noDecoration && token.style&markdownAtomic == 0 && line.source[token.start:token.end] != token.text {
 						t.Fatalf("token lost source coordinates: %+v", token)
 					}
 					if token.syntax != 0 && strings.Contains(token.text, tt.highlighted) {
@@ -108,10 +105,7 @@ func TestMarkdownCodeFenceStyles(t *testing.T) {
 					t.Fatal("language source span missing")
 				}
 				want := displaySourceText(line.source)
-				if tt.name == "quote and CRLF" {
-					want = "▎ " + strings.TrimPrefix(want, "> ")
-				}
-				if got := ansi.Strip(line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)); got != want {
+				if got := ansi.Strip(line.renderTokens(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil, true)); got != want {
 					t.Fatalf("rendered = %q, want %q", got, want)
 				}
 			}

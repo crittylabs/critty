@@ -5,11 +5,46 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/icons"
 )
+
+func TestMarkdownFrontmatterLabel(t *testing.T) {
+	for _, tc := range []struct {
+		symbols icons.Set
+		label   string
+	}{
+		{icons.Plain, "╭─── frontmatter ─"},
+		{icons.Nerd, "╭── frontmatter ─"},
+	} {
+		app := setupPrivateAppWithDoc(t, "---\ntitle: Example\n...\n# Body\n")
+		app.icons, app.tab().symbols = tc.symbols, tc.symbols
+		app.viewMode = true
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 65, Height: 24})
+		rows := strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")
+		if opening := rows[app.contentLayout.lineRanges[1].start]; !strings.Contains(opening, tc.label) {
+			t.Fatalf("opening rule = %q, want %q", opening, tc.label)
+		}
+		if closing := rows[app.contentLayout.lineRanges[3].start]; strings.Contains(closing, "frontmatter") {
+			t.Fatalf("closing rule has a label: %q", closing)
+		}
+		if len(app.contentLayout.codeCopyButtons) != 1 {
+			t.Fatalf("frontmatter copy buttons = %v", app.contentLayout.codeCopyButtons)
+		}
+		rect := app.contentLayout.codeCopyButtons[0].rect
+		x, y := contentScreenPoint(app, rect.left, rect.top)
+		app, cmd := clickMouseCmd(app, x, y)
+		assertCopiedText(t, app, cmd, "title: Example\n")
+		app = pressAltKey(app, 'u')
+		if raw := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(raw, "---") || strings.Contains(raw, "frontmatter") {
+			t.Fatalf("source view changed the opening delimiter: %q", raw)
+		}
+	}
+}
 
 func TestMarkdownFrontmatter(t *testing.T) {
 	for _, dark := range []bool{false, true} {

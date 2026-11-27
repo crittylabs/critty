@@ -20,7 +20,7 @@ func TestMarkdownCallouts(t *testing.T) {
 		{"unknown", "> [!custom-type]\n> Example text.", "▎ ✎ Custom-type\n▎ Example text."},
 		{"lazy continuation", "> [!note]\nExample text.", "▎ ✎ Note\n▎ Example text."},
 		{"nested", "> [!note]\n> Outer\n>\n> > [!warning] Inner\n> > Body", "▎ ✎ Note\n▎ Outer\n▎ \n▎ ▎ ! Inner\n▎ ▎ Body"},
-		{"code example", "```md\n> [!NOTE]\n> Example\n```", "```md\n> [!NOTE]\n> Example\n```"},
+		{"code example", "```md\n> [!NOTE]\n> Example\n```", "``` md\n> [!NOTE]\n> Example\n```"},
 		{"indented code", "    > [!NOTE]\n    > Example", "    > [!NOTE]\n    > Example"},
 		{"inline example", "Text > [!NOTE]", "Text > [!NOTE]"},
 		{"later marker", "> Ordinary quote\n> [!NOTE]", "▎ Ordinary quote\n▎ [!NOTE]"},

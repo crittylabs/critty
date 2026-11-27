@@ -30,7 +30,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	content = m.decorateTextSelection(content)
 	content = m.highlightSourceRows(content, layout)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
-	content = m.decorateCodeCopyButtons(content, width)
+	content = m.decorateMarkdownFences(content, width)
 	m.contentViewport.SetContent(content)
 }
 

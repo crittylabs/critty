@@ -65,7 +65,11 @@ func (m *markdownSource) markMarkdownCode(node *ast.CodeBlock, data []byte, boun
 	}
 	code := body.String()
 	if fenced {
-		m.markMarkdownRows(opening, max(last, closing), item, true)
+		end := max(last, closing)
+		m.markMarkdownRows(opening, end, item, true)
+		for row := opening; row <= end; row++ {
+			m.lines[row].fenceOpening = opening + 1
+		}
 		m.lines[opening].copyCode = code
 	}
 	if first <= last {

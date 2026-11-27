@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v2/internal/icons"
@@ -72,16 +73,107 @@ func TestMarkdownSplitCodeActions(t *testing.T) {
 	for i, want := range []string{"var count = 1\n", "var count = 2\n"} {
 		rect := app.contentLayout.codeCopyButtons[i].rect
 		row := strings.Split(app.contentViewport.GetContent(), "\n")[rect.top]
-		if got := ansi.Strip(ansi.Cut(row, rect.left, rect.right)); got != codeCopyButtonLabel(icons.Nerd) || strings.Contains(got, "Copy") {
+		button := ansi.Cut(row, rect.left, rect.right)
+		if got := ansi.Strip(button); got != "" {
 			t.Fatalf("split Nerd Font button = %q", got)
+		}
+		_, cells := renderedCells(button)
+		if cells[1].Attrs&uv.AttrReverse == 0 {
+			t.Fatal("copy icon is not reversed")
+		}
+		_, rowCells := renderedCells(row)
+		for capColumn, neighbor := range map[int]int{0: rect.left - 1, 2: rect.right} {
+			cap := cells[capColumn]
+			if cap.Attrs&uv.AttrReverse != 0 || !sameColor(cap.Fg, cells[1].Fg) || !sameColor(cap.Bg, rowCells[neighbor].Bg) {
+				t.Fatalf("button cap does not blend into the fence: %+v", cap)
+			}
 		}
 		left, top, _, _ := app.contentBounds()
 		var cmd tea.Cmd
-		app, cmd = clickMouseCmd(app, left+rect.left, top+rect.top-app.contentViewport.YOffset())
+		capColumn := rect.left
+		if i == 1 {
+			capColumn = rect.right - 1
+		}
+		app, cmd = clickMouseCmd(app, left+capColumn, top+rect.top-app.contentViewport.YOffset())
 		assertCopiedText(t, app, cmd, want)
 	}
 	app.tab().cursorLine, app.tab().cursorSide = 2, "old"
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'h', Mod: tea.ModAlt})
 	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'w', Mod: tea.ModAlt})
 	assertCopiedText(t, app, cmd, "var count = 1\n")
+}
+
+func TestMarkdownFenceFrame(t *testing.T) {
+	for _, tc := range []struct {
+		name, marker, info, label string
+		symbols                   icons.Set
+	}{
+		{"plain", "```", "go", "╭─── go ─", icons.Plain},
+		{"three markers", "```", "go", "╭── go ─", icons.Nerd},
+		{"four markers with a source space", "````", " go", "╭─── go ─", icons.Nerd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opening, closing := "> "+tc.marker+tc.info, ">"+tc.marker
+			source := opening + "\n> var count = 2\n" + closing
+			app := setupPrivateAppWithDoc(t, source)
+			app.icons, app.tab().symbols = tc.symbols, tc.symbols
+			app.viewMode = true
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 56, Height: 24})
+			rows := strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")
+			open := rows[app.contentLayout.lineRanges[1].start]
+			body := rows[app.contentLayout.lineRanges[2].start]
+			close := rows[app.contentLayout.lineRanges[3].start]
+			if !strings.Contains(open, "▎"+tc.label) || !strings.HasSuffix(open, "─╮") {
+				t.Fatalf("opening edge = %q, want label %q", open, tc.label)
+			}
+			if !strings.Contains(body, "▎│var count = 2") || !strings.HasSuffix(body, "│") {
+				t.Fatalf("body rails = %q", body)
+			}
+			if !strings.Contains(close, "▎╰") || !strings.HasSuffix(close, "─╯") {
+				t.Fatalf("closing edge = %q", close)
+			}
+			app = pressAltKey(app, 'u')
+			raw := ansi.Strip(app.contentViewport.GetContent())
+			if !strings.Contains(raw, opening) || !strings.Contains(raw, closing) || strings.Contains(raw, "╭") {
+				t.Fatalf("source view changed the original markers: %q", raw)
+			}
+		})
+	}
+}
+
+func TestMarkdownFenceFrameYieldsToGutterControls(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "```go\nvar count = 1\n\n```")
+	app.icons, app.tab().symbols = icons.Plain, icons.Plain
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	openRow := app.contentLayout.lineRanges[1].start
+	bodyRow := app.contentLayout.lineRanges[2].start
+	blankRow := app.contentLayout.lineRanges[3].start
+	gutter := app.sourceGutterWidth() - 1
+	right := app.contentViewport.Width()
+	rows := strings.Split(app.contentViewport.GetContent(), "\n")
+	rule := ansi.Strip(ansi.Cut(rows[openRow], gutter+1, right))
+	x, y := contentScreenPoint(app, gutter, openRow)
+	app = hoverMouse(app, x, y)
+	rows = strings.Split(app.contentViewport.GetContent(), "\n")
+	if got := ansi.Strip(ansi.Cut(rows[openRow], gutter, gutter+1)); got != "⊞" {
+		t.Fatalf("opening gutter shows %q", got)
+	}
+	if got := ansi.Strip(ansi.Cut(rows[openRow], gutter+1, right)); got != rule {
+		t.Fatalf("opening rule shifted on hover: %q, want %q", got, rule)
+	}
+	x, y = contentScreenPoint(app, gutter, bodyRow)
+	app = hoverMouse(app, x, y)
+	rows = strings.Split(app.contentViewport.GetContent(), "\n")
+	if got := ansi.Strip(ansi.Cut(rows[bodyRow], gutter, gutter+1)); got != "⊞" {
+		t.Fatalf("comment gutter shows %q", got)
+	}
+	app.tab().cursorLine = 1
+	app = pressAltKey(app, 'h')
+	rows = strings.Split(app.contentViewport.GetContent(), "\n")
+	if got := ansi.Strip(ansi.Cut(rows[bodyRow], gutter, gutter+1)); got != "┃" {
+		t.Fatalf("selected gutter shows %q", got)
+	}
+	if !strings.HasSuffix(ansi.Strip(ansi.Cut(rows[blankRow], 0, right)), "│") {
+		t.Fatalf("blank line lost its right rail: %q", rows[blankRow])
+	}
 }

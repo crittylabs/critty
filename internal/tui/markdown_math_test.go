@@ -182,7 +182,8 @@ func TestMathCodeBlockOffsetsAndCopy(t *testing.T) {
 	app.tab().markdownImages, app.tab().markdownImagesPending = refs, true
 	app.rebuildContent()
 	got := ansi.Strip(app.contentViewport.GetContent())
-	if strings.Contains(got, "$x_1$") || !strings.Contains(got, "```suggestion") || !strings.ContainsRune(got, kitty.Placeholder) {
+	if strings.Contains(got, "$x_1$") || !strings.Contains(got, "suggestion") ||
+		!strings.Contains(got, "╭") || !strings.ContainsRune(got, kitty.Placeholder) {
 		t.Fatalf("fenced math replacement: %q", got)
 	}
 	spans := app.contentLayout.textSpans

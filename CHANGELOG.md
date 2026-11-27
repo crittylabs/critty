@@ -5,7 +5,7 @@
 ### Added
 
 - Press <kbd>M-h</kbd> to select the paragraph at the cursor in text files.  In formatted Markdown, it also selects list items, headings, and code bodies.  On a Markdown fence or frontmatter delimiter, it selects the entire block, including both delimiters.  Press <kbd>M-w</kbd> to copy the selected lines or Enter to comment.  If nested items split a list selection, a comment covers the contiguous selected lines under the cursor.
-- In formatted Markdown, click **Copy** on a fence or frontmatter opening row to copy its contents.
+- Formatted Markdown frames code fences and frontmatter with rounded corners and labels the opening frontmatter rule.  Click **Copy** on the opening rule to copy the contents.
 
 ## 2.3.0
 

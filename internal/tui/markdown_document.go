@@ -93,6 +93,8 @@ type markdownLine struct {
 	markdownSuggestion bool
 	mark, listItem     *markdownMark
 	copyCode           string
+	fenceEdge          markdownFenceEdge
+	fenceOpening       int
 	// plainRender caches the rendering without word-diff segments, and
 	// inlineRender the one for the segments it was last rendered with.
 	plainRender, inlineRender markdownRender
@@ -247,12 +249,16 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		case *ast.CodeBlock:
 			if block := n.(*ast.CodeBlock); block.CodeBlockKind == ast.CodeBlockKindFenced && (!incomplete || start == 0 || lineAt(block.Pos()) > 0) {
 				info := m.codeFenceInfo(block, data)
+				bounds := fences[block]
 				if fence := m.addCodeFence(block, source, base); fence != nil {
 					info.start, info.end = info.start+base, info.end+base
-					m.styleCodeFence(*fence, info)
+					closingEnd := 0
+					if bounds.end > 0 {
+						closingEnd = base + bounds.end
+					}
+					m.styleCodeFence(*fence, info, closingEnd)
 					m.markCodeRows(fence.start, fence.end)
 				}
-				bounds := fences[block]
 				if !incomplete || bounds.end > 0 {
 					m.markMarkdownCode(block, data, bounds, start, lineAt, item)
 				}

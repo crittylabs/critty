@@ -102,7 +102,7 @@ func fenceClassRange(raw, language string) (int, int) {
 	return 0, 0
 }
 
-func (m *markdownSource) styleCodeFence(fence markdownFence, info codeFenceInfo) {
+func (m *markdownSource) styleCodeFence(fence markdownFence, info codeFenceInfo, closingEnd int) {
 	styleLine := func(start, end int, opening bool) {
 		row := sort.Search(len(m.offsets), func(i int) bool { return m.offsets[i] > start }) - 1
 		line := &m.lines[row]
@@ -114,8 +114,13 @@ func (m *markdownSource) styleCodeFence(fence markdownFence, info codeFenceInfo)
 			}
 		}
 		appendToken(column, end-m.offsets[row], markdownDelimiter)
+		line.fenceEdge = markdownFenceEdge{start: column, width: end - start, opening: opening}
 		if opening {
 			from := end - m.offsets[row]
+			rest := line.source[from:]
+			if strings.TrimSpace(rest) != "" && rest[0] != ' ' && rest[0] != '\t' {
+				tokens = append(tokens, markdownToken{start: from, end: from, text: " ", decoration: closingDecoration})
+			}
 			if info.start < info.end {
 				appendToken(from, info.start-m.offsets[row], markdownFenceAttribute)
 				style := markdownDelimiter
@@ -132,14 +137,12 @@ func (m *markdownSource) styleCodeFence(fence markdownFence, info codeFenceInfo)
 		line.tokens = tokens
 	}
 	styleLine(fence.start, fence.markerEnd, true)
-	if fence.closed {
-		row := sort.Search(len(m.offsets), func(i int) bool { return m.offsets[i] > fence.closingStart }) - 1
+	if closingEnd > 0 {
+		row := sort.Search(len(m.offsets), func(i int) bool { return m.offsets[i] >= closingEnd }) - 1
 		line := m.lines[row].source
-		openingRow := sort.Search(len(m.offsets), func(i int) bool { return m.offsets[i] > fence.start }) - 1
-		marker := m.lines[openingRow].source[fence.start-m.offsets[openingRow]]
-		column := strings.IndexByte(line, marker)
+		column := strings.IndexByte(line, m.source[fence.start])
 		if column >= 0 {
-			styleLine(m.offsets[row]+column, fence.end, false)
+			styleLine(m.offsets[row]+column, closingEnd, false)
 		}
 	}
 }
