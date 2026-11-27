@@ -118,7 +118,18 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 					parsed.previewWidth = max(1, width-prefixWidth)
 				}
 			}
-			content := style.Render(parsed.render(nil, style, style, links))
+			base := style
+			if parsed.listItem != nil {
+				// The document renderer recognizes the unstyled list marker
+				// before the author color is added to the remaining text.
+				base = lipgloss.NewStyle()
+			}
+			content := parsed.render(nil, base, base, links)
+			if parsed.listItem != nil {
+				content = inlineColors(style, content, true)
+			} else {
+				content = style.Render(content)
+			}
 			if prefixWidth > 0 {
 				content = style.Bold(true).Render(prefix) + content
 			}

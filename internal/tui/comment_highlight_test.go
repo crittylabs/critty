@@ -87,6 +87,31 @@ func TestCommentMarkdownPreservesAuthorColors(t *testing.T) {
 	}
 }
 
+func TestCommentMarkdownUsesDocumentBlockStyles(t *testing.T) {
+	previousDark := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previousDark) })
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		for _, sample := range []struct{ source, label string }{
+			{"# Main heading", "Main"},
+			{"###### Small heading", "Small"},
+			{"Subheading\n----------", "Subheading"},
+			{"> Quoted text", "▎"},
+			{"12. List item", "12."},
+			{"- [x] Completed task", "Completed"},
+		} {
+			app := setupAppWithDoc(t, sample.source)
+			app.images.hidden = true
+			document := app.tab().markdownDisplayLine(1, false, app.tab().doc.LineAt(1), nil, nil)
+			comment := app.renderCommentContent("Reviewer", sample.source, "", 80)
+			want, got := sourceWordStyle(t, document, sample.label), sourceWordStyle(t, comment, sample.label)
+			if !sameColor(got.Fg, want.Fg) || got.Attrs != want.Attrs {
+				t.Errorf("dark=%t %q: comment style %+v, document style %+v", dark, sample.source, got, want)
+			}
+		}
+	}
+}
+
 func TestSuggestionLanguageCache(t *testing.T) {
 	app := NewApp("main.go", AppConfig{})
 	const body = "```suggestion\ndef total(values):\n    return sum(values)\n```"

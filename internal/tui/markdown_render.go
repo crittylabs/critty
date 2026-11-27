@@ -45,6 +45,9 @@ func inlineKey(inline []gitpkg.InlineSegment) markdownInlineKey {
 
 func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color) lipgloss.Style {
 	style := lipgloss.NewStyle()
+	if foreground != nil && token.syntax == 0 {
+		style = style.Foreground(foreground)
+	}
 	if quoted && token.style&markdownQuoteBar == 0 {
 		style = style.Italic(true)
 	}
@@ -71,10 +74,10 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 		style = mdFenceAttributeStyle.Inherit(style)
 	}
 	if token.style&markdownBold != 0 {
-		style = mdBoldStyle.Inherit(style)
+		style = markdownEmphasis(mdBoldStyle, foreground).Inherit(style)
 	}
 	if token.style&markdownItalic != 0 {
-		style = mdItalicStyle.Inherit(style)
+		style = markdownEmphasis(mdItalicStyle, foreground).Inherit(style)
 	}
 	if token.callout != 0 {
 		style = style.Foreground(calloutColor(token.callout))
@@ -91,8 +94,12 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if token.style&markdownHTML != 0 {
 		style = markdownHTMLStyle(style, token.syntax)
 	}
-	if foreground != nil && token.callout == 0 && token.syntax == 0 && token.style&(markdownLink|markdownCode|markdownKeyboard|markdownDelimiter|markdownFenceLanguage|markdownFenceAttribute) == 0 {
-		style = style.Foreground(foreground)
+	return style
+}
+
+func markdownEmphasis(style lipgloss.Style, foreground color.Color) lipgloss.Style {
+	if foreground != nil {
+		return style.UnsetForeground()
 	}
 	return style
 }
@@ -123,7 +130,7 @@ func (line *markdownLine) render(inline []gitpkg.InlineSegment, base, changed li
 func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan, source bool) string {
 	key := inlineKey(inline)
 	foreground := base.GetForeground()
-	if line.markdownSuggestion {
+	if line.markdownSuggestion || line.headingLevel > 0 {
 		foreground = nil
 	}
 	foregroundKey := fgToAnsi(foreground)
