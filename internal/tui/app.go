@@ -697,7 +697,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(cmd, reloadCmd, app.syncViewWatch(), app.recheckImagesOnActivity(m.activeTab, msg), app.prepareImage(),
+		return app, tea.Batch(cmd, reloadCmd, app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox())
 	case *AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
@@ -705,7 +705,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(cmd, reloadCmd, app.syncViewWatch(), app.recheckImagesOnActivity(m.activeTab, msg), app.prepareImage(),
+		return app, tea.Batch(cmd, reloadCmd, app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox())
 	}
 	return model, cmd
@@ -758,11 +758,16 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case uv.KittyGraphicsEvent, tea.CursorPositionMsg, imageProbeMsg, imageProbeTimeoutMsg:
 		return m.updateImageCapability(msg)
 	case imageProbeSkippedMsg:
-		// The pane may be selected moments later, as a launcher focuses it
-		// after creation, so the pending timeout retries like an unanswered
-		// query instead of ending the check.
-		if msg.id == m.images.probeID {
-			m.images.skipped = true
+		if msg.id == m.images.probeID && m.images.checking {
+			// A launcher may select the pane moments later. Let the pending
+			// timeout retry while the pane is waiting for focus.
+			m.images.retryOnFocus = msg.retryOnFocus
+			m.images.checking = msg.retryOnFocus
+		}
+		return m, nil
+	case tea.FocusMsg:
+		if m.images.retryOnFocus && !m.images.enabled && !m.images.checking && !m.images.hidden && len(m.tabs) > 0 {
+			return m, m.images.restartProbe()
 		}
 		return m, nil
 	case imageLoadedMsg:

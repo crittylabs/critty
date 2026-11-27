@@ -36,9 +36,11 @@ const imageProbeRow = 2
 type imageProbeMsg struct{ id int }
 type imageProbeTimeoutMsg struct{ id int }
 
-// imageProbeSkippedMsg reports a query withheld because the tmux pane was
-// not the selected one; the probe's timeout retries it.
-type imageProbeSkippedMsg struct{ id int }
+// imageProbeSkippedMsg reports a query that could not safely be sent.
+type imageProbeSkippedMsg struct {
+	id           int
+	retryOnFocus bool
+}
 
 type imageDisplay struct {
 	cacheClock  uint64
@@ -49,16 +51,14 @@ type imageDisplay struct {
 	// earlyCursor arrived before the placement reply.  The Herdr desktop app
 	// answers in that order, but such a report may also be stale, so it
 	// counts only when no report follows the reply before the timeout.
-	earlyCursor *tea.CursorPositionMsg
-	checking    bool
-	attempts    int
-	// skipped records that the last check ended with queries withheld
-	// because the tmux pane was not the client's selected pane.
-	skipped bool
-	input   imageResponseInput
-	enabled bool
-	hidden  bool
-	tmux    bool
+	earlyCursor  *tea.CursorPositionMsg
+	checking     bool
+	attempts     int
+	retryOnFocus bool
+	input        imageResponseInput
+	enabled      bool
+	hidden       bool
+	tmux         bool
 }
 
 type inlineImage struct {
@@ -154,43 +154,8 @@ func (d imageDisplay) scheduleProbe() tea.Cmd {
 	return tea.Tick(imageProbeDelay, func(time.Time) tea.Msg { return imageProbeMsg{d.probeID} })
 }
 
-// recheckImagesOnActivity restarts an unconfirmed check when input selects an
-// image tab, or focus or input arrives after queries were withheld by tmux.
-func (m *AppModel) recheckImagesOnActivity(previousTab int, msg tea.Msg) tea.Cmd {
-	if m.images.enabled || m.images.checking || m.images.hidden || len(m.tabs) == 0 {
-		return nil
-	}
-	switch msg.(type) {
-	case tea.FocusMsg, tea.KeyPressMsg, tea.MouseMsg:
-	default:
-		return nil
-	}
-	if m.images.skipped {
-		return m.images.restartProbe()
-	}
-	if m.activeTab == previousTab {
-		return nil
-	}
-	t := m.tab()
-	if t.outsideChanges {
-		return nil
-	}
-	if m.fileImagePreview() {
-		return m.images.restartProbe()
-	}
-	if t.isMarkdown && t.doc != nil && (m.patch == nil || t.attachment != nil) {
-		for _, ref := range markdownImageRefs(t.doc.Content) {
-			if _, ok := localImagePath(t.path, ref.destination); ok || m.remoteImages.Allows(ref.destination) {
-				return m.images.restartProbe()
-			}
-		}
-	}
-	return nil
-}
-
 func (d *imageDisplay) restartProbe() tea.Cmd {
 	d.attempts = 0
-	d.skipped = false
 	return d.nextProbe()
 }
 
@@ -202,6 +167,7 @@ func (d *imageDisplay) nextProbe() tea.Cmd {
 	d.probeReply = ""
 	d.probeCursor = nil
 	d.earlyCursor = nil
+	d.retryOnFocus = false
 	d.checking = true
 	return d.scheduleProbe()
 }
@@ -219,12 +185,13 @@ func (d imageDisplay) wrap(sequence string) string {
 
 func (d imageDisplay) probe() tea.Cmd {
 	sequence := d.probeSequence()
-	if sequence == "" {
-		return nil
-	}
 	return func() tea.Msg {
-		if !imageProbeAllowed() {
-			return imageProbeSkippedMsg{d.probeID}
+		if sequence == "" {
+			return imageProbeSkippedMsg{id: d.probeID}
+		}
+		status := imageProbeStatus()
+		if status != imageProbeReady {
+			return imageProbeSkippedMsg{id: d.probeID, retryOnFocus: status == imageProbeDeferred}
 		}
 		return tea.RawMsg{Msg: sequence}
 	}

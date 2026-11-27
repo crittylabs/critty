@@ -24,48 +24,48 @@ exit "$TMUX_TEST_STATUS"
 	t.Setenv("TMUX", "/socket,with,commas,123,0")
 	t.Setenv("TMUX_PANE", "%1")
 	t.Setenv("TMUX_TEST_STATUS", "0")
-	if !imageProbeAllowed() {
+	if imageProbeStatus() != imageProbeReady {
 		t.Fatal("selected pane cannot probe")
 	}
 	t.Setenv("TMUX_PANE", "")
-	if imageProbeAllowed() {
+	if imageProbeStatus() != imageProbeBlocked {
 		t.Fatal("unknown pane allowed a probe")
 	}
 	t.Setenv("TMUX_PANE", "%1")
 	t.Setenv("TMUX_TEST_STATUS", "1")
-	if imageProbeAllowed() {
+	if imageProbeStatus() != imageProbeBlocked {
 		t.Fatal("failed query allowed a probe")
 	}
 }
 
-func TestTMUXProbeHasSingleReceiver(t *testing.T) {
+func TestTMUXImageProbeStatus(t *testing.T) {
 	for _, tc := range []struct {
 		name, mode, clients string
-		want                bool
+		want                imageProbeAvailability
 	}{
-		{"selected", "on", "@1\n%1 @1 @1\n", true},
-		{"selected with all", "all", "@1\n%1 @1 @1\n", true},
-		{"disabled", "off", "@1\n%1 @1 @1\n", false},
-		{"unknown mode", "unknown", "@1\n%1 @1 @1\n", false},
-		{"missing mode", "", "@1\n%1 @1 @1\n", false},
-		{"background", "on", "@1\n%2 @1 @1\n", false},
-		{"no clients", "on", "@1\n", false},
-		{"unrelated session", "all", "@1\n%1 @1 @1\n%2 @2 @2\n", true},
-		{"multiple windows", "all", "@1\n%2 @2 @2 @3\n%1 @1 @3 @1\n", true},
-		{"hidden linked window with on", "on", "@1\n%1 @1 @1\n%2 @2 @2 @1\n", true},
-		{"hidden linked window with all", "all", "@1\n%1 @1 @1\n%2 @2 @2 @1\n", false},
-		{"shared pane", "on", "@1\n%1 @1 @1\n%1 @1 @1\n", false},
-		{"shared pane with all", "all", "@1\n%1 @1 @1\n%1 @1 @1\n", false},
-		{"hidden window", "on", "@1\n%2 @2 @1 @2\n", false},
-		{"hidden window with all", "all", "@1\n%2 @2 @1 @2\n", false},
-		{"unattached window", "all", "@1\n%2 @2 @2\n", false},
-		{"missing window", "on", "\n%1 @1 @1\n", false},
-		{"missing client windows", "all", "@1\n%1 @1\n", false},
-		{"window ID prefix", "on", "@1\n%1 @10 @10\n", false},
+		{"selected", "on", "@1\n%1 @1 @1\n", imageProbeReady},
+		{"selected with all", "all", "@1\n%1 @1 @1\n", imageProbeReady},
+		{"disabled", "off", "@1\n%1 @1 @1\n", imageProbeBlocked},
+		{"unknown mode", "unknown", "@1\n%1 @1 @1\n", imageProbeBlocked},
+		{"missing mode", "", "@1\n%1 @1 @1\n", imageProbeBlocked},
+		{"background", "on", "@1\n%2 @1 @1\n", imageProbeDeferred},
+		{"no clients", "on", "@1\n", imageProbeDeferred},
+		{"unrelated session", "all", "@1\n%1 @1 @1\n%2 @2 @2\n", imageProbeReady},
+		{"multiple windows", "all", "@1\n%2 @2 @2 @3\n%1 @1 @3 @1\n", imageProbeReady},
+		{"hidden linked window with on", "on", "@1\n%1 @1 @1\n%2 @2 @2 @1\n", imageProbeReady},
+		{"hidden linked window with all", "all", "@1\n%1 @1 @1\n%2 @2 @2 @1\n", imageProbeBlocked},
+		{"shared pane", "on", "@1\n%1 @1 @1\n%1 @1 @1\n", imageProbeBlocked},
+		{"shared pane with all", "all", "@1\n%1 @1 @1\n%1 @1 @1\n", imageProbeBlocked},
+		{"hidden window", "on", "@1\n%2 @2 @1 @2\n", imageProbeDeferred},
+		{"hidden window with all", "all", "@1\n%2 @2 @1 @2\n", imageProbeDeferred},
+		{"unattached window", "all", "@1\n%2 @2 @2\n", imageProbeDeferred},
+		{"missing window", "on", "\n%1 @1 @1\n", imageProbeBlocked},
+		{"missing client windows", "all", "@1\n%1 @1\n", imageProbeBlocked},
+		{"window ID prefix", "on", "@1\n%1 @10 @10\n", imageProbeDeferred},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := tmuxProbeHasSingleReceiver("%1", tc.mode+"\n"+tc.clients); got != tc.want {
-				t.Fatalf("probe allowed = %t, want %t", got, tc.want)
+			if got := tmuxImageProbeStatus("%1", tc.mode+"\n"+tc.clients); got != tc.want {
+				t.Fatalf("probe status = %v, want %v", got, tc.want)
 			}
 		})
 	}

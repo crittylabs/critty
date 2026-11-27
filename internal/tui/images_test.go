@@ -321,12 +321,16 @@ func TestImageProbeRetriesAndIgnoresStaleResponses(t *testing.T) {
 		if cmd == nil || app.images.attempts != attempt {
 			t.Fatalf("attempt %d: no probe or timeout", attempt)
 		}
+		if attempt == 1 {
+			app, _ = updateApp(app, imageProbeSkippedMsg{id: id, retryOnFocus: true})
+		}
 		if previous != 0 {
 			app, _ = updateApp(app, uv.KittyGraphicsEvent{Options: kitty.Options{ID: previous}, Payload: []byte("OK")})
 			app, _ = updateApp(app, tea.CursorPositionMsg{X: 7, Y: 3})
 			app, _ = updateApp(app, imageProbeTimeoutMsg{previous})
 			app, _ = updateApp(app, imageProbeMsg{previous})
-			if app.images.probeReply != "" || app.images.probeCursor != nil || !app.images.checking || app.images.attempts != attempt {
+			if app.images.probeReply != "" || app.images.probeCursor != nil || app.images.retryOnFocus ||
+				!app.images.checking || app.images.attempts != attempt {
 				t.Fatal("old response or timer contaminated the retry")
 			}
 		}
@@ -349,13 +353,13 @@ func TestImageProbeRetriesAndIgnoresStaleResponses(t *testing.T) {
 
 func TestImageProbeRetriesAfterSkippedQuery(t *testing.T) {
 	t.Parallel()
-	app := setupPrivateAppWithDoc(t, "source\n")
+	app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 	app.images = newImageDisplay()
 	app.images.checking = true
 	for attempt := 1; attempt <= maxImageProbeAttempts; attempt++ {
 		id := app.images.probeID
 		app, _ = updateApp(app, imageProbeMsg{id})
-		app, _ = updateApp(app, imageProbeSkippedMsg{id})
+		app, _ = updateApp(app, imageProbeSkippedMsg{id: id, retryOnFocus: true})
 		if !app.images.checking || app.images.attempts != attempt {
 			t.Fatalf("attempt %d: skipped query ended the check: %+v", attempt, app.images)
 		}
@@ -368,49 +372,53 @@ func TestImageProbeRetriesAfterSkippedQuery(t *testing.T) {
 	if app.images.checking || !strings.Contains(app.imagesButton(), "N/A") {
 		t.Fatal("repeatedly skipped queries did not finish")
 	}
-	app, _ = updateApp(app, imageProbeSkippedMsg{app.images.probeID})
+	app, _ = updateApp(app, imageProbeSkippedMsg{id: app.images.probeID, retryOnFocus: true})
 	if app.images.checking {
 		t.Fatal("a late skip restarted the check")
 	}
-	for _, tc := range []struct {
-		name string
-		msg  tea.Msg
-	}{
-		{"key", tea.KeyPressMsg{Code: 'j'}},
-		{"focus", tea.FocusMsg{}},
-		{"click", tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft}},
-		{"hover", tea.MouseMotionMsg{X: 1, Y: 1}},
-		{"release", tea.MouseReleaseMsg{X: 1, Y: 1, Button: tea.MouseLeft}},
-		{"wheel", tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelDown}},
+	probeID, cursorLine := app.images.probeID, app.tab().cursorLine
+	navigation, _ := updateApp(app, tea.KeyPressMsg{Code: tea.KeyDown})
+	if navigation.tab().cursorLine != cursorLine+1 {
+		t.Fatal("down key did not move the cursor")
+	}
+	if navigation.images.checking || navigation.images.probeID != probeID {
+		t.Fatal("moving the cursor restarted the image check")
+	}
+	for _, msg := range []tea.Msg{
+		tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft},
+		tea.MouseMotionMsg{X: 1, Y: 1},
+		tea.MouseReleaseMsg{X: 1, Y: 1, Button: tea.MouseLeft},
+		tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelDown},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			app := app
-			var cmd tea.Cmd
-			app, cmd = updateApp(app, tc.msg)
-			if cmd == nil || !app.images.checking || app.images.attempts != 0 || app.images.skipped {
-				t.Fatalf("activity after skipped queries did not restart the check: %+v", app.images)
-			}
-			id := app.images.probeID
-			app, _ = updateApp(app, tc.msg)
-			if app.images.probeID != id {
-				t.Fatal("activity restarted a pending check")
-			}
-			app.images.checking = false
-			app, _ = updateApp(app, tc.msg)
-			if app.images.checking {
-				t.Fatal("activity retried an unanswered check")
-			}
-			app.images.skipped, app.images.enabled = true, true
-			app, _ = updateApp(app, tc.msg)
-			if app.images.checking {
-				t.Fatal("activity retried a confirmed terminal")
-			}
-			app.images.enabled, app.images.hidden = false, true
-			app, _ = updateApp(app, tc.msg)
-			if app.images.checking {
-				t.Fatal("activity retried hidden previews")
-			}
-		})
+		navigation, _ := updateApp(app, msg)
+		if navigation.images.checking || navigation.images.probeID != probeID {
+			t.Errorf("%T restarted the image check", msg)
+		}
+	}
+	focus := tea.FocusMsg{}
+	app, cmd := updateApp(app, focus)
+	if cmd == nil || !app.images.checking || app.images.attempts != 0 || app.images.retryOnFocus || app.images.probeID == probeID {
+		t.Fatalf("focus after skipped queries did not restart the check: %+v", app.images)
+	}
+	probeID = app.images.probeID
+	app, _ = updateApp(app, focus)
+	if app.images.probeID != probeID {
+		t.Fatal("focus restarted a pending check")
+	}
+	app.images.checking = false
+	app, _ = updateApp(app, focus)
+	if app.images.checking {
+		t.Fatal("focus retried an unanswered check")
+	}
+	app.images.retryOnFocus, app.images.enabled = true, true
+	app, _ = updateApp(app, focus)
+	if app.images.checking {
+		t.Fatal("focus retried a confirmed terminal")
+	}
+	app.images.enabled, app.images.hidden = false, true
+	app, _ = updateApp(app, focus)
+	if app.images.checking {
+		t.Fatal("focus retried hidden previews")
 	}
 }
 
@@ -523,7 +531,7 @@ func TestImageProbeDoesNotRetryOnTextInput(t *testing.T) {
 	}
 }
 
-func TestImageProbeRetriesWhenSelectingPreview(t *testing.T) {
+func TestImageProbeStartsOnceWhenSelectingPreview(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, path, content string
@@ -538,18 +546,34 @@ func TestImageProbeRetriesWhenSelectingPreview(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "text\n")
 			app.multiFile = true
 			app.images.checking = false
-			app.tabs = append(app.tabs, FileTab{path: tc.path, isBinary: tc.binary, isMarkdown: !tc.binary, doc: document.FromContent(tc.path, []byte(tc.content)), state: &fileReview{}})
-			id := app.images.probeID
+			app.tabs = append(app.tabs, FileTab{path: tc.path, isBinary: tc.binary, isMarkdown: !tc.binary,
+				viewDocument: true, doc: document.FromContent(tc.path, []byte(tc.content)), state: &fileReview{}})
 			app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
-			if got := app.images.probeID != id; got != tc.want {
-				t.Fatalf("selection retry = %t, want %t", got, tc.want)
+			if app.activeTab != 1 {
+				t.Fatal("tab key did not select the preview tab")
 			}
-			if tc.want {
-				id = app.images.probeID
-				app, _ = updateApp(app, tea.KeyPressMsg{Code: 'j', Text: "j"})
-				if app.images.probeID != id {
-					t.Fatal("navigation restarted the pending preview check")
-				}
+			if !tc.binary {
+				app, _ = updateApp(app, app.findMarkdownImages()())
+			}
+			if app.images.checking != tc.want {
+				t.Fatalf("initial preview check = %t, want %t", app.images.checking, tc.want)
+			}
+			if !tc.want {
+				return
+			}
+
+			id := app.images.probeID
+			app, _ = updateApp(app, imageProbeMsg{id})
+			app, _ = updateApp(app, imageProbeSkippedMsg{id: id})
+			app, _ = updateApp(app, imageProbeTimeoutMsg{id})
+			app, _ = updateApp(app, tea.FocusMsg{})
+			if app.images.checking || app.images.probeID != id {
+				t.Fatal("a timeout or focus retried a blocked terminal")
+			}
+			app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+			app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+			if app.activeTab != 1 || app.images.checking || app.images.probeID != id {
+				t.Fatal("selecting the preview again retried a blocked terminal")
 			}
 		})
 	}

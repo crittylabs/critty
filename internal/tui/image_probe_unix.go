@@ -31,7 +31,7 @@ func CheckTerminalImages() (result ImageCapability, err error) {
 	if !InteractiveTerminal() {
 		return ImageCapability{Reason: "current TTY is a dumb terminal"}, nil
 	}
-	if !imageProbeAllowed() {
+	if imageProbeStatus() != imageProbeReady {
 		return ImageCapability{Reason: "tmux image probing requires enabled passthrough and one receiving client with this pane selected"}, nil
 	}
 	_, height, e := term.GetSize(fd)

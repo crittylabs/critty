@@ -11,6 +11,7 @@
 ### Fixed
 
 - A muted end-of-file marker follows the last character when there is no final newline.  Otherwise, it appears when the cursor moves onto the row after the final newline.  The cursor on that row uses the same background as on a source line.
+- Image previews stay at **N/A** when moving the cursor, scrolling, or switching tabs after detection finishes.  Press <kbd>I</kbd> to check again.
 
 ## 2.3.0
 

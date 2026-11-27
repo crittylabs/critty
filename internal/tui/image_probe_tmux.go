@@ -9,19 +9,27 @@ import (
 	"time"
 )
 
-func imageProbeAllowed() bool {
+type imageProbeAvailability uint8
+
+const (
+	imageProbeBlocked imageProbeAvailability = iota
+	imageProbeDeferred
+	imageProbeReady
+)
+
+func imageProbeStatus() imageProbeAvailability {
 	value := os.Getenv("TMUX")
 	if value == "" {
-		return true
+		return imageProbeReady
 	}
 	pane := os.Getenv("TMUX_PANE")
 	if pane == "" {
-		return false
+		return imageProbeBlocked
 	}
 	for range 2 {
 		i := strings.LastIndexByte(value, ',')
 		if i < 0 {
-			return false
+			return imageProbeBlocked
 		}
 		value = value[:i]
 	}
@@ -32,28 +40,28 @@ func imageProbeAllowed() bool {
 		"display-message", "-p", "-t", pane, "#{window_id}", ";",
 		"list-clients", "-F", "#{pane_id} #{window_id} #{W:#{window_id} }").Output()
 	if err != nil {
-		return false
+		return imageProbeBlocked
 	}
-	return tmuxProbeHasSingleReceiver(pane, string(output))
+	return tmuxImageProbeStatus(pane, string(output))
 }
 
 // Passthrough replies go to the client's selected pane, not the querying pane.
 // With allow-passthrough=on, only clients displaying the window receive queries.
 // With all, include clients whose sessions contain linked or hidden windows.
-func tmuxProbeHasSingleReceiver(pane, output string) bool {
-	mode, outputText, ok := strings.Cut(strings.TrimSpace(output), "\n")
+func tmuxImageProbeStatus(pane, output string) imageProbeAvailability {
+	mode, outputText, ok := strings.Cut(output, "\n")
 	if !ok || mode != "on" && mode != "all" {
-		return false
+		return imageProbeBlocked
 	}
 	window, clients, ok := strings.Cut(outputText, "\n")
 	if !ok || !strings.HasPrefix(window, "@") {
-		return false
+		return imageProbeBlocked
 	}
-	count := 0
-	for line := range strings.SplitSeq(clients, "\n") {
+	var receiver string
+	for line := range strings.Lines(clients) {
 		fields := strings.Fields(line)
 		if len(fields) < 3 {
-			return false
+			return imageProbeBlocked
 		}
 		windows := fields[2:]
 		if mode == "on" {
@@ -62,10 +70,13 @@ func tmuxProbeHasSingleReceiver(pane, output string) bool {
 		if !slices.Contains(windows, window) {
 			continue
 		}
-		if fields[0] != pane {
-			return false
+		if receiver != "" {
+			return imageProbeBlocked
 		}
-		count++
+		receiver = fields[0]
 	}
-	return count == 1
+	if receiver != pane {
+		return imageProbeDeferred
+	}
+	return imageProbeReady
 }
