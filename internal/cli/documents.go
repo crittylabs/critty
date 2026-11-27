@@ -11,6 +11,7 @@ import (
 )
 
 var attachmentPaths []string
+var storyPath string
 var clearAttachments bool
 var resultPath string
 var summaryPath string
@@ -20,9 +21,14 @@ func addAttachmentFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&resultPath, "result", "", "Save the self-contained form result as JSON")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Save verdict, all threads, and attachment identities as JSON")
 	cmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, "Attach a text document or supported image before the review (repeatable)")
+	addStoryFlag(cmd)
 	cmd.Flags().BoolVar(&clearAttachments, "clear-attachments", false, "remove all attached documents from a saved review")
 	cmd.Flags().BoolVar(&answersMode, "answers", false, "label Comment as Confirm answers for rounds that collect form answers")
 	cmd.Flags().BoolVar(&noAnswersMode, "no-answers", false, "restore the Comment label after --answers")
+}
+
+func addStoryFlag(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&storyPath, "story", "", "Attach a Markdown walkthrough and show it beside the diff")
 }
 
 func prepareDocuments(mode *reviewMode) error {
@@ -32,19 +38,39 @@ func prepareDocuments(mode *reviewMode) error {
 	if len(attachmentPaths) > 0 && clearAttachments {
 		return fmt.Errorf("--attachment cannot be combined with --clear-attachments")
 	}
+	if storyPath != "" && clearAttachments {
+		return fmt.Errorf("--story cannot be combined with --clear-attachments")
+	}
 	if answersMode && noAnswersMode {
 		return fmt.Errorf("--answers cannot be combined with --no-answers")
 	}
 	if clearAttachments && mode.sessionKey == "" {
 		return fmt.Errorf("--clear-attachments requires a saved review session")
 	}
-	if len(attachmentPaths) == 0 && !clearAttachments {
+	if len(attachmentPaths) == 0 && storyPath == "" && !clearAttachments {
 		mode.documentsPrepared = true
 		return nil
 	}
-	docs, err := review.ReadAttachedDocuments(attachmentPaths)
+	paths := attachmentPaths
+	if storyPath != "" {
+		paths = append([]string{storyPath}, attachmentPaths...)
+	}
+	docs, err := review.ReadAttachedDocuments(paths)
 	if err != nil {
 		return err
+	}
+	if storyPath != "" {
+		if docs[0].Image != "" || strings.TrimSpace(docs[0].Content) == "" {
+			return fmt.Errorf("--story requires a nonempty Markdown document")
+		}
+		docs[0].Story = true
+		if len(attachmentPaths) == 0 {
+			for _, previous := range mode.documents {
+				if !previous.Story && !previous.Removed && previous.ID != docs[0].ID {
+					docs = append(docs, previous)
+				}
+			}
+		}
 	}
 	mode.documents, mode.replaceDocuments = docs, true
 	mode.documentsPrepared = true

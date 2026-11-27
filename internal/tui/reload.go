@@ -225,6 +225,7 @@ func readReloadInputs(source *gitpkg.ReviewSource, filePath string, frozen bool,
 	}
 	for i, d := range docs {
 		if next, ok := bySource[d.Source]; ok && !d.Removed {
+			next.Story = d.Story
 			docs[i] = next
 		}
 	}
@@ -352,6 +353,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	m.tabs, m.source, m.baseRef = next.tabs, next.source, next.baseRef
 	m.documentSnapshot = next.documentSnapshot
 	m.attachments = next.attachments
+	m.story.document = next.story.document
 	m.orderTabsByTree()
 	m.activeTab = 0
 	for i := range m.tabs {

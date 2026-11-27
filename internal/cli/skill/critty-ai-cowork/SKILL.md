@@ -29,6 +29,6 @@ Ask for a human decision when progress requires one: a material scope change, re
 
 ## Final human review
 
-Present the completed changes, checks, AI findings and their disposition, and remaining limitations through the caller's human review workflow.  Attach a summary only for points that qualify under `/critty`'s Decision summary.  Human feedback can start another in-scope implementation and AI review round, followed by renewed human review of changed content.
+Present the completed changes, checks, AI findings and their disposition, and remaining limitations through the caller's human review workflow.  When using Critty, follow `/critty`'s Story and Decision summary guidance for the current round.  Human feedback can start another in-scope implementation and AI review round, followed by renewed human review of changed content.
 
 This skill does not activate autonomous approval or waive required human gates for commits, release, or other actions.  AI completion remains separate from human acceptance.

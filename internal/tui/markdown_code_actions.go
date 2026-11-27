@@ -218,7 +218,11 @@ func (m *AppModel) clickCodeCopyButton(mouse tea.Mouse) tea.Cmd {
 	}
 	mouse.X -= left
 	mouse.Y += m.contentViewport.YOffset() - top
-	for _, button := range m.contentLayout.codeCopyButtons {
+	return m.copyMarkdownCodeAt(m.contentLayout.codeCopyButtons, mouse)
+}
+
+func (m *AppModel) copyMarkdownCodeAt(buttons []codeCopyButton, mouse tea.Mouse) tea.Cmd {
+	for _, button := range buttons {
 		if button.rect.contains(mouse) {
 			m.textSelection = contentTextSelection{}
 			return tea.Batch(m.copyText(button.body), m.flashNotice(copiedTextNotice))

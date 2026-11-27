@@ -144,7 +144,16 @@ func (m *AppModel) resolveReferencePath(raw string) (string, int) {
 
 func (m *AppModel) referencePathExists(path string) bool {
 	_, attached := m.attachments[path]
-	return attached || regularFile(m.sourcePath(path))
+	resolved := m.sourcePath(path)
+	if attached || regularFile(resolved) {
+		return true
+	}
+	for _, tab := range m.tabs {
+		if m.sourcePath(tab.path) == resolved {
+			return true
+		}
+	}
+	return false
 }
 
 func unescapeReferencePath(path string) string {

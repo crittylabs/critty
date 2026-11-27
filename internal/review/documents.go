@@ -20,6 +20,7 @@ type AttachedDocument struct {
 	Content   string `json:"content"`
 	Revision  string `json:"revision"`
 	Removed   bool   `json:"removed,omitempty"`
+	Story     bool   `json:"story,omitempty"`
 	Image     string `json:"image,omitempty"`
 	imageData []byte
 }

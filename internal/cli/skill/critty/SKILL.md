@@ -35,19 +35,31 @@ Start reviews with `critty review`; resume with `critty sessions resume <id>`.  
 
 Use `/critty-cli` for review input syntax, scope restrictions, attachment snapshots, focus and labels, or image support.  Use `/critty-approval` to prepare approval documents, publication drafts, and form decisions.  Retain the selected scope and input paths or diff producer for later rounds.
 
+### Story
+
+Before presenting each diff review round, automatically prepare a Story if the reviewer would benefit from understanding any of these points:
+
+- A consequential detail the agent decided where the request left room for judgment.
+- A non-obvious choice or tradeoff whose rationale affects how the change should be read.
+- An implementation detail, dependency, or interaction that is hard to see from the diff alone.
+
+For the first round, consider the full changeset.  For later rounds, focus on new or revised work.  A round that only fixes requested typos or makes straightforward corrections needs no automatic Story.  Honor an explicit request for a Story and any user-supplied `--story`.
+
+Use the [authoring steps in critty-story](../critty-story/SKILL.md#author-the-story) and pass the resulting file with `--story` when opening the review.  When a later round warrants a Story, update the walkthrough for that round against the current diff, including its rationale and source references, before resuming.  When it does not, omit the previous automatic Story by supplying the complete remaining attachment list, or use `--clear-attachments` if none remain.
+
 ### Decision summary
 
 Attach and focus `REVIEW_SUMMARY.md` only for:
 
-- An implementation choice the agent made that has meaningful alternatives for the human to weigh.
+- A decision the human still needs to make, including whether to accept a consequential implementation choice.
 - A specific check or confirmation needed from the task initiator, beyond approving the changes.
 - A disagreement the agents could not settle through AI review or cowork.
 
-Omit agreed designs, routine change descriptions, and passing checks.  Keep AI agreements in their comments.  If no qualifying points remain, attach no summary.
+Omit agreed designs, routine change descriptions, and passing checks.  Keep AI agreements in their comments.  When a Story explains the background, give the reviewer the decision or check and a source reference in the summary.  If no qualifying points remain, attach no summary.
 
 1. Write the summary in the task's scratch directory.  For each point, state the requested decision or check, minimum context, and relevant alternatives with a brief recommendation and reason.
 2. Link each point to its comments or threads and source lines using [internal references](../critty-cli/references/inputs.md#startup-focus): unambiguous `c_` IDs and `@path L64` or `@path L64-72` (opens the first line).  Verify IDs and coordinates.  For review-level or ambiguous comments without a thread link, give the author, ID, a short excerpt, and a source reference when available.
-3. Attach it alongside required documents, including the exact commit message or approval payload, and pass `--focus` with its source path.  On resume, supply the complete ordered attachment list, retaining only points still open in the summary and omitting it when none remain; use `--clear-attachments` if the list is empty.  Omitting these options reuses saved attachments.  Follow `/critty-approval` for separate choices, consents, and result export; a summary grants no permission.
+3. Attach it alongside required documents, including the exact commit message or approval payload, and pass `--focus` with its source path.  On resume, supply the complete ordered attachment list, including `--story` if the round has one.  Retain only points still open in the summary and omit it when none remain.  Use `--clear-attachments` when removing every attachment.  Omitting both attachment flags and `--clear-attachments` reuses saved attachments.  Follow `/critty-approval` for separate choices, consents, and result export.  A summary grants no permission.
 
 Keep the summary unchanged while the round is open.  Verify its startup focus and reference navigation.
 
@@ -151,7 +163,7 @@ Refresh the input selected by the session and verify that it includes the reques
 | Committed comparison | Arrange needed commits or ref updates through the caller's authorized workflow and check the comparison before resuming.  Working-tree edits alone do not update it. |
 | Versioned plan | Use `critty plan --session <id> <file>` (stdin also works). |
 | Supplied diff | Regenerate with the original producer, then use `critty sessions resume <id> --diff=changes.diff` or pipe to `critty sessions resume <id> --diff`. |
-| Attached documents | Add the complete ordered `--attachment` list again to replace saved snapshots; retain any form result option required by `/critty-approval`. |
+| Attached documents | Add the complete ordered `--attachment` list and the current `--story`, if any, to replace saved snapshots.  Retain any form result option required by `/critty-approval`. |
 
 `critty sessions resume <id>` reuses saved plans, diffs, and attachments.  Retain the ID to continue the same review.  Resume by ID after submitted feedback, or after explicit chat instructions to resume an interruption.  From a checkout of the same Git project, Critty uses that checkout even after the original worktree is removed.  Git reviews read its selected scope and remap saved comments; missing documents use labeled saved text until Reload can read a replacement.  Outside that project, Critty restores an available saved workspace.  For supplied diffs with incomplete context, check drifted comments against their anchors.
 

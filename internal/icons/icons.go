@@ -114,6 +114,7 @@ const (
 	FenceCopy
 	MarkdownImage
 	EndOfFile
+	Story
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -152,6 +153,7 @@ var glyphs = [...]string{
 	FenceCopy:     "\uf0c5",
 	MarkdownImage: "\uf03e",
 	EndOfFile:     "\uf05e",
+	Story:         "\uf405",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.

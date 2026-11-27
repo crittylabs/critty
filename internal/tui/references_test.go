@@ -8,10 +8,135 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v2/internal/document"
+	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
+
+func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
+	t.Chdir(t.TempDir())
+	story := review.AttachedDocument{ID: "a_story", Name: "story.md", Source: "/missing/story.md", Story: true,
+		Content: "# Routing\n\n- @target.md L2\n- @target.md L3\n"}
+	app := NewApp("target.md", AppConfig{MathRaTeX: "off", Documents: []review.AttachedDocument{story}})
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		tab.state = &fileReview{}
+		body := "first\nsecond\nthird\n"
+		if tab.attachment != nil {
+			body = story.Content
+		}
+		tab.doc = document.FromContent(tab.path, []byte(body))
+	}
+	app.width, app.height = 80, 24
+	app.recalculateLayout()
+	app.rebuildContent()
+	if app.sidebarView != storyView || len(app.story.refs) != 2 || app.tab().path != "target.md" {
+		t.Fatalf("initial view = %v, refs = %+v, file = %s", app.sidebarView, app.story.refs, app.tab().path)
+	}
+	for _, tc := range []struct {
+		symbols icons.Set
+		title   string
+	}{
+		{icons.Plain, "📖 Story"},
+		{icons.Nerd, " Story"},
+	} {
+		view := app
+		view.icons = tc.symbols
+		if label := ansi.Strip(view.sidebarTabs()[0]); !strings.Contains(label, tc.title) {
+			t.Fatalf("Story tab = %q, want %q", label, tc.title)
+		}
+	}
+	for _, k := range []tea.KeyPressMsg{{Code: 's'}, {Code: 'n'}, {Code: 'n'}, {Code: tea.KeyEnter}} {
+		app, _ = updateApp(app, k)
+	}
+	if app.tab().cursorLine != 3 || app.sidebarView != storyView || app.focused != contentPane {
+		t.Fatal("keyboard jump did not focus the referenced line beside the story")
+	}
+	app.width = 56
+	app.recalculateLayout()
+	app.rebuildContent()
+	uri := "critty://source?line=2&path=target.md"
+	cells, _ := linkCells(app.story.viewport.View(), uri)
+	if len(cells) == 0 {
+		t.Fatal("resized story lost its source link")
+	}
+	left, top, _, _ := app.commentBounds()
+	point := cells[0]
+	app = clickMouse(app, left+paneHorizontalPadding+point.X, top+point.Y)
+	if app.tab().cursorLine != 2 || app.sidebarView != storyView || app.focused != contentPane {
+		t.Fatal("click did not focus the referenced line beside the story")
+	}
+}
+
+func TestStoryMarkdownAndLineComments(t *testing.T) {
+	t.Chdir(t.TempDir())
+	story := review.AttachedDocument{ID: "a_story", Name: "story.md", Story: true,
+		Content: "# Routing\n\nA long **description** that wraps onto more than one row.\n\n" +
+			"~~~go\npackage example\n~~~\n\n| Heading | Value |\n| --- | --- |\n| Example | `code` |\n"}
+	app := NewApp("target.md", AppConfig{MathRaTeX: "off", Documents: []review.AttachedDocument{story}})
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		tab.state = &fileReview{}
+		if tab.attachment != nil {
+			tab.doc = document.FromContent(tab.path, []byte(story.Content))
+		} else {
+			tab.doc = document.FromContent(tab.path, []byte("source\n"))
+		}
+	}
+	app.width, app.height = 64, 24
+	app.recalculateLayout()
+	app.rebuildContent()
+	view := app.story.viewport.View()
+	heading := sourceWordStyle(t, view, "Routing")
+	if !sameColor(heading.Fg, markdownHeadingStyle(1).GetForeground()) || heading.Attrs&uv.AttrBold == 0 {
+		t.Fatalf("H1 style = %+v", heading)
+	}
+	if emphasis := sourceWordStyle(t, view, "description"); emphasis.Attrs&uv.AttrBold == 0 {
+		t.Fatalf("inline emphasis style = %+v", emphasis)
+	}
+	// Compare the actual rendered output at the same width, including fence
+	// decorations, syntax highlighting, tables and wrapped source lines.
+	doc := app
+	doc.activeTab = 0
+	if doc.tab().path != story.Path() {
+		t.Fatalf("expected the Story attachment, got %s", doc.tab().path)
+	}
+	doc.focused = commentPane
+	doc.hideLineNumbers = true
+	doc.contentViewport.SetWidth(app.story.viewport.Width())
+	doc.rebuildContent()
+	rows := strings.Split(doc.contentViewport.GetContent(), "\n")
+	want := strings.Join(rows[:len(app.story.layout.rows)], "\n")
+	if got := app.story.viewport.GetContent(); got != want {
+		t.Fatalf("Story and attachment highlighting differ:\n%q\n%q", got, want)
+	}
+	if buttons := app.story.layout.codeCopyButtons; len(buttons) != 1 || buttons[0].body != "package example\n" {
+		t.Fatalf("Story code copy buttons = %+v", buttons)
+	}
+	wrapped := app.story.layout.lineRanges[3].start + 1
+	if app.story.sourceLine(wrapped) != 3 {
+		t.Fatalf("expected line 3 to wrap, got line %d", app.story.sourceLine(wrapped))
+	}
+	left, top, _, _ := app.commentBounds()
+	app = clickMouse(app, left+paneHorizontalPadding, top+wrapped)
+	if app.modal != commentModal || app.tab().path != story.Path() || app.tab().cursorLine != 3 {
+		t.Fatalf("comment target = %v, %s:%d", app.modal, app.tab().path, app.tab().cursorLine)
+	}
+	app.modalTextarea.SetValue("Clarify this description.")
+	app.modalSubmit()
+	if comments := app.tab().state.Comments; len(comments) != 1 || comments[0].StartLine != 3 || comments[0].Scope != "line" {
+		t.Fatalf("Story comments = %+v", comments)
+	}
+	app.stepViewHistory(false)
+	left, top, _, _ = app.commentBounds()
+	app = clickMouse(app, left+paneHorizontalPadding+storyGutterWidth, top)
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'c'})
+	if app.modal != commentModal || app.tab().path != story.Path() || app.tab().cursorLine != 1 {
+		t.Fatalf("keyboard comment target = %v, %s:%d", app.modal, app.tab().path, app.tab().cursorLine)
+	}
+}
 
 func TestAttachmentReferences(t *testing.T) {
 	t.Chdir(t.TempDir())

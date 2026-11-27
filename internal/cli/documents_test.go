@@ -70,3 +70,32 @@ func TestDocumentAttachmentsFinishPrompt(t *testing.T) {
 		t.Fatal("attachment changed approval")
 	}
 }
+
+func TestStoryFlagReplacesOnlyTheStory(t *testing.T) {
+	oldStory := storyPath
+	t.Cleanup(func() { storyPath = oldStory })
+	dir := t.TempDir()
+	storyPath = filepath.Join(dir, "walkthrough.md")
+	if err := os.WriteFile(storyPath, []byte("# Walkthrough\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	attachment := review.AttachedDocument{ID: "a_notes", Name: "notes.md", Content: "Notes"}
+	mode := &reviewMode{documents: []review.AttachedDocument{{ID: "a_old", Story: true}, attachment}}
+	if err := prepareDocuments(mode); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := review.OpenSession(dir, "story")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.ReplaceDocuments(mode.documents); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := sess.LoadDocuments()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Documents) != 2 || !loaded.Documents[0].Story || loaded.Documents[0].Name != "walkthrough.md" || loaded.Documents[1].ID != attachment.ID {
+		t.Fatalf("saved story and attachments = %+v", loaded.Documents)
+	}
+}

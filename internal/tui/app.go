@@ -189,6 +189,7 @@ type AppModel struct {
 	contentViewport   viewport.Model
 	commentViewport   viewport.Model
 	sidebarView       sidebarView
+	story             storySidebar
 	fileTree          fileTree
 	outline           documentOutline
 	modalTextarea     textarea.Model
@@ -446,6 +447,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 	m.addDocuments(cfg.Documents)
 	m.ensureOverallCommentsTab()
 	m.orderTabsByTree()
+	m.selectStoryStartFile()
 	m.loadBinaryRevisions()
 	return m
 }
@@ -564,6 +566,7 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 	m.addDocuments(cfg.Documents)
 	m.ensureOverallCommentsTab()
 	m.orderTabsByTree()
+	m.selectStoryStartFile()
 	m.loadBinaryRevisions()
 	return m
 }
@@ -580,6 +583,10 @@ func (m *AppModel) addDocuments(docs []review.AttachedDocument) {
 		tab.symbols = m.icons
 		m.attachments[d.Path()] = d
 		tab.attachment = &d
+		if d.Story && !d.Removed && m.story.document == nil {
+			m.story = storySidebar{document: &d, viewport: viewport.New()}
+			m.sidebarView = storyView
+		}
 		tab.isBinary = d.Image != ""
 		tab.binaryRevision = d.Revision
 		if d.Removed {
@@ -880,6 +887,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		recolor := msg.IsDark() != terminalIsDark
 		var clearMath strings.Builder
 		initAdaptiveStylesWithBackground(msg.IsDark(), msg.Color)
+		m.layoutStory()
 		if recolor {
 			for key, side := range m.commentImages {
 				if key.renderBody == "" {
@@ -1272,6 +1280,11 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key.Matches(msg, keys.Copy) {
 		return m, m.copyFocusedContent()
 	}
+	if !t.selecting {
+		if cmd, handled := m.handleStoryKey(msg); handled {
+			return m, cmd
+		}
+	}
 	if (msg.String() == "o" || msg.String() == "alt+o") && !t.selecting {
 		return m, m.openReferenceAtCursor()
 	}
@@ -1398,30 +1411,8 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case key.Matches(msg, keys.FileComment):
-		if m.readOnly {
-			return m, nil
-		}
 		if !t.selecting && t.state != nil {
-			for _, c := range t.state.Comments {
-				if isGeneralCommentScope(c.Scope) {
-					m.editingID = c.ID
-					m.editingReplyID = ""
-					m.modalReferenceOffset = -1
-					m.modal = replyModal
-					m.modalFocus = 0
-					m.modalTextarea.Placeholder = "Write a reply..."
-					m.resetTextarea()
-					m.modalInitial = ""
-					m.modalTextarea.Focus()
-					return m, nil
-				}
-			}
-			m.modal = fileCommentModal
-			m.modalFocus = 0
-			m.modalTextarea.Placeholder = "Type your file comment..."
-			m.resetTextarea()
-			m.modalInitial = ""
-			m.modalTextarea.Focus()
+			m.openFileComment()
 		}
 		return m, nil
 
@@ -1747,6 +1738,32 @@ func (m *AppModel) openCommentDelete(id string) {
 		return
 	}
 	m.openDeleteConfirmation(0)
+}
+
+func (m *AppModel) openFileComment() {
+	if m.readOnly || m.tab().state == nil {
+		return
+	}
+	for _, c := range m.tab().state.Comments {
+		if isGeneralCommentScope(c.Scope) {
+			m.editingID = c.ID
+			m.editingReplyID = ""
+			m.modalReferenceOffset = -1
+			m.modal = replyModal
+			m.modalFocus = 0
+			m.modalTextarea.Placeholder = "Write a reply..."
+			m.resetTextarea()
+			m.modalInitial = ""
+			m.modalTextarea.Focus()
+			return
+		}
+	}
+	m.modal = fileCommentModal
+	m.modalFocus = 0
+	m.modalTextarea.Placeholder = "Type your file comment..."
+	m.resetTextarea()
+	m.modalInitial = ""
+	m.modalTextarea.Focus()
 }
 
 func (m *AppModel) openLineComment() {
@@ -2690,6 +2707,7 @@ func (m *AppModel) recalculateLayout() {
 	m.contentViewport.SetHeight(mainHeight)
 	m.commentViewport.SetWidth(max(0, m.commentPanelWidth()-2-paneHorizontalPadding*2))
 	m.commentViewport.SetHeight(mainHeight)
+	m.layoutStory()
 	m.fileTree.viewport.SetWidth(m.commentViewport.Width())
 	m.layoutFilesSidebar()
 
@@ -3767,6 +3785,45 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.handleHorizontalScrollClick(mouse) {
 		return m, nil
 	}
+	if m.sidebarView == storyView && m.sidebarVisible() {
+		left, top, right, bottom := m.commentBounds()
+		if mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
+			if m.tab().selecting {
+				return m, nil
+			}
+			story := &m.story
+			point := mouse
+			point.X -= left + paneHorizontalPadding
+			point.Y += story.viewport.YOffset() - top
+			if line := story.sourceLine(point.Y); line > 0 {
+				if cmd := m.copyMarkdownCodeAt(story.layout.codeCopyButtons, point); cmd != nil {
+					return m, cmd
+				}
+				if m.scrollStoryTable(line, 0, true, point.X) {
+					return m, nil
+				}
+				story.setCursor(point.Y)
+				x := point.X
+				if x >= 0 && x < storyGutterWidth {
+					m.openStoryComment(false)
+					if m.modal != noModal {
+						return m, nil
+					}
+				}
+			}
+			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
+				if _, ok := sourceLink(uri); ok {
+					return m, m.focusStoryReference(uri)
+				}
+				if cmd, ok := m.activateReference(uri); ok {
+					return m, cmd
+				}
+			}
+			m.focused = commentPane
+			m.rebuildContent()
+			return m, nil
+		}
+	}
 	pendingTextLink := ""
 	if !m.tab().selecting {
 		uri := m.referenceAt(mouse.X, mouse.Y)
@@ -4345,7 +4402,7 @@ func (m *AppModel) contentMouseTarget(y int) (contentMouseTarget, bool) {
 
 func (m *AppModel) highlightedCommentLines() (int, int, string) {
 	t := m.tab()
-	if m.focused == commentPane && len(t.sidebarItems) > 0 && t.sidebarCursor < len(t.sidebarItems) {
+	if m.focused == commentPane && m.sidebarView != storyView && len(t.sidebarItems) > 0 && t.sidebarCursor < len(t.sidebarItems) {
 		item := t.sidebarItems[t.sidebarCursor]
 		if item.drifted {
 			return 0, 0, ""
@@ -4376,6 +4433,9 @@ func (m AppModel) sidebarVisible() bool {
 func (m AppModel) commentPanelWidth() int {
 	if !m.sidebarVisible() {
 		return 0
+	}
+	if m.story.document != nil {
+		return min(max(m.width/3, 33), max(m.width/2, 24))
 	}
 	minimum := 26 // room for the Comments and Files tabs
 	if m.icons {
@@ -4418,11 +4478,22 @@ func (m AppModel) sidebarBorderColor() color.Color {
 	return commentBorderColor
 }
 
+func (m AppModel) sidebarViews() []sidebarView {
+	if m.singleFileView() {
+		return []sidebarView{filesView}
+	}
+	if m.story.document != nil {
+		return []sidebarView{storyView, filesView, commentsView}
+	}
+	return []sidebarView{filesView, commentsView}
+}
+
 // sidebarTabs renders the sidebar's tabs in order, marking the active view.
 func (m AppModel) sidebarTabs() []string {
 	labels := []string{
 		m.icons.Label(icons.FolderOpen, "Files"),
 		m.icons.Label(icons.Comment, fmt.Sprintf("Comments (%d)", unresolvedCommentCount(m.tab().state.Comments))),
+		m.icons.Join(m.icons.Glyph(icons.Story, "📖"), "Story"),
 	}
 	if m.singleFileView() {
 		if len(m.outline.rows) == 0 {
@@ -4430,13 +4501,17 @@ func (m AppModel) sidebarTabs() []string {
 		}
 		labels = []string{m.icons.Label(icons.Outline, "Outline")}
 	}
-	tabs := make([]string, len(labels))
-	for i, label := range labels {
+	if m.story.document != nil && m.commentPanelWidth() < 44 {
+		labels[filesView], labels[commentsView] = "Files", "Comments"
+	}
+	views := m.sidebarViews()
+	tabs := make([]string, len(views))
+	for i, view := range views {
 		style := inactiveTabStyle
-		if sidebarView(i) == m.sidebarView {
+		if view == m.sidebarView {
 			style = activeTabStyle
 		}
-		tabs[i] = m.renderTabLabel(style, label)
+		tabs[i] = m.renderTabLabel(style, labels[view])
 	}
 	return tabs
 }
@@ -4447,10 +4522,11 @@ func (m AppModel) sidebarTabAt(x int) (sidebarView, bool) {
 		return 0, false
 	}
 	left := m.contentPaneWidth() + 2
+	views := m.sidebarViews()
 	for i, tab := range m.sidebarTabs() {
 		right := left + lipgloss.Width(tab)
-		if x >= left && x < right {
-			return sidebarView(i), true
+		if x >= left && x < min(right, m.width-2) {
+			return views[i], true
 		}
 		left = right + 1
 	}
@@ -4465,9 +4541,12 @@ func (m AppModel) renderSidebarPane() string {
 	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), " "), width, border, line)
 	var view string
-	if m.sidebarView == filesView {
+	switch m.sidebarView {
+	case storyView:
+		view = m.story.view(m.focused == commentPane, !m.readOnly)
+	case filesView:
 		view = m.renderFilesSidebar()
-	} else {
+	default:
 		view = m.commentViewport.View()
 	}
 	body := lipgloss.NewStyle().
@@ -4592,7 +4671,12 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 		if mouse.Button == tea.MouseWheelLeft {
 			direction = -1
 		}
-		left, top, right, _ := m.commentBounds()
+		left, top, right, bottom := m.commentBounds()
+		if m.sidebarView == storyView && mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
+			row := m.story.viewport.YOffset() + mouse.Y - top
+			m.scrollStoryTable(m.story.sourceLine(row), direction, false, 0)
+			return m, nil
+		}
 		tree := &m.fileTree
 		row := mouse.Y - top
 		if m.sidebarView == filesView && mouse.X >= left && mouse.X < right && row >= 0 && row < tree.viewport.Height() {
@@ -4614,6 +4698,10 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 	}
 	left, top, right, bottom := m.commentBounds()
 	if m.sidebarVisible() && mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
+		if m.sidebarView == storyView {
+			m.story.scroll(direction * 3)
+			return m, nil
+		}
 		if m.sidebarView == filesView {
 			m.scrollFilesSidebar(mouse.Y-top, direction*3)
 			return m, nil
@@ -4966,6 +5054,19 @@ func renderHelpGroup(title string, items []helpItem, width int) string {
 }
 
 func (m AppModel) renderHelp(innerWidth int) string {
+	storyHelp := ""
+	if m.story.document != nil {
+		items := []helpItem{
+			{keys: "s/t · click Story", desc: "focus the sidebar / switch views"},
+			{keys: "↑/↓ · PgUp/PgDn", desc: "move by row / scroll the walkthrough"},
+			{keys: "←/→ · horizontal wheel · ◀/▶", desc: "scroll a table"},
+			{keys: "n/N · enter · click", desc: "select next or previous reference / jump to source"},
+		}
+		if !m.readOnly {
+			items = append(items, helpItem{keys: "c / click + · f", desc: "comment on a Story line / the whole walkthrough"})
+		}
+		storyHelp = "\n\n" + renderHelpGroup("Story", items, innerWidth)
+	}
 	if m.readOnly {
 		items := []helpItem{
 			{keys: "q/C-c", desc: "close without saving"},
@@ -5004,7 +5105,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 				helpItem{keys: "C-↑/↓ · C-S-↑/↓", desc: "Files: ⇅ focus tree/outline · grow/shrink outline"},
 				helpItem{keys: "enter/esc", desc: "outline: return to source"})
 		}
-		return renderHelpGroup("View (read-only)", items, innerWidth) + renderHostHelp(reviewHost(), innerWidth)
+		return renderHelpGroup("View (read-only)", items, innerWidth) + storyHelp + renderHostHelp(reviewHost(), innerWidth)
 	}
 	columnWidth := (innerWidth - 4) / 3
 	general := renderHelpGroup("General", []helpItem{
@@ -5104,7 +5205,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste text into the query; C-v/M-v read the clipboard while editing"},
 	}, innerWidth)
 	help := columns + "\n\n" + search + "\n\n" + contexts
-	return help + renderHostHelp(reviewHost(), innerWidth)
+	return help + storyHelp + renderHostHelp(reviewHost(), innerWidth)
 }
 
 func renderHostHelp(host string, width int) string {

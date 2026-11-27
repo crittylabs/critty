@@ -56,8 +56,12 @@ func (t horizontalBlockViewport) render(row string) string {
 }
 
 func (m *AppModel) horizontalBlockAtLine(line int) *horizontalBlockViewport {
-	for i := range m.contentLayout.horizontalBlocks {
-		t := &m.contentLayout.horizontalBlocks[i]
+	return m.contentLayout.horizontalBlockAtLine(line)
+}
+
+func (l *renderedContentLayout) horizontalBlockAtLine(line int) *horizontalBlockViewport {
+	for i := range l.horizontalBlocks {
+		t := &l.horizontalBlocks[i]
 		if line >= t.startLine && line <= t.endLine {
 			return t
 		}

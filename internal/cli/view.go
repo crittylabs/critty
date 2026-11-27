@@ -141,6 +141,7 @@ func init() {
 	addWatchFlag(viewCmd)
 	addHeaderFlags(viewCmd)
 	viewCmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, "Attach a document (repeatable)")
+	addStoryFlag(viewCmd)
 	reviewCmd.Flags().BoolVar(&reviewDemo, "demo", false, "try a review in the current terminal without saving")
 	if err := reviewCmd.Flags().MarkHidden("demo"); err != nil {
 		panic(err)

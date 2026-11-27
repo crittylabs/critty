@@ -79,10 +79,13 @@ func (m *AppModel) commentImageRefs(body string) []markdownImageRef {
 }
 
 func (m *AppModel) renderCommentContent(author, body, prefix string, width int, suggestion ...chroma.Lexer) string {
+	return m.renderMarkdownWithReferences(author, body, prefix, width, !m.images.hidden && m.modal == noModal, suggestion...)
+}
+
+func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, width int, showImages bool, suggestion ...chroma.Lexer) string {
 	style := m.commentAuthorStyle(author)
 	width = max(1, width)
 	refs := m.commentImageRefs(body)
-	showImages := !m.images.hidden && m.modal == noModal
 	renderSource := m.commentRenderedDisplay(body, width, showImages, suggestion...)
 	tables := commentTableLayout(renderSource, width)
 	var lines []string

@@ -83,6 +83,11 @@ func (m *AppModel) rebuildContent() {
 		m.rebuildDiffContent()
 		return
 	}
+	m.rebuildDocumentContent()
+}
+
+func (m *AppModel) rebuildDocumentContent() {
+	t := m.tab()
 	m.contentLayout = newRenderedContentLayout()
 
 	// Collect annotations keyed by the line they appear AFTER

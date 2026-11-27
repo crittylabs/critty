@@ -38,6 +38,7 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 | Files tab | ` Files` | `Files` | `U+EAF7` |
 | Comments tab | ` Comments (2)` | `Comments (2)` | `U+EA6B` |
 | Outline tab or pane | ` Outline` | `Outline` | `U+EB86` |
+| Story tab | ` Story` | `📖 Story` | `U+F405` |
 
 ## Headers, tabs and buttons
 

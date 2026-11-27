@@ -21,6 +21,7 @@ type sidebarView int
 const (
 	filesView sidebarView = iota
 	commentsView
+	storyView
 )
 
 // treeIcons holds the markers drawn before tree entries.  They occupy the
@@ -517,8 +518,7 @@ func (m *AppModel) handleFileTreeClick(row int) {
 	m.setTreeCursor(row)
 }
 
-// toggleSidebarView switches the sidebar between the file tree and the
-// comments and focuses it.
+// toggleSidebarView cycles through the available views and focuses the sidebar.
 func (m *AppModel) toggleSidebarView() {
 	if m.singleFileView() {
 		if m.focused == commentPane {
@@ -533,10 +533,16 @@ func (m *AppModel) toggleSidebarView() {
 		m.viewMode = false
 		m.recalculateLayout()
 	}
-	if m.sidebarView == filesView {
-		m.sidebarView = commentsView
-	} else {
+	switch m.sidebarView {
+	case storyView:
 		m.sidebarView = filesView
+	case filesView:
+		m.sidebarView = commentsView
+	default:
+		m.sidebarView = filesView
+		if m.story.document != nil {
+			m.sidebarView = storyView
+		}
 	}
 	m.focused = commentPane
 	m.updateCommentSidebar()

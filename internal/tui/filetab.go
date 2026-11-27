@@ -195,10 +195,13 @@ func markdownPath(path string) bool {
 func (ft *FileTab) detectLanguage() {
 	ft.lexer = ft.codeLexer(ft.doc.Content)
 	ft.isMarkdown = ft.markdownFile()
-	ft.isCode = isCodeLexer(ft.lexer)
+	ft.isCode = !ft.isMarkdown && isCodeLexer(ft.lexer)
 }
 
 func (ft *FileTab) markdownFile() bool {
+	if ft.attachment != nil && ft.attachment.Story {
+		return true
+	}
 	if lexer, ok := ft.syntax.Match(ft.path); ok {
 		return lexer.Config().Name == "markdown"
 	}

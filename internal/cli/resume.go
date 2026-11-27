@@ -70,13 +70,13 @@ func withSessionDirectory(key string, args []string, run func([]string) error) (
 	if _, err := os.Stat(directory); os.IsNotExist(err) && entry.Workdir != "" {
 		directory = entry.CWD
 	}
-	oldDiff, oldResult, oldSummary, oldAttachments := reviewDiff, resultPath, summaryPath, attachmentPaths
+	oldDiff, oldResult, oldSummary, oldStory, oldAttachments := reviewDiff, resultPath, summaryPath, storyPath, attachmentPaths
 	oldLaunchers := reviewLauncherNames
 	defer func() {
-		reviewDiff, resultPath, summaryPath, attachmentPaths = oldDiff, oldResult, oldSummary, oldAttachments
+		reviewDiff, resultPath, summaryPath, storyPath, attachmentPaths = oldDiff, oldResult, oldSummary, oldStory, oldAttachments
 		reviewLauncherNames = oldLaunchers
 	}()
-	paths := []*string{&resultPath, &summaryPath}
+	paths := []*string{&resultPath, &summaryPath, &storyPath}
 	if reviewDiff != "-" {
 		paths = append(paths, &reviewDiff)
 	}
