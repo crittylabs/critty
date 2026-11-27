@@ -462,7 +462,13 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			var suffix string
 			decoration := closingDecoration
 			if _, image := node.(*ast.Image); image {
-				emit(node.Pos(), node.Pos()+1, "!", style, uri)
+				global := projection.sourceOffset(node.Pos())
+				row := lineAt(global)
+				column := global - offsets[row]
+				output[row] = append(output[row], markdownToken{
+					start: column, end: column + 1, text: m.symbols.Glyph(icons.MarkdownImage, "!"),
+					style: style | markdownAtomic, uri: uri,
+				})
 				if _, remote := webImageURL(uri); remote {
 					suffix = remoteImageMark(m.symbols, false, nil)
 					decoration = remoteImageDecoration

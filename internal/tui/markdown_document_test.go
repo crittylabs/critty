@@ -201,10 +201,10 @@ func TestMarkdownExternalLinkMarks(t *testing.T) {
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			for _, mode := range []struct {
-				symbols     icons.Set
-				mark, cloud string
-			}{{icons.Plain, "↗", "☁\uFE0E"}, {icons.Nerd, "\uf465 ", "\U000f0164 "}} {
-				want := strings.NewReplacer("↗", mode.mark, "{cloud}", mode.cloud).Replace(tc.want)
+				symbols              icons.Set
+				mark, cloud, picture string
+			}{{icons.Plain, "↗", "☁\uFE0E", "!"}, {icons.Nerd, "\uf465 ", "\U000f0164 ", ""}} {
+				want := strings.NewReplacer("↗", mode.mark, "{cloud}", mode.cloud, "!", mode.picture).Replace(tc.want)
 				parsed := parseMarkdownWithSyntax([]string{tc.source}, nil, nil, mode.symbols)
 				cached := parsed.lines[0].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
 				inline := highlightInlineReferences(tc.source, mdLinkStyle, mdCodeStyle, mode.symbols, nil)
@@ -218,6 +218,19 @@ func TestMarkdownExternalLinkMarks(t *testing.T) {
 	}
 }
 
+func TestNerdMarkdownImageMarkerCopiesSource(t *testing.T) {
+	const source = "![Local](chart.png)"
+	parsed := parseMarkdownWithSyntax([]string{source}, nil, nil, icons.Nerd)
+	line := &parsed.lines[0]
+	end := line.sourceOffset(len("Local"), true)
+	if got := parsed.copySourceRange(0, end); got != source {
+		t.Fatalf("copied source = %q, want %q", got, source)
+	}
+	if got := line.sourceOffset(len(""), true); got != 1 {
+		t.Fatalf("image marker ends at source byte %d, want 1", got)
+	}
+}
+
 func TestExternalLinkMarksInComments(t *testing.T) {
 	app := NewApp("notes.md", AppConfig{NerdFonts: true})
 	const source = "[Site](https://example.org) and [Local](notes.md)"
@@ -228,7 +241,7 @@ func TestExternalLinkMarksInComments(t *testing.T) {
 		t.Fatalf("multiline comment=%q", got)
 	}
 	images := "![first\nsecond](https://example.org/chart.png) ![Local](chart.png)"
-	if got := ansi.Strip(app.renderCommentContent("Reviewer", images, "", 80)); got != "!first\nsecond \U000f0164  !Local" {
+	if got := ansi.Strip(app.renderCommentContent("Reviewer", images, "", 80)); got != "first\nsecond \U000f0164  Local" {
 		t.Fatalf("image labels in comment=%q", got)
 	}
 	app.modal = commentModal

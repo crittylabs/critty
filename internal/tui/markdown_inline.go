@@ -89,15 +89,16 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 		case *ast.Image:
 			// Previewable images get lightbox links from the image renderer.
 			uri := n.Destination.Str(source)
+			marker := symbols.Glyph(icons.MarkdownImage, "!")
 			imageStyle := linkStyle.Inherit(style)
 			var suffix string
 			if _, remote := webImageURL(uri); remote {
 				suffix = imageStyle.Render(remoteImageMark(symbols, false, nil))
 			}
 			if !markdownHasLabel(n, source) {
-				return linkedText(uri, "!"+imageStyle.Render(uri)+suffix)
+				return linkedText(uri, marker+imageStyle.Render(uri)+suffix)
 			}
-			return linkedText(uri, "!"+children(n, imageStyle)+suffix)
+			return linkedText(uri, marker+children(n, imageStyle)+suffix)
 		case *ast.RawHTML:
 			var b strings.Builder
 			for _, token := range markdownHTMLTokens(n.Value.Str(source)) {

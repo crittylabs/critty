@@ -76,6 +76,7 @@ The plain header uses spacing and background colors to separate sections.  The w
 | Copy the contents of a Markdown fence | `` | `Copy` | `U+E0B6`, `U+F0C5`, `U+E0B4` |
 | Before the language label on a Markdown fence | `` | Horizontal rule | `U+E0B3` |
 | After the language label on a Markdown fence | `` | Space | `U+E0B1` |
+| Before a Markdown image label | `` | `!` | `U+F03E` |
 | Jump to a location | ` Go` | `Go` | `U+EA94` |
 | Open in an editor | ` Open` | `Open` | `U+EA73` |
 | Open in an external application | ` Open` | `Open` | `U+EB14` |

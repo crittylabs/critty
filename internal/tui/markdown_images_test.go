@@ -133,12 +133,12 @@ func TestRemoteImageMarksFollowPreviewState(t *testing.T) {
 	const blocked = "https://other.example.org/badge"
 	const body = "![Remote](" + remote + ") ![Blocked](" + blocked + ") ![Local](local.png)"
 	for _, mode := range []struct {
-		name                       string
-		symbols                    icons.Set
-		available, off, done, fail string
+		name                                string
+		symbols                             icons.Set
+		available, off, done, fail, picture string
 	}{
-		{"plain", icons.Plain, "☁\uFE0E", "☁\uFE0E", "⛅\uFE0E", "⛈\uFE0E"},
-		{"nerd", icons.Nerd, "\U000f0163 ", "\U000f0164 ", "\U000f12cc ", "\U000f0f2f "},
+		{"plain", icons.Plain, "☁\uFE0E", "☁\uFE0E", "⛅\uFE0E", "⛈\uFE0E", "!"},
+		{"nerd", icons.Nerd, "\U000f0163 ", "\U000f0164 ", "\U000f12cc ", "\U000f0f2f ", ""},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			app := setupAppWithDoc(t, body)
@@ -159,7 +159,7 @@ func TestRemoteImageMarksFollowPreviewState(t *testing.T) {
 			} {
 				*doc, *comment = state.previewSide, state.previewSide
 				app.prepareRenderedDisplay()
-				want := "!Remote " + state.mark + " !Blocked " + mode.off + " !Local"
+				want := mode.picture + "Remote " + state.mark + " " + mode.picture + "Blocked " + mode.off + " " + mode.picture + "Local"
 				document := app.tab().markdownDisplayLine(1, false, body, nil, nil)
 				comment := app.renderCommentContent("Reviewer", body, "", 80)
 				for surface, got := range map[string]string{"document": document, "comment": comment} {
