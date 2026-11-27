@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
@@ -18,14 +19,23 @@ func TestEndOfFileRowHasNoLineNumber(t *testing.T) {
 		name, text string
 		lines      int
 		eof        bool
+		symbols    icons.Set
 	}{
-		{"final newline", "first\n", 1, true},
-		{"real blank line", "first\n\n", 2, true},
-		{"no final newline", "first", 1, false},
-		{"empty file", "", 0, true},
+		{"final newline", "first\n", 1, true, icons.Plain},
+		{"final newline with Nerd Fonts", "first\n", 1, true, icons.Nerd},
+		{"real blank line", "first\n\n", 2, true, icons.Plain},
+		{"no final newline", "first", 1, false, icons.Plain},
+		{"no final newline with Nerd Fonts", "first\nlast", 2, false, icons.Nerd},
+		{"wrapped without final newline", strings.Repeat("word ", 20) + "last", 1, false, icons.Plain},
+		{"empty file", "", 0, true, icons.Plain},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			marker := "☒"
+			if tc.symbols == icons.Nerd {
+				marker = ""
+			}
 			app := newScrollTestApp("sample.txt", strings.Split(tc.text, "\n"), false, 80, 12)
+			app.icons = tc.symbols
 			app.tab().cursorLine = 1
 			app.rebuildContent()
 			if tc.lines > 0 {
@@ -35,25 +45,47 @@ func TestEndOfFileRowHasNoLineNumber(t *testing.T) {
 					t.Fatalf("source line %d has no number: %q", tc.lines, visible[line])
 				}
 			}
-			wantHeader := fmt.Sprintf("%d:%d", tc.lines, tc.lines)
+			wantHeader := fmt.Sprintf("1:%d", tc.lines)
 			if tc.eof {
 				row := app.contentLayout.lineRanges[tc.lines+1].start
 				app.tab().cursorLine = tc.lines + 1
 				app.rebuildContent()
 				visible := strings.Split(app.contentViewport.View(), "\n")
-				if strings.TrimSpace(ansi.Strip(visible[row])) != "" || !strings.Contains(visible[row], "\x1b[7m") {
-					t.Fatalf("current EOF row must be blank and reversed: %q", visible[row])
+				if strings.TrimRight(ansi.Strip(visible[row]), " ") != strings.Repeat(" ", gutterWidth)+marker {
+					t.Fatalf("EOF row must show only the marker after the gutter: %q", visible[row])
+				}
+				canvas := lipgloss.NewCanvas(80, 1)
+				canvas.Compose(lipgloss.NewLayer(visible[row]))
+				cell := canvas.CellAt(gutterWidth, 0)
+				if cell == nil || cell.Content != marker || cell.Style.Fg != endOfFileStyle.GetForeground() ||
+					cell.Style.Bg != buttonBackground || cell.Style.Attrs&uv.AttrReverse != 0 {
+					t.Fatalf("current EOF row must use the source cursor background: %q", visible[row])
 				}
 				if tc.lines > 0 {
 					app.tab().cursorLine = tc.lines
 					app.rebuildContent()
 					unfocused := strings.Split(app.contentViewport.View(), "\n")[row]
-					if strings.TrimSpace(ansi.Strip(unfocused)) != "" || strings.Contains(unfocused, "\x1b[7m") {
+					canvas = lipgloss.NewCanvas(80, 1)
+					canvas.Compose(lipgloss.NewLayer(unfocused))
+					cell = canvas.CellAt(gutterWidth, 0)
+					if strings.TrimSpace(ansi.Strip(unfocused)) != "" || (cell != nil && cell.Style.Bg == buttonBackground) {
 						t.Fatalf("inactive EOF row must be blank: %q", unfocused)
 					}
 					app.tab().cursorLine = tc.lines + 1
 				}
 				wantHeader = fmt.Sprintf("EOF:%d", tc.lines)
+			} else {
+				row := app.contentLayout.lineRanges[tc.lines].end - 1
+				visible := strings.Split(app.contentViewport.View(), "\n")
+				lastWord := tc.text[strings.LastIndexAny(tc.text, " \n")+1:]
+				if !strings.HasSuffix(strings.TrimRight(ansi.Strip(visible[row]), " "), lastWord+marker) {
+					t.Fatalf("EOF marker must follow the last letter: %q", visible[row])
+				}
+			}
+			for _, span := range app.contentLayout.textSpans {
+				if strings.Contains(span.text, marker) {
+					t.Fatalf("EOF marker entered the selectable text: %+v", span)
+				}
 			}
 			position, _ := app.headerPosition(headerPercentStyle())
 			if !strings.Contains(ansi.Strip(position), wantHeader) {
@@ -104,11 +136,13 @@ func TestMarkdownInlineFormattingAcrossWrap(t *testing.T) {
 		"before [a label with several words across rows](https://example.org/a_(b)) after",
 	} {
 		t.Run(source, func(t *testing.T) {
-			app := newScrollTestApp("test.md", []string{source}, true, 32, 24)
+			app := newScrollTestApp("test.md", []string{source, ""}, true, 32, 24)
 			app.rebuildContent()
 			want := strings.Join(strings.Fields(ansi.Strip(highlightMarkdown(source))), "")
 			var text strings.Builder
-			for _, row := range strings.Split(app.contentViewport.GetContent(), "\n") {
+			rows := strings.Split(app.contentViewport.GetContent(), "\n")
+			sourceRows := app.contentLayout.lineRanges[1]
+			for _, row := range rows[sourceRows.start:sourceRows.end] {
 				// Content rows have a seven-column source gutter.
 				text.WriteString(strings.Join(strings.Fields(ansi.Strip(ansi.Cut(row, 7, 1000))), ""))
 			}

@@ -20,7 +20,7 @@ func TestMarkdownSourceToggle(t *testing.T) {
 		"| Name |Value|", "|-|-:|", "| `a\\|b`|   B |", "", "A &amp; B and \\*escaped.", "",
 		"```go", "var count = 42", "```",
 	}
-	app := setupAppWithDoc(t, strings.Join(lines, "\n"))
+	app := setupAppWithDoc(t, strings.Join(lines, "\n")+"\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 42})
 	app.images.enabled = true
 	app.tab().markdownImagesPending = true

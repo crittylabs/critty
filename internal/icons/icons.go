@@ -113,6 +113,7 @@ const (
 	MoveFourDirections
 	FenceCopy
 	MarkdownImage
+	EndOfFile
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -150,6 +151,7 @@ var glyphs = [...]string{
 	MoveVertical: "\U000f09c8", MoveFourDirections: "\uf0b2",
 	FenceCopy:     "\uf0c5",
 	MarkdownImage: "\uf03e",
+	EndOfFile:     "\uf05e",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.
@@ -159,7 +161,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage:
+	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "

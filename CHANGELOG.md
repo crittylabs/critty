@@ -8,6 +8,10 @@
 - Formatted Markdown frames code fences and frontmatter with rounded corners and labels the opening frontmatter rule.  Click **Copy** on the opening rule to copy the contents.
 - Nerd Font mode shows a picture icon before Markdown image labels.
 
+### Fixed
+
+- A muted end-of-file marker follows the last character when there is no final newline.  Otherwise, it appears when the cursor moves onto the row after the final newline.  The cursor on that row uses the same background as on a source line.
+
 ## 2.3.0
 
 ### Added

@@ -283,6 +283,7 @@ func (m *AppModel) rebuildContent() {
 	seenForms := map[string]bool{}
 	formGroups := map[string]int{}
 	var bracketRows []formBracketRow
+	endOfFileRow := -1
 	for _, i := range m.lineOrder(t) {
 		line := t.doc.Lines[i]
 		lineNum := i + 1
@@ -362,6 +363,7 @@ func (m *AppModel) rebuildContent() {
 		}
 
 		// Check if this line is part of a table block
+		firstSourceRow := len(layout.rows)
 		if lineTarget.endOfFile {
 			layout.appendBlock(&b, "", lineTarget)
 		} else if t.previewLineHidden(lineNum, false) {
@@ -505,6 +507,10 @@ func (m *AppModel) rebuildContent() {
 			}
 		}
 
+		if lineNum == t.doc.LineCount() && t.doc.Known == nil && len(layout.rows) > firstSourceRow &&
+			(!lineTarget.endOfFile || showCursor && isCursor) {
+			endOfFileRow = len(layout.rows) - 1
+		}
 		// Render inline annotations after this line
 		if images := m.renderMarkdownImages(lineNum, false); images != "" {
 			layout.appendBlock(&b, images, lineTarget)
@@ -535,7 +541,9 @@ func (m *AppModel) rebuildContent() {
 
 	m.mapMathRanges(&layout)
 	m.contentLayout = layout
-	m.setRenderedSourceContent(addFormGroupBrackets(b.String(), bracketRows, len(formGroups)), contentWidth, groups)
+	content := addFormGroupBrackets(b.String(), bracketRows, len(formGroups))
+	content = decorateEndOfFile(content, endOfFileRow, layout.gutter, contentWidth, m.icons.Glyph(icons.EndOfFile, "☒"))
+	m.setRenderedSourceContent(content, contentWidth, groups)
 }
 
 // renderAnnotationBox renders a bordered annotation box indented under the gutter.

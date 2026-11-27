@@ -34,6 +34,20 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	m.contentViewport.SetContent(content)
 }
 
+// Place the marker after measuring the source so it has no selectable span.
+func decorateEndOfFile(content string, row, gutter, width int, marker string) string {
+	if row < 0 {
+		return content
+	}
+	rows := strings.Split(content, "\n")
+	rowWidth := ansi.StringWidth(rows[row])
+	if max(gutter, rowWidth)+ansi.StringWidth(marker) > width {
+		return content
+	}
+	rows[row] += strings.Repeat(" ", max(0, gutter-rowWidth)) + endOfFileStyle.Render(marker)
+	return strings.Join(rows, "\n")
+}
+
 func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Style, bool) {
 	t := m.tab()
 	showCursor := m.focused == contentPane && !t.cursorOnAnnotation
@@ -41,17 +55,13 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 		return nil
 	}
 	selectedLine := m.selectedLineAt()
-	reverse := lipgloss.NewStyle().Reverse(true)
 	return func(target contentMouseTarget) (*lipgloss.Style, bool) {
 		if target.line <= 0 || target.annotation || target.passive {
 			return nil, false
 		}
 		current := showCursor && target.line == t.cursorLine && target.side == t.cursorSide
 		if target.endOfFile {
-			if current {
-				return &reverse, false
-			}
-			return nil, false
+			return sourceLineBackground(current, false), false
 		}
 		selected := selectedLine(target.line, target.side)
 		return sourceLineBackground(current, selected), selected
@@ -143,9 +153,6 @@ func fillSourceBackground(content string, width int, style *lipgloss.Style) stri
 		return content
 	}
 	padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(content)))
-	if style.GetReverse() {
-		return style.Render(content + padding)
-	}
 	return inlineBackground(*style, content+padding)
 }
 

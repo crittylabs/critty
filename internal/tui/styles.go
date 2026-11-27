@@ -175,6 +175,7 @@ var (
 			Foreground(subtle).
 			Width(5).
 			Align(lipgloss.Right)
+	endOfFileStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#858585"))
 
 	cursorLineNumStyle = lipgloss.NewStyle().
 				Foreground(warning).
@@ -401,6 +402,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	fileMatchStyle = fileMatchStyle.Foreground(warning)
 	activeAttachmentColor = ld(textColors.brightYellow, lipgloss.Yellow)
 	mdHrStyle = mdHrStyle.Foreground(ld(lipgloss.Color("#9A9A9A"), lipgloss.Color("#646464")))
+	endOfFileStyle = endOfFileStyle.Foreground(ld(lipgloss.Color("#8A8A8A"), lipgloss.Color("#858585")))
 	mdFenceAttributeStyle = mdFenceAttributeStyle.Foreground(ld(lipgloss.Color("#6B7C85"), lipgloss.Color("#71848C")))
 	mdHeadingStyles = newMarkdownHeadingStyles(ld)
 	mdLinkStyle = mdLinkStyle.Foreground(textColors.brightCyan)

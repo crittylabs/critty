@@ -99,7 +99,7 @@ func TestWrappedMarkdownTableSelection(t *testing.T) {
 
 func TestMarkdownTableKeepsColumnsWhenResized(t *testing.T) {
 	t.Parallel()
-	content := "| PR | Notes |\n| --- | --- |\n| [日本語 é long label](https://example.org) | " + strings.Repeat("words ", 20) + " |"
+	content := "| PR | Notes |\n| --- | --- |\n| [日本語 é long label](https://example.org) | " + strings.Repeat("words ", 20) + " |\n"
 	for _, width := range []int{80, 110} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, content)
