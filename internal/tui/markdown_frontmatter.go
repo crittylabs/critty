@@ -27,6 +27,12 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	if end == 0 {
 		return 0
 	}
+	m.markMarkdownRows(0, end-1, nil, true)
+	if end > 2 {
+		mark := m.markMarkdownRows(1, end-2, nil, true)
+		mark.body = m.source[m.offsets[1]:m.offsets[end-1]]
+		m.lines[0].copyCode = mark.body
+	}
 	for _, i := range []int{0, end - 1} {
 		line := &m.lines[i]
 		line.tokens = []markdownToken{{end: len(line.source), text: line.source, style: markdownDelimiter}}

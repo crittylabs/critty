@@ -127,13 +127,7 @@ func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []s
 }
 
 func (t *FileTab) markdownParsedLine(line int, before bool) *markdownLine {
-	if t.markdown == nil || t.markdownSourceView {
-		return nil
-	}
-	source := t.markdown.after
-	if before {
-		source = t.markdown.before
-	}
+	source := t.formattedMarkdownSource(before)
 	if source == nil || line <= 0 || line > len(source.lines) {
 		return nil
 	}
@@ -155,12 +149,12 @@ func (t *FileTab) markdownWrapRows(line int, before bool, content string, width 
 		}
 		return rows
 	}
-	return t.markdownParsedLine(line, before).wrapRows(content, width, 0)
+	return t.markdownParsedLine(line, before).wrapRows(content, t.markdownCodeWrapWidth(line, before, width), 0)
 }
 
 func (t *FileTab) markdownHanging(line int, before bool, row, width int) int {
 	if row == 0 {
 		return 0
 	}
-	return t.markdownParsedLine(line, before).continuationWidth(width)
+	return t.markdownParsedLine(line, before).continuationWidth(t.markdownCodeWrapWidth(line, before, width))
 }

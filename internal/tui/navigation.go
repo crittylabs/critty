@@ -2,16 +2,109 @@ package tui
 
 import (
 	"sort"
+	"strings"
 
+	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/form"
 )
 
-// selectionRange returns the ordered start/end of the current selection.
+type blockLineSelection struct {
+	doc               *document.Document
+	line, first, last int
+	mark              *markdownMark
+	source            *markdownSource
+}
+
+func (m *AppModel) selectSourceBlock() bool {
+	t := m.tab()
+	if m.focused != contentPane || t.doc == nil || t.isBinary || t.cursorOnAnnotation || t.cursorOnForm {
+		return false
+	}
+	var selection blockLineSelection
+	if t.isMarkdown {
+		selection = t.markdownBlockSelection()
+	} else {
+		selection = t.paragraphSelection()
+	}
+	if selection.line == 0 {
+		return false
+	}
+	t.selecting, t.selectSide = true, t.cursorSide
+	t.selectAnchor = selection.first
+	t.blockSelection = selection
+	m.rebuildContent()
+	return true
+}
+
+func (t *FileTab) paragraphSelection() blockLineSelection {
+	hasText := func(line int) bool {
+		return t.doc.HasLine(line) && strings.TrimSpace(t.doc.LineAt(line)) != ""
+	}
+	if t.cursorSide == "old" {
+		before := t.beforeSourceLines()
+		hasText = func(line int) bool { return strings.TrimSpace(before[line]) != "" }
+	}
+	line := t.cursorLine
+	if !hasText(line) {
+		return blockLineSelection{}
+	}
+	first, last := line, line
+	for hasText(first - 1) {
+		first--
+	}
+	for hasText(last + 1) {
+		last++
+	}
+	return blockLineSelection{doc: t.doc, line: line, first: first, last: last}
+}
+
+// A review comment can anchor only one contiguous source range.
+func (s blockLineSelection) rangeAtCursor() (int, int) {
+	if s.mark == nil || !s.mark.list {
+		return s.first, s.last
+	}
+	first, last := s.line-1, s.line-1
+	for s.mark.contains(s.source, first-1) {
+		first--
+	}
+	for s.mark.contains(s.source, last+1) {
+		last++
+	}
+	return first + 1, last + 1
+}
+
+func (t *FileTab) syncBlockSelection() {
+	s := t.blockSelection
+	if s.line == 0 {
+		return
+	}
+	switch {
+	case !t.selecting:
+		// The caller already ended line selection.
+	case t.selectSide != t.cursorSide || s.doc != t.doc ||
+		(s.source != nil && s.source != t.formattedMarkdownSource(t.selectSide == "old")):
+		t.selecting = false
+	case t.cursorLine != s.line:
+		start, end := s.rangeAtCursor()
+		t.selectAnchor = start
+		if t.cursorLine < s.line {
+			t.selectAnchor = end
+		}
+	default:
+		return
+	}
+	t.blockSelection = blockLineSelection{}
+}
+
+// selectionRange returns the contiguous range containing the selection cursor.
 // If not selecting, returns cursorLine, cursorLine.
 func (m *AppModel) selectionRange() (int, int) {
 	t := m.tab()
 	if !t.selecting {
 		return t.cursorLine, t.cursorLine
+	}
+	if t.blockSelection.line > 0 {
+		return t.blockSelection.rangeAtCursor()
 	}
 	start, end := t.selectAnchor, t.cursorLine
 	if start > end {
@@ -36,6 +129,20 @@ func (m *AppModel) selectionRange() (int, int) {
 		}
 	}
 	return start, end
+}
+
+func (m *AppModel) selectedLineAt() func(int, string) bool {
+	t := m.tab()
+	side := t.selectSide
+	if s := t.blockSelection; t.selecting && s.mark != nil {
+		return func(line int, targetSide string) bool {
+			return targetSide == side && s.mark.contains(s.source, line-1)
+		}
+	}
+	start, end := m.selectionRange()
+	return func(line int, targetSide string) bool {
+		return t.selecting && targetSide == side && line >= start && line <= end
+	}
 }
 
 func (m *AppModel) selectionSide() string {

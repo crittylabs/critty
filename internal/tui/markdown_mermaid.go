@@ -20,38 +20,46 @@ const (
 
 type fenceBounds struct{ start, end int }
 
+var markdownFenceBounds = parser.NewContextKey()
+
 // Retain positions from Goldmark's own fence parser, including whether a
 // closing fence was consumed before a surrounding quote or list ended.
-type previewFenceParser struct {
-	parser.BlockParser
-	bounds map[ast.Node]fenceBounds
-}
+type locatedFenceParser struct{ parser.BlockParser }
 
-func (p *previewFenceParser) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
+func (p locatedFenceParser) Open(parent ast.Node, reader text.Reader, pc parser.Context) (ast.Node, parser.State) {
 	_, segment := reader.PeekLine()
-	start := segment.Start + pc.BlockOffset()
+	start := segment.Start + max(0, pc.BlockOffset()-segment.Padding)
 	node, state := p.BlockParser.Open(parent, reader, pc)
 	if node != nil {
-		p.bounds[node] = fenceBounds{start: start}
+		bounds, _ := pc.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
+		if bounds == nil {
+			bounds = make(map[ast.Node]fenceBounds)
+			pc.Set(markdownFenceBounds, bounds)
+		}
+		bounds[node] = fenceBounds{start: start}
 	}
 	return node, state
 }
 
-func (p *previewFenceParser) Continue(node ast.Node, reader text.Reader, pc parser.Context) parser.State {
-	line, segment := reader.PeekLine()
+func (p locatedFenceParser) Continue(node ast.Node, reader text.Reader, pc parser.Context) parser.State {
+	_, segment := reader.PeekLine()
 	state := p.BlockParser.Continue(node, reader, pc)
 	if state&parser.Close != 0 {
-		bounds := p.bounds[node]
-		bounds.end = segment.Start + len(strings.TrimRight(string(line), "\r\n"))
-		p.bounds[node] = bounds
+		fences := pc.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
+		bounds := fences[node]
+		source := reader.Source()
+		bounds.end = segment.Start + len(strings.TrimRight(string(source[segment.Start:segment.Stop]), "\r\n"))
+		fences[node] = bounds
 	}
 	return state
 }
 
 func markdownMermaidRefs(source string) []markdownImage {
 	data := []byte(source)
-	fences := &previewFenceParser{BlockParser: parser.NewFencedCodeBlockParser(), bounds: make(map[ast.Node]fenceBounds)}
-	root := parser.New(parser.WithBlockParsers(util.Prioritized[parser.BlockParser](fences, 699))).Parse(data)
+	context := parser.NewContext()
+	fenceParser := locatedFenceParser{parser.NewFencedCodeBlockParser()}
+	root := parser.New(parser.WithBlockParsers(util.Prioritized[parser.BlockParser](fenceParser, 699))).Parse(data, parser.WithContext(context))
+	fences, _ := context.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
 	var refs []markdownImage
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -69,7 +77,7 @@ func markdownMermaidRefs(source string) []markdownImage {
 		if len(segments) == 0 {
 			return ast.WalkSkipChildren, nil
 		}
-		bounds := fences.bounds[block]
+		bounds := fences[block]
 		start, end := bounds.start, bounds.end
 		if end <= start || end > len(source) {
 			return ast.WalkSkipChildren, nil

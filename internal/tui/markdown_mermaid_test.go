@@ -94,6 +94,17 @@ func TestMermaidDisplayCopyAndToggle(t *testing.T) {
 		t.Fatalf("copy=%q", got)
 	}
 	app.textSelection = contentTextSelection{}
+	app.tab().cursorLine = 5
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'h', Mod: tea.ModAlt})
+	if got := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(got, "flowchart") || strings.ContainsRune(got, kitty.Placeholder) {
+		t.Fatalf("marked fence did not show its source: %q", got)
+	}
+	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'w', Mod: tea.ModAlt})
+	assertCopiedText(t, app, cmd, "```mermaid\nflowchart LR\n A-->B\n```")
+	app = pressKey(app, tea.KeyEscape)
+	if got := ansi.Strip(app.contentViewport.GetContent()); strings.Contains(got, "flowchart") || !app.tab().previewLineHidden(3, false) {
+		t.Fatalf("diagram preview did not return to its layout after copying: %q", got)
+	}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'I', Text: "I"})
 	if got := ansi.Strip(app.contentViewport.GetContent()); !app.images.hidden || !strings.Contains(got, "flowchart") || strings.ContainsRune(got, kitty.Placeholder) {
 		t.Fatalf("hidden=%t source=%q", app.images.hidden, got)

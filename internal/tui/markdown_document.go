@@ -19,7 +19,9 @@ import (
 )
 
 var (
-	markdownBlockParser  = parser.New(parser.WithExtensions(extension.TableParser), parser.WithBlockParsers(util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)))
+	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser), parser.WithBlockParsers(
+		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
+		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)))
 	markdownInlineParser = paragraphParser()
 )
 
@@ -89,6 +91,8 @@ type markdownLine struct {
 	previewScroll *horizontalBlockViewport
 
 	markdownSuggestion bool
+	mark, listItem     *markdownMark
+	copyCode           string
 	// plainRender caches the rendering without word-diff segments, and
 	// inlineRender the one for the segments it was last rendered with.
 	plainRender, inlineRender markdownRender
@@ -171,9 +175,19 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	lineAt := func(offset int) int {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
-	var visit func(ast.Node)
-	visit = func(n ast.Node) {
+	fences, _ := context.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
+	var visit func(ast.Node, *markdownMark)
+	visit = func(n ast.Node, item *markdownMark) {
+		var currentItem *markdownMark
+		mark := func(first, last int, ownMark bool) {
+			m.markMarkdownRows(start+first, start+last, item, ownMark)
+		}
 		switch n.(type) {
+		case *ast.ListItem:
+			row := start + lineAt(n.Pos())
+			currentItem = &markdownMark{first: row, last: row, list: true}
+			item = currentItem
+			m.lines[row].listItem = item
 		case *extast.TableHeader, *extast.TableRow:
 			m.lines[start+lineAt(n.Pos())].tableRow = true
 		case *ast.Paragraph, *ast.Heading, *extast.TableCell:
@@ -188,11 +202,23 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			segments := n.(ast.BlockNode).Source()
 			if len(segments) == 0 {
 				if isHeading {
-					m.lines[start+lineAt(heading.Pos())].headingLevel = heading.Level
+					row := lineAt(heading.Pos())
+					m.lines[start+row].headingLevel = heading.Level
+					mark(row, row, true)
 				}
 				return
 			}
 			first, last := lineAt(segments[0].Start), lineAt(segments[len(segments)-1].Stop-1)
+			switch {
+			case isHeading:
+				headingLast := last
+				if heading.HeadingKind == ast.HeadingKindSetext {
+					headingLast = min(last+1, len(offsets)-1)
+				}
+				mark(first, headingLast, true)
+			case n.Kind() == ast.KindParagraph:
+				mark(first, last, false)
+			}
 			// A patch edge may cut through a paragraph or a surrounding block.
 			// Do not invent an opening/closing context outside the supplied text.
 			if incomplete && (first == 0 && start > 0 || last == len(offsets)-1) {
@@ -205,8 +231,14 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			}
 			if _, cell := n.(*extast.TableCell); cell {
 				m.lines[start+first].cells = append(m.lines[start+first].cells, [2]int{segments[0].Start - offsets[first], segments[len(segments)-1].Stop - offsets[first]})
+				if n.PreviousSibling() == nil {
+					mark(first, first, false)
+				}
 				if _, header := n.Parent().(*extast.TableHeader); header && first+1 < len(offsets) {
 					m.lines[start+first+1].tableSep = true
+					if n.PreviousSibling() == nil {
+						mark(first+1, first+1, false)
+					}
 				}
 			}
 			m.parseBlock(data, segments, offsets, start, edits, lineAt)
@@ -220,11 +252,16 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 					m.styleCodeFence(*fence, info)
 					m.markCodeRows(fence.start, fence.end)
 				}
+				bounds := fences[block]
+				if !incomplete || bounds.end > 0 {
+					m.markMarkdownCode(block, data, bounds, start, lineAt, item)
+				}
 				m.highlightCodeBlock(block, data, base, info)
 			} else if block.CodeBlockKind == ast.CodeBlockKindIndented && !incomplete {
 				segments := block.Value.Segments()
 				if len(segments) > 0 {
 					m.markCodeRows(base+segments[0].Start, base+segments[len(segments)-1].Stop)
+					m.markMarkdownCode(block, data, fenceBounds{}, start, lineAt, item)
 				}
 			}
 			return
@@ -234,6 +271,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				return
 			}
 			first, last := lineAt(segments[0].Start), lineAt(segments[len(segments)-1].Stop-1)
+			mark(first, last, false)
 			if incomplete && (first == 0 && start > 0 || last == len(offsets)-1) {
 				return
 			}
@@ -242,6 +280,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			return
 		case *ast.ThematicBreak:
 			row := lineAt(n.Pos())
+			mark(row, row, true)
 			if incomplete && (row == 0 && start > 0 || row == len(offsets)-1) {
 				return
 			}
@@ -250,10 +289,13 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			line.ruleStart = max(0, n.Pos()-offsets[row])
 		}
 		for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-			visit(child)
+			visit(child, item)
+		}
+		if currentItem != nil {
+			m.fillListMarkGaps(currentItem)
 		}
 	}
-	visit(root)
+	visit(root, nil)
 	for i, replacements := range edits {
 		if len(replacements) == 0 {
 			continue

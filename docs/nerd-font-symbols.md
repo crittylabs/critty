@@ -73,6 +73,7 @@ The plain header uses spacing and background colors to separate sections.  The w
 | Go forward | ` Forward` | `Forward` | `U+EA9C` |
 | Save edits | ` Save` | `Save` | `U+EB4B` |
 | Copy selection | ` Copy text` | `Copy text` | `U+EBCC` |
+| Copy the contents of a Markdown fence | `` | `Copy` | `U+EBCC` |
 | Jump to a location | ` Go` | `Go` | `U+EA94` |
 | Open in an editor | ` Open` | `Open` | `U+EA73` |
 | Open in an external application | ` Open` | `Open` | `U+EB14` |

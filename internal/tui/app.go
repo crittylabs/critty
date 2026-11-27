@@ -271,6 +271,7 @@ type renderedContentLayout struct {
 	textSpans        []contentTextSpan
 	columns          []diffMouseRow
 	formControls     []formControl
+	codeCopyButtons  []codeCopyButton
 	rows             []contentMouseTarget
 	lineRanges       map[int]renderedRange
 	oldRanges        map[int]renderedRange
@@ -1208,6 +1209,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // handleReviewKey handles a key outside dialogs and search mode.
 func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	t := m.tab()
+	if msg.String() == "alt+h" && m.selectSourceBlock() {
+		return m, nil
+	}
 	switch msg.String() {
 	case "alt+up", "alt+down", "alt+left", "alt+b", "alt+right", "alt+f":
 		if m.focused == contentPane && !t.selecting && !t.cursorOnAnnotation && t.cursorSide == "" && m.moveRank(t.cursorLine, msg.String()) {
@@ -1376,6 +1380,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				t.selecting = true
 				t.selectAnchor = t.cursorLine
 				t.selectSide = t.cursorSide
+				t.blockSelection = blockLineSelection{}
 				t.cursorOnAnnotation = false
 				t.cursorAnnoIdx = 0
 			}
@@ -3683,6 +3688,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			return m, m.copySelectedText()
 		}
 	}
+	if m.modal == noModal {
+		if cmd := m.clickCodeCopyButton(mouse); cmd != nil {
+			return m, cmd
+		}
+	}
 	if m.modal == noModal && m.textSelection.active {
 		m.clearTextSelection()
 	}
@@ -4181,11 +4191,8 @@ func (m *AppModel) commentAddAt(x, y int) (lineRef, bool) {
 	if !ok || target.line == 0 || target.annotation || target.passive || target.endOfFile {
 		return lineRef{}, false
 	}
-	if t.selecting {
-		start, end := m.selectionRange()
-		if target.side != t.selectSide || target.line < start || target.line > end {
-			return lineRef{}, false
-		}
+	if t.selecting && !m.selectedLineAt()(target.line, target.side) {
+		return lineRef{}, false
 	}
 	return lineRef{line: target.line, side: target.side}, true
 }
@@ -4195,6 +4202,9 @@ func (m *AppModel) openCommentFromGutter(ref lineRef) {
 	if !t.selecting {
 		t.cursorLine, t.cursorSide, t.cursorAnnoIdx = ref.line, ref.side, 0
 		t.cursorOnAnnotation, t.cursorOnForm = false, false
+	} else if t.blockSelection.mark != nil {
+		t.cursorLine = ref.line
+		t.blockSelection.line = ref.line
 	}
 	m.focused = contentPane
 	m.openLineComment()
@@ -4298,6 +4308,7 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) {
 				return
 			}
 			t.selectAnchor, t.selectSide = drag.ref.line, drag.ref.side
+			t.blockSelection = blockLineSelection{}
 			drag.started = true
 		}
 		m.focused = contentPane
@@ -4742,8 +4753,15 @@ func (m AppModel) renderFooterHints() string {
 			}
 		}
 	} else if t.selecting {
+		commentAction := "comment selection"
+		if s := t.blockSelection; s.mark != nil && s.mark.list {
+			start, end := s.rangeAtCursor()
+			if start != s.first || end != s.last {
+				commentAction = "comment current range"
+			}
+		}
 		items = []string{
-			k("enter", "comment selection"),
+			k("enter", commentAction),
 			k("esc", "cancel"),
 			k("v", "toggle select"),
 		}
@@ -4955,7 +4973,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 			{keys: "o/M-o · click", desc: "follow a link or open an image; local files stay in the viewer"},
 			{keys: "M-←/M-→ · M-b/M-f · Back/Forward", desc: "restore previous/next document and reading position (up to 64 visits)"},
 			{keys: "/ ? · C-s/C-r", desc: "search forward / backward"},
-			{keys: "v/C-SPC/C-@ · esc", desc: "toggle line selection / cancel"},
+			{keys: "v/C-SPC/C-@ · M-h · esc", desc: "select lines / select paragraph or block / cancel"},
 			{keys: "M-w/Y", desc: "copy selected text, current line, or selected lines"},
 			{keys: "@", desc: "copy file/line reference"},
 			{keys: "#", desc: "toggle line numbers (all files)"},
@@ -5041,6 +5059,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "enter (comment)", desc: "unfold a folded thread; otherwise open its comment window"},
 		{keys: "←/→,h/l (comment)", desc: "fold/unfold first; otherwise scroll the table or switch diff sides with arrow keys"},
 		{keys: "drag text · M-w/Y · esc", desc: "select text · copy to kill ring and system clipboard · cancel"},
+		{keys: "M-h · click Copy (Markdown)", desc: "select paragraph or block · copy fence contents"},
 		{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll the cursor's table or block formula with keys, or the block under the pointer with the wheel or edge buttons; long table cells wrap at 40 columns"},
 		{keys: "V", desc: "toggle reading view: hide sidebar and reduce all comments to bubble markers; leaving restores the previous expansion setting"},
 		{keys: "O", desc: "reset individual folds and toggle all comments open / default (resolved folded); in View, leave View and open all comments"},

@@ -21,6 +21,9 @@ func (m *AppModel) copyFocusedContent() tea.Cmd {
 	}
 	first, last := m.selectionRange()
 	t := m.tab()
+	if s := t.blockSelection; t.selecting && s.mark != nil {
+		return tea.Batch(m.copyText(s.mark.text(s.source)), m.flashNotice(copiedTextNotice))
+	}
 	var oldLines map[int]string
 	if m.selectionSide() == "old" {
 		oldLines = t.beforeSourceLines()

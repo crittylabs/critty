@@ -108,8 +108,7 @@ func (m *AppModel) rebuildContent() {
 
 	comments := commentGutterLines(t)
 
-	selStart, selEnd := m.selectionRange()
-	selSide := m.selectionSide()
+	selectedLine := m.selectedLineAt()
 	showCursor := m.focused == contentPane && !t.cursorOnAnnotation
 
 	// Determine which lines to highlight from the selected annotation.
@@ -232,7 +231,7 @@ func (m *AppModel) rebuildContent() {
 		for di, del := range dels {
 			target := contentMouseTarget{line: del.OldLineNum, side: "old"}
 			isCursor := t.cursorSide == "old" && del.OldLineNum == t.cursorLine
-			isSelected := t.selecting && selSide == "old" && del.OldLineNum >= selStart && del.OldLineNum <= selEnd
+			isSelected := selectedLine(del.OldLineNum, "old")
 			isSidebarHighlight := sidebarHighlightSide == "old" && del.OldLineNum >= sidebarHighlightStart && del.OldLineNum <= sidebarHighlightEnd
 			isSidebarHighlight = isSidebarHighlight && !isSelected && !(showCursor && isCursor)
 
@@ -299,7 +298,7 @@ func (m *AppModel) rebuildContent() {
 		}
 
 		isCursor := t.cursorSide == "" && lineNum == t.cursorLine
-		isSelected := t.selecting && selSide == "" && lineNum >= selStart && lineNum <= selEnd
+		isSelected := selectedLine(lineNum, "")
 		isSidebarHighlight := sidebarHighlightSide == "" && sidebarHighlightStart > 0 && lineNum >= sidebarHighlightStart && lineNum <= sidebarHighlightEnd
 		focus := sourceLineBackground(showCursor && isCursor, isSelected)
 		isSidebarHighlight = isSidebarHighlight && focus == nil
@@ -488,7 +487,7 @@ func (m *AppModel) rebuildContent() {
 
 			// Styling only adds escape sequences, so a line that fits needs
 			// no wrapping pass and its plain text is already known.
-			if width <= textWidth && !strings.ContainsRune(displayLine, '\n') {
+			if width <= t.markdownCodeWrapWidth(lineNum, false, textWidth) && !strings.ContainsRune(displayLine, '\n') {
 				if decorate != nil {
 					plain = ""
 				}

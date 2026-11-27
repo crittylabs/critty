@@ -55,9 +55,10 @@ type FileTab struct {
 	commentOffset         int
 
 	// Visual selection mode
-	selecting    bool
-	selectAnchor int
-	selectSide   string
+	selecting      bool
+	selectAnchor   int
+	selectSide     string
+	blockSelection blockLineSelection
 
 	// Sidebar annotation list and cursor
 	sidebarItems  []sidebarItem

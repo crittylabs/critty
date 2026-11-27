@@ -30,6 +30,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	content = m.decorateTextSelection(content)
 	content = m.highlightSourceRows(content, layout)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
+	content = m.decorateCodeCopyButtons(content, width)
 	m.contentViewport.SetContent(content)
 }
 
@@ -39,8 +40,7 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 	if !showCursor && !t.selecting {
 		return nil
 	}
-	start, end := m.selectionRange()
-	side := m.selectionSide()
+	selectedLine := m.selectedLineAt()
 	reverse := lipgloss.NewStyle().Reverse(true)
 	return func(target contentMouseTarget) (*lipgloss.Style, bool) {
 		if target.line <= 0 || target.annotation || target.passive {
@@ -53,7 +53,7 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 			}
 			return nil, false
 		}
-		selected := t.selecting && target.side == side && target.line >= start && target.line <= end
+		selected := selectedLine(target.line, target.side)
 		return sourceLineBackground(current, selected), selected
 	}
 }
@@ -464,6 +464,7 @@ func (t *FileTab) previewLineHidden(line int, before bool) bool {
 func (m *AppModel) prepareRenderedDisplay() {
 	t := m.tab()
 	t.ensureMarkdownCache()
+	t.syncBlockSelection()
 	if t.markdown == nil {
 		return
 	}

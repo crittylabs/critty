@@ -575,20 +575,17 @@ func (l *renderedContentLayout) addCellSpan(row, left, column int, cell diffCell
 // diffGutter holds the gutter renderings and annotation counts shared by every
 // cell of one diff rebuild.
 type diffGutter struct {
-	markers  gutterMarkers
-	comments map[lineRef]commentGutterLine
-	selStart int
-	selEnd   int
-	selSide  string
-	hlStart  int
-	hlEnd    int
-	hlSide   string
+	markers      gutterMarkers
+	comments     map[lineRef]commentGutterLine
+	selectedLine func(int, string) bool
+	hlStart      int
+	hlEnd        int
+	hlSide       string
 }
 
 func (m *AppModel) diffGutter(t *FileTab) diffGutter {
 	g := diffGutter{markers: renderGutterMarkers(), comments: commentGutterLines(t)}
-	g.selStart, g.selEnd = m.selectionRange()
-	g.selSide = m.selectionSide()
+	g.selectedLine = m.selectedLineAt()
 	g.hlStart, g.hlEnd, g.hlSide = m.highlightedCommentLines()
 	return g
 }
@@ -605,7 +602,7 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 	if passive {
 		n = line.oldLine
 	}
-	selected := !passive && t.selecting && gutter.selSide == ref.side && ref.line >= gutter.selStart && ref.line <= gutter.selEnd
+	selected := !passive && gutter.selectedLine(ref.line, ref.side)
 	highlighted := gutter.hlSide == ref.side && gutter.hlStart > 0 && ref.line >= gutter.hlStart && ref.line <= gutter.hlEnd
 	cursor := !passive && t.cursorLine == ref.line && t.cursorSide == ref.side
 	highlighted = highlighted && !selected && !(cursor && m.focused == contentPane && !t.cursorOnAnnotation)
@@ -649,7 +646,7 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 			content = inlineDiffBackground(diffChangedLineBg, content)
 		}
 		rows = t.markdownWrapRows(sourceLine, oldSide, content, textWidth, decorate)
-		if measured && decorate == nil && contentWidth <= textWidth {
+		if measured && decorate == nil && len(rows) == 1 && contentWidth <= textWidth {
 			plain, plainWidth = contentPlain, contentWidth
 		}
 	} else if ref.side == "old" {
