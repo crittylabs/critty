@@ -220,7 +220,7 @@ func TestViewedFilesAreSkippedByReviewNavigation(t *testing.T) {
 	app.icons = icons.Nerd
 	button, _ := app.viewedButton()
 	app = clickMouse(app, button.left, button.top)
-	if !app.isViewed("first.txt") || app.tab().path != "first.txt" || app.viewedAdvance == nil {
+	if !app.isViewed("first.txt") || app.tab().path != "first.txt" || app.checkboxFollowup == nil {
 		t.Fatal("marking from content did not wait on the checked file")
 	}
 	_, label := app.viewedButton()
@@ -228,14 +228,14 @@ func TestViewedFilesAreSkippedByReviewNavigation(t *testing.T) {
 		!sameColor(sourceWordStyle(t, label, "Viewed").Fg, viewedColor()) {
 		t.Fatalf("marked button is not blue with the Nerd Font checkbox: %q", label)
 	}
-	advance := app.viewedAdvance
+	advance := app.checkboxFollowup
 	app = clickMouse(app, button.left, button.top)
 	app, _ = updateApp(app, advance)
 	if app.isViewed("first.txt") || app.tab().path != "first.txt" {
 		t.Fatal("unchecking before the advance should cancel it")
 	}
 	app = clickMouse(app, button.left, button.top)
-	app, _ = updateApp(app, app.viewedAdvance)
+	app, _ = updateApp(app, app.checkboxFollowup)
 	if !app.isViewed("first.txt") || app.tab().path != "middle.txt" {
 		t.Fatalf("marking from content did not advance to the next unviewed file: %q", app.tab().path)
 	}
@@ -249,10 +249,10 @@ func TestViewedFilesAreSkippedByReviewNavigation(t *testing.T) {
 		t.Fatal("could not focus Viewed")
 	}
 	app = pressKey(app, tea.KeyEnter)
-	if app.viewedAdvance == nil || app.tab().path != "first.txt" {
+	if app.checkboxFollowup == nil || app.tab().path != "first.txt" {
 		t.Fatal("keyboard activation skipped the checked button")
 	}
-	app, _ = updateApp(app, app.viewedAdvance)
+	app, _ = updateApp(app, app.checkboxFollowup)
 	if !app.isViewed("first.txt") || app.tab().path != "middle.txt" {
 		t.Fatal("keyboard activation did not advance to the next unviewed file")
 	}

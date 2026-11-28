@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
-	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -161,24 +160,14 @@ func (m *AppModel) toggleViewedFromContent() tea.Cmd {
 	wasViewed := m.isViewed(path)
 	cmd := m.toggleViewed(m.tab())
 	if !wasViewed && m.isViewed(path) {
-		advance := &viewedAdvanceMsg{path: path}
-		m.viewedAdvance = advance
-		return tea.Tick(400*time.Millisecond, func(time.Time) tea.Msg { return advance })
+		m.afterCheckbox(func(app *AppModel) tea.Cmd {
+			if app.focused == contentPane && app.isViewed(path) {
+				return app.nextUnviewed()
+			}
+			return nil
+		})
 	}
 	return cmd
-}
-
-type viewedAdvanceMsg struct{ path string }
-
-func (m *AppModel) advanceAfterViewed(msg *viewedAdvanceMsg) tea.Cmd {
-	if m.viewedAdvance != msg {
-		return nil
-	}
-	m.viewedAdvance = nil
-	if m.modal != noModal || m.focused != contentPane || len(m.tabs) == 0 || m.tab().path != msg.path || !m.isViewed(msg.path) {
-		return nil
-	}
-	return m.nextUnviewed()
 }
 
 func viewedBackground(active bool) color.Color {

@@ -974,6 +974,10 @@ func TestResolveKeysStayOrAdvance(t *testing.T) {
 	if !app.tabs[0].state.Comments[0].Resolved {
 		t.Fatal("R did not resolve first-a")
 	}
+	if app.selectedCommentID() != "first-a" || app.checkboxFollowup == nil {
+		t.Fatal("R moved before displaying the checked thread")
+	}
+	app = finishCheckboxFeedback(app)
 	if got := app.selectedCommentID(); got != "first-b" {
 		t.Fatalf("R selected %q, want the next unresolved thread first-b", got)
 	}

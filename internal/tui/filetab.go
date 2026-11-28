@@ -138,7 +138,7 @@ func (m *AppModel) activateTab(index int) bool {
 	m.saveTabViewport()
 	m.activeTab = index
 	m.viewedFocused = false
-	m.viewedAdvance = nil
+	m.checkboxFollowup = nil
 	if m.readOnly {
 		m.browsing.request++
 	}

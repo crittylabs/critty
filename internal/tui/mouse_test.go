@@ -426,6 +426,12 @@ func TestMouseClickTogglesCommentResolution(t *testing.T) {
 								t.Fatalf("comments = %+v, want resolved=%t", comments, wantResolved)
 							}
 						}
+						if wantResolved {
+							if app.checkboxFollowup == nil || !strings.Contains(ansi.Strip(app.View().Content), "☑︎ Resolved") {
+								t.Fatal("mouse resolution did not keep the checked header visible before folding")
+							}
+							app = finishCheckboxFeedback(app)
+						}
 						if app.modal != noModal {
 							t.Fatalf("resolve click opened modal %v", app.modal)
 						}

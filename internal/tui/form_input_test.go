@@ -134,23 +134,30 @@ func TestAttachedPathInputs(t *testing.T) {
 		"- [ ] Project <!-- form: id=where value=project type=directory default='/project' -->\n"+
 		"- [ ] Copy <!-- form: id=copy checkbox type=file default='/copy.md' -->\n")
 	app.toggleForm(1)
+	app = finishCheckboxFeedback(app)
 	if app.modalTextarea.Value() != "/notes" {
 		t.Fatal("radio did not open its suggested path")
 	}
 	app.modalTextarea.SetValue("/custom notes")
 	editorControl(&app, 's')
 	app.toggleForm(2)
+	app = finishCheckboxFeedback(app)
 	if app.modalTextarea.Value() != "/project" {
 		t.Fatal("radio shared a path with another option")
 	}
 	app = pressKey(app, tea.KeyEscape)
 	app.toggleForm(1)
+	app = finishCheckboxFeedback(app)
 	if app.modalTextarea.Value() != "/custom notes" {
 		t.Fatal("radio lost its saved path")
 	}
 	app = pressKey(app, tea.KeyEscape)
 	app.tab().cursorLine = 3
 	app = pressKey(app, tea.KeySpace)
+	if app.modal != noModal || app.checkboxFollowup == nil || app.forms.Documents[0].Answers["copy"].Value != true {
+		t.Fatal("checkbox did not show its selected state before opening the input")
+	}
+	app = finishCheckboxFeedback(app)
 	if app.modal != formTextModal || app.modalTextarea.Value() != "/copy.md" {
 		t.Fatal("checkbox did not open its associated input")
 	}
@@ -168,6 +175,7 @@ func TestAttachedPathInputs(t *testing.T) {
 	}
 	app.tab().cursorLine = 3
 	app = pressKey(app, tea.KeySpace)
+	app = finishCheckboxFeedback(app)
 	if app.modalTextarea.Value() != "/custom copy.md" {
 		t.Fatal("checkbox lost its associated input")
 	}

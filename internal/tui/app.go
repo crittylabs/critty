@@ -192,7 +192,7 @@ type AppModel struct {
 	story             storySidebar
 	fileTree          fileTree
 	viewedFocused     bool
-	viewedAdvance     *viewedAdvanceMsg
+	checkboxFollowup  *checkboxFollowup
 	outline           documentOutline
 	modalTextarea     textarea.Model
 	clipboardID       uint64
@@ -706,7 +706,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(cmd, reloadCmd, app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox())
 	case *AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
@@ -714,7 +714,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(cmd, reloadCmd, app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox())
 	}
 	return model, cmd
@@ -850,8 +850,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case noticeExpiredMsg:
 		m.expireNotice(msg)
 		return m, nil
-	case *viewedAdvanceMsg:
-		cmd := m.advanceAfterViewed(msg)
+	case *checkboxFollowup:
+		cmd := m.finishCheckboxFeedback(msg)
 		return m, cmd
 	case externalOpenMsg:
 		m.locationError = msg.status
@@ -1132,7 +1132,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	m.viewedAdvance = nil
+	m.checkboxFollowup = nil
 	if m.err != nil {
 		if m.finishSaveFailed && (msg.String() == "enter" || msg.String() == "y") {
 			return m.doFinish()
@@ -2015,80 +2015,101 @@ func (m *AppModel) modalDelete(targetIndex int) {
 	m.deleteFromThread(m.activeTab, id, target.replyID)
 }
 
-// toggleResolve flips a comment's resolution state, stamping ResolvedRound
-// with the current round on resolve (mirroring crit's reply semantics).
-// toggleResolve flips the resolution of thread id.  With advance, resolving
-// moves on to the next unresolved thread across files, or returns focus to
-// the source when none remain; otherwise the cursor stays where it is.
 // toggleResolve flips the resolution of thread id in place.
 func (m *AppModel) toggleResolve(id string) {
 	m.resolveThread(id, false)
 }
 
 // resolveNext resolves thread id if it is open, keeps it resolved otherwise,
-// and moves on to the next unresolved thread across files, or returns focus
-// to the source when none remain.
+// and moves on to the next unresolved item or Submit.
 func (m *AppModel) resolveNext(id string) {
 	m.resolveThread(id, true)
 }
 
-func (m *AppModel) resolveThread(id string, advance bool) {
+func (m *AppModel) resolveThread(id string, advance bool) bool {
 	t := m.tab()
 	if t.state == nil {
-		return
+		return false
 	}
 	round := 0
 	if m.session != nil {
 		round = m.session.CJ.ReviewRound
 	}
-	nextTab, next, hasNext := m.adjacentComment(1, false)
-	found := false
 	for i := range t.state.Comments {
 		if t.state.Comments[i].ID != id {
 			continue
 		}
 		c := &t.state.Comments[i]
-		found = true
+		if c.Resolved && advance {
+			m.advanceResolvedThread()
+			return false
+		}
 		before := *c
-		defer func() {
-			if before.Resolved != c.Resolved {
-				m.recordReviewEdit(reviewEdit{kind: resolveEdit, path: t.path, comment: before, advance: advance})
-			}
-		}()
-		switch {
-		case c.Resolved && advance:
-			// Already resolved: leave it and just move on.
-		case c.Resolved:
+		if c.Resolved {
 			c.Resolved = false
 			c.ResolvedRound = 0
-			c.UpdatedAt = review.Now()
-		default:
+		} else {
 			c.Resolved = true
 			c.ResolvedRound = round
-			c.UpdatedAt = review.Now()
 			delete(t.expandedDrifted, id)
 			delete(t.foldedComments, id)
 		}
-		break
+		c.UpdatedAt = review.Now()
+		m.recordReviewEdit(reviewEdit{kind: resolveEdit, path: t.path, comment: before, advance: advance})
+		m.persist()
+		if m.err != nil {
+			return false
+		}
+		m.rebuildContent()
+		m.updateCommentSidebar()
+		if m.focused == commentPane && m.sidebarView == commentsView {
+			for j, item := range m.tab().sidebarItems {
+				if item.id == id {
+					m.tab().sidebarCursor = j
+					m.updateCommentSidebar()
+					m.scrollToSidebarCursor()
+					break
+				}
+			}
+		} else if !m.tab().cursorOnAnnotation {
+			m.scrollToCursor()
+		}
+		if advance {
+			m.afterCheckbox(func(app *AppModel) tea.Cmd {
+				if app.threadResolved(id) {
+					app.advanceResolvedThread()
+				}
+				return nil
+			})
+		}
+		return !before.Resolved
 	}
-	if advance && found {
-		m.releaseThreadFocus()
+	return false
+}
+
+func (m *AppModel) threadResolved(id string) bool {
+	if t := m.tab(); t.state != nil {
+		for _, c := range t.state.Comments {
+			if c.ID == id {
+				return c.Resolved
+			}
+		}
 	}
-	m.persist()
-	if advance && found && hasNext && (nextTab != m.activeTab || next.id != id) {
+	return false
+}
+
+func (m *AppModel) advanceResolvedThread() {
+	nextTab, next, hasNext := m.adjacentComment(1, false)
+	m.releaseThreadFocus()
+	if hasNext {
 		m.selectCommentTarget(nextTab, next, 1)
 		return
 	}
 	m.rebuildContent()
 	m.updateCommentSidebar()
-	if m.focused == contentPane && !t.cursorOnAnnotation {
-		m.scrollToCursor()
-	}
-	// No unresolved thread is left to advance to: move on to submitting.
-	if advance && found {
-		m.openFinishModal()
-		m.finishFromResolve = true
-	}
+	m.scrollToCursor()
+	m.openFinishModal()
+	m.finishFromResolve = true
 }
 
 // releaseThreadFocus returns focus to the source line under the cursor.
@@ -2102,27 +2123,20 @@ func (m *AppModel) releaseThreadFocus() {
 	}
 }
 
-// clickResolve toggles thread id from its header button.  Resolving releases
-// focus; reopening keeps the thread
-// focused so its history is visible again.
+// clickResolve leaves a newly resolved header visible before returning focus
+// to the source.  Reopening the thread keeps focus on its history.
 func (m *AppModel) clickResolve(id string) {
-	wasResolved := false
-	if t := m.tab(); t.state != nil {
-		for _, c := range t.state.Comments {
-			if c.ID == id {
-				wasResolved = c.Resolved
-				break
+	if m.resolveThread(id, false) {
+		m.afterCheckbox(func(app *AppModel) tea.Cmd {
+			if app.threadResolved(id) {
+				app.releaseThreadFocus()
+				app.rebuildContent()
+				app.updateCommentSidebar()
+				app.scrollToCursor()
 			}
-		}
+			return nil
+		})
 	}
-	m.toggleResolve(id)
-	if wasResolved {
-		return
-	}
-	m.releaseThreadFocus()
-	m.rebuildContent()
-	m.updateCommentSidebar()
-	m.scrollToCursor()
 }
 
 // resolveAll marks every comment thread resolved in the current round.
@@ -3710,7 +3724,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
-	m.viewedAdvance = nil
+	m.checkboxFollowup = nil
 	// Terminal mouse reports carry no click count, so a double-click that
 	// opens a dialog would let its second click activate the control newly
 	// placed beneath the pointer.  Ignore a click at the opening click's
@@ -4679,6 +4693,7 @@ func (m *AppModel) footerHelpRect() (mouseRect, bool) {
 }
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	m.checkboxFollowup = nil
 	if len(m.tabs) == 0 {
 		return m, nil
 	}

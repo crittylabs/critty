@@ -97,6 +97,13 @@ func pressKey(app AppModel, code rune) AppModel {
 	return app
 }
 
+func finishCheckboxFeedback(app AppModel) AppModel {
+	if app.checkboxFollowup != nil {
+		app, _ = updateApp(app, app.checkboxFollowup)
+	}
+	return app
+}
+
 func clickMouse(app AppModel, x, y int) AppModel {
 	return releaseMouse(pressMouse(app, x, y), x, y)
 }

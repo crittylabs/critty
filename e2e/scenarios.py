@@ -1425,7 +1425,16 @@ def scenarios() -> None:
         )
         resumed = Round("resume", ["sessions", "resume", stopped.session])
         assert resumed.comments()[0]["body"] == "Preserve this unfinished review."
-        resumed.keys("]", "R", "y")
+        resumed.keys("]", "R")
+        wait_until(
+            lambda: (
+                "Resolved" in (screen := resumed.screen())
+                and "Overall comment (optional)" not in screen
+            ),
+            "resolved thread is visible before the Submit dialog",
+        )
+        resumed.wait_screen("Overall comment (optional)", "Submit after resolution")
+        resumed.keys("y")
         resumed.completed(True)
         report("stop returns without approval; restart retains the saved comment")
 
@@ -1556,8 +1565,19 @@ def scenarios() -> None:
                 str(ROOT / "paths.json"),
             ],
         )
+
+        def wait_path_editor(kind: str, line: int) -> None:
+            wait_until(
+                lambda: (
+                    "Save" in (screen := paths.screen())
+                    and re.search(rf"\b{kind}\b", screen)
+                    and re.search(rf"[L] +{line}:\d+", screen)
+                ),
+                f"{kind} editor for line {line}",
+            )
+
         paths.keys("Space")
-        paths.wait_screen("File", "path editor")
+        wait_path_editor("File", 1)
         paths.wait_screen("File does not exist", "missing leaf notice")
         paths.keys("C-u")
         paths.text("missing/new.md")
@@ -1569,15 +1589,20 @@ def scenarios() -> None:
         paths.wait_screen("path dirs/report.md", "completed path with spaces")
         paths.keys("C-s")
         paths.keys("j", "Space")
-        paths.wait_screen("Directory", "radio directory input")
+        wait_path_editor("Directory", 2)
         paths.keys("C-u")
         paths.text("custom notes/")
-        paths.keys("C-s", "j", "Space", "C-s", "k", "Space")
+        paths.keys("C-s", "j", "Space")
+        wait_path_editor("Directory", 3)
+        paths.keys("C-s", "k", "Space")
+        wait_path_editor("Directory", 2)
         paths.wait_screen("custom notes/", "per-choice path draft")
         paths.keys("Escape")
         paths.keys("j", "j", "Space")
-        paths.wait_screen("File", "checkbox file input")
-        paths.keys("C-s", "Space", "j", "Space", "C-u")
+        wait_path_editor("File", 4)
+        paths.keys("C-s", "Space", "j", "Space")
+        wait_path_editor("File", 5)
+        paths.keys("C-u")
         paths.text("missing.md")
         paths.wait_screen("File does not exist", "existing input missing leaf")
         paths.keys("C-s")

@@ -256,6 +256,7 @@ func TestResolveFoldsCurrentRoundAndOpenAllRestoresBody(t *testing.T) {
 			app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Drifted: drifted, Body: "thread body"}}
 			app.selectComment(0, app.commentTargets(0)[0])
 			app.clickResolve("thread")
+			app = finishCheckboxFeedback(app)
 			if strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "thread body") {
 				t.Fatal("current-round resolved body did not fold")
 			}

@@ -370,7 +370,12 @@ func TestResolveThreadAdvancesToUnresolved(t *testing.T) {
 				app.updateCommentSidebar()
 			}
 			for _, want := range []string{"first-b", "last-file-a", "last-file-b", "last-a", "first-file", ""} {
+				previous := app.selectedCommentID()
 				app = pressKey(app, 'R')
+				if app.modal != noModal || app.selectedCommentID() != previous || app.checkboxFollowup == nil {
+					t.Fatalf("resolved thread %q did not remain visible until the follow-up", previous)
+				}
+				app = finishCheckboxFeedback(app)
 				targets := app.commentTargets(app.activeTab)
 				current := app.currentCommentTarget(targets)
 				if want == "" {
@@ -413,6 +418,10 @@ func TestResolveThreadReleasesFocus(t *testing.T) {
 			if !app.tab().state.Comments[0].Resolved {
 				t.Fatal("R did not resolve the thread")
 			}
+			if app.modal != noModal || !strings.Contains(ansi.Strip(app.View().Content), "Resolved") {
+				t.Fatal("the checked header did not appear before Submit")
+			}
+			app = finishCheckboxFeedback(app)
 			if app.focused != contentPane || app.tab().cursorOnAnnotation {
 				t.Fatal("resolved thread retained focus")
 			}

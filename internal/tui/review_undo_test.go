@@ -24,6 +24,7 @@ func TestResolveNextUndoReturnsToThreadAndRedoAdvances(t *testing.T) {
 	app.rebuildContent()
 	app.tab().cursorLine, app.tab().cursorOnAnnotation, app.tab().cursorAnnoIdx = 2, true, 0
 	app = pressKey(app, 'R')
+	app = finishCheckboxFeedback(app)
 	if c := commentByID(t, app, 0, "first-a"); !c.Resolved || app.tab().cursorAnnoIdx != 1 || !app.tab().cursorOnAnnotation {
 		t.Fatalf("R: resolved %v, cursor %d:%d on annotation %v", c.Resolved, app.tab().cursorLine, app.tab().cursorAnnoIdx, app.tab().cursorOnAnnotation)
 	}
@@ -32,6 +33,17 @@ func TestResolveNextUndoReturnsToThreadAndRedoAdvances(t *testing.T) {
 		t.Fatalf("undo: resolved %v, cursor %d:%d on annotation %v focused %v", c.Resolved, app.tab().cursorLine, app.tab().cursorAnnoIdx, app.tab().cursorOnAnnotation, app.focused)
 	}
 	app = pressAltKey(app, '_')
+	stale := app.checkboxFollowup
+	if stale == nil {
+		t.Fatal("redo did not keep the resolved thread visible")
+	}
+	app = ctrlKey(app, 'z')
+	app, _ = updateApp(app, stale)
+	if c := commentByID(t, app, 0, "first-a"); c.Resolved || app.selectedCommentID() != "first-a" {
+		t.Fatal("undo while feedback was visible did not cancel navigation")
+	}
+	app = pressAltKey(app, '_')
+	app = finishCheckboxFeedback(app)
 	if c := commentByID(t, app, 0, "first-a"); !c.Resolved || app.tab().cursorAnnoIdx != 1 {
 		t.Fatalf("redo: resolved %v, cursor %d:%d", c.Resolved, app.tab().cursorLine, app.tab().cursorAnnoIdx)
 	}
@@ -165,6 +177,7 @@ func TestResolveNextUndoLeavesFinishDialog(t *testing.T) {
 	app.tabs[0].state.Comments[0].Resolved = false
 	app.tab().cursorLine, app.tab().cursorOnAnnotation, app.tab().cursorAnnoIdx = 2, true, 0
 	app = pressKey(app, 'R')
+	app = finishCheckboxFeedback(app)
 	if app.modal != finishModal || !app.finishFromResolve {
 		t.Fatalf("R with no thread left opened modal %v (from resolve %v)", app.modal, app.finishFromResolve)
 	}

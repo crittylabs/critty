@@ -664,6 +664,10 @@ func TestFormTextAnswers(t *testing.T) {
 	}
 
 	app.toggleForm(2)
+	if app.modal != noModal || app.checkboxFollowup == nil || !strings.Contains(content(), "●  Other") {
+		t.Fatal("choice with text did not show selection before opening the editor")
+	}
+	app = finishCheckboxFeedback(app)
 	if app.modal != formTextModal || d.Answers["q"].Value != "other" {
 		t.Fatal("choice with text did not open the editor after selection")
 	}
@@ -673,6 +677,7 @@ func TestFormTextAnswers(t *testing.T) {
 		t.Fatalf("note shown for another choice: %+v", d.Answers["q"])
 	}
 	app.toggleForm(2)
+	app = finishCheckboxFeedback(app)
 	if app.modalTextarea.Value() != "Use exponential backoff" {
 		t.Fatalf("draft note not restored: %q", app.modalTextarea.Value())
 	}

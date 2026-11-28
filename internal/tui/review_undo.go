@@ -109,6 +109,9 @@ func (m *AppModel) redoReview() bool {
 	defer func() { m.redoing = false }()
 	switch edit.kind {
 	case resolveEdit:
+		if edit.advance {
+			m.focusComment(tabIndex, edit.comment.ID)
+		}
 		m.resolveThread(edit.comment.ID, edit.advance)
 	default:
 		if edit.kind == deleteCommentEdit && !m.canDeleteComment(edit.comment.ID) {
