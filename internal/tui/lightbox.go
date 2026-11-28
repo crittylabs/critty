@@ -39,12 +39,12 @@ type lightboxLoadedMsg struct {
 }
 
 func (m AppModel) loadLightboxImage(target imageTarget) tea.Cmd {
+	dark := terminalIsDark
 	return func() tea.Msg {
 		if target.url != "" {
 			return lightboxLoadedMsg{target, m.loadRemotePreview(target.url, imageLoadedMsg{})}
 		}
-		data, err := m.imageContent(target.path, target.before)
-		return lightboxLoadedMsg{target, m.encodeImage(data, target.path, imageLoadedMsg{err: err})}
+		return lightboxLoadedMsg{target, m.loadFilePreview(target.path, dark, imageLoadedMsg{before: target.before})}
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
+	"github.com/crittylabs/critty/v2/internal/document"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
 	_ "golang.org/x/image/webp"
@@ -109,6 +110,7 @@ func (t *FileTab) previewSides() []bool {
 }
 
 type imageLoadedMsg struct {
+	diagramDoc                         *document.Document
 	rendered, renderDark, renderInline bool
 	renderKind                         renderedKind
 	path                               string
@@ -296,7 +298,7 @@ func imagePath(path string) bool {
 
 func (m AppModel) fileImagePreview() bool {
 	t := m.tab()
-	return m.svgFilePreview() || t.isBinary && imagePath(t.path) && (m.patch == nil || t.attachment != nil)
+	return m.textFilePreview() || t.isBinary && imagePath(t.path) && (m.patch == nil || t.attachment != nil)
 }
 
 func decodePreview(data []byte) (image.Image, error) {
@@ -354,7 +356,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 		var cmds []tea.Cmd
 		for _, before := range t.previewSides() {
 			side := t.preview.side(before)
-			if !side.infoRead && side.image == nil {
+			if !mermaidFilePath(t.path) && !side.infoRead && side.image == nil {
 				side.infoRead = true
 				cmds = append(cmds, m.loadImageInfo(before))
 			}
@@ -440,16 +442,44 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 	if before && t.oldPath != "" {
 		sourcePath = t.oldPath
 	}
+	dark := terminalIsDark
+	msg := imageLoadedMsg{path: path, before: before}
+	if mermaidFilePath(sourcePath) {
+		msg.diagramDoc = t.doc
+	}
 	return func() tea.Msg {
-		data, err := m.imageContent(sourcePath, before)
-		return m.encodeImage(data, sourcePath, imageLoadedMsg{path: path, before: before, err: err})
+		return m.loadFilePreview(sourcePath, dark, msg)
 	}
 }
 
+func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) imageLoadedMsg {
+	data, err := m.imageContent(path, msg.before)
+	msg.err = err
+	if !mermaidFilePath(path) {
+		return m.encodeImage(data, path, msg)
+	}
+	msg.rendered, msg.renderDark, msg.renderKind = true, dark, renderedMermaid
+	if msg.err == nil && !m.mermaid.Available() {
+		msg.err = fmt.Errorf("Mermaid renderer unavailable")
+	}
+	if msg.err == nil {
+		ctx := m.reload.context
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		data, msg.err = m.renderSource(ctx, renderedMermaid, string(data), false, dark)
+	}
+	return m.images.encode(data, msg)
+}
+
 func (m AppModel) imageContent(path string, before bool) ([]byte, error) {
-	if doc, ok := m.attachments[path]; ok && imageinfo.SVGPath(doc.Source) && doc.Image == "" {
-		if len(doc.Content) > maxPreviewBytes {
-			return nil, fmt.Errorf("SVG exceeds 5 MiB")
+	limit := int64(maxPreviewBytes)
+	if mermaidFilePath(path) {
+		limit = 64 << 10
+	}
+	if doc, ok := m.attachments[path]; ok && (imageinfo.SVGPath(doc.Source) || mermaidFilePath(path)) && doc.Image == "" {
+		if int64(len(doc.Content)) > limit {
+			return nil, fmt.Errorf("diagram exceeds the size limit")
 		}
 		return []byte(doc.Content), nil
 	}
@@ -460,14 +490,23 @@ func (m AppModel) imageContent(path string, before bool) ([]byte, error) {
 		}
 		return doc.ReadImage(base)
 	}
-	if m.patch != nil && imageinfo.SVGPath(path) {
-		return m.svgPatchContent(path, before)
+	if m.patch != nil && (imageinfo.SVGPath(path) || mermaidFilePath(path)) {
+		return m.previewPatchContent(path, before, limit)
+	}
+	if mermaidFilePath(path) && !before && len(m.tabs) > 0 {
+		tab := m.tab()
+		if tab.path == path && tab.doc != nil && tab.doc.Known == nil {
+			if int64(len(tab.doc.Content)) > limit {
+				return nil, fmt.Errorf("diagram exceeds the size limit")
+			}
+			return []byte(tab.doc.Content), nil
+		}
 	}
 	source := m.imageSource()
 	if filepath.IsAbs(path) {
 		source = gitpkg.ReviewSource{}
 	}
-	return source.PreviewContent(path, before, maxPreviewBytes)
+	return source.PreviewContent(path, before, limit)
 }
 
 func (d imageDisplay) encode(data []byte, msg imageLoadedMsg) imageLoadedMsg {
@@ -505,10 +544,9 @@ func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoad
 	return msg
 }
 
-// matchesImageLoad keeps a completed network request from populating a
-// different reference after the file has been refreshed.
+// matchesImageLoad rejects stale remote references and diagram revisions.
 func (t *FileTab) matchesImageLoad(msg imageLoadedMsg) bool {
-	if t.path != msg.path {
+	if t.path != msg.path || msg.diagramDoc != nil && t.doc != msg.diagramDoc {
 		return false
 	}
 	if msg.remoteURL == "" {
@@ -525,7 +563,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.rendered && msg.renderDark != terminalIsDark {
 		return m, nil
 	}
-	if msg.remoteURL != "" {
+	if msg.remoteURL != "" || msg.diagramDoc != nil {
 		matched := false
 		for i := range m.tabs {
 			if m.tabs[i].matchesImageLoad(msg) {
@@ -539,7 +577,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.comment == nil && msg.markdown == 0 {
 		for i := range m.tabs {
-			if m.tabs[i].path == msg.path {
+			if m.tabs[i].matchesImageLoad(msg) {
 				side := m.tabs[i].preview.side(msg.before)
 				side.info, side.infoRead = msg.info, true
 			}
@@ -571,7 +609,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 
 func (m AppModel) imagePreviewLayout() (width, height int, horizontal bool) {
 	width, height = m.contentViewport.Width(), m.contentViewport.Height()
-	if m.svgFilePreview() && m.alternateDiff(m.tab()) {
+	if m.textFilePreview() && m.alternateDiff(m.tab()) {
 		return (m.diffContentWidth() - 3) / 2, height - 1, true
 	}
 	if !m.tab().compareImages() {
@@ -593,7 +631,7 @@ func (m AppModel) renderImagePreview() string {
 		return ""
 	}
 	link := func(before bool) string { return t.imageTarget(before).uri() }
-	split := m.svgFilePreview() && m.alternateDiff(t)
+	split := m.textFilePreview() && m.alternateDiff(t)
 	if !t.compareImages() && !split {
 		side := t.preview.side(t.isDeleted)
 		if ready(*side) {

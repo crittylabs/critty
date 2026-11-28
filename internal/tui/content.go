@@ -229,7 +229,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		m.contentViewport.SetContent(m.decorateTextSelection(m.decorateCommentMarkers(b.String(), &m.contentLayout, groups)))
 		return
 	}
-	m.appendSVGPreview(&b, &layout)
+	m.appendTextFilePreview(&b, &layout)
 	renderDeleted := func(afterLine int) {
 		dels := t.deletedAfter[afterLine]
 		cachedHL := t.deletedLineCache[afterLine]

@@ -901,6 +901,15 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		for i := range m.tabs {
 			if recolor {
+				if tab := &m.tabs[i]; mermaidFilePath(tab.path) {
+					for _, before := range tab.previewSides() {
+						side := tab.preview.side(before)
+						if side.image != nil {
+							fmt.Fprintf(&clearMath, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", side.image.id)
+						}
+						*side = previewSide{}
+					}
+				}
 				for j := range m.tabs[i].markdownImages {
 					ref := &m.tabs[i].markdownImages[j]
 					if ref.renderBody == "" {

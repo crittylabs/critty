@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
@@ -32,13 +33,23 @@ func (m AppModel) encodePreview(data []byte, svg bool, msg imageLoadedMsg) image
 	return m.images.encode(data, msg)
 }
 
-func (m AppModel) svgFilePreview() bool {
+func mermaidFilePath(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".mmd", ".mermaid":
+		return true
+	default:
+		return false
+	}
+}
+
+func (m AppModel) textFilePreview() bool {
 	t := m.tab()
-	return imageinfo.SVGPath(t.path) && !t.isBinary && !t.outsideChanges && t.textconv.Command == ""
+	return !t.isBinary && !t.outsideChanges && t.textconv.Command == "" &&
+		(imageinfo.SVGPath(t.path) || mermaidFilePath(t.path) && m.mermaid.Available())
 }
 
 // Patch previews use only the saved source and diff, never worktree files.
-func (m AppModel) svgPatchContent(path string, before bool) ([]byte, error) {
+func (m AppModel) previewPatchContent(path string, before bool, limit int64) ([]byte, error) {
 	file := m.patch.File(path)
 	if before {
 		for i := range m.patch.Files {
@@ -49,12 +60,12 @@ func (m AppModel) svgPatchContent(path string, before bool) ([]byte, error) {
 		}
 	}
 	if file == nil || file.Known != nil {
-		return nil, fmt.Errorf("complete SVG source unavailable in patch")
+		return nil, fmt.Errorf("complete diagram source unavailable in patch")
 	}
 	content := file.Content
 	if before {
 		if file.Diff == nil {
-			return nil, fmt.Errorf("SVG diff unavailable in patch")
+			return nil, fmt.Errorf("diagram diff unavailable in patch")
 		}
 		var b strings.Builder
 		appendDeleted := func(line int) {
@@ -74,15 +85,15 @@ func (m AppModel) svgPatchContent(path string, before bool) ([]byte, error) {
 		}
 		content = b.String()
 	}
-	if len(content) > maxPreviewBytes {
-		return nil, fmt.Errorf("SVG exceeds 5 MiB")
+	if int64(len(content)) > limit {
+		return nil, fmt.Errorf("diagram exceeds the size limit")
 	}
 	return []byte(content), nil
 }
 
-// SVG remains a text document, so previews do not replace source or anchors.
-func (m AppModel) appendSVGPreview(b *strings.Builder, layout *renderedContentLayout) {
-	if !m.svgFilePreview() {
+// Diagram previews leave the source and its comment anchors in place.
+func (m AppModel) appendTextFilePreview(b *strings.Builder, layout *renderedContentLayout) {
+	if !m.textFilePreview() {
 		return
 	}
 	if preview := m.renderImagePreview(); preview != "" {

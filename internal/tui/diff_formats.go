@@ -440,7 +440,7 @@ func (m *AppModel) rebuildDiffContent() {
 	layout := newRenderedContentLayout()
 	layout.gutter = m.sourceGutterWidth()
 	var b strings.Builder
-	m.appendSVGPreview(&b, &layout)
+	m.appendTextFilePreview(&b, &layout)
 	width := m.diffContentWidth()
 	groups := m.commentMarkerGroups()
 	appendAnnotations := func(ref lineRef) {

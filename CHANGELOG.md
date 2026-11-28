@@ -7,6 +7,7 @@
 - Press <kbd>M-h</kbd> to select the paragraph at the cursor in text files.  In formatted Markdown, it also selects list items, headings, and code bodies.  On a Markdown fence or frontmatter delimiter, it selects the entire block, including both delimiters.  Press <kbd>M-w</kbd> to copy the selected lines or Enter to comment.  If nested items split a list selection, a comment covers the contiguous selected lines under the cursor.
 - Formatted Markdown frames code fences and frontmatter with rounded corners and labels the opening frontmatter rule.  Click **Copy** on the opening rule to copy the contents.
 - Nerd Font mode shows a picture icon before Markdown image labels.
+- Preview standalone `.mmd` and `.mermaid` files above their source.  Click a diagram to enlarge it, or toggle **Images** to focus on the source.
 - Read a formatted Markdown walkthrough beside the diff, jump to the reviewed code, and comment on the Story's text.  Critty's agent skills add or update a Story for review rounds with consequential decisions or implementation details that need explanation.  You can also supply a Markdown walkthrough with `--story`.
 
 ### Fixed

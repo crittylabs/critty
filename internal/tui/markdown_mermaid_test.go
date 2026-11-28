@@ -20,6 +20,46 @@ func enableMermaid(t *testing.T, app *AppModel) {
 	app.mermaid = mermaidrender.New(exe, "off", nil)
 }
 
+func TestMermaidFilePreviewKeepsPatchSource(t *testing.T) {
+	for _, path := range []string{"diagram.mmd", "diagram.mermaid"} {
+		t.Run(path, func(t *testing.T) {
+			const before, after = "flowchart LR; A-->B\n", "flowchart LR; A-->C\n"
+			raw := "diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-" + before + "+" + after
+			app := patchApp(t, raw)
+			if _, err := app.imageContent(path, false); err == nil {
+				t.Fatal("rendering must reject a patch with unverified source coverage")
+			}
+			app.patch.File(path).Known = nil
+			enableMermaid(t, &app)
+			app.images.enabled = true
+			if app.prepareVisibleImage() == nil || !app.tab().preview.after.attempted {
+				t.Fatal("standalone Mermaid preview was not requested")
+			}
+			for _, beforeSide := range app.tab().previewSides() {
+				want := after
+				if beforeSide {
+					want = before
+				}
+				snapshot, err := app.imageContent(path, beforeSide)
+				if err != nil || strings.TrimSuffix(string(snapshot), "\n") != strings.TrimSuffix(want, "\n") {
+					t.Fatalf("preview source = %q, %v; want %q", snapshot, err, want)
+				}
+			}
+			app.tab().preview.after.image = &inlineImage{id: 1, columns: 10, rows: 3, ready: true}
+			app.rebuildContent()
+			view := app.contentViewport.GetContent()
+			if !strings.ContainsRune(view, kitty.Placeholder) || !strings.Contains(ansi.Strip(view), strings.TrimSpace(after)) {
+				t.Fatalf("diagram and original source must both appear: %q", view)
+			}
+			app.images.hidden = true
+			app.rebuildContent()
+			if strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+				t.Fatal("diagram remains visible while Images is off")
+			}
+		})
+	}
+}
+
 func TestMermaidFenceSourceCoordinates(t *testing.T) {
 	for _, tc := range []struct {
 		name, source, body string
