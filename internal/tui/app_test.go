@@ -130,8 +130,8 @@ func TestTabCommentMarkers(t *testing.T) {
 			if got := strings.Contains(rendered, "💬"); got != tt.want {
 				t.Fatalf("tab bubble presence = %t, want %t", got, tt.want)
 			}
-			if !strings.Contains(rendered, "界 file.go (+1 -1)") {
-				t.Fatalf("tab lost its filename or change counts: %q", rendered)
+			if !strings.Contains(rendered, "界 file.go") || strings.Contains(rendered, "+1") {
+				t.Fatalf("tab lost its filename or still shows counts: %q", rendered)
 			}
 		})
 	}
@@ -1038,7 +1038,7 @@ func TestTabBackgroundCoversLabelAndLeavesGapsClear(t *testing.T) {
 				}
 				tab := app.renderTabWidth(app.tabLabels(), 0, 0)
 				plain := ansi.Strip(tab)
-				if !strings.HasPrefix(plain, " a/s/z.go (+1 -1) 💬 ") || strings.HasPrefix(plain, "  ") {
+				if !strings.HasPrefix(plain, " a/s/z.go 💬 ") || strings.HasPrefix(plain, "  ") {
 					t.Fatalf("tab padding or label changed: %q", plain)
 				}
 				runes, styles := renderedCells(tab)

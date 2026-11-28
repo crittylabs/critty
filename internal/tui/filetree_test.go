@@ -293,6 +293,9 @@ func TestFileTreeHighlightAcrossScrolling(t *testing.T) {
 					lines := strings.Split(app.fileTree.viewport.GetContent(), "\n")
 					for i, row := range app.fileTree.rows {
 						active := !row.isDir && row.tabIndex == app.activeTab
+						if app.focused == commentPane {
+							active = i == app.fileTree.cursor
+						}
 						width := 0
 						for _, cells := range uv.NewStyledString(lines[i]).Lines(ansi.GraphemeWidth) {
 							for _, cell := range cells {
@@ -393,7 +396,7 @@ func TestFileTreeScrollsTruncatedCursorRow(t *testing.T) {
 		t.Fatalf("long row = %q, want truncated", row())
 	}
 	app = pressKey(app, tea.KeyRight)
-	if app.fileTree.hscroll == 0 || !strings.HasPrefix(row(), "> …") {
+	if app.fileTree.hscroll == 0 || !strings.HasPrefix(row(), "  …") {
 		t.Fatalf("right: scroll = %d, row = %q", app.fileTree.hscroll, row())
 	}
 	for range 10 {

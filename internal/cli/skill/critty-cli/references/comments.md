@@ -68,6 +68,8 @@ Field rules:
 - `replies` may contain earlier agent replies.  Read them before acting on a comment.
 - `review_round` records the round in which a comment or reply was written.
 
+`review.json` stores Viewed marks in the optional `critty_state.viewed` object.  Its keys are review paths and its values are opaque strings identifying the reviewed content and diff.  A missing entry means the file is unviewed.  Read marks from the saved review file because `--summary` and `--result` omit them.
+
 ## Adding and replying to comments
 
 ```bash

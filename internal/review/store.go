@@ -89,6 +89,7 @@ func (s *Session) SetFileComments(path, status string, comments []Comment) {
 // writes the result atomically under an advisory file lock.
 func (s *Session) Save() error {
 	if s.memory != nil {
+		s.clearViewedWithUnresolvedComments()
 		s.CJ.Touch()
 		return nil
 	}
@@ -153,6 +154,7 @@ func (s *Session) withLock(fn func() error) error {
 
 func (s *Session) saveLocked() error {
 	reviewPath := s.Path()
+	s.clearViewedWithUnresolvedComments()
 	s.CJ.Touch()
 	data, err := json.MarshalIndent(&s.CJ, "", "  ")
 	if err != nil {
@@ -190,6 +192,17 @@ func (s *Session) saveLocked() error {
 		s.workspaceChanged = false
 	}
 	return nil
+}
+
+func (s *Session) clearViewedWithUnresolvedComments() {
+	for path := range s.CJ.RoundState.Viewed {
+		for _, comment := range s.FileComments(path) {
+			if !comment.Resolved {
+				delete(s.CJ.RoundState.Viewed, path)
+				break
+			}
+		}
+	}
 }
 
 // Clear removes the whole review folder and its registry entry.  Missing

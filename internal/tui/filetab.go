@@ -137,6 +137,8 @@ func (m *AppModel) activateTab(index int) bool {
 	}
 	m.saveTabViewport()
 	m.activeTab = index
+	m.viewedFocused = false
+	m.viewedAdvance = nil
 	if m.readOnly {
 		m.browsing.request++
 	}
@@ -370,6 +372,14 @@ func computeChangeChunks(diff *gitpkg.DiffInfo) []changeChunk {
 
 // changeSummary combines file status and line counts, or just colored markers.
 func (t *FileTab) changeSummary(compact bool, symbols icons.Set) string {
+	counts := t.changeCounts(compact, symbols)
+	if compact || counts == "" {
+		return counts
+	}
+	return tabCountDelimiter.Render("(") + counts + tabCountDelimiter.Render(")")
+}
+
+func (t *FileTab) changeCounts(compact bool, symbols icons.Set) string {
 	if t.attachment != nil {
 		return ""
 	}
@@ -397,7 +407,7 @@ func (t *FileTab) changeSummary(compact bool, symbols icons.Set) string {
 		if compact {
 			return strings.Join(counts, "")
 		}
-		return tabCountDelimiter.Render("(") + strings.Join(counts, " ") + tabCountDelimiter.Render(")")
+		return strings.Join(counts, " ")
 	}
 	if n := len(t.changedLines); n > 0 {
 		text := "+"
@@ -427,7 +437,7 @@ func (t *FileTab) changeSummary(compact bool, symbols icons.Set) string {
 	if hasStatusIcon && len(counts) > 1 {
 		text = symbols.Join(counts[0], strings.Join(counts[1:], " "))
 	}
-	return tabCountDelimiter.Render("(") + text + tabCountDelimiter.Render(")")
+	return text
 }
 
 // beforeSourceLines reconstructs only known original text, independent of

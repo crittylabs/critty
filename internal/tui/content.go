@@ -114,7 +114,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	comments := commentGutterLines(t)
 
 	selectedLine := m.selectedLineAt()
-	showCursor := m.focused == contentPane && !t.cursorOnAnnotation
+	showCursor := m.focused == contentPane && !m.viewedFocused && !t.cursorOnAnnotation
 
 	// Determine which lines to highlight from the selected annotation.
 	sidebarHighlightStart, sidebarHighlightEnd, sidebarHighlightSide := m.highlightedCommentLines()

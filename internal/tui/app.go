@@ -191,6 +191,8 @@ type AppModel struct {
 	sidebarView       sidebarView
 	story             storySidebar
 	fileTree          fileTree
+	viewedFocused     bool
+	viewedAdvance     *viewedAdvanceMsg
 	outline           documentOutline
 	modalTextarea     textarea.Model
 	clipboardID       uint64
@@ -777,6 +779,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.images.restartProbe()
 		}
 		return m, nil
+	case tea.BlurMsg:
+		m.setFileTreeHover("")
+		return m, nil
 	case imageLoadedMsg:
 		return m.finishImageLoad(msg)
 	case imageInfoMsg:
@@ -845,6 +850,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case noticeExpiredMsg:
 		m.expireNotice(msg)
 		return m, nil
+	case *viewedAdvanceMsg:
+		cmd := m.advanceAfterViewed(msg)
+		return m, cmd
 	case externalOpenMsg:
 		m.locationError = msg.status
 		return m, nil
@@ -1124,6 +1132,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.viewedAdvance = nil
 	if m.err != nil {
 		if m.finishSaveFailed && (msg.String() == "enter" || msg.String() == "y") {
 			return m.doFinish()
@@ -1153,6 +1162,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.hoveredCommentAdd = nil
 		m.rebuildContent()
 	}
+	m.setFileTreeHover("")
 	if m.modal == helpModal {
 		if key.Matches(msg, keys.Help) || key.Matches(msg, keys.Cancel) {
 			m.modal = noModal
@@ -1231,6 +1241,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // handleReviewKey handles a key outside dialogs and search mode.
 func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	t := m.tab()
+	if cmd, handled := m.handleViewedFocusKey(msg); handled {
+		return m, cmd
+	}
 	if msg.String() == "alt+h" && m.selectSourceBlock() {
 		return m, nil
 	}
@@ -1304,8 +1317,18 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.toggleSidebarView()
 		return m, nil
 	}
-	if m.focused == commentPane && m.sidebarView == filesView && !t.selecting && m.handleFilesSidebarKey(msg) {
-		return m, nil
+	if m.focused == commentPane && m.sidebarView == filesView && !t.selecting {
+		if m.session != nil && !m.readOnly && !m.outline.focused && len(m.fileTree.rows) > 0 &&
+			(msg.String() == "space" || msg.String() == " ") {
+			row := m.fileTree.rows[m.fileTree.cursor]
+			if !row.isDir {
+				return m, m.toggleViewed(&m.tabs[row.tabIndex])
+			}
+			return m, nil
+		}
+		if m.handleFilesSidebarKey(msg) {
+			return m, nil
+		}
 	}
 	if m.handleCommentKey(msg) {
 		return m, nil
@@ -1453,32 +1476,8 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	if !t.selecting {
-		switch {
-		case key.Matches(msg, keys.NextChange):
-			m.jumpToChange(1)
-			return m, nil
-		case key.Matches(msg, keys.PrevChange):
-			m.jumpToChange(-1)
-			return m, nil
-		}
-	}
-
-	if m.focused == contentPane && !t.selecting {
-		switch {
-		case key.Matches(msg, keys.NextUnresolved):
-			m.jumpToCommentOrFinish(1, false)
-			return m, nil
-		case key.Matches(msg, keys.PrevUnresolved):
-			m.jumpToCommentOrFinish(-1, false)
-			return m, nil
-		case key.Matches(msg, keys.NextComment):
-			m.jumpToCommentOrFinish(1, true)
-			return m, nil
-		case key.Matches(msg, keys.PrevComment):
-			m.jumpToCommentOrFinish(-1, true)
-			return m, nil
-		}
+	if !t.selecting && m.handleReviewNavigationKey(msg) {
+		return m, nil
 	}
 
 	// Content pane cursor movement (annotation-aware)
@@ -1507,6 +1506,8 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					t.cursorAnnoIdx = 0
 					if next, ok := m.adjacentLine(t, 1); ok && (!t.selecting || next.side == t.selectSide) {
 						t.cursorLine, t.cursorSide = next.line, next.side
+					} else if m.focusViewedButton() {
+						return m, nil
 					}
 				}
 			} else {
@@ -1516,6 +1517,8 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					t.cursorAnnoIdx = 0
 				} else if next, ok := m.adjacentLine(t, 1); ok && (!t.selecting || next.side == t.selectSide) {
 					t.cursorLine, t.cursorSide = next.line, next.side
+				} else if m.focusViewedButton() {
+					return m, nil
 				}
 			}
 			moved = true
@@ -3016,6 +3019,19 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 			regions[i].rect.right++
 		}
 	}
+	counts := t.changeCounts(false, m.icons)
+	if counts != "" {
+		countStyle := lipgloss.NewStyle().Background(percentStyle.GetBackground())
+		countSegment := m.headerRightDivider(headerPathStyle, countStyle) +
+			inlineBackground(countStyle, " "+counts+" ") +
+			m.headerRightDivider(countStyle, gapStyle)
+		if m.icons {
+			countSegment = headerPathStyle.Render(" ") + countSegment
+		}
+		if m.width <= 0 || 1+minPathWidth+ansi.StringWidth(pathNote+countSegment+positionEdge+position) <= headerWidth {
+			pathEdge = countSegment
+		}
+	}
 	pathFrame := 1 + ansi.StringWidth(pathNote+pathEdge)
 	wrapProgress := progress != "" && m.width > 0 &&
 		pathFrame+ansi.StringWidth(positionEdge+position+progress)+minPathWidth > headerWidth
@@ -3453,6 +3469,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 
 	paneWidth := max(0, m.contentPaneWidth()-2)
 	content := m.extendSourceBackgrounds(m.contentViewport.View(), paneWidth)
+	content = m.renderViewedButton(content)
 	if m.modal != noModal {
 		content = hideImagePlaceholders(content)
 	}
@@ -3573,9 +3590,6 @@ func (m *AppModel) tabLabels() []tabLabel {
 			label = ansi.NewStyle().Bold().String() + label + ansi.NewStyle().Normal().Underline(false).String()
 		}
 		suffix := ""
-		if counts := t.changeSummary(m.width > 0 && m.width < 100, m.icons); counts != "" {
-			suffix += " " + counts
-		}
 		if indicators[i] != "" {
 			suffix += " " + indicators[i]
 		}
@@ -3619,6 +3633,10 @@ func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) s
 			budget = max(1, budget)
 		}
 		label = m.paths.renderTab(labels[i].path, style, i == m.activeTab, labels[i].roots, budget) + labels[i].suffix
+	}
+	if m.isViewed(m.tabs[i].path) {
+		style = style.Foreground(viewedForeground()).Background(viewedBackground(i == m.activeTab)).Bold(false)
+		label = ansi.Strip(label)
 	}
 	if m.tabs[i].unread {
 		label = m.tabs[i].unreadMarker() + lipgloss.NewStyle().Foreground(style.GetForeground()).Render(label)
@@ -3692,6 +3710,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
+	m.viewedAdvance = nil
 	// Terminal mouse reports carry no click count, so a double-click that
 	// opens a dialog would let its second click activate the control newly
 	// placed beneath the pointer.  Ignore a click at the opening click's
@@ -3713,6 +3732,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m.handleEmptyReviewClick(msg)
 	}
 	m.hoveredCommentAdd = nil
+	m.updateFileTreeHover(mouse)
 	m.lineDrag = mouseLineDrag{}
 	if m.modal == noModal && m.hasTextSelection() {
 		_, layout := m.renderReviewScreen()
@@ -3782,6 +3802,12 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal != noModal {
 		return m, nil
 	}
+	if rect, button := m.viewedButton(); button != "" && rect.contains(mouse) {
+		m.focused, m.viewedFocused = contentPane, true
+		m.clearTextSelection()
+		return m, m.toggleViewedFromContent()
+	}
+	m.viewedFocused = false
 	if len(m.browsing.back) > 0 || len(m.browsing.forward) > 0 {
 		_, layout := m.renderReviewScreen()
 		if layout.hasBackButton && layout.backButton.contains(mouse) {
@@ -3997,9 +4023,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	left, top, right, bottom = m.commentBounds()
 	if mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
 		if m.sidebarView == filesView {
-			m.handleFilesSidebarClick(mouse.Y - top)
+			cmd := m.handleFilesSidebarClick(mouse.X-left-paneHorizontalPadding, mouse.Y-top)
 			m.rebuildContent()
-			return m, nil
+			return m, cmd
 		}
 		wasFocused := m.focused == commentPane
 		m.focused = commentPane
@@ -4223,6 +4249,7 @@ func (m *AppModel) handleMouseMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd
 		return m, nil
 	}
 	if m.lineDrag.ref.line == 0 {
+		m.updateFileTreeHover(msg.Mouse())
 		m.updateCommentAddHover(msg.Mouse())
 		return m, nil
 	}
@@ -4713,6 +4740,7 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 		}
 		if m.sidebarView == filesView {
 			m.scrollFilesSidebar(mouse.Y-top, direction*3)
+			m.updateFileTreeHover(mouse)
 			return m, nil
 		}
 		if i, ok := m.sidebarMouseTarget(mouse.Y - top + m.commentViewport.YOffset()); ok {
@@ -5170,6 +5198,14 @@ func (m AppModel) renderHelp(innerWidth int) string {
 	}, columnWidth)
 
 	columns := lipgloss.JoinHorizontal(lipgloss.Top, general, "  ", navigation, "  ", codeReview)
+	filesHelp := ""
+	if m.session != nil && m.sidebarView == filesView {
+		filesHelp = "\n\n" + renderHelpGroup("Files", []helpItem{
+			{keys: "Space / click ☐ or ☑", desc: "toggle Viewed in Files without switching tabs"},
+			{keys: "↓ at end · Enter", desc: "focus / toggle Viewed and advance when checked"},
+			{keys: "n/N · [/] · {/}", desc: "review navigation with Files focused"},
+		}, innerWidth)
+	}
 	contexts := renderHelpGroup("Selection and dialogs", []helpItem{
 		{keys: "enter (comment)", desc: "unfold a folded thread; otherwise open its comment window"},
 		{keys: "←/→,h/l (comment)", desc: "fold/unfold first; otherwise scroll the table or switch diff sides with arrow keys"},
@@ -5214,7 +5250,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste text into the query; C-v/M-v read the clipboard while editing"},
 	}, innerWidth)
 	help := columns + "\n\n" + search + "\n\n" + contexts
-	return help + storyHelp + renderHostHelp(reviewHost(), innerWidth)
+	return help + storyHelp + filesHelp + renderHostHelp(reviewHost(), innerWidth)
 }
 
 func renderHostHelp(host string, width int) string {

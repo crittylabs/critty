@@ -4,6 +4,9 @@ import (
 	"sort"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/form"
 )
@@ -354,6 +357,54 @@ func (target commentTarget) unresolved() bool {
 	return !target.resolved && (target.formID == "" || target.first)
 }
 
+func (m *AppModel) fileTreeFocused() bool {
+	return m.focused == commentPane && m.sidebarView == filesView && !m.outline.focused && !m.singleFileView()
+}
+
+func (m *AppModel) restoreFileTreeFocus() {
+	m.focused = commentPane
+	m.renderFileTree()
+	if m.modal == noModal {
+		m.rebuildContent()
+		m.scrollToCursor()
+	}
+}
+
+func (m *AppModel) handleReviewNavigationKey(msg tea.KeyPressMsg) bool {
+	step, comments, includeResolved := 1, true, false
+	switch {
+	case key.Matches(msg, keys.NextChange):
+		comments = false
+	case key.Matches(msg, keys.PrevChange):
+		step, comments = -1, false
+	case key.Matches(msg, keys.NextUnresolved):
+	case key.Matches(msg, keys.PrevUnresolved):
+		step = -1
+	case key.Matches(msg, keys.NextComment):
+		includeResolved = true
+	case key.Matches(msg, keys.PrevComment):
+		step, includeResolved = -1, true
+	default:
+		return false
+	}
+	inFiles := m.fileTreeFocused()
+	if comments && m.focused != contentPane && !inFiles {
+		return false
+	}
+	if inFiles {
+		m.focused = contentPane
+	}
+	if comments {
+		m.jumpToCommentOrFinish(step, includeResolved)
+	} else {
+		m.jumpToChange(step)
+	}
+	if inFiles {
+		m.restoreFileTreeFocus()
+	}
+	return true
+}
+
 // currentCommentTarget returns the index of the target the user is on: the
 // selected sidebar item when the sidebar has focus, otherwise the focused
 // inline annotation or form control.
@@ -402,7 +453,7 @@ func (m *AppModel) jumpToComment(step int, includeResolved bool) bool {
 // around to the first.  Without any matching target, the dialog is the only
 // stop, so either direction opens it.
 func (m *AppModel) jumpToCommentOrFinish(step int, includeResolved bool) {
-	if step > 0 && m.currentCommentTarget(m.reviewTargets(m.activeTab)) >= 0 {
+	if step > 0 && !m.isViewed(m.tab().path) && m.currentCommentTarget(m.reviewTargets(m.activeTab)) >= 0 {
 		if _, _, ok := m.adjacentCommentNoWrap(1, includeResolved); !ok {
 			m.openFinishModal()
 			return
@@ -418,6 +469,7 @@ func (m *AppModel) jumpToCommentOrFinish(step int, includeResolved bool) {
 // returns to the last one.  Without any matching target, the dialog closes
 // and the cursor stays where it was.
 func (m *AppModel) jumpFromFinish(step int, includeResolved bool) {
+	inFiles := m.fileTreeFocused()
 	tabIndex, target, ok := m.endComment(step, includeResolved)
 	m.closeFinishModal()
 	if !ok || m.modal != noModal {
@@ -425,6 +477,9 @@ func (m *AppModel) jumpFromFinish(step int, includeResolved bool) {
 	}
 	m.tabs[tabIndex].selecting = false
 	m.selectCommentTarget(tabIndex, target, step)
+	if inFiles {
+		m.restoreFileTreeFocus()
+	}
 }
 
 // endComment returns the first matching target of the review for a forward
@@ -434,6 +489,9 @@ func (m *AppModel) endComment(step int, includeResolved bool) (int, commentTarge
 		tabIndex := offset
 		if step < 0 {
 			tabIndex = len(m.tabs) - 1 - offset
+		}
+		if m.isViewed(m.tabs[tabIndex].path) {
+			continue
 		}
 		targets := m.reviewTargets(tabIndex)
 		start := 0
@@ -462,7 +520,10 @@ func (m *AppModel) adjacentCommentNoWrap(step int, includeResolved bool) (int, c
 // from the opposite end of the review until it returns to the current tab.
 func (m *AppModel) findAdjacentComment(step int, includeResolved, wrap bool) (int, commentTarget, bool) {
 	t := m.tab()
-	targets := m.reviewTargets(m.activeTab)
+	var targets []commentTarget
+	if !m.isViewed(t.path) {
+		targets = m.reviewTargets(m.activeTab)
+	}
 	current := m.currentCommentTarget(targets)
 
 	if current >= 0 {
@@ -495,6 +556,9 @@ func (m *AppModel) findAdjacentComment(step int, includeResolved, wrap bool) (in
 			tabIndex = (tabIndex + len(m.tabs)) % len(m.tabs)
 		} else if tabIndex < 0 || tabIndex >= len(m.tabs) {
 			break
+		}
+		if m.isViewed(m.tabs[tabIndex].path) {
+			continue
 		}
 		targets = m.reviewTargets(tabIndex)
 		if len(targets) == 0 {
@@ -605,6 +669,9 @@ func (m *AppModel) jumpToChange(step int) bool {
 		cursor = len(m.visualLines(t))
 	}
 	for tabIndex := m.activeTab; tabIndex >= 0 && tabIndex < len(m.tabs); tabIndex += step {
+		if m.isViewed(m.tabs[tabIndex].path) {
+			continue
+		}
 		targets := m.changeTargets(tabIndex)
 		current := -1
 		if tabIndex == m.activeTab && (currentID != "" || currentReview >= 0) {

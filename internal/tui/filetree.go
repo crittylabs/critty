@@ -24,14 +24,6 @@ const (
 	storyView
 )
 
-// treeIcons holds the markers drawn before tree entries.  They occupy the
-// same width so names align when Nerd Font icons are disabled.
-type treeIcons struct {
-	dirOpen, dirClosed, file string
-}
-
-var defaultTreeIcons = treeIcons{dirOpen: "▾ ", dirClosed: "▸ ", file: "  "}
-
 const attachmentHistoryPath = "\x00attachment-history"
 
 // treeIndent is the number of columns each nesting level adds.
@@ -52,8 +44,9 @@ type fileTree struct {
 	root       *treeNode
 	rows       []treeRow
 	cursor     int
-	hscroll    int             // columns the scrolled row is shifted to the right
-	scrollPath string          // path of the row with a horizontal offset
+	hscroll    int    // columns the scrolled row is shifted to the right
+	scrollPath string // path of the row with a horizontal offset
+	hoverPath  string
 	collapsed  map[string]bool // directory path -> folded
 	syncedTab  int             // tab the cursor last followed; -1 before the first sync
 	viewport   viewport.Model
@@ -247,18 +240,15 @@ func (m *AppModel) syncFileTree() {
 	m.scrollToTreeCursor()
 }
 
-// treeCursorWidth is the width of the cursor column before each row.
-const treeCursorWidth = 2
-
-// treeRowText renders row i without the cursor column or truncation.
+// treeRowText renders row i without indentation or truncation.
 func (m *AppModel) treeRowText(i int, indicators []string) string {
 	row := m.fileTree.rows[i]
-	icon := defaultTreeIcons.file
+	var icon string
 	label := row.name
 	if row.isDir {
-		icon = defaultTreeIcons.dirOpen
+		icon = "▾ "
 		if row.collapsed {
-			icon = defaultTreeIcons.dirClosed
+			icon = "▸ "
 		}
 		label += "/"
 	}
@@ -283,16 +273,13 @@ func (m *AppModel) treeRowText(i int, indicators []string) string {
 		if row.collapsed {
 			kind = icons.FolderClosed
 		}
-		icon = "  " + m.renderFileTypeIcon(kind, style)
+		icon = m.renderFileTypeIcon(kind, style)
 	}
-	if !row.isDir {
-		icon = style.Render(m.tabs[row.tabIndex].unreadMarker())
-		if m.icons {
-			tab := &m.tabs[row.tabIndex]
-			icon += m.renderFileTypeIcon(fileIcon(tab.displayPath(), tab.isBinary), style)
-		}
+	if !row.isDir && m.icons == icons.Nerd {
+		tab := &m.tabs[row.tabIndex]
+		icon = m.renderFileTypeIcon(fileIcon(tab.displayPath(), tab.isBinary), style)
 	}
-	text := strings.Repeat(" ", row.depth*treeIndent) + icon + style.Render(label)
+	text := icon + style.Render(label)
 	if row.isDir && row.path == "" {
 		text += m.branchLabel(lipgloss.NewStyle().Foreground(textSecondary))
 	}
@@ -303,29 +290,67 @@ func (m *AppModel) treeRowText(i int, indicators []string) string {
 		if indicator := indicators[row.tabIndex]; indicator != "" {
 			text += " " + indicator
 		}
+		if m.tabs[row.tabIndex].unread {
+			text += " " + unreadDotStyle.Render("●")
+		}
+		if m.isViewed(row.path) {
+			text = lipgloss.NewStyle().Foreground(viewedForeground()).Render(ansi.Strip(text))
+		}
 	}
 	return text
 }
 
-// treeTextWidth is the number of columns available for a row's text.
-func (m *AppModel) treeTextWidth() int {
-	return max(1, m.fileTree.viewport.Width()-treeCursorWidth)
+func (m *AppModel) treeRowPrefix(i int) string {
+	row := m.fileTree.rows[i]
+	indent := row.depth * treeIndent
+	if !row.isDir && m.canMarkViewed(&m.tabs[row.tabIndex]) {
+		indent = max(2, indent)
+		if i != m.fileTree.cursor && row.path != m.fileTree.hoverPath && !m.isViewed(row.path) {
+			return strings.Repeat(" ", indent)
+		}
+		checked := lipgloss.LightDark(terminalIsDark)(viewedColor(), lipgloss.Color("#78AFFF"))
+		mark := m.viewedMark(row.path, checked)
+		return mark + strings.Repeat(" ", max(0, indent-ansi.StringWidth(mark)))
+	}
+	return strings.Repeat(" ", indent)
+}
+
+func (m *AppModel) updateFileTreeHover(mouse tea.Mouse) {
+	var path string
+	if m.modal == noModal && m.sidebarView == filesView && !m.singleFileView() {
+		left, top, right, _ := m.commentBounds()
+		row := mouse.Y - top
+		tree := &m.fileTree
+		if mouse.X >= left && mouse.X < right && row >= 0 && row < tree.viewport.Height() {
+			if index := row + tree.viewport.YOffset(); index < len(tree.rows) {
+				entry := tree.rows[index]
+				if !entry.isDir && m.canMarkViewed(&m.tabs[entry.tabIndex]) {
+					path = entry.path
+				}
+			}
+		}
+	}
+	m.setFileTreeHover(path)
+}
+
+func (m *AppModel) setFileTreeHover(path string) {
+	if m.fileTree.hoverPath == path {
+		return
+	}
+	m.fileTree.hoverPath = path
+	m.renderFileTree()
 }
 
 // renderFileTree draws the visible rows into the tree viewport.
 func (m *AppModel) renderFileTree() {
 	tree := &m.fileTree
-	width := m.treeTextWidth()
-	cursorCol := lipgloss.NewStyle().Width(treeCursorWidth)
+	focused := m.focused == commentPane && !m.outline.focused
 	lines := make([]string, len(tree.rows))
 	indicators := m.tabIndicators()
-	for i := range tree.rows {
-		prefix := cursorCol.Render("")
+	for i, row := range tree.rows {
+		prefix := m.treeRowPrefix(i)
+		width := max(0, tree.viewport.Width()-ansi.StringWidth(prefix))
 		text := m.treeRowText(i, indicators)
-		row := tree.rows[i]
-		if i == tree.cursor && m.focused == commentPane && !m.outline.focused {
-			prefix = cursorCol.Render(cursorMarker.Render(">"))
-		}
 		if row.path == tree.scrollPath && tree.hscroll > 0 {
 			textWidth := lipgloss.Width(text)
 			tree.hscroll = min(tree.hscroll, max(0, textWidth-width))
@@ -333,13 +358,19 @@ func (m *AppModel) renderFileTree() {
 				text = "…" + ansi.Cut(text, tree.hscroll+1, textWidth)
 			}
 		}
-		line := prefix + ansi.Truncate(text, width, "…")
-		if !row.isDir && row.tabIndex == m.activeTab {
+		line := ansi.Truncate(prefix, tree.viewport.Width(), "") + ansi.Truncate(text, width, "…")
+		active := focused && i == tree.cursor || !focused && !row.isDir && row.tabIndex == m.activeTab
+		viewed := !row.isDir && m.isViewed(row.path)
+		if active || viewed {
+			background := buttonBackground
+			if viewed {
+				background = viewedBackground(active)
+			}
 			padding := strings.Repeat(" ", max(0, tree.viewport.Width()-ansi.StringWidth(line)))
-			// Reversing equal colors keeps the gray fill while preventing
+			// Reversing equal colors keeps the fill while preventing
 			// background-color erase optimizations from dropping the padding.
-			line += lipgloss.NewStyle().Foreground(buttonBackground).Background(buttonBackground).Reverse(true).Render(padding)
-			line = inlineBackground(lipgloss.NewStyle().Background(buttonBackground), line)
+			line += lipgloss.NewStyle().Foreground(background).Background(background).Reverse(true).Render(padding)
+			line = inlineBackground(lipgloss.NewStyle().Background(background), line)
 		}
 		lines[i] = line
 	}
@@ -355,7 +386,8 @@ func (m *AppModel) scrollTreeRow(i, delta int) bool {
 	if path == tree.scrollPath {
 		offset = tree.hscroll
 	}
-	limit := max(0, lipgloss.Width(m.treeRowText(i, m.tabIndicators()))-m.treeTextWidth())
+	width := m.fileTree.viewport.Width() - ansi.StringWidth(m.treeRowPrefix(i))
+	limit := max(0, ansi.StringWidth(m.treeRowText(i, m.tabIndicators()))-width)
 	next := max(0, min(offset+delta, limit))
 	if next == offset {
 		return false
@@ -500,7 +532,7 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 
 // treeScrollStep is how many columns one horizontal scroll moves.
 func (m *AppModel) treeScrollStep() int {
-	return max(1, m.treeTextWidth()/2)
+	return max(1, m.fileTree.viewport.Width()/2)
 }
 
 // handleFileTreeClick selects the clicked row; a directory row also folds

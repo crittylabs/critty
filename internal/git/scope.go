@@ -289,18 +289,9 @@ func (s ReviewSource) Content(path string) ([]byte, error) {
 
 // PreviewContent bounds reads before loading binary data into memory.
 func (s ReviewSource) PreviewContent(path string, before bool, limit int64) ([]byte, error) {
-	if !before && s.Scope != "staged" && s.Scope != "range" {
+	ref := s.previewRef(path, before)
+	if ref == "" {
 		return readPreviewFile(path, limit)
-	}
-	ref := ":" + path
-	if before && s.Scope != "unstaged" {
-		base := s.Base
-		if base == "" {
-			base = "HEAD"
-		}
-		ref = base + ":" + path
-	} else if !before && s.Scope == "range" {
-		ref = s.Head + ":" + path
 	}
 	out, err := gitCommand("rev-parse", "--verify", "--end-of-options", ref)
 	if err != nil {
@@ -320,6 +311,34 @@ func (s ReviewSource) PreviewContent(path string, before bool, limit int64) ([]b
 	}
 	out, err = gitCommand("cat-file", "blob", object)
 	return []byte(out), err
+}
+
+// PreviewObjectID identifies the same revision as PreviewContent without
+// loading a potentially large binary blob into Critty.
+func (s ReviewSource) PreviewObjectID(path string, before bool) (string, error) {
+	if ref := s.previewRef(path, before); ref != "" {
+		out, err := gitCommand("rev-parse", "--verify", "--end-of-options", ref)
+		return strings.TrimSpace(out), err
+	}
+	out, err := gitCommand("hash-object", "--no-filters", "--", path)
+	return strings.TrimSpace(out), err
+}
+
+func (s ReviewSource) previewRef(path string, before bool) string {
+	if !before && s.Scope != "staged" && s.Scope != "range" {
+		return ""
+	}
+	ref := ":" + path
+	if before && s.Scope != "unstaged" {
+		base := s.Base
+		if base == "" {
+			base = "HEAD"
+		}
+		ref = base + ":" + path
+	} else if !before && s.Scope == "range" {
+		ref = s.Head + ":" + path
+	}
+	return ref
 }
 
 func readPreviewFile(path string, limit int64) (data []byte, err error) {

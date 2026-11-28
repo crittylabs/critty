@@ -41,6 +41,7 @@ type SnapshotFile struct {
 // RoundState is Critty's saved runtime context, separate from CritJSON comments.
 type RoundState struct {
 	Files              map[string]SnapshotFile    `json:"files,omitempty"`
+	Viewed             map[string]string          `json:"viewed,omitempty"`
 	Diff               string                     `json:"diff,omitempty"`
 	Finished           bool                       `json:"finished,omitempty"`
 	NewFeedback        bool                       `json:"new_feedback,omitempty"`
@@ -90,7 +91,7 @@ func (s *Session) BeginRound(files map[string]SnapshotFile, rawDiff string) erro
 				files[path] = prev
 			}
 		}
-		state := RoundState{Files: files, Diff: rawDiff, NewFeedback: previous.NewFeedback}
+		state := RoundState{Files: files, Viewed: previous.Viewed, Diff: rawDiff, NewFeedback: previous.NewFeedback}
 		if !previous.Finished {
 			state.Verdict = previous.Verdict
 			state.ReviewCommentID = previous.ReviewCommentID

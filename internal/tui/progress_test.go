@@ -294,8 +294,10 @@ func TestTabFormIndicatorsShowOnlyPendingKinds(t *testing.T) {
 		}
 		app.tabs[0].state.Comments[1].Resolved = true
 		app.syncFileTree()
-		if tree := ansi.Strip(app.fileTree.viewport.GetContent()); strings.ContainsAny(tree, "💬☐○") {
-			t.Fatalf("file tree kept completed indicators: %q", tree)
+		for i, row := range app.fileTree.rows {
+			if !row.isDir && strings.ContainsAny(ansi.Strip(app.treeRowText(i, app.tabIndicators())), "💬☐○") {
+				t.Fatalf("file tree kept completed indicators on %q", row.path)
+			}
 		}
 	}
 	initAdaptiveStyles(true)

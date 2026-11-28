@@ -160,21 +160,21 @@ func TestUnreadRenderingAndNavigation(t *testing.T) {
 							t.Fatalf("dot=%t, want %t", found, want)
 						}
 					}
-					assertPosition := func(before, after string, shift int) {
+					assertPosition := func(before, after string, shift, growth int) {
 						t.Helper()
 						before, after = ansi.Strip(before), ansi.Strip(after)
 						beforePrefix, _, _ := strings.Cut(before, "y.go")
 						afterPrefix, _, _ := strings.Cut(after, "y.go")
-						if ansi.StringWidth(beforePrefix)+shift != ansi.StringWidth(afterPrefix) || ansi.StringWidth(before)+shift != ansi.StringWidth(after) {
-							t.Fatalf("unread marker did not change filename position and width by %d cells", shift)
+						if ansi.StringWidth(beforePrefix)+shift != ansi.StringWidth(afterPrefix) || ansi.StringWidth(before)+growth != ansi.StringWidth(after) {
+							t.Fatalf("unread marker did not shift the filename by %d cells and change the width by %d cells", shift, growth)
 						}
 					}
 					tabUnread := app.renderTabWidth(app.tabLabels(), 1, 0)
 					treeUnread := app.treeRowText(row, app.tabIndicators())
 					assertDot(tabUnread, true)
 					assertDot(treeUnread, true)
-					assertPosition(tabBefore, tabUnread, 2)
-					assertPosition(treeBefore, treeUnread, 0)
+					assertPosition(tabBefore, tabUnread, 2, 2)
+					assertPosition(treeBefore, treeUnread, 0, 2)
 					switch route {
 					case "tab":
 						app.selectTab(1)
@@ -189,9 +189,9 @@ func TestUnreadRenderingAndNavigation(t *testing.T) {
 						t.Fatal("opening a tab did not mark only that tab as read")
 					}
 					assertDot(app.renderTabWidth(app.tabLabels(), 1, 0), false)
-					assertPosition(tabUnread, app.renderTabWidth(app.tabLabels(), 1, 0), -2)
+					assertPosition(tabUnread, app.renderTabWidth(app.tabLabels(), 1, 0), -2, -2)
 					assertDot(app.treeRowText(row, app.tabIndicators()), false)
-					assertPosition(treeUnread, app.treeRowText(row, app.tabIndicators()), 0)
+					assertPosition(treeUnread, app.treeRowText(row, app.tabIndicators()), 0, -2)
 				})
 			}
 		})

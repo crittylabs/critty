@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,9 +20,10 @@ type Patch struct {
 }
 
 type PatchFile struct {
-	Change  FileChange
-	Content string
-	Diff    *DiffInfo
+	Change         FileChange
+	Content        string
+	Diff           *DiffInfo
+	BinaryRevision string `json:",omitempty"`
 	// Known is nil for complete content, otherwise it identifies the lines
 	// supplied by the patch.  Empty placeholders must never become anchors.
 	Known map[int]bool
@@ -63,6 +65,7 @@ func ParsePatch(r io.Reader) (*Patch, error) {
 		}
 		seen[path] = true
 		pf := PatchFile{Change: FileChange{Path: path, Binary: f.IsBinary}, Diff: diffInfo([]*gitdiff.File{f})}
+		pf.BinaryRevision = patchBinaryRevision(f)
 		switch {
 		case f.IsDelete:
 			pf.Change.Status = StatusDeleted
@@ -81,6 +84,13 @@ func ParsePatch(r io.Reader) (*Patch, error) {
 		p.Files = append(p.Files, pf)
 	}
 	return p, nil
+}
+
+func patchBinaryRevision(f *gitdiff.File) string {
+	if !f.IsBinary || f.BinaryFragment == nil && (f.OldOIDPrefix == "" || f.NewOIDPrefix == "") {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(f.String())))
 }
 
 func patchContent(f *gitdiff.File) (string, map[int]bool, error) {
@@ -170,11 +180,12 @@ func LoadPatch(path string) (*Patch, error) {
 	if len(p.Files) == 0 && p.Raw != "" {
 		return nil, fmt.Errorf("empty diff snapshot")
 	}
-	// Recover display coordinates in older snapshots from the saved patch,
+	// Recover display coordinates and binary revisions from older snapshots,
 	// without reading files or applying the patch again.
 	missing := false
 	for _, file := range p.Files {
-		missing = missing || file.Diff != nil && file.Diff.CommonLines == nil
+		missing = missing || file.Diff != nil && file.Diff.CommonLines == nil ||
+			file.Change.IsBinary() && file.BinaryRevision == ""
 	}
 	if missing && p.Raw != "" {
 		files, _, err := gitdiff.Parse(strings.NewReader(p.Raw))
@@ -186,8 +197,15 @@ func LoadPatch(path string) (*Patch, error) {
 			if file.IsDelete {
 				path = file.OldName
 			}
-			if saved := p.File(filepath.ToSlash(filepath.Clean(path))); saved != nil && saved.Diff != nil && saved.Diff.CommonLines == nil {
+			saved := p.File(filepath.ToSlash(filepath.Clean(path)))
+			if saved == nil {
+				continue
+			}
+			if saved.Diff != nil && saved.Diff.CommonLines == nil {
 				saved.Diff.CommonLines = diffInfo([]*gitdiff.File{file}).CommonLines
+			}
+			if saved.BinaryRevision == "" {
+				saved.BinaryRevision = patchBinaryRevision(file)
 			}
 		}
 	}

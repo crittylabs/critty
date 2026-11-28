@@ -267,7 +267,7 @@ func TestShortTabsFitWithoutOverflowControls(t *testing.T) {
 	}
 }
 
-func TestExpandedTabReservesUnreadCountsAndComments(t *testing.T) {
+func TestExpandedTabReservesUnreadAndComments(t *testing.T) {
 	t.Parallel()
 	app := newFileTreeTestApp()
 	app.tabs = app.tabs[:1]
@@ -279,7 +279,7 @@ func TestExpandedTabReservesUnreadCountsAndComments(t *testing.T) {
 	app.viewMode, app.width = true, 116
 	item := app.renderTabWithin(app.tabLabels(), 0, (app.width-4)/4, false)
 	plain := ansi.Strip(item)
-	if lipgloss.Width(item) > (app.width-4)/4 || !strings.Contains(plain, "●") || !strings.Contains(plain, "file.go (+1 -1) 💬") {
+	if lipgloss.Width(item) > (app.width-4)/4 || !strings.Contains(plain, "●") || !strings.Contains(plain, "file.go 💬") {
 		t.Fatalf("expanded tab lost its filename or indicators: %q", plain)
 	}
 }
@@ -318,14 +318,8 @@ func TestActiveTabKeepsFilenameBeforeNeighbors(t *testing.T) {
 				for _, item := range app.tabBarItems() {
 					if item.target == active && !item.overflow {
 						found = true
-						runes, styles := renderedCells(item.text)
-						for cell, r := range runes {
-							if r == '+' && !sameColor(styles[cell].Fg, tabAddedCount.GetForeground()) || r == '-' && !sameColor(styles[cell].Fg, tabDeletedCount.GetForeground()) {
-								t.Fatal("change markers lost their colors")
-							}
-						}
-						if !strings.Contains(ansi.Strip(item.text), wantSummary) {
-							t.Fatalf("wrong summary at width %d: %q", width, ansi.Strip(item.text))
+						if strings.Contains(ansi.Strip(item.text), wantSummary) {
+							t.Fatalf("change counts remain in the tab: %q", item.text)
 						}
 						if !strings.Contains(ansi.Strip(item.text), filename) {
 							t.Fatalf("active tab lost its filename: %q", ansi.Strip(item.text))
@@ -335,6 +329,21 @@ func TestActiveTabKeepsFilenameBeforeNeighbors(t *testing.T) {
 				if !found {
 					t.Fatal("active tab is missing")
 				}
+				app.filePath = ""
+				header := app.renderHeader()
+				if got := ansi.Strip(header); !strings.Contains(got, filename+" +1 -1") {
+					t.Fatalf("header lost its counts or path at width %d: %q", width, got)
+				}
+				added := sourceWordStyle(t, header, "+1")
+				deleted := sourceWordStyle(t, header, "-1")
+				if !sameColor(added.Fg, tabAddedCount.GetForeground()) || !sameColor(deleted.Fg, tabDeletedCount.GetForeground()) {
+					t.Fatal("header change counts lost their colors")
+				}
+				background := headerPercentStyle().GetBackground()
+				if !sameColor(added.Bg, background) || !sameColor(deleted.Bg, background) {
+					t.Fatal("header change counts do not share the percentage background")
+				}
+
 			})
 		}
 	}

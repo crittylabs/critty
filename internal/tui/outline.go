@@ -450,12 +450,12 @@ func (m *AppModel) handleFilesSidebarKey(msg tea.KeyPressMsg) bool {
 	return true
 }
 
-func (m *AppModel) handleFilesSidebarClick(row int) {
+func (m *AppModel) handleFilesSidebarClick(column, row int) tea.Cmd {
 	o := &m.outline
 	if m.singleFileView() {
 		m.focused, o.focused = commentPane, true
 		m.jumpOutline(row + o.viewport.YOffset())
-		return
+		return nil
 	}
 	treeHeight := m.fileTree.viewport.Height()
 	if o.viewport.Height() > 0 && row >= treeHeight {
@@ -464,13 +464,21 @@ func (m *AppModel) handleFilesSidebarClick(row int) {
 			o.dragging = true
 			m.renderOutline()
 			m.renderFileTree()
-			return
+			return nil
 		}
 		m.jumpOutline(row - treeHeight - 1 + o.viewport.YOffset())
-		return
+		return nil
 	}
 	o.focused = false
-	m.handleFileTreeClick(row + m.fileTree.viewport.YOffset())
+	index := row + m.fileTree.viewport.YOffset()
+	if column == 0 && index >= 0 && index < len(m.fileTree.rows) {
+		selected := m.fileTree.rows[index]
+		if !selected.isDir && m.canMarkViewed(&m.tabs[selected.tabIndex]) {
+			return m.toggleViewed(&m.tabs[selected.tabIndex])
+		}
+	}
+	m.handleFileTreeClick(index)
+	return nil
 }
 
 func (m *AppModel) scrollFilesSidebar(row, delta int) {

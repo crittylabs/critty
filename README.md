@@ -206,6 +206,8 @@ Reviews support mouse and keyboard navigation, search, inline comments, and your
 
 Compact tabs leave two more rows for the document.  Each tab remembers your reading position in the document and Comments sidebar.  The Files tree shows pending comments and unanswered items.  Use <kbd>V</kbd> for full-width reading with all comments reduced to bubble markers.
 
+Use **Viewed** to keep track of files you have finished reviewing.  Toggle it in the Files sidebar, or click **Viewed** in the lower-right corner of the file to mark it and continue to the next unviewed file.  Marks carry over when you resume.  They clear when the reviewed content or diff changes or a comment thread opens on the file.
+
 The current line and selected ranges are highlighted across the pane, with diff colors preserved in the text.  Drag the line numbers to select a range.  Hover over a line number to reveal the add-comment button, or click the current or a selected line number to comment.
 
 Word-level highlights estimate corresponding lines even when a change also adds or removes lines.  Side-by-side view uses the same matches.  Very long lines and expensive searches keep full-line highlighting so reviews stay responsive.
