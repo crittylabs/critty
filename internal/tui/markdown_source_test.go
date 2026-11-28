@@ -107,6 +107,72 @@ func TestMarkdownSourceToggle(t *testing.T) {
 	}
 }
 
+func TestSplitMarkdownRendersBothVersions(t *testing.T) {
+	patch := "diff --git a/guide.md b/guide.md\n--- a/guide.md\n+++ b/guide.md\n" +
+		"@@ -1,5 +1,5 @@\n # Trail guide\n \n" +
+		"-| Route | Miles |\n-| --- | --- |\n-| **Lake** | 2 |\n" +
+		"+| Route | Km | Terrain |\n+| --- | --- | --- |\n+| **Ridge** | 3 | Easy |\n"
+	app := patchApp(t, patch)
+	app.split = true
+	app.tab().cursorLine, app.tab().cursorSide = 5, "old"
+	app.rebuildContent()
+	rendered := app.contentViewport.GetContent()
+	plain := ansi.Strip(rendered)
+	for _, text := range []string{"Before", "After", "│ Route │ Miles │", "│ Route │ Km │ Terrain │", "│ Lake ", "│ Ridge "} {
+		if !strings.Contains(plain, text) {
+			t.Errorf("missing formatted %q in:\n%s", text, plain)
+		}
+	}
+	if strings.Contains(plain, "**") {
+		t.Fatal("formatted Split shows Markdown delimiters")
+	}
+	for _, tc := range []struct {
+		word, side string
+		column     int
+		background lipgloss.Style
+	}{
+		{"Lake", "old", 0, diffDeletedLineBg},
+		{"Ridge", "", 1, diffChangedLineBg},
+	} {
+		found := false
+		for _, span := range app.contentLayout.textSpans {
+			if !strings.Contains(span.text, tc.word) || span.column != tc.column {
+				continue
+			}
+			if span.ref != (lineRef{line: 5, side: tc.side}) || !span.mapped {
+				t.Fatalf("%s has incorrect source mapping: %+v", tc.word, span)
+			}
+			row := strings.Split(rendered, "\n")[span.row]
+			if got := sourceWordStyle(t, row, tc.word); !sameColor(got.Bg, tc.background.GetBackground()) {
+				t.Fatalf("%s does not use its side's changed-line background: %v", tc.word, got.Bg)
+			}
+			x, y := contentScreenPoint(app, span.left+2, span.row)
+			selected := pressMouse(app, x, y)
+			selected = releaseMouse(selected, x+len(tc.word), y)
+			if got := selected.selectedText(); got != "**"+tc.word+"**" {
+				t.Fatalf("selecting %s copied %q", tc.word, got)
+			}
+			found = true
+			break
+		}
+		if !found {
+			t.Fatalf("missing selectable table cell for %s", tc.word)
+		}
+	}
+	app.tab().cursorLine, app.tab().cursorSide = 5, "old"
+	app.rebuildContent()
+	app = pressAltKey(app, 'u')
+	raw := ansi.Strip(app.contentViewport.GetContent())
+	if !app.split || !app.tab().markdownSourceView || app.tab().cursorLine != 5 || app.tab().cursorSide != "old" ||
+		!strings.Contains(raw, "| **Lake** | 2 |") || !strings.Contains(raw, "| **Ridge** | 3 | Easy |") {
+		t.Fatalf("M-u did not show the Split source diff at the same line:\n%s", raw)
+	}
+	app = pressAltKey(app, 'u')
+	if app.tab().markdownSourceView || ansi.Strip(app.contentViewport.GetContent()) != plain {
+		t.Fatal("M-u did not restore the formatted comparison")
+	}
+}
+
 func TestPatchMarkdownSharesDocumentStyles(t *testing.T) {
 	lines := []string{
 		"# Heading", "", "## Section", "", "### Detail", "", "#### Minor", "",

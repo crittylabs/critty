@@ -12,7 +12,10 @@ import (
 
 const tableColumnMaxWidth = 40
 
-func commentTableLayout(source *markdownSource, width int) map[int]*tableBlock {
+func wrappedMarkdownTables(source *markdownSource, width int) map[int]*tableBlock {
+	if source == nil {
+		return nil
+	}
 	tables := detectTableBlocks(source.lines, func(line int) []string {
 		return source.lines[line-1].renderTableCells(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
 	})
@@ -138,12 +141,11 @@ func tableRowCells(columns [][]tableCellFragment, row int) []string {
 	return cells
 }
 
-func (m *AppModel) highlightTableCells(ref lineRef, cells []string) {
+func (m *AppModel) highlightTableCells(source *markdownSource, ref lineRef, cells []string) {
 	s := &m.isearch
 	if !s.active || s.re == nil {
 		return
 	}
-	source := m.tab().markdown.after
 	line := &source.lines[ref.line-1]
 	highlights := s.markdownSearchHighlights(source)[ref.line]
 	for i, cell := range cells {
@@ -183,7 +185,7 @@ func (line *markdownLine) displayOffset(sourceOffset int) int {
 }
 
 // Keep spans in source order even though wrapped cells share display rows.
-func (l *renderedContentLayout) addTableSpans(firstRow int, columns [][]tableCellFragment, widths []int, line *markdownLine, target contentMouseTarget, viewport horizontalBlockViewport) {
+func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns [][]tableCellFragment, widths []int, line *markdownLine, target contentMouseTarget, viewport horizontalBlockViewport) {
 	source := ansi.Strip(line.render(nil, diffCommonTextBg, diffAddedTextBg, nil))
 	left := viewport.left - viewport.window.offset
 	for i, column := range columns {
@@ -209,7 +211,7 @@ func (l *renderedContentLayout) addTableSpans(firstRow int, columns [][]tableCel
 				text += "│"
 			}
 			l.textSpans = append(l.textSpans, contentTextSpan{
-				row: firstRow + row, left: left, right: left + ansi.StringWidth(text),
+				row: firstRow + row, left: left, right: left + ansi.StringWidth(text), column: diffColumn,
 				clipLeft: viewport.left, clipRight: viewport.left + viewport.window.width,
 				ref: lineRef{line: target.line, side: target.side}, text: text,
 				offset: offset, source: line.source, tableSource: source, literal: true, mapped: true,

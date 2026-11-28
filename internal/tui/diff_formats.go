@@ -471,6 +471,14 @@ func (m *AppModel) rebuildDiffContent() {
 	appendAnnotations(lineRef{})
 	hunks := diffHunks(t)
 	gutter := m.diffGutter(t)
+	leftWidth := (width - 3) / 2
+	rightWidth := width - 3 - leftWidth
+	if t.isMarkdown && !t.markdownSourceView && len(hunks) > 0 {
+		t.ensureMarkdownCache()
+		gutter.beforeTables = wrappedMarkdownTables(t.markdown.before, m.diffCellTextWidth(leftWidth))
+		gutter.afterTables = wrappedMarkdownTables(t.markdown.after, m.diffCellTextWidth(rightWidth))
+		layout.appendBlock(&b, fitDiffCell(helpHeadingStyle.Render("Before"), leftWidth)+" │ "+helpHeadingStyle.Render("After"), contentMouseTarget{})
+	}
 	if len(hunks) == 0 {
 		layout.appendBlock(&b, "  No textual changes.", contentMouseTarget{})
 	}
@@ -479,8 +487,6 @@ func (m *AppModel) rebuildDiffContent() {
 			layout.appendBlock(&b, "       ⋯ context not shown", contentMouseTarget{})
 		}
 
-		leftWidth := (width - 3) / 2
-		rightWidth := width - 3 - leftWidth
 		for _, row := range hunk {
 			left, lt := m.diffCell(row.before, leftWidth, true, gutter)
 			right, rt := m.diffCell(row.after, rightWidth, false, gutter)
@@ -501,11 +507,8 @@ func (m *AppModel) rebuildDiffContent() {
 				if lt.passive {
 					sourceTarget.side, sourceTarget.line = "old", row.before.oldLine
 				}
-				layout.addCellSpan(start, 0, 0, l, sourceTarget)
-				if l.text != "" {
-					layout.textSpans[len(layout.textSpans)-1].source = row.before.text
-				}
-				layout.addCellSpan(start, leftWidth+3, 1, r, rt)
+				layout.addDiffCellSpans(start, i, 0, 0, leftWidth, l, sourceTarget, row.before)
+				layout.addDiffCellSpans(start, i, leftWidth+3, 1, rightWidth, r, rt, row.after)
 				layout.appendBlock(&b, l.fit(leftWidth)+" │ "+r.fit(rightWidth), target)
 				for len(layout.columns) <= start {
 					layout.columns = append(layout.columns, diffMouseRow{})
@@ -548,6 +551,13 @@ type diffCellRow struct {
 	text, plain string
 	width       int
 	hanging     int
+	table       *diffTableRow
+}
+
+type diffTableRow struct {
+	line    *markdownLine
+	widths  []int
+	columns [][]tableCellFragment
 }
 
 func (r diffCellRow) fit(width int) string {
@@ -572,6 +582,24 @@ func (l *renderedContentLayout) addCellSpan(row, left, column int, cell diffCell
 		ref: lineRef{line: target.line, side: target.side}, text: cell.plain})
 }
 
+func (l *renderedContentLayout) addDiffCellSpans(row, rowInCell, left, column, width int, cell diffCellRow, target contentMouseTarget, line *diffLine) {
+	if line == nil || cell.text == "" {
+		return
+	}
+	if table := cell.table; table != nil {
+		if rowInCell == 0 && table.columns != nil {
+			viewport := horizontalBlockViewport{left: left + l.gutter, window: horizontalViewport{width: width - l.gutter}}
+			l.addTableSpans(row, column, table.columns, table.widths, table.line, target, viewport)
+		}
+		return
+	}
+	first := len(l.textSpans)
+	l.addCellSpan(row, left, column, cell, target)
+	if len(l.textSpans) > first {
+		l.textSpans[first].source = line.text
+	}
+}
+
 // diffGutter holds the gutter renderings and annotation counts shared by every
 // cell of one diff rebuild.
 type diffGutter struct {
@@ -581,6 +609,12 @@ type diffGutter struct {
 	hlStart      int
 	hlEnd        int
 	hlSide       string
+	beforeTables map[int]*tableBlock
+	afterTables  map[int]*tableBlock
+}
+
+func (m *AppModel) diffCellTextWidth(width int) int {
+	return max(1, width-m.sourceGutterWidth()-1)
 }
 
 func (m *AppModel) diffGutter(t *FileTab) diffGutter {
@@ -627,9 +661,10 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 	default:
 		num = t.renderLineNumber(n)
 	}
-	textWidth := max(1, width-m.sourceGutterWidth()-1)
+	textWidth := m.diffCellTextWidth(width)
 	decorate := m.isearchDecorator(ref)
 	var rows []string
+	var tableRow *diffTableRow
 	plain, plainWidth := "", 0 // known for an unwrapped row only
 	sourceLine, oldSide := ref.line, before || ref.side == "old"
 	if t.isMarkdown {
@@ -639,15 +674,31 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 		if t.previewLineHidden(sourceLine, oldSide) {
 			return nil, target
 		}
-		content, contentPlain, contentWidth, measured := t.markdownDisplayLineInfo(sourceLine, oldSide, line.text, line.inline, m.imageSpans(sourceLine, oldSide))
-		if ref.side == "old" && len(line.inline) == 0 {
-			content = inlineDiffBackground(diffDeletedLineBg, content)
-		} else if line.changed && len(line.inline) == 0 {
-			content = inlineDiffBackground(diffChangedLineBg, content)
+		tables := gutter.afterTables
+		if oldSide {
+			tables = gutter.beforeTables
 		}
-		rows = t.markdownWrapRows(sourceLine, oldSide, content, textWidth, decorate)
-		if measured && decorate == nil && len(rows) == 1 && contentWidth <= textWidth {
-			plain, plainWidth = contentPlain, contentWidth
+		inline := line.inline
+		if !t.markdownSourceView {
+			inline = nil
+		}
+		if table := tables[sourceLine]; table != nil {
+			rows, tableRow = m.diffMarkdownTableRows(t.formattedMarkdownSource(oldSide), lineRef{line: sourceLine, side: target.side}, table, oldSide)
+		} else {
+			content, contentPlain, contentWidth, measured := t.markdownDisplayLineInfo(sourceLine, oldSide, line.text, inline, m.imageSpans(sourceLine, oldSide))
+			rows = t.markdownWrapRows(sourceLine, oldSide, content, textWidth, decorate)
+			if measured && decorate == nil && len(rows) == 1 && contentWidth <= textWidth {
+				plain, plainWidth = contentPlain, contentWidth
+			}
+		}
+		if line.changed && len(inline) == 0 {
+			background := diffChangedLineBg
+			if oldSide {
+				background = diffDeletedLineBg
+			}
+			for i := range rows {
+				rows[i] = inlineDiffBackground(background, rows[i])
+			}
 		}
 	} else if ref.side == "old" {
 		rows = deletedDisplayLines(line.text, line.styled, line.inline, false, textWidth, decorate)
@@ -675,8 +726,8 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 		if highlighted {
 			text = sourceLineHighlight(sidebarHighlightBg, text)
 		}
-		cells[i] = diffCellRow{text: m.sourceRowGutter(sourceLine, oldSide, i, marker, num) + text}
-		if t.isMarkdown {
+		cells[i] = diffCellRow{text: m.sourceRowGutter(sourceLine, oldSide, i, marker, num) + text, table: tableRow}
+		if t.isMarkdown && tableRow == nil {
 			cells[i].hanging = t.markdownHanging(sourceLine, oldSide, i, textWidth)
 		}
 		if i == 0 {
@@ -684,4 +735,23 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 		}
 	}
 	return cells, target
+}
+
+func (m *AppModel) diffMarkdownTableRows(source *markdownSource, ref lineRef, table *tableBlock, before bool) ([]string, *diffTableRow) {
+	if before {
+		ref.side = "old"
+	}
+	line := &source.lines[ref.line-1]
+	row := &diffTableRow{line: line, widths: table.colWidths}
+	if line.tableSep {
+		return []string{formatTableSep(table.colWidths)}, row
+	}
+	cells := line.renderTableCells(nil, lipgloss.Style{}, lipgloss.Style{}, m.documentLinkSpans(ref.line, before))
+	m.highlightTableCells(source, ref, cells)
+	row.columns = wrapTableCells(cells, table.colWidths, line)
+	rows := make([]string, tableRowHeight(row.columns))
+	for i := range rows {
+		rows[i] = formatTableRow(tableRowCells(row.columns, i), table.colWidths, ref.line == table.startLine)
+	}
+	return rows, row
 }

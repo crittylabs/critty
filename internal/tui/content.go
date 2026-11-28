@@ -392,7 +392,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			} else {
 				isHeader := lineNum == tb.startLine
 				cells := t.markdownTableCellsWithInline(lineNum, m.documentLinkSpans(lineNum, false), inlineChanges)
-				m.highlightTableCells(lineRef{line: lineNum}, cells)
+				m.highlightTableCells(t.markdown.after, lineRef{line: lineNum}, cells)
 				columns = wrapTableCells(cells, tb.colWidths, &t.markdown.after.lines[lineNum-1])
 				for row := range tableRowHeight(columns) {
 					rows = append(rows, formatTableRow(tableRowCells(columns, row), tb.colWidths, isHeader))
@@ -421,7 +421,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				layout.appendBlock(&b, prefix+tb.viewport.render(row), lineTarget)
 			}
 			if columns != nil {
-				layout.addTableSpans(firstRow, columns, tb.colWidths, &t.markdown.after.lines[lineNum-1], lineTarget, tb.viewport)
+				layout.addTableSpans(firstRow, 0, columns, tb.colWidths, &t.markdown.after.lines[lineNum-1], lineTarget, tb.viewport)
 				if match := m.tableSearchMatch(lineNum, firstRow, columns, tb.colWidths); match != nil {
 					tb.viewport.match = match
 				}

@@ -87,7 +87,7 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 	width = max(1, width)
 	refs := m.commentImageRefs(body)
 	renderSource := m.commentRenderedDisplay(body, width, showImages, suggestion...)
-	tables := commentTableLayout(renderSource, width)
+	tables := wrappedMarkdownTables(renderSource, width)
 	var lines []string
 	prefixed := false
 	for i := range renderSource.lines {

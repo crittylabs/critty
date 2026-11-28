@@ -211,6 +211,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				return
 			}
 			first, last := lineAt(segments[0].Start), lineAt(segments[len(segments)-1].Stop-1)
+			_, tableCell := n.(*extast.TableCell)
 			switch {
 			case isHeading:
 				headingLast := last
@@ -221,9 +222,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			case n.Kind() == ast.KindParagraph:
 				mark(first, last, false)
 			}
-			// A patch edge may cut through a paragraph or a surrounding block.
-			// Do not invent an opening/closing context outside the supplied text.
-			if incomplete && (first == 0 && start > 0 || last == len(offsets)-1) {
+			// A patch edge may cut through an enclosing block. A recognized table
+			// already has its header and delimiter, and cells end with the row.
+			if incomplete && (first == 0 && start > 0 || last == len(offsets)-1 && !tableCell) {
 				return
 			}
 			if isHeading {
@@ -231,7 +232,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 					m.lines[start+i].headingLevel = heading.Level
 				}
 			}
-			if _, cell := n.(*extast.TableCell); cell {
+			if tableCell {
 				m.lines[start+first].cells = append(m.lines[start+first].cells, [2]int{segments[0].Start - offsets[first], segments[len(segments)-1].Stop - offsets[first]})
 				if n.PreviousSibling() == nil {
 					mark(first, first, false)
