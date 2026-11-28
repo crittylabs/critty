@@ -252,7 +252,7 @@ func TestUnreviewedLinkUsesSyntaxAndContent(t *testing.T) {
 		{Pattern: "*.demo", Language: "go"},
 		{Pattern: "plain.go", Language: "text"},
 		{Pattern: "plain.md", Language: "text"},
-	}})
+	}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

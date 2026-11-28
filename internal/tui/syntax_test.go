@@ -18,7 +18,7 @@ func TestSyntaxAssociations(t *testing.T) {
 	rules, err := syntax.Compile(syntax.Config{
 		Aliases: map[string]string{"custom": "python"},
 		Files:   []syntax.FileType{{Pattern: "*.note", Language: "markdown"}, {Pattern: "*.demo", Language: "custom"}, {Pattern: "*.md", Language: "text"}},
-	})
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestSyntaxAssociations(t *testing.T) {
 }
 
 func TestSyntaxViewNavigationAndReload(t *testing.T) {
-	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "*.note", Language: "markdown"}}})
+	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "*.note", Language: "markdown"}}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,53 @@ func TestSyntaxViewNavigationAndReload(t *testing.T) {
 	app.tab().ensureHighlightCache()
 	if !app.tab().isMarkdown || app.tab().syntax != rules || !strings.Contains(app.tab().doc.Content, "Changed") {
 		t.Fatal("reload lost syntax rules or changed source")
+	}
+}
+
+func TestTemplateFileLanguage(t *testing.T) {
+	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "literal.md.tmpl", Language: "text"}}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		file, source, language string
+		markdown               bool
+	}{
+		{"src/main.py.tmpl", "def main():\n    pass\n", "Python", false},
+		{"config.yaml.tpl", "service: example\n", "YAML", false},
+		{"guide.md.template", "# Heading\n", "markdown", true},
+		{"literal.md.tmpl", "# No formatting\n", "plaintext", false},
+		{".tmpl", "\n", "Cheetah", false},
+		{"script.unknown.template", "#!/bin/sh\nexit 0\n", "Bash", false},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			tab := FileTab{path: tc.file, syntax: rules, doc: document.FromContent(tc.file, []byte(tc.source))}
+			tab.ensureHighlightCache()
+			if tab.lexer == nil || tab.lexer.Config().Name != tc.language || tab.isMarkdown != tc.markdown || tab.doc.Content != tc.source {
+				t.Fatalf("detection for %q = %v, Markdown=%v", tc.file, tab.lexer, tab.isMarkdown)
+			}
+		})
+	}
+}
+
+func TestSyntaxPathFromSubdirectory(t *testing.T) {
+	root := t.TempDir()
+	directory := filepath.Join(root, "services", "nested")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(directory)
+	if err := os.WriteFile("guide.conf", []byte("# Heading\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "services/**/*.conf", Language: "markdown"}}}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp("guide.conf", AppConfig{ReadOnly: true, Syntax: rules})
+	app, _ = updateApp(app, app.loadDocuments()())
+	if !app.tab().isMarkdown || app.tab().path != "guide.conf" {
+		t.Fatal("project-relative syntax rule did not apply to the standalone document")
 	}
 }
 

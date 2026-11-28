@@ -32,7 +32,8 @@ type FileTab struct {
 	markdownImagesPending bool
 	attachment            *review.AttachedDocument
 	path                  string
-	viewDocument          bool // local document reached by browsing in view mode
+	languagePath          string // absolute path for inputs relative to the working directory
+	viewDocument          bool   // local document reached by browsing in view mode
 	markdownSourceView    bool
 	oldPath               string
 	status                string
@@ -204,17 +205,26 @@ func (ft *FileTab) markdownFile() bool {
 	if ft.attachment != nil && ft.attachment.Story {
 		return true
 	}
-	if lexer, ok := ft.syntax.Match(ft.path); ok {
+	path := ft.syntaxPath()
+	if lexer, ok := ft.syntax.Match(path); ok {
 		return lexer.Config().Name == "markdown"
 	}
-	return markdownPath(ft.path)
+	name := ft.syntax.DetectionFilename(path)
+	return markdownPath(name) || markdownPath(path) && filenameLexer(name, "") == nil
 }
 
 func (ft *FileTab) codeLexer(source string) chroma.Lexer {
-	if lexer, ok := ft.syntax.Match(ft.path); ok {
-		return lexer
+	return codeLexer(ft.syntaxPath(), source, ft.syntax)
+}
+
+func (ft *FileTab) syntaxPath() string {
+	if ft.attachment != nil && ft.attachment.Source != "" {
+		return ft.attachment.Source
 	}
-	return codeLexer(ft.path, source)
+	if ft.languagePath != "" {
+		return ft.languagePath
+	}
+	return ft.path
 }
 
 // highlightSource renders the document once and keeps display-ready lines,

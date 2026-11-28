@@ -7,13 +7,48 @@ import (
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/mattn/go-shellwords"
+
+	"github.com/crittylabs/critty/v2/internal/syntax"
 )
 
 const maxShebangLineBytes = 4096
 
 // Prefer known filenames, then use a bounded shebang for unrecognized or plain
 // text files.  Never analyse the whole document just to guess its language.
-func codeLexer(filename, source string) chroma.Lexer {
+func codeLexer(filename, source string, rules *syntax.Rules) chroma.Lexer {
+	if lexer, ok := rules.Match(filename); ok {
+		return lexer
+	}
+	name := rules.DetectionFilename(filename)
+	lexer := filenameLexer(name, source)
+	if lexer == nil && name != filename {
+		lexer = filenameLexer(filename, source)
+	}
+	if lexer != nil && lexer.Config().Name != "plaintext" {
+		return lexer
+	}
+	if command := shebangCommand(source); command != "" {
+		command = filepath.Base(command)
+		switch strings.TrimRight(command, "0123456789.") {
+		case "python", "ruby", "perl", "lua":
+			command = strings.TrimRight(command, "0123456789.")
+		}
+		switch command {
+		case "dash", "ash":
+			command = "bash"
+		case "node", "nodejs", "deno", "bun":
+			command = "javascript"
+		case "ts-node", "tsx":
+			command = "typescript"
+		}
+		if detected := lexers.Get(command); detected != nil {
+			return detected
+		}
+	}
+	return lexer
+}
+
+func filenameLexer(filename, source string) chroma.Lexer {
 	ext := filepath.Ext(filename)
 	if ext == ".C" {
 		return lexers.Get("cpp")
@@ -41,29 +76,7 @@ func codeLexer(filename, source string) chroma.Lexer {
 	if (strings.HasPrefix(base, "Gemfile.") || strings.HasPrefix(base, "Rakefile.")) && !strings.HasSuffix(base, ".lock") {
 		return lexers.Get("ruby")
 	}
-	lexer := lexers.Match(filename)
-	if lexer != nil && lexer.Config().Name != "plaintext" {
-		return lexer
-	}
-	if command := shebangCommand(source); command != "" {
-		command = filepath.Base(command)
-		switch strings.TrimRight(command, "0123456789.") {
-		case "python", "ruby", "perl", "lua":
-			command = strings.TrimRight(command, "0123456789.")
-		}
-		switch command {
-		case "dash", "ash":
-			command = "bash"
-		case "node", "nodejs", "deno", "bun":
-			command = "javascript"
-		case "ts-node", "tsx":
-			command = "typescript"
-		}
-		if detected := lexers.Get(command); detected != nil {
-			return detected
-		}
-	}
-	return lexer
+	return lexers.Match(filename)
 }
 
 func shebangCommand(source string) string {

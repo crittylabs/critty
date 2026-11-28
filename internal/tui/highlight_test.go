@@ -13,7 +13,7 @@ import (
 )
 
 func TestObjectiveCIsCode(t *testing.T) {
-	if !isCodeLexer(codeLexer("test.mm", "")) {
+	if !isCodeLexer(codeLexer("test.mm", "", nil)) {
 		t.Fatal("source file was classified as text")
 	}
 }
@@ -34,7 +34,7 @@ func BenchmarkHighlightDeletedLines(b *testing.B) {
 func TestCodeHighlighterKeepsLineCountWithBareCR(t *testing.T) {
 	t.Parallel()
 	content := "[alias]\n\tfix = sed \"s/\r$//\"\n[core]\n\teditor = vim\n"
-	got := newCodeHighlighter(codeLexer("config", content))(content)
+	got := newCodeHighlighter(codeLexer("config", content, nil))(content)
 	want := []string{"[alias]", "\tfix = sed \"s/\r$//\"", "[core]", "\teditor = vim"}
 	if len(got) != len(want) {
 		t.Fatalf("line count %d, want %d: %q", len(got), len(want), got)
@@ -56,7 +56,7 @@ func TestLexerErrorsUsePlainTextWithoutBackground(t *testing.T) {
 	t.Cleanup(func() { initAdaptiveStyles(wasDark) })
 	for _, dark := range []bool{true, false} {
 		initAdaptiveStyles(dark)
-		lexer := codeLexer("sample.toml", source)
+		lexer := codeLexer("sample.toml", source, nil)
 		iterator, err := lexer.Tokenise(nil, source)
 		if err != nil {
 			t.Fatal(err)
@@ -92,7 +92,7 @@ func TestPatchSyntaxColors(t *testing.T) {
 	const source = "--- a.txt\n+++ a.txt\n@@ -1,2 +1,2 @@\n context\n-old\n+new\n"
 	for _, dark := range []bool{false, true} {
 		initAdaptiveStyles(dark)
-		lines := newCodeHighlighter(codeLexer("sample.patch", source))(source)
+		lines := newCodeHighlighter(codeLexer("sample.patch", source, nil))(source)
 		_, context := renderedCells(lines[3])
 		for _, n := range []int{2, 4, 5} {
 			_, cells := renderedCells(lines[n])

@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -9,7 +10,7 @@ func TestRules(t *testing.T) {
 	rules, err := Compile(Config{
 		Aliases: map[string]string{"custom": "go", "chain": "CUSTOM", "js": "json"},
 		Files:   []FileType{{"special.demo", "python"}, {"*.demo", "chain"}, {"*.md", "text"}},
-	})
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,6 +35,36 @@ func TestRules(t *testing.T) {
 	}
 }
 
+func TestProjectFileRules(t *testing.T) {
+	project := filepath.Join(t.TempDir(), "project")
+	rules, err := Compile(Config{Files: []FileType{
+		{"services/*.conf", "python"},
+		{"./services/**/*.conf", "ruby"},
+		{"scripts/**/*.conf", "go"},
+		{"special.conf", "text"},
+		{"*.conf", "yaml"},
+	}}, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ file, want string }{
+		{"services/app.conf", "Python"},
+		{"services/api/v1/app.conf", "Ruby"},
+		{filepath.Join(project, "services", "api", "app.conf"), "Ruby"},
+		{"services/special.conf", "Python"},
+		{"scripts/app.conf", "Go"},
+		{"docs/special.conf", "plaintext"},
+		{"docs/app.conf", "YAML"},
+		{filepath.Join(filepath.Dir(project), "outside", "services", "app.conf"), "YAML"},
+		{"../services/app.conf", "YAML"},
+	} {
+		lexer, ok := rules.Match(tc.file)
+		if !ok || lexer.Config().Name != tc.want {
+			t.Errorf("Match(%q) = %v, %t, want %s", tc.file, lexer, ok, tc.want)
+		}
+	}
+}
+
 func TestInvalidConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -46,12 +77,12 @@ func TestInvalidConfig(t *testing.T) {
 		{"duplicate case", Config{Aliases: map[string]string{"custom": "go", "CUSTOM": "ruby"}}, "duplicate name"},
 		{"empty alias", Config{Aliases: map[string]string{"": "go"}}, "invalid name"},
 		{"invalid pattern", Config{Files: []FileType{{"[", "go"}}}, "syntax.files pattern"},
-		{"directory pattern", Config{Files: []FileType{{"src/*.go", "go"}}}, "without directories"},
-		{"empty pattern", Config{Files: []FileType{{"", "go"}}}, "without directories"},
+		{"absolute pattern", Config{Files: []FileType{{"/src/*.go", "go"}}}, "project-relative"},
+		{"empty pattern", Config{Files: []FileType{{"", "go"}}}, "project-relative"},
 		{"unknown file language", Config{Files: []FileType{{"*.demo", "no-such-language"}}}, "unknown syntax language"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Compile(tc.cfg); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := Compile(tc.cfg, ""); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Compile() error = %v, want %s", err, tc.want)
 			}
 		})

@@ -41,7 +41,7 @@ func TestCodeOutlineDeclarations(t *testing.T) {
 		{"sample.sh", "#!/bin/sh\nrun()\n{\n    if ready; then\n        send\n    fi\n}\nfunction finish {\n    :\n}\n", []outlineHeading{{2, 1, "function run"}, {8, 1, "function finish"}}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			language := outlineLanguage(codeLexer(tc.path, tc.source))
+			language := outlineLanguage(codeLexer(tc.path, tc.source, nil))
 			if got := parseCodeOutline(language, tc.source, 0); !reflect.DeepEqual(outlineHeadings(got), tc.want) {
 				t.Fatalf("outline:\ngot  %+v\nwant %+v\nmasked:\n%s", got, tc.want, outlineCode(language, tc.source))
 			}
@@ -85,9 +85,9 @@ func TestCodeOutlineIgnoresCommentsAndStrings(t *testing.T) {
 		{"sample.cpp", "const char *text = R\"tag(\nclass Hidden {};\n)tag\";\n/* void hidden() {} */\nvoid visible() {}\n"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			got := parseCodeOutline(outlineLanguage(codeLexer(tc.path, tc.source)), tc.source, 0)
+			got := parseCodeOutline(outlineLanguage(codeLexer(tc.path, tc.source, nil)), tc.source, 0)
 			if len(got) != 1 || !strings.Contains(got[0].label, "visible") {
-				t.Fatalf("comments or strings leaked into outline: %+v\n%s", got, outlineCode(outlineLanguage(codeLexer(tc.path, tc.source)), tc.source))
+				t.Fatalf("comments or strings leaked into outline: %+v\n%s", got, outlineCode(outlineLanguage(codeLexer(tc.path, tc.source, nil)), tc.source))
 			}
 		})
 	}

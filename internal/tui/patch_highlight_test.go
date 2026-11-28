@@ -13,7 +13,7 @@ import (
 )
 
 func TestPatchSourceHighlight(t *testing.T) {
-	const source = "--- a/sample.go\n+++ b/sample.go\n@@ -1,3 +1,3 @@\n package sample\n-var message = \"old\" // previous label\n+var message = \"new\" // current label\n func Read() {}\n"
+	const source = "--- a/sample.go.tmpl\n+++ b/sample.go.tmpl\n@@ -1,3 +1,3 @@\n package sample\n-var message = \"old\" // previous label\n+var message = \"new\" // current label\n func Read() {}\n"
 	wasDark := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(wasDark) })
 	for _, dark := range []bool{false, true} {
@@ -37,7 +37,7 @@ func TestPatchSourceHighlight(t *testing.T) {
 				t.Fatalf("line %d lost its diff background", n)
 			}
 		}
-		plainPatch := newCodeHighlighter(codeLexer(tab.path, source))(source)
+		plainPatch := newCodeHighlighter(codeLexer(tab.path, source, nil))(source)
 		for _, n := range []int{1, 2, 3} {
 			if tab.chromaLines[n-1] != plainPatch[n-1] {
 				t.Fatal("source highlighting changed patch metadata colors")
@@ -48,7 +48,7 @@ func TestPatchSourceHighlight(t *testing.T) {
 
 func assertPatchSourceForeground(t *testing.T, got, path, source string) {
 	t.Helper()
-	expected := newCodeHighlighter(codeLexer(path, source))(source + "\n")
+	expected := newCodeHighlighter(codeLexer(path, source, nil))(source + "\n")
 	_, want := renderedCells(expected[0])
 	_, cells := renderedCells(got)
 	if len(cells) != len(want)+1 {
@@ -71,7 +71,7 @@ func TestPatchSourceStateAndLanguages(t *testing.T) {
 		"@@ -20 +20 @@\n-var next = 1\n+var next = 2\n" +
 		"--- a/old.py\n+++ b/new.demo\n@@ -1 +1 @@\n-return \"old\"\n+return \"new\"\n" +
 		"--- a/plain.unknown\n+++ b/plain.unknown\n@@ -1 +1 @@\n-previous\n+updated\n"
-	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "*.demo", Language: "ruby"}}})
+	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "*.demo", Language: "ruby"}}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestPatchSourceStateAndLanguages(t *testing.T) {
 	}
 	// Context belongs to both sides. The old-side raw string must not change
 	// the new-side comment or the next hunk's independent lexer state.
-	old := newCodeHighlighter(codeLexer("source.go", ""))("var text = `old\ncontinued\nend`\n")
+	old := newCodeHighlighter(codeLexer("source.go", "", nil))("var text = `old\ncontinued\nend`\n")
 	if patch.before[6] != " "+old[1] {
 		t.Fatal("old-side context lost its multiline string color")
 	}
@@ -91,7 +91,7 @@ func TestPatchSourceStateAndLanguages(t *testing.T) {
 	assertPatchSourceForeground(t, tab.chromaLines[9], "source.go", "var next = 2")
 	assertPatchSourceForeground(t, tab.chromaLines[13], "old.py", "return \"old\"")
 	assertPatchSourceForeground(t, tab.chromaLines[14], "new.rb", "return \"new\"")
-	plain := newCodeHighlighter(codeLexer(tab.path, source))(source)
+	plain := newCodeHighlighter(codeLexer(tab.path, source, nil))(source)
 	for _, n := range []int{19, 20} {
 		_, got := renderedCells(tab.chromaLines[n-1])
 		_, want := renderedCells(plain[n-1])

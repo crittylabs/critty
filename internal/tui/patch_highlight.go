@@ -36,10 +36,7 @@ func (t *FileTab) highlightPatchSide(patch *patchDocumentCache, hunk patchDocume
 		name = hunk.oldName
 	}
 	source := strings.Join(lines, "\n") + "\n"
-	lexer, configured := t.syntax.Match(name)
-	if !configured {
-		lexer = codeLexer(name, source)
-	}
+	lexer := codeLexer(name, source, t.syntax)
 	if lexer == nil || lexer.Config().Name == "plaintext" || strings.EqualFold(lexer.Config().Name, "diff") {
 		return
 	}

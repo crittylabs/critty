@@ -4,19 +4,22 @@ package syntax
 import (
 	"fmt"
 	"maps"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 type Config struct {
-	Aliases map[string]string `toml:"aliases" json:"aliases,omitempty"`
-	Files   []FileType        `toml:"files" json:"files,omitempty"`
+	Aliases      map[string]string `toml:"aliases" json:"aliases,omitempty"`
+	Files        []FileType        `toml:"files" json:"files,omitempty"`
+	TrimSuffixes []string          `toml:"trim_suffixes" json:"trim_suffixes,omitzero"`
 }
+
+var defaultTrimSuffixes = []string{".tmpl", ".tpl", ".template"}
 
 type FileType struct {
 	Pattern  string `toml:"pattern" json:"pattern"`
@@ -28,6 +31,9 @@ type FileType struct {
 func Merge(base, project Config) Config {
 	result := Config{Aliases: make(map[string]string), Files: slices.Concat(project.Files, base.Files)}
 	for _, cfg := range []Config{base, project} {
+		if cfg.TrimSuffixes != nil {
+			result.TrimSuffixes = slices.Clone(cfg.TrimSuffixes)
+		}
 		for name, language := range cfg.Aliases {
 			result.Aliases[normalize(name)] = strings.TrimSpace(language)
 		}
@@ -59,22 +65,29 @@ type fileRule struct {
 // Rules is immutable after compilation and can be shared by concurrent renderers.
 // A nil Rules value retains built-in language detection.
 type Rules struct {
-	aliases map[string]chroma.Lexer
-	files   []fileRule
+	aliases      map[string]chroma.Lexer
+	files        []fileRule
+	trimSuffixes []string
+	projectRoot  string
 }
 
-func Compile(cfg Config) (*Rules, error) {
+func Compile(cfg Config, projectRoot string) (*Rules, error) {
 	if err := cfg.ValidateNames(); err != nil {
 		return nil, err
 	}
-	if len(cfg.Aliases) == 0 && len(cfg.Files) == 0 {
+	for _, suffix := range cfg.TrimSuffixes {
+		if len(suffix) < 2 || suffix[0] != '.' || strings.ContainsAny(suffix, "/\\*?[] \t\r\n") {
+			return nil, fmt.Errorf("syntax.trim_suffixes: invalid filename suffix %q", suffix)
+		}
+	}
+	if len(cfg.Aliases) == 0 && len(cfg.Files) == 0 && cfg.TrimSuffixes == nil {
 		return nil, nil
 	}
 	names := make(map[string]string, len(cfg.Aliases))
 	for name, language := range cfg.Aliases {
 		names[normalize(name)] = strings.TrimSpace(language)
 	}
-	rules := &Rules{aliases: make(map[string]chroma.Lexer, len(names))}
+	rules := &Rules{aliases: make(map[string]chroma.Lexer, len(names)), trimSuffixes: slices.Clone(cfg.TrimSuffixes), projectRoot: projectRoot}
 	visiting := make(map[string]bool)
 	var resolve func(string) (chroma.Lexer, error)
 	resolve = func(name string) (chroma.Lexer, error) {
@@ -106,17 +119,18 @@ func Compile(cfg Config) (*Rules, error) {
 		}
 	}
 	for _, file := range cfg.Files {
-		if file.Pattern == "" || strings.Contains(file.Pattern, "/") {
-			return nil, fmt.Errorf("syntax.files pattern %q must match a filename without directories", file.Pattern)
+		pattern := strings.TrimPrefix(file.Pattern, "./")
+		if pattern == "" || strings.HasPrefix(pattern, "/") || filepath.IsAbs(pattern) {
+			return nil, fmt.Errorf("syntax.files pattern %q must be a filename or project-relative path pattern", file.Pattern)
 		}
-		if _, err := path.Match(file.Pattern, ""); err != nil {
-			return nil, fmt.Errorf("syntax.files pattern %q: %w", file.Pattern, err)
+		if !doublestar.ValidatePattern(pattern) {
+			return nil, fmt.Errorf("syntax.files pattern %q: %w", file.Pattern, doublestar.ErrBadPattern)
 		}
 		lexer, err := resolve(file.Language)
 		if err != nil {
 			return nil, fmt.Errorf("syntax.files pattern %q: %w", file.Pattern, err)
 		}
-		rules.files = append(rules.files, fileRule{file.Pattern, lexer})
+		rules.files = append(rules.files, fileRule{pattern, lexer})
 	}
 	return rules, nil
 }
@@ -135,17 +149,54 @@ func (r *Rules) Lexer(name string) chroma.Lexer {
 	return lexers.Get(name)
 }
 
-// Match checks case-sensitive basename globs before the built-in filename rules.
+// Match checks case-sensitive globs against the basename and the project path.
+// Relative inputs are already project-relative. Absolute inputs outside the
+// project only match by basename.
 func (r *Rules) Match(filename string) (chroma.Lexer, bool) {
-	if r != nil {
-		name := filepath.Base(filename)
-		for _, rule := range r.files {
-			if matched, _ := path.Match(rule.pattern, name); matched {
-				return rule.lexer, true
-			}
+	if r == nil || len(r.files) == 0 {
+		return nil, false
+	}
+	name := filepath.Base(filename)
+	path := r.projectPath(filename)
+	for _, rule := range r.files {
+		if doublestar.MatchUnvalidated(rule.pattern, name) || path != "" && path != name && doublestar.MatchUnvalidated(rule.pattern, path) {
+			return rule.lexer, true
 		}
 	}
 	return nil, false
+}
+
+func (r *Rules) projectPath(filename string) string {
+	if filepath.IsAbs(filename) {
+		if r.projectRoot == "" {
+			return ""
+		}
+		relative, err := filepath.Rel(r.projectRoot, filename)
+		if err != nil {
+			return ""
+		}
+		filename = relative
+	}
+	if !filepath.IsLocal(filename) {
+		return ""
+	}
+	return filepath.ToSlash(filepath.Clean(filename))
+}
+
+// DetectionFilename removes the first matching suffix once for built-in
+// language detection.  Explicit file rules use the original filename.
+func (r *Rules) DetectionFilename(filename string) string {
+	suffixes := defaultTrimSuffixes
+	if r != nil && r.trimSuffixes != nil {
+		suffixes = r.trimSuffixes
+	}
+	name := filepath.Base(filename)
+	for _, suffix := range suffixes {
+		if len(name) > len(suffix) && strings.HasSuffix(name, suffix) {
+			return strings.TrimSuffix(filename, suffix)
+		}
+	}
+	return filename
 }
 
 func normalize(name string) string { return strings.ToLower(strings.TrimSpace(name)) }

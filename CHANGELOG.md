@@ -10,6 +10,7 @@
 - Nerd Font mode shows a picture icon before Markdown image labels.
 - Press <kbd>M-E</kbd> in a comment field to open the draft in your external editor.
 - Preview standalone `.mmd` and `.mermaid` files above their source.  Click a diagram to enlarge it, or toggle **Images** to focus on the source.
+- Recognize the underlying language of templates such as `main.py.tmpl` and customize the removable suffixes with `syntax.trim_suffixes`.  Use project-relative globs such as `nginx/**/*.conf` in `syntax.files` to select a syntax for files in a directory tree.
 - Mark files as viewed in the Files sidebar or use the lower-right checkbox to mark and advance to the next unviewed file.  Review shortcuts skip viewed files.  Marks survive resuming and clear when the reviewed content or diff changes or a thread opens.  Files with unresolved threads and attachments with forms stay available for follow-up.
 - See the current file's change counts beside its path in the header.
 - Read a formatted Markdown walkthrough beside the diff, jump to the reviewed code, and comment on the Story's text.  Critty's agent skills add or update a Story for review rounds with consequential decisions or implementation details that need explanation.  You can also supply a Markdown walkthrough with `--story`.

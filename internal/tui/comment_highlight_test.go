@@ -116,7 +116,7 @@ func TestSuggestionLanguageCache(t *testing.T) {
 	app := NewApp("main.go", AppConfig{})
 	const body = "```suggestion\ndef total(values):\n    return sum(values)\n```"
 	goSource := app.commentRenderedDisplay(body, 80, false)
-	app.tab().path = "main.py"
+	app.tabs[0] = NewApp("main.py", AppConfig{}).tabs[0]
 	pythonSource := app.commentRenderedDisplay(body, 80, false)
 	if goSource == pythonSource {
 		t.Fatal("suggestion syntax cache reused another target language")

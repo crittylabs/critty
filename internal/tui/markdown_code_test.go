@@ -153,7 +153,7 @@ func TestMarkdownCodeBlockPatchGaps(t *testing.T) {
 func TestCodeFenceLanguageResolution(t *testing.T) {
 	rules, err := syntax.Compile(syntax.Config{Aliases: map[string]string{
 		"go": "text", "custom": "python", "suggestion": "ruby",
-	}})
+	}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

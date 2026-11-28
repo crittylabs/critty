@@ -302,6 +302,7 @@ func TestSourceAttachmentKeepsHighlightingWithoutLinks(t *testing.T) {
 	app, _ := formTestAppWithContent(t, source)
 	tab := app.tab()
 	tab.path = "attachments/a/example.go"
+	tab.attachment.Source = "/missing/example.go"
 	tab.resetHighlightCache()
 	tab.ensureHighlightCache()
 	app.tabs[1].state.Comments = []review.Comment{{ID: "c_abcdef", StartLine: 2, Body: "target"}}

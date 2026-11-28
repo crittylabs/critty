@@ -413,6 +413,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		cursorLine: 1,
 		isBinary:   imagePath(filePath) && !imageinfo.SVGPath(filePath),
 	}
+	tab.languagePath, _ = filepath.Abs(filePath)
 
 	m := AppModel{
 		hideLineNumbers:  cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
@@ -492,6 +493,9 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 			}
 		}
 		ft := newFileTab(f.Path, diff)
+		if f.Status == gitpkg.StatusUntracked && cfg.Patch == nil {
+			ft.languagePath, _ = filepath.Abs(f.Path)
+		}
 		ft.syntax = cfg.Syntax
 		ft.symbols = icons.Set(cfg.NerdFonts)
 		ft.oldPath = f.OldPath

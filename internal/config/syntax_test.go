@@ -11,6 +11,7 @@ func TestSyntaxConfigErrors(t *testing.T) {
 		{"cycle", "[syntax.aliases]\na = 'b'\nb = 'a'", "cycle"},
 		{"pattern", "[[syntax.files]]\npattern = '['\nlanguage = 'go'", "syntax.files pattern"},
 		{"duplicate", "[syntax.aliases]\ncustom = 'go'\nCUSTOM = 'ruby'", "duplicate name"},
+		{"invalid suffix", "[syntax]\ntrim_suffixes = ['*.tmpl']", "syntax.trim_suffixes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -20,6 +21,28 @@ func TestSyntaxConfigErrors(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestSyntaxTrimSuffixes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	project := t.TempDir()
+	writeConfig(t, GlobalPath(), "[syntax]\ntrim_suffixes = ['.j2']")
+	for _, tc := range []struct{ projectConfig, jinja, template string }{
+		{"", "config.yaml", "main.py.tmpl"},
+		{"[syntax]\ntrim_suffixes = ['.tmpl']", "config.yaml.j2", "main.py"},
+		{"[syntax]\ntrim_suffixes = []", "config.yaml.j2", "main.py.tmpl"},
+	} {
+		writeConfig(t, ProjectPath(project), tc.projectConfig)
+		cfg, err := Load(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for original, want := range map[string]string{"config.yaml.j2": tc.jinja, "main.py.tmpl": tc.template} {
+			if got := cfg.SyntaxRules.DetectionFilename(original); got != want {
+				t.Errorf("%q: detection filename for %q = %q, want %q", tc.projectConfig, original, got, want)
+			}
+		}
 	}
 }
 

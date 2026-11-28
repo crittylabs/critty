@@ -46,7 +46,8 @@ Critty checks both finish prompts for the current review mode at startup.  If th
 | `disable_stats` | Boolean disabling review statistics. |
 | `prompts` | Table mapping prompt keys to overrides. |
 | `syntax.aliases` | Table mapping code-fence language names to supported syntax languages. |
-| `syntax.files` | Ordered array of filename patterns and syntax languages. |
+| `syntax.files` | Ordered array of filename or project-relative path patterns and syntax languages. |
+| `syntax.trim_suffixes` | Ordered array of suffixes to remove for language detection. |
 | `history` | Global-only table controlling task retention. |
 | `math_ratex` | Global-only RaTeX selection: `auto` (default), `off`, a command name, or an absolute executable path. |
 | `mermaid_merman`, `mermaid_mmdr` | Global-only Mermaid CLI selections with the same `auto`, `off`, command, or absolute path values. |
@@ -91,6 +92,9 @@ Define custom code-fence language names and associate filenames with supported
 languages in either settings file:
 
 ```toml
+[syntax]
+trim_suffixes = [".tmpl", ".tpl", ".template", ".j2"]
+
 [syntax.aliases]
 mygo = "go"
 notes = "markdown"
@@ -102,6 +106,10 @@ language = "notes"
 [[syntax.files]]
 pattern = "Buildfile.*"
 language = "mygo"
+
+[[syntax.files]]
+pattern = "nginx/**/*.conf"
+language = "nginx"
 ```
 
 Aliases are case-insensitive and may refer to other aliases or override built-in
@@ -111,13 +119,23 @@ such as `go`, `ruby`, `python`, `markdown`, or `text` (plain text).  A fence suc
 and editor previews.  A `suggestion` fence uses its target file's associated
 language unless an explicit alias overrides `suggestion`.
 
-File patterns match the basename, with case-sensitive `*`, `?`, and character
-classes such as `[ch]`.  Directory separators are unsupported.  Put specific
-patterns before broad ones.  Matching rules override built-in extension and
-shebang detection; unmatched files keep normal detection.  The selected language
-also controls outlines where supported.  Mapping a file to `markdown` enables
-Markdown rendering; mapping it to `text` keeps it plain.  To disable an inherited
+File patterns match the basename or the path relative to the project root.
+Use `/` to separate directories.  Matching is case-sensitive.  `*`, `?`, and
+character classes such as `[ch]` match within one path segment.  A `**` segment
+matches zero or more directories, so `nginx/**/*.conf` matches `nginx/site.conf`
+and `nginx/sites/site.conf`.  For files outside the project, only the basename
+is checked.  The first matching rule overrides built-in detection.  Put
+specific patterns before broad ones.  The selected language also controls
+outlines where supported.  Mapping a file to `markdown` enables Markdown
+rendering, and mapping it to `text` keeps it plain.  To disable an inherited
 association, add a project rule mapping that pattern to `text`.
+
+When no file rule matches the original name, Critty removes the first matching
+suffix once and tries language detection on the remaining name.  The default
+suffixes are `.tmpl`, `.tpl`, and `.template`, matched case-sensitively.  For
+example, `main.py.tmpl` uses Python.  If the trimmed name is unrecognized, Critty
+tries the original name, then its usual shebang detection.  A project list
+replaces the global list.  Set `trim_suffixes = []` to disable trimming.
 
 Unknown languages, alias cycles, duplicate alias names differing only in case,
 and invalid patterns are configuration errors.  Associations select existing

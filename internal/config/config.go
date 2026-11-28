@@ -127,7 +127,7 @@ func Load(projectRoot string) (*Config, error) {
 		apply(cfg, project)
 	}
 
-	cfg.SyntaxRules, err = syntax.Compile(cfg.Syntax)
+	cfg.SyntaxRules, err = syntax.Compile(cfg.Syntax, projectRoot)
 	if err != nil {
 		return nil, err
 	}
