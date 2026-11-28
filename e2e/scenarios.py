@@ -254,6 +254,8 @@ def child(path: str) -> None:
     env["PWD"] = str(directory)
     env["TMUX"] = os.environ["TMUX"]
     env["TMUX_PANE"] = os.environ["TMUX_PANE"]
+    if editor := job.get("editor"):
+        env["EDITOR"] = shlex.quote(editor)
     with (
         (ROOT / f"{name}.stdout").open("w") as out,
         (ROOT / f"{name}.stderr").open("w") as err,
@@ -478,6 +480,15 @@ def transient_views() -> None:
             check=True,
         ).stdout
     )
+    editor = root / "demo-editor"
+    editor.write_text(
+        "#!/bin/sh\n"
+        "exec 3>&1\n"
+        "pane_tty=$(tmux display-message -p -t \"$TMUX_PANE\" '#{pane_tty}')\n"
+        'test "$(tty <&3)" = "$pane_tty" || exit 1\n'
+        "printf '%s\\n' 'Disposable demo comment' > \"$1\"\n"
+    )
+    editor.chmod(0o700)
     before = snapshot()
     # CLI tests cover the flag matrix.  Check one rejected invocation per mode
     # here because the E2E contract is that startup does not mutate user files.
@@ -512,6 +523,7 @@ def transient_views() -> None:
                     "root": str(root),
                     "binary": str(BINARY),
                     "tmux": str(TMUX),
+                    "editor": str(editor),
                 }
             )
         )
@@ -563,7 +575,15 @@ def transient_views() -> None:
             wait_until(
                 lambda: "Add File Comment" in screen(), "demo comment editor opened"
             )
-            tmux("send-keys", "-l", "-t", pane, "Disposable demo comment")
+            tmux("send-keys", "-t", pane, "C-o")
+            wait_until(
+                lambda: (
+                    "Disposable demo comment" in screen()
+                    and "Add File Comment" in screen()
+                ),
+                "external editor received the pane TTY and returned its draft",
+                timeout=5,
+            )
             tmux("send-keys", "-t", pane, "C-s")
             wait_until(
                 lambda: (

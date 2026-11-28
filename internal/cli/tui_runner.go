@@ -91,7 +91,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	var options []tea.ProgramOption
 	var output io.Writer = os.Stdout
 	if mode.patch != nil && !serving {
-		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		tty, err := openReviewTerminal()
 		if err != nil {
 			return nil, withCodexWrapperHint(fmt.Errorf("opening review terminal: %w", err))
 		}

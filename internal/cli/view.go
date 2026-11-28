@@ -118,7 +118,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
 	if !tui.InteractiveTerminal() {
 		return fmt.Errorf("this mode requires an interactive foreground terminal")
 	}
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	tty, err := openReviewTerminal()
 	if err != nil {
 		return fmt.Errorf("this mode requires a foreground terminal: %w", err)
 	}

@@ -18,6 +18,7 @@
 - A muted end-of-file marker follows the last character when there is no final newline.  Otherwise, it appears when the cursor moves onto the row after the final newline.  The cursor on that row uses the same background as on a source line.
 - Image previews stay at **N/A** when moving the cursor, scrolling, or switching tabs after detection finishes.  Press <kbd>I</kbd> to check again.
 - See a thread's **Resolved** state before Critty folds it, moves to the next item, or opens Submit.  Form choices with follow-up inputs show the new selection before opening the editor.
+- Open comments in terminal editors such as `emacsclient` from demos and inline patch reviews.
 
 ## 2.3.0
 

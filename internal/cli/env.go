@@ -211,6 +211,23 @@ func processTTY(pid int) string {
 	return tty
 }
 
+// openReviewTerminal prefers the controlling terminal's device name.
+// Editors such as emacsclient forward this name to another process, where
+// /dev/tty refers to that process's own controlling terminal.
+func openReviewTerminal() (*os.File, error) {
+	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	if err != nil {
+		return nil, err
+	}
+	if path := processTTY(os.Getpid()); path != "" && path != tty.Name() {
+		if named, err := os.OpenFile(path, os.O_RDWR, 0); err == nil {
+			_ = tty.Close()
+			return named, nil
+		}
+	}
+	return tty, nil
+}
+
 // tmuxEnvironment asks the server for the pane's current identity, so a
 // context known only by socket and pane also yields TMUX.
 func tmuxEnvironment(tmux tmuxContext) ([]envVar, error) {
