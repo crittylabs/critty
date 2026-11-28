@@ -7,6 +7,7 @@
 - Press <kbd>M-h</kbd> to select the paragraph at the cursor in text files.  In formatted Markdown, it also selects list items, headings, and code bodies.  On a Markdown fence or frontmatter delimiter, it selects the entire block, including both delimiters.  Press <kbd>M-w</kbd> to copy the selected lines or Enter to comment.  If nested items split a list selection, a comment covers the contiguous selected lines under the cursor.
 - Formatted Markdown frames code fences and frontmatter with rounded corners and labels the opening frontmatter rule.  Click **Copy** on the opening rule to copy the contents.
 - Nerd Font mode shows a picture icon before Markdown image labels.
+- Press <kbd>M-E</kbd> in a comment field to open the draft in your external editor.
 - Preview standalone `.mmd` and `.mermaid` files above their source.  Click a diagram to enlarge it, or toggle **Images** to focus on the source.
 - Mark files as viewed in the Files sidebar or use the lower-right checkbox to mark and advance to the next unviewed file.  Review shortcuts skip viewed files.  Marks survive resuming and clear when the reviewed content or diff changes or a thread opens.  Files with unresolved threads and attachments with forms stay available for follow-up.
 - See the current file's change counts beside its path in the header.

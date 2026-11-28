@@ -486,7 +486,7 @@ def transient_views() -> None:
         "exec 3>&1\n"
         "pane_tty=$(tmux display-message -p -t \"$TMUX_PANE\" '#{pane_tty}')\n"
         'test "$(tty <&3)" = "$pane_tty" || exit 1\n'
-        "printf '%s\\n' 'Disposable demo comment' > \"$1\"\n"
+        "printf '%s' 'Disposable demo comment' > \"$1\"\n"
     )
     editor.chmod(0o700)
     before = snapshot()
@@ -575,15 +575,22 @@ def transient_views() -> None:
             wait_until(
                 lambda: "Add File Comment" in screen(), "demo comment editor opened"
             )
-            tmux("send-keys", "-t", pane, "C-o")
-            wait_until(
-                lambda: (
-                    "Disposable demo comment" in screen()
-                    and "Add File Comment" in screen()
-                ),
-                "external editor received the pane TTY and returned its draft",
-                timeout=5,
-            )
+            for shortcut in ("C-o", "M-E"):
+                tmux("send-keys", "-t", pane, shortcut)
+                wait_until(
+                    lambda: (
+                        "Disposable demo comment" in screen()
+                        and "Add File Comment" in screen()
+                    ),
+                    f"{shortcut} launched the external editor and returned its draft",
+                    timeout=5,
+                )
+                if shortcut == "C-o":
+                    tmux("send-keys", "-t", pane, "C-u")
+                    wait_until(
+                        lambda: "Disposable demo comment" not in screen(),
+                        "clear the draft before testing the second shortcut",
+                    )
             tmux("send-keys", "-t", pane, "C-s")
             wait_until(
                 lambda: (

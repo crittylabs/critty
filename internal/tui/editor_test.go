@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // Run this test binary as an editor so help probing is tested without depending
@@ -134,5 +136,25 @@ func TestFinishExternalEditReplacesCommentAndRemovesFile(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("editor file was not removed: %v", err)
+	}
+}
+
+func TestExternalEditorShortcutWithExplicitShift(t *testing.T) {
+	for _, code := range []rune{'e', 'E'} {
+		t.Run(string(code), func(t *testing.T) {
+			t.Setenv("EDITOR", "vi")
+			dir := t.TempDir()
+			t.Setenv("TMPDIR", dir)
+			app := NewApp("test.go", AppConfig{})
+			app.modal = commentModal
+			app.modalTextarea.SetValue("draft")
+
+			app.handleTextModal(tea.KeyPressMsg{Code: code, Mod: tea.ModAlt | tea.ModShift, Text: "E"})
+
+			files, err := filepath.Glob(filepath.Join(dir, "critty-comment-*.md"))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("expected an external editor draft, found %v (%v)", files, err)
+			}
+		})
 	}
 }

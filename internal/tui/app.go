@@ -2511,6 +2511,13 @@ func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.handleCompletionKey(msg) {
 		return m, nil
 	}
+	switch msg.Keystroke() {
+	case "ctrl+o", "alt+E", "alt+shift+e", "alt+shift+E":
+		if m.modalFocus == 0 {
+			return m, m.openExternalEditor()
+		}
+		return m, nil
+	}
 	focusOrder := []int{0, 2}
 	if m.canSuggest() {
 		focusOrder = append(focusOrder, 3)
@@ -2564,11 +2571,6 @@ func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+v", "alt+v":
 		if m.modalFocus == 0 {
 			return m, m.pasteClipboardImage()
-		}
-		return m, nil
-	case "ctrl+o":
-		if m.modalFocus == 0 {
-			return m, m.openExternalEditor()
 		}
 		return m, nil
 	case "alt+s":
@@ -5239,7 +5241,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "↑/↓,k/j,C-p/n (selection)", desc: "extend line selection; enter comments, v/C-SPC/C-@ toggles, esc cancels"},
 		{keys: "space (selected lines)", desc: "check form boxes and the first option per group in the range; press again to clear them"},
 		{keys: "C-PgUp/PgDn", desc: "scroll the focused thread"},
-		{keys: "C-s/o · M-s · tab/S-tab · enter/esc", desc: "save/edit · suggest · focus · activate/close"},
+		{keys: "C-s/o · M-s · tab/S-tab · enter/esc", desc: "save/editor (also M-E) · suggest · focus · activate/close"},
 		{keys: "M-i (editors)", desc: "show/hide image, math, and Mermaid previews without changing source"},
 		{keys: "C-v/M-v (editors and inputs)", desc: "paste from the system clipboard; comment editors also accept images"},
 		{keys: "drag,S-arrows · M-w · esc (editors)", desc: "select text · copy it · cancel selection"},
