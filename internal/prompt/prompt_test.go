@@ -3,7 +3,10 @@ package prompt
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/crittylabs/critty/v2/internal/config"
 )
 
 func TestFinishPromptDirectoryPrecedence(t *testing.T) {
@@ -15,7 +18,13 @@ func TestFinishPromptDirectoryPrecedence(t *testing.T) {
 		filepath.Join(project, ".critty", "prompts"),
 	}
 	ctx := Context{Approved: true, Mode: "diff"}
-	for i, dir := range dirs {
+	assertPrompt := func(overrides map[string]config.PromptOverride, want string) {
+		t.Helper()
+		if got, err := RenderFinish(overrides, project, ctx); err != nil || got != want {
+			t.Fatalf("prompt = %q, %v; want %q", got, err, want)
+		}
+	}
+	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -23,23 +32,44 @@ func TestFinishPromptDirectoryPrecedence(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "on_finish_approved.diff.md"), []byte("mode-specific"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if got := RenderFinish(nil, project, ctx); got != "mode-specific" {
-			t.Fatalf("layer %d mode-specific prompt = %q", i, got)
-		}
+		assertPrompt(nil, "mode-specific")
 		if err := os.Remove(filepath.Join(dir, "on_finish_approved.diff.md")); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "on_finish_approved.md"), []byte(dir), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if got := RenderFinish(nil, project, ctx); got != dir {
-			t.Fatalf("layer %d prompt = %q, want %q", i, got, dir)
-		}
+		assertPrompt(nil, dir)
 		if err := os.WriteFile(filepath.Join(dir, "on_finish_approved.diff.md"), []byte("older mode-specific"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := RenderFinish(map[string]string{"on_finish_approved": "inline:configured"}, project, ctx); got != "configured" {
-		t.Fatalf("configured prompt = %q", got)
+	assertPrompt(map[string]config.PromptOverride{"on_finish_approved": {Value: "inline:configured"}}, "configured")
+}
+
+func TestCheckFinishPrompts(t *testing.T) {
+	project := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	source := config.ProjectPath(project)
+	for _, tc := range []struct{ name, value, want string }{
+		{"missing file", "file:missing.md", "missing.md"},
+		{"syntax", "inline:{{", "unclosed action"},
+		{"misspelled field in inactive branch", "inline:{{if .approved}}{{.missing}}{{end}}", "unknown field .missing"},
+		{"sample type error", "inline:{{len .unresolved_count}}", "error calling len"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prompts := map[string]config.PromptOverride{
+				"on_finish_unresolved:diff": {Value: tc.value, Source: source},
+				"on_finish_unresolved":      {Value: "inline:shadowed"},
+			}
+			problems := CheckFinish(prompts, project, Context{Mode: "diff"})
+			if len(problems) != 1 || !strings.Contains(problems[0].Error(), tc.want) ||
+				!strings.Contains(problems[0].Error(), source) || !strings.Contains(problems[0].Error(), "on_finish_unresolved:diff") {
+				t.Fatalf("diagnostics = %v", problems)
+			}
+			if problems := CheckFinish(prompts, project, Context{Mode: "files"}); len(problems) != 0 {
+				t.Fatalf("unrelated mode reported problems: %v", problems)
+			}
+		})
 	}
 }

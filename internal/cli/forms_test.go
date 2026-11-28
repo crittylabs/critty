@@ -10,6 +10,7 @@ import (
 	"github.com/crittylabs/critty/v2/internal/form"
 	"github.com/crittylabs/critty/v2/internal/ipc"
 	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v2/internal/tui"
 )
 
 func TestFormFinishContractAndCleanup(t *testing.T) {
@@ -26,7 +27,7 @@ func TestFormFinishContractAndCleanup(t *testing.T) {
 	for _, approved := range []bool{false, true} {
 		result := state.Result(approved, 1)
 		srv := &tuiServer{cfg: cfg, sess: sess, mode: &reviewMode{docPath: "target.md"}}
-		srv.handleFinish(approved, &result)
+		srv.handleFinish(tui.FinishEvent{Approved: approved, Result: &result})
 		payload := srv.lastPayload
 		if payload.Result == nil || !strings.Contains(payload.Prompt, "Only consents explicitly true") || !strings.Contains(payload.Prompt, state.Revision) {
 			t.Fatalf("missing mandatory contract: %+v", payload)

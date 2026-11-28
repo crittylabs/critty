@@ -60,7 +60,7 @@ func TestDocumentAttachmentsFinishPrompt(t *testing.T) {
 	if err := sess.ReplaceDocuments([]review.AttachedDocument{d}); err != nil {
 		t.Fatal(err)
 	}
-	payload := buildFinishPayload(&config.Config{}, sess, &reviewMode{docPath: "plan.md"}, true)
+	payload := buildFinishPayload(t, &config.Config{}, sess, &reviewMode{docPath: "plan.md"}, true)
 	for _, want := range []string{d.Path(), d.Source, d.Content, "--clear-attachments"} {
 		if !strings.Contains(payload.Prompt, want) {
 			t.Fatalf("finish prompt missing %q: %s", want, payload.Prompt)

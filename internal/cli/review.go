@@ -260,6 +260,9 @@ func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (
 	}
 
 	warnHistory(os.Stderr, sess.Meta.CWD, cfg.History)
+	for _, problem := range checkFinishPrompts(cfg.ProjectRoot, sess, mode) {
+		fmt.Fprintf(os.Stderr, "critty: warning: %v\n", problem)
+	}
 
 	launcher, foreground, err := resolveReviewLauncher(slices.Concat(reviewLauncherNames, cfg.Launchers), mode)
 	if err != nil && !foreground {

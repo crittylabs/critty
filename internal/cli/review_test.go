@@ -11,8 +11,23 @@ import (
 
 	"github.com/crittylabs/critty/v2/internal/config"
 	"github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/ipc"
+	"github.com/crittylabs/critty/v2/internal/prompt"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
+
+func buildFinishPayload(t *testing.T, cfg *config.Config, sess *review.Session, mode *reviewMode, approved bool) ipc.FinishPayload {
+	t.Helper()
+	overrides := make(map[string]config.PromptOverride, len(cfg.Prompts))
+	for key, value := range cfg.Prompts {
+		overrides[key] = config.PromptOverride{Value: value, Source: ".critty.toml"}
+	}
+	rendered, err := prompt.RenderFinish(overrides, cfg.ProjectRoot, finishPromptContext(sess, mode, approved))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return finishPayload(cfg, sess, mode, approved, rendered)
+}
 
 func TestShellEscape(t *testing.T) {
 	tests := []struct{ in, want string }{
@@ -200,7 +215,7 @@ func TestBuildFinishPayloadUnresolved(t *testing.T) {
 				comments = []review.Comment{{ID: "c_1", StartLine: 1, EndLine: 1, Body: "clarify"}}
 			}
 			sess.SetFileComments(file, "", comments)
-			payload := buildFinishPayload(&config.Config{}, sess, mode, false)
+			payload := buildFinishPayload(t, &config.Config{}, sess, mode, false)
 			if payload.Approved || len(payload.Comments) != len(comments) {
 				t.Errorf("unexpected unapproved payload: %+v", payload)
 			}
@@ -229,7 +244,7 @@ func TestBuildFinishPayloadApproved(t *testing.T) {
 	sess := newPayloadSession(t)
 	cfg := &config.Config{}
 
-	payload := buildFinishPayload(cfg, sess, &reviewMode{docPath: "doc.md"}, true)
+	payload := buildFinishPayload(t, cfg, sess, &reviewMode{docPath: "doc.md"}, true)
 
 	if !payload.Approved || len(payload.Comments) != 0 || payload.NextCommand != "" {
 		t.Errorf("unexpected payload: %+v", payload)
@@ -241,7 +256,7 @@ func TestBuildFinishPayloadApproved(t *testing.T) {
 	sess.SetFileComments("a.go", "", []review.Comment{
 		{ID: "c_1", StartLine: 1, EndLine: 1, Body: "Final instruction", Resolved: true, Replies: []review.Reply{{ID: "rp_1", Body: "Final reply"}}},
 	})
-	payload = buildFinishPayload(cfg, sess, &reviewMode{docPath: "doc.md"}, true)
+	payload = buildFinishPayload(t, cfg, sess, &reviewMode{docPath: "doc.md"}, true)
 	if len(payload.Comments) != 1 || !payload.Comments[0].Resolved || len(payload.Comments[0].Replies) != 1 {
 		t.Fatalf("missing resolved thread: %+v", payload.Comments)
 	}
@@ -283,7 +298,7 @@ func TestOverallSubmissionSurvivesCustomPrompts(t *testing.T) {
 				"on_finish_approved":   "inline:Custom approval for {{.session_key}}",
 				"on_finish_unresolved": "inline:Custom feedback for {{.session_key}}",
 			}}
-			payload := buildFinishPayload(cfg, sess, &reviewMode{docPath: "doc.md"}, verdict == review.VerdictApprove)
+			payload := buildFinishPayload(t, cfg, sess, &reviewMode{docPath: "doc.md"}, verdict == review.VerdictApprove)
 			if payload.Verdict != verdict || payload.ReviewComment == nil || payload.ReviewComment.Body != "Overall instructions." {
 				t.Fatalf("submission missing: %+v", payload)
 			}

@@ -71,6 +71,7 @@ const (
 // round.  The runner turns it into a payload for blocked agent clients.
 type FinishEvent struct {
 	Approved bool
+	Prompt   string
 	Result   *review.FormResult
 	Files    []gitpkg.FileChange
 }
@@ -110,6 +111,9 @@ type AppConfig struct {
 	MermaidFonts               []string
 	RemoteImageHosts           []string
 	RemoteImageCacheMaxBytes   int64
+
+	RenderFinishPrompt  func(*review.Session, bool) (string, error)
+	FinishPromptWarning string
 }
 
 // gutterWidth is the total width of the left gutter: line number (5) + marker (1) + space (1).
@@ -183,6 +187,9 @@ type AppModel struct {
 	staged   bool
 	patch    *gitpkg.Patch
 	source   *gitpkg.ReviewSource
+
+	renderFinishPrompt  func(*review.Session, bool) (string, error)
+	finishPromptWarning string
 
 	host string // multiplexer hosting an agent-launched review, if any
 
@@ -445,6 +452,9 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		outline:          newDocumentOutline(),
 		modalTextarea:    ta,
 		renderedBodies:   make(map[commentBodyKey]*commentRenderedBody),
+
+		renderFinishPrompt:  cfg.RenderFinishPrompt,
+		finishPromptWarning: cfg.FinishPromptWarning,
 	}
 	m.addDocuments(cfg.Documents)
 	m.ensureOverallCommentsTab()
@@ -564,6 +574,9 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		outline:         newDocumentOutline(),
 		modalTextarea:   ta,
 		renderedBodies:  make(map[commentBodyKey]*commentRenderedBody),
+
+		renderFinishPrompt:  cfg.RenderFinishPrompt,
+		finishPromptWarning: cfg.FinishPromptWarning,
 	}
 	m.addDocuments(cfg.Documents)
 	m.ensureOverallCommentsTab()
@@ -605,11 +618,14 @@ func (m *AppModel) addDocuments(docs []review.AttachedDocument) {
 }
 
 func (m AppModel) Init() tea.Cmd {
-	var tick tea.Cmd
+	var tick, bell tea.Cmd
 	if m.reload.watch && m.CanWatch() {
 		tick = m.startWatch()
 	}
-	return tea.Batch(m.loadDocuments(), tea.RequestBackgroundColor, m.reportProgramStatus(), tick)
+	if m.finishPromptWarning != "" {
+		bell = tea.Raw("\a")
+	}
+	return tea.Batch(m.loadDocuments(), tea.RequestBackgroundColor, m.reportProgramStatus(), tick, bell)
 }
 
 func (m AppModel) loadDocuments() tea.Cmd {
@@ -707,7 +723,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
-			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox())
+			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg))
 	case *AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
 		app.refreshCompletion()
@@ -715,9 +731,22 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
-			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox())
+			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg))
 	}
 	return model, cmd
+}
+
+func (m AppModel) errorBell(previous error, msg tea.Msg) tea.Cmd {
+	if m.err == nil {
+		return nil
+	}
+	if previous == nil || previous.Error() != m.err.Error() {
+		return tea.Raw("\a")
+	}
+	if key, ok := msg.(tea.KeyPressMsg); ok && m.finishSaveFailed && (key.String() == "enter" || key.String() == "y") {
+		return tea.Raw("\a")
+	}
+	return nil
 }
 
 func (m *AppModel) refreshHeaderLayout(previousHeight int) {
@@ -2139,44 +2168,6 @@ func (m *AppModel) clickResolve(id string) {
 	}
 }
 
-// resolveAll marks every comment thread resolved in the current round.
-func (m *AppModel) resolveAll() {
-	round := 0
-	if m.session != nil {
-		round = m.session.CJ.ReviewRound
-	}
-	now := review.Now()
-	resolve := func(c *review.Comment) {
-		if c.Resolved {
-			return
-		}
-		c.Resolved = true
-		c.ResolvedRound = round
-		c.UpdatedAt = now
-	}
-
-	for i := range m.tabs {
-		if m.tabs[i].state == nil {
-			continue
-		}
-		for j := range m.tabs[i].state.Comments {
-			resolve(&m.tabs[i].state.Comments[j])
-		}
-	}
-	if m.session != nil {
-		for i := range m.session.CJ.ReviewComments {
-			resolve(&m.session.CJ.ReviewComments[i])
-		}
-		for path, file := range m.session.CJ.Files {
-			for i := range file.Comments {
-				resolve(&file.Comments[i])
-			}
-			m.session.CJ.Files[path] = file
-		}
-	}
-	m.persist()
-}
-
 // sessionComments returns the session's stored comments for a file path.
 func (m *AppModel) sessionComments(path string) []review.Comment {
 	if m.session == nil {
@@ -2424,46 +2415,32 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 	if m.modal == finishModal {
 		m.finishDraft = m.modalTextarea.Value()
 	}
+	approved := verdict == review.VerdictApprove
+	var finishPrompt string
 	if m.session != nil {
+		m.session.CJ.RoundState.ReviewCommentDraft = m.finishDraft
 		m.persist()
 		if m.err != nil {
 			m.finishSaveFailed = true
 			return m, nil
 		}
-		m.session.SetSubmission(verdict, m.finishDraft, m.author)
-		m.refreshSavedComments()
-		m.session.CJ.RoundState.ReviewCommentDraft = m.finishDraft
-	}
-	if verdict == review.VerdictApprove {
-		m.resolveAll()
-	} else {
-		m.persist()
-	}
-	if m.err != nil {
-		m.finishSaveFailed = true
-		return m, nil
-	}
-	if verdict == review.VerdictApprove && m.unresolvedTotal() > 0 {
-		m.err = fmt.Errorf("new feedback arrived while approving; review it before retrying")
-		m.finishSaveFailed = true
-		return m, nil
-	}
-	if m.session != nil {
-		previous := m.session.CJ.RoundState
-		m.session.CJ.RoundState.Finished = true
-		m.session.CJ.RoundState.SubmittedReplies = m.replyIDs()
-		if err := m.session.Save(); err != nil {
-			m.session.CJ.RoundState = previous
+		var render func(*review.Session) error
+		if m.renderFinishPrompt != nil {
+			render = func(candidate *review.Session) error {
+				var err error
+				finishPrompt, err = m.renderFinishPrompt(candidate, approved)
+				if err != nil {
+					m.finishPromptWarning = err.Error()
+				}
+				return err
+			}
+		}
+		if err := m.session.Submit(verdict, m.finishDraft, m.author, render); err != nil {
 			m.err, m.finishSaveFailed = err, true
 			return m, nil
 		}
 		m.refreshSavedComments()
-		if verdict == review.VerdictApprove && m.unresolvedTotal() > 0 {
-			m.failSubmission(fmt.Errorf("new feedback arrived while approving; review it before retrying"))
-			return m, nil
-		}
 	}
-	approved := verdict == review.VerdictApprove
 	var result *review.FormResult
 	if m.forms != nil && m.forms.HasForms() {
 		value := m.forms.Result(approved, m.session.CJ.ReviewRound)
@@ -2483,7 +2460,7 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 				files = append(files, gitpkg.FileChange{Path: tab.path})
 			}
 		}
-		m.finishCh <- FinishEvent{Approved: approved, Result: result, Files: files}
+		m.finishCh <- FinishEvent{Approved: approved, Prompt: finishPrompt, Result: result, Files: files}
 	}
 	m.modal = noModal
 	return m, tea.Quit
@@ -3420,7 +3397,10 @@ func (m AppModel) View() tea.View {
 		if m.finishSaveFailed {
 			hint = "RET: retry saving · ESC: return to review · q: quit without finishing"
 		}
-		v := tea.NewView(fmt.Sprintf("Error: %v\n\n%s", m.err, hint))
+		if m.err.Error() == m.finishPromptWarning {
+			hint = "Fix the prompt, then press RET to retry · ESC: return to review · q: quit without finishing"
+		}
+		v := tea.NewView(lipgloss.Wrap(fmt.Sprintf("Error: %v\n\n%s", m.err, hint), max(1, m.width), ""))
 		v.AltScreen = true
 		v.ReportFocus = true
 		return v
@@ -4882,6 +4862,9 @@ func (m AppModel) renderFooterHints() string {
 	}
 	if m.notice.text != "" {
 		return footerNoticeStyle.Width(m.width).Render(ansi.Truncate(headerLabel(m.notice.text), max(0, m.width), "…"))
+	}
+	if m.finishPromptWarning != "" && m.modal == noModal {
+		return footerNoticeStyle.Render(ansi.Truncate(headerLabel(m.finishPromptWarning), m.width, "…"))
 	}
 	if m.height < footerMinHeight {
 		return ""

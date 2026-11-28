@@ -181,16 +181,9 @@ func LoadCurrent() (*Config, error) {
 }
 
 func readFile(path string) (*fileConfig, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("reading config %s: %w", path, err)
-	}
 	var fc fileConfig
-	if err := toml.Unmarshal(data, &fc); err != nil {
-		return nil, fmt.Errorf("parsing config %s: %w", path, err)
+	if found, err := readTOML(path, &fc); !found || err != nil {
+		return nil, err
 	}
 	if fc.NerdFonts != nil && !slices.Contains([]string{"auto", "on", "off"}, *fc.NerdFonts) {
 		return nil, fmt.Errorf("nerd_fonts in %s must be auto, on, or off", path)
@@ -202,6 +195,47 @@ func readFile(path string) (*fileConfig, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return &fc, nil
+}
+
+func readTOML(path string, value any) (bool, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading config %s: %w", path, err)
+	}
+	if err := toml.Unmarshal(data, value); err != nil {
+		return false, fmt.Errorf("parsing config %s: %w", path, err)
+	}
+	return true, nil
+}
+
+type PromptOverride struct {
+	Value  string
+	Source string
+}
+
+// LoadPromptOverrides rereads only the prompt settings so a reviewer can
+// correct a finish template without restarting the current review.
+func LoadPromptOverrides(projectRoot string) (map[string]PromptOverride, error) {
+	paths := []string{GlobalPath()}
+	if projectRoot != "" {
+		paths = append(paths, ProjectPath(projectRoot))
+	}
+	overrides := make(map[string]PromptOverride)
+	for _, path := range paths {
+		var cfg struct {
+			Prompts map[string]string `toml:"prompts"`
+		}
+		if _, err := readTOML(path, &cfg); err != nil {
+			return nil, err
+		}
+		for key, value := range cfg.Prompts {
+			overrides[key] = PromptOverride{Value: value, Source: path}
+		}
+	}
+	return overrides, nil
 }
 
 func apply(cfg *Config, fc *fileConfig) {

@@ -26,6 +26,8 @@ cleanup_on_approve = false
 
 Prompt keys with `:` or `.` must be quoted.  The name is a single map key; an unquoted dot defines nested TOML tables.  Custom prompt files use project `.critty/prompts/` and global `critty/prompts/` directories.
 
+Critty checks both finish prompts for the current review mode at startup.  If the selected prompt fails at submission, the error identifies the hook and its source.  Correct the configuration or template and retry in the same review.  Comments and the overall draft are kept while the submission is pending.
+
 ## Supported settings and precedence
 
 | Key | Type and role |

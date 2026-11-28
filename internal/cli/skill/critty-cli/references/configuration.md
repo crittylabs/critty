@@ -22,6 +22,8 @@ max_wrap_width = 0 # unlimited document text wrapping width
 
 Quote prompt keys containing `:` or `.`.  These characters are part of the key, not TOML table separators.
 
+Resolve finish prompt errors using the hook and source named in the diagnostic.  A failed prompt leaves the round open.  After correcting the settings or template, retry submission in the same review and wait for a fresh result.
+
 `textconv_drivers` is an allowlist of Git diff driver names or glob patterns.  It defaults to `[]`.  A project array replaces the global array, including an empty list that disables inherited drivers.  See [Git text conversions](inputs.md#git-text-conversions) for the reviewed representation and comment metadata.
 
 `split` selects the initial diff layout.  Switching layouts preserves the reviewed source and comment coordinates.

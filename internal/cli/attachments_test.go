@@ -35,7 +35,7 @@ func TestAttachmentApprovalCleanup(t *testing.T) {
 	}
 	cfg := &config.Config{CleanupOnApprove: true}
 	for _, approved := range []bool{false, true} {
-		payload := buildFinishPayload(cfg, sess, &reviewMode{}, approved)
+		payload := buildFinishPayload(t, cfg, sess, &reviewMode{}, approved)
 		if !strings.Contains(payload.Prompt, sess.Dir) || !strings.Contains(payload.Prompt, path) {
 			t.Fatal("missing image context in finish output")
 		}

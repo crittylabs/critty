@@ -278,6 +278,62 @@ def report(message: str) -> None:
     print(f"PASS {message}", flush=True)
 
 
+def finish_prompt_errors() -> None:
+    project = WORK / "finish-prompts"
+    project.mkdir()
+    (project / "guide.md").write_text("# Guide\n\nReview this paragraph.\n")
+    settings = project / ".critty.toml"
+    settings.write_text(
+        'cleanup_on_approve = false\n'
+        '[prompts]\n'
+        'on_finish_unresolved = "file:missing.md"\n'
+        'on_finish_approved = "inline:{{if eq .total_count 2}}'
+        '{{index .files_with_comments 0}}{{end}}"\n'
+    )
+    round = Round("finish-prompt-errors", ["review", "guide.md"], cwd=project)
+    diagnostics = round.err.read_text()
+    assert "on_finish_unresolved" in diagnostics and "missing.md" in diagnostics
+    assert "on_finish_approved" not in diagnostics, diagnostics
+    round.wait_screen("finish prompt on_finish_unresolved", "startup prompt diagnostic")
+    round.comment("Keep this thread unresolved until submission works.")
+    round.keys("q", "BTab")
+    round.text("Keep the overall draft too.")
+    round.keys("C-s", "a", "Enter")
+    round.wait_screen("Resolve all & approve?", "resolve-all confirmation")
+
+    capture = ROOT / "finish-prompt-terminal.log"
+    tmux("pipe-pane", "-t", round.pane, f"cat > {shlex.quote(str(capture))}")
+    round.keys("y")
+    round.wait_screen("error calling index", "prompt fails with the real review data")
+    wait_until(
+        lambda: capture.exists() and b"\x07" in capture.read_bytes(),
+        "BEL emitted when submission fails",
+    )
+    entries = json.loads(cli("status", cwd=project).stdout)
+    review_path = Path(next(e["review_path"] for e in entries if e["key"] == round.session))
+    saved = json.loads(review_path.read_text())
+    state = saved["critty_state"]
+    assert not state.get("finished") and not state.get("verdict"), state
+    assert state["review_comment_draft"] == "Keep the overall draft too."
+    comments = round.comments()
+    assert len(comments) == 1 and not comments[0].get("resolved"), comments
+    assert not round.summary.exists() and not round.result.exists()
+
+    settings.write_text(
+        'cleanup_on_approve = false\n'
+        '[prompts]\n'
+        'on_finish_approved = "inline:Approved with {{.total_count}} comments."\n'
+    )
+    round.keys("Enter")
+    round.wait_screen("Resolve all & approve?", "approval confirmation after retry")
+    round.keys("y")
+    round.completed(True)
+    output = round.out.read_text()
+    assert "Approved with 2 comments." in output
+    assert "Keep the overall draft too." in output
+    report("finish prompt diagnostics and BEL preserve the review until a corrected prompt is submitted")
+
+
 def project_sessions() -> None:
     project, worktree = WORK / "project", WORK / "project-worktree"
     project.mkdir()
@@ -706,6 +762,7 @@ def scenarios() -> None:
     )
     try:
         transient_views()
+        finish_prompt_errors()
         project_sessions()
         image_source = WORK / "attached-image.png"
         shutil.copyfile(

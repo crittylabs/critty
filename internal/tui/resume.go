@@ -2,21 +2,6 @@ package tui
 
 import "github.com/crittylabs/critty/v2/internal/review"
 
-func (m *AppModel) replyIDs() []string {
-	ids := []string{}
-	for _, tab := range m.tabs {
-		if tab.state == nil {
-			continue
-		}
-		for _, comment := range tab.state.Comments {
-			for _, reply := range comment.Replies {
-				ids = append(ids, reply.ID)
-			}
-		}
-	}
-	return ids
-}
-
 func (m *AppModel) restoreRound() error {
 	if m.session == nil {
 		return nil

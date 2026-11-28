@@ -81,7 +81,7 @@ func TestFinishSummaryPreservesAllFeedbackWithoutAttachmentBodies(t *testing.T) 
 				"on_finish_approved":   "inline:Custom approved heading",
 				"on_finish_unresolved": "inline:Custom feedback heading",
 			}}
-			payload := buildFinishPayload(cfg, sess, &reviewMode{docPath: "file.md"}, verdict == review.VerdictApprove)
+			payload := buildFinishPayload(t, cfg, sess, &reviewMode{docPath: "file.md"}, verdict == review.VerdictApprove)
 			useSummaryPath(t, filepath.Join(t.TempDir(), "summary.json"))
 			launch := &launchSummary{
 				Launcher:      "custom:review",
@@ -127,7 +127,7 @@ func TestFinishSummaryPreservesAllFeedbackWithoutAttachmentBodies(t *testing.T) 
 
 func TestFinishSummaryWithoutCommentsSurvivesCleanup(t *testing.T) {
 	sess := newPayloadSession(t)
-	payload := buildFinishPayload(&config.Config{}, sess, &reviewMode{docPath: "doc.md"}, true)
+	payload := buildFinishPayload(t, &config.Config{}, sess, &reviewMode{docPath: "doc.md"}, true)
 	useSummaryPath(t, filepath.Join(t.TempDir(), "summary.json"))
 	if _, _, err := captureFinish(t, &payload, sess, &launchSummary{Launcher: "foreground", Failures: []launcherFailure{}}); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestFinishSummaryWithoutCommentsSurvivesCleanup(t *testing.T) {
 
 func TestSummaryExportFailureRetainsOldFileAndPrintsNoApproval(t *testing.T) {
 	sess := newPayloadSession(t)
-	payload := buildFinishPayload(&config.Config{}, sess, &reviewMode{docPath: "doc.md"}, true)
+	payload := buildFinishPayload(t, &config.Config{}, sess, &reviewMode{docPath: "doc.md"}, true)
 	useSummaryPath(t, filepath.Join(t.TempDir(), "summary.json"))
 	old := []byte(`{"approved":true,"round":0}`)
 	if err := os.WriteFile(summaryPath, old, 0o600); err != nil {

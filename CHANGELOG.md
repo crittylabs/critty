@@ -21,6 +21,7 @@
 - Image previews stay at **N/A** when moving the cursor, scrolling, or switching tabs after detection finishes.  Press <kbd>I</kbd> to check again.
 - See a thread's **Resolved** state before Critty folds it, moves to the next item, or opens Submit.  Form choices with follow-up inputs show the new selection before opening the editor.
 - Open comments in terminal editors such as `emacsclient` from demos and inline patch reviews.
+- See which custom finish prompt is broken when a review starts.  If the selected prompt fails at submission, correct its settings or template and retry in the same review.  The terminal rings when the TUI displays an error.
 
 ## 2.3.0
 

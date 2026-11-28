@@ -122,12 +122,16 @@ func (s *Session) Update(fn func(*Session) error) error {
 		if err != nil {
 			return err
 		}
-		s.CJ = fresh.CJ
-		s.saved = fresh.saved
-		if err := fn(s); err != nil {
+		pending := *s
+		pending.CJ, pending.saved = fresh.CJ, fresh.saved
+		if err := fn(&pending); err != nil {
 			return err
 		}
-		return s.saveLocked()
+		if err := pending.saveLocked(); err != nil {
+			return err
+		}
+		*s = pending
+		return nil
 	})
 }
 

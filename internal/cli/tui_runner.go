@@ -77,6 +77,17 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		FocusLine:        mode.focusLine,
 
 		RemoteImageCacheMaxBytes: cfg.RemoteImageCacheMaxBytes,
+
+		RenderFinishPrompt: func(candidate *review.Session, approved bool) (string, error) {
+			overrides, err := config.LoadPromptOverrides(cfg.ProjectRoot)
+			if err != nil {
+				return "", fmt.Errorf("checking finish prompts: %w", err)
+			}
+			return prompt.RenderFinish(overrides, cfg.ProjectRoot, finishPromptContext(candidate, mode, approved))
+		},
+	}
+	if problems := checkFinishPrompts(cfg.ProjectRoot, sess, mode); len(problems) != 0 {
+		appCfg.FinishPromptWarning = problems[0].Error()
 	}
 
 	var model tui.AppModel
@@ -149,7 +160,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		defer close(done)
 		for ev := range finishCh {
 			srv.mode.files = ev.Files
-			srv.handleFinish(ev.Approved, ev.Result)
+			srv.handleFinish(ev)
 		}
 	}()
 
@@ -262,8 +273,9 @@ func (s *tuiServer) handleConn(conn net.Conn) {
 	s.deliverOnce.Do(func() { close(s.delivered) })
 }
 
-func (s *tuiServer) handleFinish(approved bool, result *review.FormResult) {
-	payload := buildFinishPayload(s.cfg, s.sess, s.mode, approved)
+func (s *tuiServer) handleFinish(event tui.FinishEvent) {
+	approved, result := event.Approved, event.Result
+	payload := finishPayload(s.cfg, s.sess, s.mode, approved, event.Prompt)
 	if result != nil {
 		payload.Result = result
 		data, err := json.MarshalIndent(result, "", "  ")
@@ -283,9 +295,15 @@ func (s *tuiServer) handleFinish(approved bool, result *review.FormResult) {
 	s.mu.Unlock()
 }
 
-// buildFinishPayload assembles the agent-facing finish result, rendering
-// the prompt through the template chain.
-func buildFinishPayload(cfg *config.Config, sess *review.Session, mode *reviewMode, approved bool) ipc.FinishPayload {
+func checkFinishPrompts(projectRoot string, sess *review.Session, mode *reviewMode) []error {
+	overrides, err := config.LoadPromptOverrides(projectRoot)
+	if err != nil {
+		return []error{fmt.Errorf("checking finish prompts: %w", err)}
+	}
+	return prompt.CheckFinish(overrides, projectRoot, finishPromptContext(sess, mode, false))
+}
+
+func finishPromptContext(sess *review.Session, mode *reviewMode, approved bool) prompt.Context {
 	unresolved := sess.CJ.ListComments(true)
 	all := sess.CJ.ListComments(false)
 
@@ -314,7 +332,7 @@ func buildFinishPayload(cfg *config.Config, sess *review.Session, mode *reviewMo
 		nextCmd = nextRoundCommand(sess, mode)
 	}
 
-	ctx := prompt.Context{
+	return prompt.Context{
 		ReviewPath:        sess.Path(),
 		SessionKey:        sess.Key,
 		Mode:              mode.promptMode(),
@@ -328,7 +346,10 @@ func buildFinishPayload(cfg *config.Config, sess *review.Session, mode *reviewMo
 		Approved:          approved,
 		NextRoundCmd:      nextCmd,
 	}
+}
 
+// finishPayload assembles the result with the prompt validated before submission.
+func finishPayload(cfg *config.Config, sess *review.Session, mode *reviewMode, approved bool, finishPrompt string) ipc.FinishPayload {
 	verdict := sess.CJ.RoundState.Verdict
 	if !verdict.Valid() {
 		verdict = review.VerdictComment
@@ -337,7 +358,6 @@ func buildFinishPayload(cfg *config.Config, sess *review.Session, mode *reviewMo
 		}
 	}
 	comment := sess.SubmissionComment()
-	finishPrompt := prompt.RenderFinish(cfg.Prompts, cfg.ProjectRoot, ctx)
 	finishPrompt += fmt.Sprintf("\n\nReview verdict: %s.", verdict)
 	if verdict == review.VerdictReject {
 		finishPrompt += " The reviewer requests changes. Address the feedback and return for another review."
@@ -368,6 +388,10 @@ func buildFinishPayload(cfg *config.Config, sess *review.Session, mode *reviewMo
 			finishPrompt += fmt.Sprintf("\nAfter reading the images and recording any remaining instructions, run `critty sessions remove %s` from the original working directory to delete this completed review and its images. Approval cleanup is deferred until this command; do not leave the images behind.", sess.Key)
 		}
 	}
+	nextCmd := ""
+	if !approved {
+		nextCmd = nextRoundCommand(sess, mode)
+	}
 	return ipc.FinishPayload{
 		Round:         sess.CJ.ReviewRound,
 		Type:          "finish",
@@ -375,7 +399,7 @@ func buildFinishPayload(cfg *config.Config, sess *review.Session, mode *reviewMo
 		ReviewComment: comment,
 		Approved:      approved,
 		Prompt:        finishPrompt,
-		Comments:      all,
+		Comments:      sess.CJ.ListComments(false),
 		NextCommand:   nextCmd,
 	}
 }
