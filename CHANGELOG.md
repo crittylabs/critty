@@ -2,32 +2,33 @@
 
 ## Unreleased
 
+## 2.4.0
+
 ### Added
 
-- Press <kbd>M-h</kbd> to select the paragraph at the cursor in text files.  In formatted Markdown, it also selects list items, headings, and code bodies.  On a Markdown fence or frontmatter delimiter, it selects the entire block, including both delimiters.  Press <kbd>M-w</kbd> to copy the selected lines or Enter to comment.  If nested items split a list selection, a comment covers the contiguous selected lines under the cursor.
-- Formatted Markdown frames code fences and frontmatter with rounded corners and labels the opening frontmatter rule.  Click **Copy** on the opening rule to copy the contents.
-- Compare formatted Markdown before and after a change in Split, with tables laid out on each side.  Press <kbd>M-u</kbd> to switch to the source diff and its word-level highlights.
-- Nerd Font mode shows a picture icon before Markdown image labels.
-- Press <kbd>M-E</kbd> in a comment field to open the draft in your external editor.
-- Preview standalone `.mmd` and `.mermaid` files above their source.  Click a diagram to enlarge it, or toggle **Images** to focus on the source.
-- Recognize the underlying language of templates such as `main.py.tmpl` and customize the removable suffixes with `syntax.trim_suffixes`.  Use project-relative globs such as `nginx/**/*.conf` in `syntax.files` to select a syntax for files in a directory tree.
-- Mark files as viewed in the Files sidebar or use the lower-right checkbox to mark and advance to the next unviewed file.  Review shortcuts skip viewed files.  Marks survive resuming and clear when the reviewed content or diff changes or a thread opens.  Files with unresolved threads and attachments with forms stay available for follow-up.
-- See the current file's change counts beside its path in the header.
-- Link directly to a word or phrase in a reviewed file with a reference such as `@path#L30:20-21`.  Copy references in this form or use them as Markdown link destinations.  Existing space-separated references still work.  File references and bare web URLs in comments can immediately follow punctuation or symbols.  Start a review or view at a specific character with `--focus path:30:20` or put `+30:20` before or after a document path.  An exact file name takes precedence over an inline location suffix.  Source jumps and startup focus place the target in the upper part of the pane when space allows.  The destination line briefly flashes yellow, while the specified columns stay highlighted until you leave the line.
-- Drag to select text in a document, diff, or Story and press Enter to comment on the quote, including across lines.  Use the orange links on the quoted text, in the gutter, and in the comment header to move between a quote and its thread.  File references in comments, replies, and attachments also add a backlink at their destination.  Press <kbd>o</kbd> or <kbd>M-o</kbd> to open a link or choose among several on the current line, with column ranges shown where available.  The links survive resuming a review, and displaced comments keep the original quote.
-- Read a formatted Markdown walkthrough beside the diff, jump to the reviewed code, and comment on the Story's text.  Critty's agent skills add or update a Story for review rounds with consequential decisions or implementation details that need explanation.  You can also supply a Markdown walkthrough with `--story`.
+- Compare a revision with the previous submission in Git, document, and plan reviews.  From the second round, click **round** or press <kbd>D</kbd> to see what changed since you submitted feedback.  Choose **all** to return to the full review.  Staged reviews compare the submitted index snapshots.  The comparison requires complete text on both sides for previously reviewed files.
+- Follow a Markdown **Story** beside the diff.  Follow a link to the lines it explains, then use the orange backlink to return to the passage.  You can also quote or comment on the walkthrough.  Agents use [critty-story](https://github.com/crittylabs/critty/blob/v2.4.0/internal/cli/skill/critty-story/SKILL.md) to explain decisions that need context and update the Story as a review progresses.  You can also supply your own with `--story`.
+- Mark finished files **Viewed** in the Files sidebar, or mark a file and advance with its lower-right checkbox.  Marks survive resuming and clear when the reviewed content or diff changes or a thread opens.  Navigation keeps unresolved threads and forms within reach.  The header shows the current file's change counts.
+- Quote a word, phrase, or multiline selection in a document, diff, or Story.  Orange links connect the quote to its thread in both directions and survive resuming.  If the source moves and the quote can no longer be matched, the comment keeps the original text.
+- Link to exact source columns with `@path#L30:20-21`, including in Markdown links.  File references in comments, replies, and attachments add backlinks at their destination.  Open a link or choose among links on the line with <kbd>o</kbd>.  Links can follow punctuation or symbols, and existing space-separated references still work.
+- Start at a line or column with `--focus path:30:20` or place `+30:20` before or after a document path.  An exact file name takes precedence over a location suffix.  Jumps leave reading room below the target, briefly highlight the line, and keep the specified columns highlighted until you leave it.
+- Compare rendered Markdown side by side in Split, including tables.  Press <kbd>M-u</kbd> for the source diff and word-level highlights.  Preview standalone `.mmd` and `.mermaid` diagrams above their source and click to enlarge.
+- Copy a fenced code block or frontmatter with **Copy** on its opening rule.  Press <kbd>M-h</kbd> to select a paragraph in a text file, or a heading, list item, or code body in formatted Markdown.  On a delimiter it selects the whole block.  For a list split by nested items, a comment covers the contiguous selection under the cursor.
+- Detect the language beneath template suffixes such as `.py.tmpl`.  Customize the suffixes with `syntax.trim_suffixes` and match project-relative paths with patterns such as `nginx/**/*.conf` in `syntax.files`.  Syntax highlighting now uses Chroma v3.
+
+### Changed
+
+- Markdown parsing and table redraws do less work during navigation.  Fences and frontmatter have labeled opening rules with rounded corners, and Nerd Font mode marks image labels with a picture icon.
+- A muted end-of-file marker follows the last character when the file has no final newline.  Otherwise it appears when you move to the row after the final newline, which uses the same cursor background as a source line.
 
 ### Fixed
 
-- See images from earlier comments inline while writing or editing a reply.
-- Render Markdown `<br>` tags as line breaks in text and table cells.
-- Markdown headings, quote bars, and list markers in comments use the same highlighting as in documents.
-- A muted end-of-file marker follows the last character when there is no final newline.  Otherwise, it appears when the cursor moves onto the row after the final newline.  The cursor on that row uses the same background as on a source line.
-- Image previews stay at **N/A** when moving the cursor, scrolling, or switching tabs after detection finishes.  Press <kbd>I</kbd> to check again.
-- See a thread's **Resolved** state before Critty folds it, moves to the next item, or opens Submit.  Form choices with follow-up inputs show the new selection before opening the editor.
-- Open comments in terminal editors such as `emacsclient` from demos and inline patch reviews.
-- See which custom finish prompt is broken when a review starts.  If the selected prompt fails at submission, correct its settings or template and retry in the same review.  The terminal rings when a finish prompt reports an error.
-- See why a link failed to open and get a terminal bell when a file or heading is missing, a destination is unsupported, or an external opener fails.
+- Opening a file or comment containing malformed ANSI escape sequences could crash the terminal renderer.  This release includes the [Bubble Tea fix](https://github.com/charmbracelet/bubbletea/releases/tag/v2.1.3).
+- Read images from earlier comments inline while replying.  Markdown headings, quote bars, and list markers in comments use the same highlighting as in documents.  HTML `<br>` tags produce visible line breaks in Markdown text and table cells.
+- See **Resolved** take effect before the thread folds, navigation advances, or Submit opens.  Form choices also show the selection before moving to a follow-up input.
+- Open comment drafts in an external terminal editor from demos and inline patch reviews, including with <kbd>M-E</kbd>.
+- Unavailable image previews stay at **N/A** during navigation.  Press <kbd>I</kbd> to check again.
+- Identify an invalid custom finish prompt at startup.  If the selected prompt fails during submission, correct it and retry in the same review.  Finish-prompt and link-opening errors explain the problem and ring the terminal bell.
 
 ## 2.3.0
 

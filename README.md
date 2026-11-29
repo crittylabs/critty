@@ -46,7 +46,7 @@ For example:
 - **Design interviews** — work through questions with your agent using [critty-grill](internal/cli/skill/critty-grill/SKILL.md), then save an agreed decision summary, glossary, or ADR.
 - **Round trips with your agent** — send feedback and answers, let the agent act on them, and return for the next round.  Integrations support Claude Code, Codex, OpenCode, and Antigravity CLI; legacy Gemini CLI is also available.
 - **Flexible review inputs** — review Git changes, a single commit, commit ranges, supplied diffs, or versioned plans.  Use `critty view` for a read-only inspection in the current terminal.
-- **Terminal document viewer** — open Markdown, source code, images, and patches with `critty <file>`.  Follow local links and return with Back and Forward.  Read highlighted code blocks, alerts, and callouts, with configurable wrapping and line numbers.
+- **Terminal document viewer** — open Markdown, source code, images, and patches with `critty <file>`.  Follow local links and return with Back and Forward.  Copy a highlighted code block with its **Copy** button, or compare rendered Markdown tables and prose side by side in a review.
 - **Nerd Font icons** — recognize file types, outline entries, and review states at a glance.  Automatic detection selects icons when available; portable symbols remain available in [configuration](docs/configuration.md#nerd-font-detection).
 - **Live Review Updates** — refresh an open review with Reload, or enable Watch to follow edits.  Unread dots mark files that changed while you were reading elsewhere.
 - **Per-project Session Management** — find saved reviews across a project's worktrees and continue from another checkout, even after the original worktree is removed.
@@ -186,7 +186,9 @@ Ask your agent to use the `critty` skill to review its changes, a plan, or a doc
 
 Critty opens a review pane or tab in the detected multiplexer, or a new window of a supported terminal emulator.  Read the diff or document, leave inline comments on the relevant lines, and submit Approve, Reject, or Comment.
 
-The agent reads your verdict and comments, makes revisions, and reopens the same session.  You can read its replies and the updated changes, add feedback, and continue until the work is ready.
+When a change needs explanation, your agent can add a **Story** beside the diff.  Follow a link to the lines the Story explains, then click the orange backlink to return to the passage.  To comment on the walkthrough, select a passage and press Enter.  The [critty-story skill](internal/cli/skill/critty-story/SKILL.md) describes when agents include a walkthrough.
+
+When your agent returns with revisions, read its replies and press <kbd>D</kbd> or click **round** in the top-right diff controls to compare against your last submission.  Choose **all** to see the full review again.  This works for Git changes, documents, and plans with complete text snapshots.
 
 Watch a review through to the commit with [Claude Code](#review-round-trips-with-claude-code) or [Codex](#review-round-trips-with-codex).
 
@@ -238,7 +240,7 @@ Drag across text in a document or diff, then press <kbd>M-w</kbd> or <kbd>Y</kbd
 
 Input fields select the same way: drag in the comment editor or a single-line input, copy with <kbd>M-w</kbd> or **Copy text**, paste the clipboard with <kbd>C-v</kbd> or <kbd>M-v</kbd>, and use <kbd>M-z</kbd> and <kbd>M-Z</kbd> to undo and redo successive edits.  In text fields, <kbd>C-y</kbd> yanks from the kill ring.
 
-Without a text selection, <kbd>M-w</kbd> copies the current source line or selected line range.  On a comment it copies the body; on a thread it copies the parent and all replies with author names, retaining the original Markdown.  Press <kbd>@</kbd> to copy a file/line reference or comment ID.  Follow these references in comments and attached documents by clicking them.  In an attachment, <kbd>M-o</kbd> follows a reference on the cursor line.  References such as `@src/main.go L64` select a review tab or offer to open the file in an editor; comment IDs select their thread.
+Without a text selection, <kbd>M-w</kbd> copies the current source line or selected line range.  On a comment it copies the body; on a thread it copies the parent and all replies with author names, retaining the original Markdown.  Press <kbd>@</kbd> to copy a file/line reference or comment ID.  Follow these references in comments and attached documents by clicking them.  In an attachment, <kbd>M-o</kbd> follows a reference on the cursor line.  A reference such as `@src/main.go#L64:8-12` highlights the specified characters.  The orange gutter link takes you back to the referring comment.  Comment IDs select their thread.
 
 Local Markdown links in review documents select an existing tab first.  Without a matching tab, Markdown, files recognized by your syntax rules, and files detected as text open in the editor; other files, including videos and PDFs, open in the OS default application.  View mode keeps document navigation inside Critty.  External applications do not open over SSH.
 
@@ -351,6 +353,12 @@ critty doctor --python /absolute/path/to/venv/bin/python
 If you installed the earlier `crit-ai-review` or `crit-ai-cowork` skills, reinstall with `critty install --force <agent>` to update them.
 
 ## Gallery
+
+### Following a Story to the diff
+
+The agent's Story explains the retry budget.  Its link takes you to the exact value in the diff, and the orange backlink in the margin returns you to the explanation.
+
+![Story beside the diff with the digit 5 highlighted on line 13](https://github.com/user-attachments/assets/b1479101-3def-4aeb-a1aa-713233708788 "Captured with the v2.4.0 candidate")
 
 ### Reading Markdown in view mode
 
