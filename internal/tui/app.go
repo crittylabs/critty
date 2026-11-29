@@ -180,6 +180,8 @@ type AppModel struct {
 	threadScrolls    map[threadViewKey]threadScroll
 	viewMode         bool
 	openAll          bool
+	showRound        bool
+	roundDepartures  string
 	ignoreWhitespace bool
 	split            bool
 	viewAttention    *diffAttention
@@ -329,7 +331,9 @@ type renderedScreenLayout struct {
 	quoteCommentButton    mouseRect
 	hasQuoteCommentButton bool
 	whitespaceButton      mouseRect
+	whitespaceMarker      mouseRect
 	hasWhitespaceButton   bool
+	allScope, roundScope  mouseRect
 	splitButton           mouseRect
 	hasSplitButton        bool
 	finishButton          mouseRect
@@ -1290,8 +1294,8 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if m.hasTextSelection() && !m.readOnly && key.Matches(msg, keys.Confirm) && m.focused == contentPane {
-		m.openLineComment()
-		return m, nil
+		cmd := m.openLineComment()
+		return m, cmd
 	}
 	if m.textSelection.active && !key.Matches(msg, keys.Copy, keys.Cancel) {
 		m.clearTextSelection()
@@ -1448,12 +1452,15 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case key.Matches(msg, keys.IgnoreWhitespace):
-		if m.multiFile {
+		if m.whitespaceButton() != "" {
 			m.toggleWhitespace()
 		}
 		return m, nil
 	case msg.String() == "#":
 		m.toggleLineNumbers()
+		return m, nil
+	case key.Matches(msg, keys.RoundScope):
+		m.setRoundScope(!m.showRound)
 		return m, nil
 	case key.Matches(msg, keys.Split):
 		m.toggleSplit()
@@ -1655,8 +1662,8 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 			} else if t.state != nil {
-				m.openLineComment()
-				return m, nil
+				cmd := m.openLineComment()
+				return m, cmd
 			}
 		}
 
@@ -1850,26 +1857,30 @@ func (m *AppModel) openFileComment() {
 	m.modalTextarea.Focus()
 }
 
-func (m *AppModel) openLineComment() {
+func (m *AppModel) openLineComment() tea.Cmd {
 	if m.readOnly {
-		return
+		return nil
 	}
 	if m.tab().path == overallCommentsPath {
-		return
+		return nil
 	}
 	if m.tab().cursorLine == 0 {
 		m.moveCursorBy(m.tab(), 1, 1)
 		if m.tab().cursorLine == 0 {
-			return
+			return nil
 		}
 	}
 	if m.patch != nil && len(m.visualLines(m.tab())) == 0 {
-		return
+		return nil
 	}
 	if m.tab().state == nil {
-		return
+		return nil
 	}
-	m.commentQuote = m.quoteSelection()
+	quote := m.quoteSelection()
+	if m.tab().roundDiff != nil && (m.selectionSide() == "old" || quote.side == "old") {
+		return m.flashNotice("Choose a line in the current version to comment.")
+	}
+	m.commentQuote = quote
 	if m.textSelection.active {
 		m.clearTextSelection()
 	}
@@ -1880,6 +1891,7 @@ func (m *AppModel) openLineComment() {
 	m.resetTextarea()
 	m.modalInitial = ""
 	m.modalTextarea.Focus()
+	return nil
 }
 
 func (m *AppModel) latestOwnReply(c *review.Comment) *review.Reply {
@@ -3393,7 +3405,7 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 		rightLead = reviewBarStyle.Render(m.icons.Glyph(icons.DividerLeft, "") + " ")
 	}
 	rightGap := reviewBarStyle.Render(" ") + rightLead
-	if diff := m.diffControlText(m.whitespaceButton(), m.splitButton()); diff != "" {
+	if diff := m.diffControls().text(); diff != "" {
 		right = append(right, headerItem{text: diff, leading: rightLead})
 	}
 	if m.host != "" {
@@ -3800,7 +3812,8 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			if m.story.selection.hasText() {
 				m.openStoryQuotedComment()
 			} else {
-				m.openLineComment()
+				cmd := m.openLineComment()
+				return m, cmd
 			}
 			return m, nil
 		}
@@ -3967,8 +3980,12 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if imageLayout.hasWatchIndicator && imageLayout.watchIndicator.contains(mouse) {
 		return m, m.toggleWatch()
 	}
-	if imageLayout.hasWhitespaceButton && imageLayout.whitespaceButton.contains(mouse) {
+	if imageLayout.hasWhitespaceButton && (imageLayout.whitespaceButton.contains(mouse) || imageLayout.whitespaceMarker.contains(mouse)) {
 		m.toggleWhitespace()
+		return m, nil
+	}
+	if imageLayout.allScope.contains(mouse) || imageLayout.roundScope.contains(mouse) {
+		m.setRoundScope(imageLayout.roundScope.contains(mouse))
 		return m, nil
 	}
 	if imageLayout.hasSplitButton && imageLayout.splitButton.contains(mouse) {
@@ -4377,7 +4394,7 @@ func (m *AppModel) commentAddAt(x, y int) (lineRef, bool) {
 	return lineRef{line: target.line, side: target.side}, true
 }
 
-func (m *AppModel) openCommentFromGutter(ref lineRef) {
+func (m *AppModel) openCommentFromGutter(ref lineRef) tea.Cmd {
 	t := m.tab()
 	if !t.selecting {
 		t.cursorLine, t.cursorSide, t.cursorAnnoIdx = ref.line, ref.side, 0
@@ -4387,9 +4404,10 @@ func (m *AppModel) openCommentFromGutter(ref lineRef) {
 		t.blockSelection.line = ref.line
 	}
 	m.focused = contentPane
-	m.openLineComment()
+	cmd := m.openLineComment()
 	m.updateCommentSidebar()
 	m.rebuildContent()
+	return cmd
 }
 
 func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.Cmd) {
@@ -4465,7 +4483,8 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 	defer func() { m.lineDrag = mouseLineDrag{} }()
 	if !drag.started && mouse.X == drag.origin.X && mouse.Y == drag.origin.Y {
 		if drag.comment && m.modal == noModal {
-			m.openCommentFromGutter(drag.ref)
+			cmd := m.openCommentFromGutter(drag.ref)
+			return m, cmd
 		}
 		return m, nil
 	}
@@ -5308,6 +5327,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "@", desc: "copy file/line reference or comment ID"},
 		{keys: "M-p", desc: "open file"},
 		{keys: "S · ←/→", desc: "split diff · diff side"},
+		{keys: "D · click all/round", desc: "compare with the last submission"},
 		{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
 		{keys: "↑/↓", desc: "⇅ choose file"},
 		{keys: "enter/esc", desc: "open/cancel"},

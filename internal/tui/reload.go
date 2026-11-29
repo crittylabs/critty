@@ -326,6 +326,11 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		if _, ok := old[tab.path]; ok && tab.state != nil && (len(tab.state.Comments) > 0 || keepSnapshot) {
 			tab.unread = tab.unread || !tab.outsideChanges
 			tab.outsideChanges = true
+			if tab.roundDiff != nil {
+				tab.leaveDiffSide()
+				tab.roundDiff, tab.enteredRound = nil, false
+				tab.setDisplayLines(tab.diff)
+			}
 			next.tabs = append(next.tabs, tab)
 		}
 	}

@@ -33,13 +33,15 @@ func NewSession(dataRoot string, meta SessionEntry) (*Session, error) {
 
 // SnapshotFile preserves the text used to anchor comments across TUI restarts.
 type SnapshotFile struct {
-	Textconv git.Textconv `json:"textconv,omitzero"`
-	Content  string       `json:"content"`
-	Partial  bool         `json:"partial,omitempty"`
+	Textconv     git.Textconv `json:"textconv,omitzero"`
+	Content      string       `json:"content"`
+	Partial      bool         `json:"partial,omitempty"`
+	OutsideScope bool         `json:"outside_scope,omitempty"`
 }
 
 // RoundState is Critty's saved runtime context, separate from CritJSON comments.
 type RoundState struct {
+	PreviousFiles      map[string]SnapshotFile    `json:"previous_files"`
 	Files              map[string]SnapshotFile    `json:"files,omitempty"`
 	Viewed             map[string]string          `json:"viewed,omitempty"`
 	Diff               string                     `json:"diff,omitempty"`
@@ -81,6 +83,12 @@ func (s *Session) BeginRound(files map[string]SnapshotFile, rawDiff string) erro
 			current.CJ.Files[path] = file
 		}
 		if previous.Finished {
+			previous.PreviousFiles = make(map[string]SnapshotFile)
+			for path, snapshot := range previous.Files {
+				if !snapshot.OutsideScope {
+					previous.PreviousFiles[path] = snapshot
+				}
+			}
 			current.CJ.ReviewRound++
 			previous.NewFeedback = false
 		}
@@ -88,10 +96,11 @@ func (s *Session) BeginRound(files map[string]SnapshotFile, rawDiff string) erro
 		// comments can still be remapped if the files return in a later round.
 		for path, prev := range previous.Files {
 			if _, exists := files[path]; !exists {
+				prev.OutsideScope = true
 				files[path] = prev
 			}
 		}
-		state := RoundState{Files: files, Viewed: previous.Viewed, Diff: rawDiff, NewFeedback: previous.NewFeedback}
+		state := RoundState{PreviousFiles: previous.PreviousFiles, Files: files, Viewed: previous.Viewed, Diff: rawDiff, NewFeedback: previous.NewFeedback}
 		if !previous.Finished {
 			state.Verdict = previous.Verdict
 			state.ReviewCommentID = previous.ReviewCommentID

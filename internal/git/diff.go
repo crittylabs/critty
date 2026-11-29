@@ -421,3 +421,41 @@ func CurrentBranch() (string, error) {
 	}
 	return strings.TrimSpace(out), nil
 }
+
+// CompareText compares complete document snapshots, retaining final newlines
+// in the matching keys so adding or removing the last newline is a change.
+func CompareText(before, after string) *DiffInfo {
+	info := &DiffInfo{
+		ChangedLines: make(map[int]bool), InlineChanges: make(map[int][]InlineSegment),
+		DeletedAfter: make(map[int][]DeletedLine),
+	}
+	if before == after {
+		return info
+	}
+	lines := func(text string) []string {
+		result := strings.SplitAfter(text, "\n")
+		if result[len(result)-1] == "" {
+			result = result[:len(result)-1]
+		}
+		return result
+	}
+	old, current := lines(before), lines(after)
+	for _, change := range lcs.DiffLines(old, current) {
+		var removed []*DeletedLine
+		if change.End > change.Start {
+			block := make([]DeletedLine, change.End-change.Start)
+			for i := range block {
+				block[i] = DeletedLine{OldLineNum: change.Start + i + 1, Content: strings.TrimSuffix(old[change.Start+i], "\n")}
+				removed = append(removed, &block[i])
+			}
+			info.DeletedAfter[change.ReplStart] = block
+		}
+		var added []replacementLine
+		for i := change.ReplStart; i < change.ReplEnd; i++ {
+			info.ChangedLines[i+1] = true
+			added = append(added, replacementLine{i + 1, strings.TrimSuffix(current[i], "\n")})
+		}
+		info.annotateReplacement(removed, added, false)
+	}
+	return info
+}

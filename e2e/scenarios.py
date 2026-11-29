@@ -464,6 +464,10 @@ def project_sessions() -> None:
     tmux("resize-pane", "-t", updated.pane, "-x", "100")
     updated.wait_screen("Caller revision content", "plan revision read from caller")
     assert updated.session == first.session
+    updated.keys("D")
+    updated.wait_screen("Saved worktree content", "round diff shows the submitted plan")
+    updated.keys("D")
+    wait_until(lambda: "Saved worktree content" not in updated.screen(), "all shows the current plan")
     updated.keys("q", "c", "Enter")
     updated.completed(False)
     another = WORK / "project-another-worktree"

@@ -48,6 +48,14 @@ func (m *AppModel) restoreRound() error {
 	if err := m.pruneViewed(); err != nil {
 		return err
 	}
+	m.roundDepartures = m.departedRoundPaths()
+	if m.showRound {
+		for i := range m.tabs {
+			if m.canCompareRound(&m.tabs[i]) {
+				m.applyRoundDiff(&m.tabs[i])
+			}
+		}
+	}
 	m.newFeedback = m.session.CJ.RoundState.NewFeedback
 	return nil
 }

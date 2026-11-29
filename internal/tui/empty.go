@@ -10,6 +10,9 @@ func (m AppModel) renderEmptyReview() (string, []modalMouseRegion) {
 	if status == "" && m.notice.text != "" {
 		status = footerStyle.Foreground(warning).Render(m.notice.text)
 	}
+	if m.roundDepartures != "" {
+		status = m.roundDepartures + "\n" + status
+	}
 	body := m.renderReviewBar() + "\n\nNo changes remain in this review.\n\n" + status
 	body = lipgloss.NewStyle().Width(m.width).Height(m.height).Render(body)
 	if m.modal != noModal {

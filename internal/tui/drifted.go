@@ -16,6 +16,9 @@ func commentLocation(t *FileTab, c review.Comment) lineRef {
 		return lineRef{}
 	}
 	if c.Side == "old" {
+		if t.roundDiff != nil && t.roundDiff != t.diff {
+			return lineRef{}
+		}
 		for _, lines := range t.deletedAfter {
 			for _, line := range lines {
 				if line.OldLineNum == c.EndAt() {

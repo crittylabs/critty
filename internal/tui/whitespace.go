@@ -7,7 +7,7 @@ import (
 )
 
 func (m AppModel) whitespaceButton() string {
-	if !m.multiFile {
+	if !m.multiFile && (len(m.tabs) == 0 || m.tab().roundDiff == nil) {
 		return ""
 	}
 	return diffControlStyle().Render("Diff:")
@@ -17,21 +17,10 @@ func (m *AppModel) toggleWhitespace() {
 	m.ignoreWhitespace = !m.ignoreWhitespace
 	for i := range m.tabs {
 		t := &m.tabs[i]
-		if t.diff == nil || t.doc == nil {
+		if t.displayDiff() == nil || t.doc == nil {
 			continue
 		}
-		info := t.diff
-		if m.ignoreWhitespace {
-			info = info.IgnoreWhitespace(t.doc.Lines)
-		}
-		t.changeChunks = computeChangeChunks(info)
-		if m.ignoreWhitespace {
-			keepCommentedDeletions(t, info)
-		}
-		t.changedLines, t.inlineChanges, t.deletedAfter = info.ChangedLines, info.InlineChanges, info.DeletedAfter
-		t.commonLines = info.CommonLines
-		t.pairedLines = info.PairedLines
-		t.deletedLineCache = nil
+		t.applyWhitespace(m.ignoreWhitespace)
 		t.ensureHighlightCache()
 		if t.cursorSide == "old" {
 			visible := false
@@ -41,7 +30,7 @@ func (m *AppModel) toggleWhitespace() {
 				}
 			}
 			if !visible {
-				for anchor, lines := range t.diff.DeletedAfter {
+				for anchor, lines := range t.displayDiff().DeletedAfter {
 					for _, line := range lines {
 						if line.OldLineNum == t.cursorLine {
 							t.cursorLine = min(anchor+1, t.doc.LineCount())
@@ -64,6 +53,19 @@ func (m *AppModel) toggleWhitespace() {
 	m.rebuildContent()
 	m.updateCommentSidebar()
 	m.scrollToCursor()
+}
+
+func (t *FileTab) applyWhitespace(ignore bool) {
+	info := t.displayDiff()
+	if !ignore || info == nil {
+		t.setDisplayLines(info)
+		return
+	}
+	filtered := info.IgnoreWhitespace(t.doc.Lines)
+	t.setDisplayLines(filtered)
+	if t.roundDiff == nil {
+		keepCommentedDeletions(t, filtered)
+	}
 }
 
 // Keep the old-side context for existing threads, even when the replacement

@@ -43,6 +43,8 @@ type FileTab struct {
 	unread                bool // changed or added since this tab was last displayed
 	doc                   *document.Document
 	state                 *fileReview
+	roundDiff             *gitpkg.DiffInfo
+	enteredRound          bool
 	diff                  *gitpkg.DiffInfo // original diff, retained when whitespace is ignored
 	changedLines          map[int]bool     // line numbers that are added/modified
 	commonLines           map[int]int
@@ -112,15 +114,25 @@ func newFileTab(path string, diff *gitpkg.DiffInfo) FileTab {
 		cursorLine: 1,
 		diff:       diff,
 	}
-	if diff != nil {
-		ft.commonLines = diff.CommonLines
-		ft.pairedLines = diff.PairedLines
-		ft.changedLines = diff.ChangedLines
-		ft.inlineChanges = diff.InlineChanges
-		ft.deletedAfter = diff.DeletedAfter
-		ft.changeChunks = computeChangeChunks(diff)
-	}
+	ft.setDisplayLines(diff)
 	return ft
+}
+
+func (t *FileTab) displayDiff() *gitpkg.DiffInfo {
+	if t.roundDiff != nil {
+		return t.roundDiff
+	}
+	return t.diff
+}
+
+func (t *FileTab) setDisplayLines(info *gitpkg.DiffInfo) {
+	t.changeChunks = computeChangeChunks(info)
+	if info == nil {
+		info = &gitpkg.DiffInfo{}
+	}
+	t.commonLines, t.pairedLines = info.CommonLines, info.PairedLines
+	t.changedLines, t.inlineChanges, t.deletedAfter = info.ChangedLines, info.InlineChanges, info.DeletedAfter
+	t.deletedLineCache = nil
 }
 
 func (m *AppModel) saveTabViewport() {
@@ -457,7 +469,8 @@ func (t *FileTab) beforeSourceLines() map[int]string {
 	if t.doc == nil {
 		return lines
 	}
-	if t.diff == nil {
+	diff := t.displayDiff()
+	if diff == nil {
 		for _, deleted := range t.deletedAfter {
 			for _, line := range deleted {
 				lines[line.OldLineNum] = line.Content
@@ -467,15 +480,15 @@ func (t *FileTab) beforeSourceLines() map[int]string {
 	}
 	old := 1
 	for n := 0; n <= t.doc.LineCount(); n++ {
-		for _, del := range t.diff.DeletedAfter[n] {
+		for _, del := range diff.DeletedAfter[n] {
 			lines[del.OldLineNum] = del.Content
 			old = del.OldLineNum + 1
 		}
 		next := n + 1
-		if !t.doc.HasLine(next) || t.diff.ChangedLines[next] {
+		if !t.doc.HasLine(next) || diff.ChangedLines[next] {
 			continue
 		}
-		if mapped := t.diff.CommonLines[next]; mapped > 0 {
+		if mapped := diff.CommonLines[next]; mapped > 0 {
 			old = mapped
 		}
 		lines[old] = t.doc.Lines[n]
