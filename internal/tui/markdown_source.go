@@ -11,6 +11,12 @@ import (
 
 func (m *AppModel) toggleMarkdownSource() tea.Cmd {
 	t := m.tab()
+	if t.doc != nil && mermaidFilePath(t.path) && m.textFilePreview() {
+		t.mermaidSourceView = !t.mermaidSourceView
+		m.rebuildContent()
+		m.scrollToCursor()
+		return m.prepareImage()
+	}
 	if t.doc == nil || !t.isMarkdown {
 		return nil
 	}
@@ -26,17 +32,23 @@ func (m *AppModel) toggleMarkdownSource() tea.Cmd {
 
 func (m AppModel) headerSyntax(style lipgloss.Style) string {
 	t := m.tab()
-	if t.doc == nil || t.lexer == nil {
+	if t.doc == nil {
 		return ""
 	}
-	label := t.lexer.Config().Name
+	label := ""
+	if t.lexer != nil {
+		label = t.lexer.Config().Name
+	}
+	if mermaidFilePath(t.path) && m.textFilePreview() {
+		label = "Mermaid"
+	}
 	if label == "" || label == "plaintext" {
 		return ""
 	}
 	if label == "markdown" {
 		label = "Markdown"
 	}
-	if t.markdownSourceView {
+	if t.markdownSourceView || t.mermaidSourceView {
 		label += ":raw"
 	}
 	return style.Render(m.icons.Glyph(icons.DividerLeft, "·") + " " + headerLabel(label) + " ")

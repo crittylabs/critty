@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 // A bare @path can start after whitespace, punctuation, or a symbol.
@@ -324,17 +325,20 @@ func sourceLinkLocation(query url.Values) (sourceLocation, bool) {
 // Read the composed terminal cell rather than estimating offsets in the raw
 // comment. Canvas preserves links through wrapping, clipping and wide glyphs.
 func (m *AppModel) referenceAt(x, y int) string {
+	if cell := m.screenCellAt(x, y); cell != nil {
+		return cell.Link.URL
+	}
+	return ""
+}
+
+func (m *AppModel) screenCellAt(x, y int) *uv.Cell {
 	if m.width <= 0 || m.height <= 0 || m.tab().state == nil {
-		return ""
+		return nil
 	}
 	screen, _ := m.renderReviewScreen()
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 	canvas.Compose(lipgloss.NewLayer(screen))
-	cell := canvas.CellAt(x, y)
-	if cell == nil {
-		return ""
-	}
-	return cell.Link.URL
+	return canvas.CellAt(x, y)
 }
 
 // Content links activate on release so dragging their labels can select text.

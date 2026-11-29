@@ -35,6 +35,7 @@ type FileTab struct {
 	languagePath          string // absolute path for inputs relative to the working directory
 	viewDocument          bool   // local document reached by browsing in view mode
 	markdownSourceView    bool
+	mermaidSourceView     bool
 	oldPath               string
 	status                string
 	textconv              gitpkg.Textconv

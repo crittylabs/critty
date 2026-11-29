@@ -245,6 +245,7 @@ func repositoryImagePath(root, path string) bool {
 
 func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 	ref := m.tab().markdownImages[index]
+	doc := m.tab().doc
 	path := m.tab().path
 	source := m.imageSource()
 	dark := terminalIsDark
@@ -254,8 +255,7 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			data, err := m.renderSource(ctx, ref.renderKind, ref.renderBody, ref.renderInline, dark)
-			return m.images.encode(data, imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, rendered: true, renderDark: dark, renderKind: ref.renderKind, renderInline: ref.renderInline, err: err})
+			return m.renderSource(ctx, ref.renderBody, ref.renderInline, imageLoadedMsg{diagramDoc: doc, path: path, markdown: index + 1, before: ref.before, rendered: true, renderDark: dark, renderKind: ref.renderKind, renderInline: ref.renderInline})
 		}
 		msg := imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, remoteURL: ref.url}
 		if ref.url != "" {

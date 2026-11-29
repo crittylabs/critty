@@ -23,7 +23,7 @@ func TestRenderFallbackAndCache(t *testing.T) {
 		wantError               bool
 		calls                   []string
 	}{
-		{"primary", "valid", "valid", false, []string{"merman"}},
+		{"primary", "valid", "valid", false, []string{"merman", "svg"}},
 		{"failed primary", "error", "valid", false, []string{"merman", "mmdr-size", "mmdr"}},
 		{"corrupt primary", "corrupt", "valid", false, []string{"merman", "mmdr-size", "mmdr"}},
 		{"oversized fallback", "error", "huge", true, []string{"merman", "mmdr-size"}},
@@ -36,6 +36,10 @@ func TestRenderFallbackAndCache(t *testing.T) {
 			r.run = func(_ context.Context, exe, dir, input string, args ...string) ([]byte, error) {
 				if input != "flowchart LR\n A-->B\n" {
 					t.Fatalf("source changed: %q", input)
+				}
+				if slices.Contains(args, "svg") {
+					calls = append(calls, "svg")
+					return nil, fmt.Errorf("no geometry")
 				}
 				if slices.Contains(args, "--size") {
 					calls = append(calls, "mmdr-size")
@@ -73,7 +77,7 @@ func TestRenderFallbackAndCache(t *testing.T) {
 			for range 2 {
 				data, err := r.Render(context.Background(), "flowchart LR\n A-->B\n", true)
 				if (err != nil) != tc.wantError {
-					t.Fatalf("data=%d err=%v", len(data), err)
+					t.Fatalf("data=%d err=%v", len(data.PNG), err)
 				}
 			}
 			if !slices.Equal(calls, tc.calls) {

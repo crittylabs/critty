@@ -93,7 +93,7 @@ func (m AppModel) previewPatchContent(path string, before bool, limit int64) ([]
 
 // Diagram previews leave the source and its comment anchors in place.
 func (m AppModel) appendTextFilePreview(b *strings.Builder, layout *renderedContentLayout) {
-	if !m.textFilePreview() {
+	if !m.textFilePreview() || m.tab().mermaidSourceView {
 		return
 	}
 	if preview := m.renderImagePreview(); preview != "" {

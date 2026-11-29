@@ -161,7 +161,11 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 }
 
 func (m *AppModel) focusSourceRef(index int, ref lineRef) {
-	m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
+	m.focusSourceRefFrom(index, ref, m.currentViewVisit())
+}
+
+func (m *AppModel) focusSourceRefFrom(index int, ref lineRef, origin viewVisit) {
+	m.browsing.back = appendViewVisit(m.browsing.back, origin)
 	m.browsing.forward = nil
 	changed := m.activateTab(index)
 	t := m.tab()

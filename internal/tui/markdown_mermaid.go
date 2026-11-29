@@ -115,9 +115,13 @@ func (m AppModel) renderedRefs(source string) []markdownImage {
 	return refs[:min(64, len(refs))]
 }
 
-func (m AppModel) renderSource(ctx context.Context, kind renderedKind, body string, inline, dark bool) ([]byte, error) {
-	if kind == renderedMermaid {
-		return m.mermaid.Render(ctx, body, dark)
+func (m AppModel) renderSource(ctx context.Context, body string, inline bool, msg imageLoadedMsg) imageLoadedMsg {
+	var data []byte
+	if msg.renderKind == renderedMermaid {
+		diagram, err := m.mermaid.Render(ctx, body, msg.renderDark)
+		data, msg.nodes, msg.err = diagram.PNG, diagram.Nodes, err
+	} else {
+		data, msg.err = m.math.Render(ctx, body, inline, msg.renderDark)
 	}
-	return m.math.Render(ctx, body, inline, dark)
+	return m.images.encode(data, msg)
 }

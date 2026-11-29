@@ -299,14 +299,14 @@ func (m *AppModel) openImageAtCursor() tea.Cmd {
 	return nil
 }
 
-var kittyDiacritics = func() map[rune]bool {
-	set := map[rune]bool{}
+var kittyDiacritics = func() map[rune]int {
+	set := map[rune]int{}
 	for i := 0; ; i++ {
 		r := kitty.Diacritic(i)
 		if i > 0 && r == kitty.Diacritic(0) {
 			return set
 		}
-		set[r] = true
+		set[r] = i
 	}
 }()
 
@@ -321,11 +321,12 @@ func hideImagePlaceholders(content string) string {
 	b.Grow(len(content))
 	skipping := false
 	for _, r := range content {
+		_, isDiacritic := kittyDiacritics[r]
 		switch {
 		case r == kitty.Placeholder:
 			b.WriteByte(' ')
 			skipping = true
-		case skipping && kittyDiacritics[r]:
+		case skipping && isDiacritic:
 		default:
 			skipping = false
 			b.WriteRune(r)

@@ -286,7 +286,9 @@ Use `auto` (or omit the setting) for automatic discovery.  To select a wrapper o
 
 ## Mermaid previews
 
-Standalone `.mmd` and `.mermaid` files show a diagram above the source, with Before/After diagrams in a Git diff when both versions are available.  Click a diagram to open the lightbox.  Comments stay on the original source lines.  A supplied patch can show a diagram when it contains the complete source.
+Standalone `.mmd` and `.mermaid` files show a diagram above the source, with Before/After diagrams in a Git diff when both versions are available.  Click the diagram background to open the lightbox.  Comments stay on the original source lines.  A supplied patch can show a diagram when it contains the complete source.
+
+With Merman, click a flowchart node or connector label in a file or Markdown fence to focus its source line and add a regular line comment.  An explicit node definition takes precedence over an earlier use in an edge.  Press `M-b` to return to the diagram at the previous scroll position.  Use `M-u` or click the syntax name in the header to switch views in place.  For connector labels, both endpoints and the text must identify one source line.  Other diagram types and mmdr previews support viewing only.
 
 In terminals supporting image previews, fenced `mermaid` blocks in documents and comments can appear as diagrams.  Copying keeps the original fence and Mermaid source, and review coordinates stay attached to the source lines.  The comment editor retains editable source and shows the diagram below its closing fence after a typing pause.  Press `I` or `M-i` (`Alt+i`) outside input, use `M-i` in the comment editor, or click **Images** to show or hide images, math, and Mermaid previews together.  Turning previews off does not change the document or editor text.  Searching or selecting document source also reveals its text.
 

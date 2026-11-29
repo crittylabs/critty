@@ -47,7 +47,8 @@ func (m *AppModel) currentViewVisit() viewVisit {
 		// Review history retains positions, not snapshots of editable data.
 		return viewVisit{tab: FileTab{
 			path: tab.path, cursorLine: tab.cursorLine, cursorSide: tab.cursorSide,
-			cursorOnForm:  tab.cursorOnForm,
+			cursorOnForm:       tab.cursorOnForm,
+			markdownSourceView: tab.markdownSourceView, mermaidSourceView: tab.mermaidSourceView,
 			contentOffset: tab.contentOffset, commentOffset: tab.commentOffset,
 			horizontalOffsets: tab.horizontalOffsets,
 		}, commentID: m.selectedCommentID()}
@@ -211,6 +212,7 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 		tab.cursorOnAnnotation, tab.cursorOnForm = false, visit.tab.cursorOnForm
 		tab.contentOffset, tab.commentOffset = visit.tab.contentOffset, visit.tab.commentOffset
 		tab.horizontalOffsets = visit.tab.horizontalOffsets
+		tab.markdownSourceView, tab.mermaidSourceView = visit.tab.markdownSourceView, visit.tab.mermaidSourceView
 		if tab.doc != nil && tab.cursorSide == "" {
 			tab.cursorLine = min(max(1, tab.cursorLine), max(1, tab.doc.LineCount()))
 		}
@@ -232,6 +234,15 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 	}
 	old := m.tabs[index]
 	m.activateTab(index)
+	if old.doc != nil && old.doc == visit.tab.doc {
+		// A jump within one document can reuse its live placements. Restoring
+		// them before the viewport avoids clamping the saved scroll position.
+		visit.tab.preview = old.preview
+		visit.tab.markdownImages, visit.tab.markdownImagesPending = old.markdownImages, old.markdownImagesPending
+		m.tabs[index] = visit.tab
+		m.refreshViewDocument(false)
+		return m.restartViewWatch()
+	}
 	m.tabs[index] = visit.tab
 	m.refreshViewDocument(false)
 	return tea.Batch(m.releaseRetiredMarkdownImages([]FileTab{old}), m.restartViewWatch())

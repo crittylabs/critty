@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/crittylabs/critty/v2/internal/mermaidrender"
@@ -231,5 +232,101 @@ func TestNativeRenderersInDocumentAndGitReview(t *testing.T) {
 		if !app.math.Available() || !app.mermaid.Available() {
 			t.Fatal("native renderers not initialized")
 		}
+	}
+}
+
+func TestClickMermaidNode(t *testing.T) {
+	for _, kind := range []string{"fence", "view", "before", "after"} {
+		t.Run(kind, func(t *testing.T) {
+			var app AppModel
+			var img *inlineImage
+			wantLine := 2
+			wantSide := ""
+			originPath := ""
+			switch kind {
+			case "fence", "view":
+				source := strings.Repeat("Text\n", 24) + "\n```mermaid\nflowchart LR\n A[Build]\n```\n" + strings.Repeat("Text\n", 30)
+				app = setupAppWithDoc(t, source)
+				app.readOnly = kind == "view"
+				enableMermaid(t, &app)
+				app.tab().markdownImages = app.renderedRefs(source)
+				app.tab().markdownImagesPending = true
+				img = &inlineImage{id: 0x102030}
+				app.tab().markdownImages[0].image = img
+				wantLine = 28
+			default:
+				raw := "diff --git a/example.mmd b/example.mmd\n--- a/example.mmd\n+++ b/example.mmd\n@@ -1,2 +1,2 @@\n flowchart LR\n- A[Old]\n+ A[New]\n"
+				app = patchApp(t, raw)
+				enableMermaid(t, &app)
+				img = &inlineImage{id: 0x102030}
+				app.tab().preview.side(kind == "before").image = img
+				if kind == "before" {
+					wantSide = "old"
+				}
+			}
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 96, Height: 35})
+			app.images.enabled = true
+			app.images.cell = cellSize{width: 8, height: 16}
+			img.width, img.height, img.columns, img.rows, img.ready = 64, 32, 8, 2, true
+			img.nodes = mermaidrender.NodeMap{{Line: 2, Left: .5, Right: 1, Top: 0, Bottom: 1}}
+			if kind == "fence" {
+				diagramPath := app.tab().path
+				origin := setupAppWithDoc(t, "[Open diagram]("+diagramPath+")").tabs[0]
+				originPath = origin.path
+				app.tabs = append(app.tabs, origin)
+				app.activateTab(1)
+				if _, ok := app.activateReference(diagramPath); !ok || app.tab().path != diagramPath {
+					t.Fatal("Markdown link did not open the diagram")
+				}
+			}
+			app.rebuildContent()
+			offset := 0
+			if kind == "fence" || kind == "view" {
+				offset = 20
+				app.contentViewport.SetYOffset(offset)
+			}
+			// Locate a clickable cell from the composed row, independent of the
+			// gutter, preview indentation or Before/After headings.
+			found := false
+			for y, row := range strings.Split(app.View().Content, "\n") {
+				plain := ansi.Strip(row)
+				start := strings.IndexRune(plain, kitty.Placeholder)
+				if start < 0 {
+					continue
+				}
+				x := lipgloss.Width(plain[:start]) + 5
+				app, _ = updateApp(app, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				found = true
+				break
+			}
+			if !found || app.tab().cursorLine != wantLine || app.tab().cursorSide != wantSide || strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+				t.Fatalf("image=%v source=%v/%v cursor=%s %d, want %s %d", found, app.tab().markdownSourceView, app.tab().mermaidSourceView, app.tab().cursorSide, app.tab().cursorLine, wantSide, wantLine)
+			}
+			app = pressAltKey(app, 'b')
+			if !strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+				t.Fatal("M-b did not restore diagram")
+			}
+			if app.contentViewport.YOffset() != offset {
+				t.Fatalf("restored scroll offset %d, want %d", app.contentViewport.YOffset(), offset)
+			}
+			if originPath != "" {
+				app = pressAltKey(app, 'b')
+				if app.tab().path != originPath {
+					t.Fatal("second Back did not return to the original link")
+				}
+				app = pressAltKey(app, 'f')
+				if app.tab().path == originPath || app.tab().markdownSourceView {
+					t.Fatal("first Forward did not return to the diagram")
+				}
+			}
+			app = pressAltKey(app, 'f')
+			if app.tab().cursorLine != wantLine || strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+				t.Fatal("M-f did not restore source")
+			}
+			app = pressAltKey(app, 'u')
+			if !strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+				t.Fatalf("M-u: markdown=%v mermaid=%v ready=%v cells=%dx%d", app.tab().markdownSourceView, app.tab().mermaidSourceView, img.ready, img.columns, img.rows)
+			}
+		})
 	}
 }

@@ -851,7 +851,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		for i := range m.tabs {
 			if m.tabs[i].matchesImageLoad(msg.imageLoadedMsg) {
-				m.tabs[i].imageSide(msg.before, msg.markdown).image = &inlineImage{id: msg.id, width: msg.width, height: msg.height}
+				m.tabs[i].imageSide(msg.before, msg.markdown).image = &inlineImage{nodes: msg.nodes, id: msg.id, width: msg.width, height: msg.height}
 			}
 		}
 		return m, nil
@@ -3151,7 +3151,7 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 		headerContent = strings.Join(lines, "\n")
 	}
 	layout := renderedHeaderLayout{progressRegions: regions}
-	if syntax != "" && t.isMarkdown {
+	if syntax != "" && (t.isMarkdown || mermaidFilePath(t.path) && m.textFilePreview()) {
 		left := syntaxLeft + headerStyle.GetPaddingLeft()
 		top := lipgloss.Height(bar) + headerStyle.GetPaddingTop()
 		layout.markdownViewButton = mouseRect{left: left, right: left + ansi.StringWidth(syntax), top: top, bottom: top + 1}
@@ -3939,7 +3939,14 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	pendingTextLink := ""
 	if !m.tab().selecting {
-		uri := m.referenceAt(mouse.X, mouse.Y)
+		cell := m.screenCellAt(mouse.X, mouse.Y)
+		if m.jumpMermaidNode(cell) {
+			return m, nil
+		}
+		uri := ""
+		if cell != nil {
+			uri = cell.Link.URL
+		}
 		if uri != "" {
 			if !strings.HasPrefix(uri, "critty://image?") {
 				m.startTextSelection(mouse)
@@ -5236,7 +5243,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 			{keys: "M-w/Y", desc: "copy selected text, current line, or selected lines"},
 			{keys: "@", desc: "copy file/line reference"},
 			{keys: "#", desc: "toggle line numbers (all files)"},
-			{keys: "M-u", desc: "toggle Markdown source"},
+			{keys: "M-u", desc: "toggle source · click flowchart nodes or labels to jump"},
 			{keys: "w · S · I/M-i", desc: "whitespace / split / image, math, and Mermaid previews"},
 			{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
 			{keys: "F5/M-r · W/S-F5/M-R", desc: "reload sources / toggle watch (default off)"},
@@ -5275,7 +5282,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "r/space · R · C-y", desc: "resolve / resolve and go to next / redo"},
 		{keys: "V · O", desc: "reading view / open all"},
 		{keys: "#", desc: "toggle line numbers"},
-		{keys: "M-u", desc: "toggle Markdown source"},
+		{keys: "M-u", desc: "toggle source · click flowchart nodes or labels to jump"},
 		{keys: "w · I/M-i", desc: "WS changes · image/math/Mermaid previews"},
 		{keys: "F5/M-r", desc: "reload sources"},
 		{keys: "W/S-F5/M-R", desc: "watch (default off)"},

@@ -23,6 +23,7 @@ import (
 	"github.com/crittylabs/critty/v2/internal/document"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
+	"github.com/crittylabs/critty/v2/internal/mermaidrender"
 	_ "golang.org/x/image/webp"
 )
 
@@ -63,6 +64,7 @@ type imageDisplay struct {
 }
 
 type inlineImage struct {
+	nodes             mermaidrender.NodeMap
 	lastUsed          uint64
 	id, width, height int
 	columns, rows     int
@@ -110,6 +112,7 @@ func (t *FileTab) previewSides() []bool {
 }
 
 type imageLoadedMsg struct {
+	nodes                              mermaidrender.NodeMap
 	diagramDoc                         *document.Document
 	rendered, renderDark, renderInline bool
 	renderKind                         renderedKind
@@ -349,7 +352,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 		}
 		return m.prepareMarkdownImages()
 	}
-	if !m.fileImagePreview() || t.outsideChanges {
+	if !m.fileImagePreview() || t.outsideChanges || t.mermaidSourceView {
 		return nil
 	}
 	if !m.images.enabled || m.images.hidden {
@@ -467,7 +470,7 @@ func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) im
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		data, msg.err = m.renderSource(ctx, renderedMermaid, string(data), false, dark)
+		return m.renderSource(ctx, string(data), false, msg)
 	}
 	return m.images.encode(data, msg)
 }
@@ -547,6 +550,9 @@ func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoad
 // matchesImageLoad rejects stale remote references and diagram revisions.
 func (t *FileTab) matchesImageLoad(msg imageLoadedMsg) bool {
 	if t.path != msg.path || msg.diagramDoc != nil && t.doc != msg.diagramDoc {
+		return false
+	}
+	if msg.markdown > len(t.markdownImages) {
 		return false
 	}
 	if msg.remoteURL == "" {

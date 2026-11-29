@@ -23,9 +23,15 @@ import (
 
 type command func(context.Context, string, string, string, ...string) ([]byte, error)
 
+// Diagram pairs a PNG with the source locations of its clickable regions.
+type Diagram struct {
+	PNG   []byte
+	Nodes NodeMap
+}
+
 type result struct {
-	data []byte
-	err  error
+	diagram Diagram
+	err     error
 }
 
 // Renderer keeps subprocesses and a small result cache within one viewer.
@@ -61,27 +67,27 @@ func (r *Renderer) Available() bool {
 }
 
 // Render tries Merman, then mmdr, accepting only a bounded, decodable PNG.
-func (r *Renderer) Render(ctx context.Context, source string, dark bool) ([]byte, error) {
+func (r *Renderer) Render(ctx context.Context, source string, dark bool) (Diagram, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	key := fmt.Sprintf("%t:%s", dark, source)
 	if cached, ok := r.cache.Get(key); ok {
-		return cached.data, cached.err
+		return cached.diagram, cached.err
 	}
 	data, err := r.render(ctx, source, dark)
 	if ctx.Err() == nil {
-		r.cache.Put(key, result{data, err}, len(data))
+		r.cache.Put(key, result{data, err}, len(data.PNG)+data.Nodes.size())
 	}
 	return data, err
 }
 
-func (r *Renderer) render(ctx context.Context, source string, dark bool) ([]byte, error) {
+func (r *Renderer) render(ctx context.Context, source string, dark bool) (Diagram, error) {
 	if source == "" || len(source) > 64<<10 {
-		return nil, fmt.Errorf("invalid Mermaid size")
+		return Diagram{}, fmt.Errorf("invalid Mermaid size")
 	}
 	dir, err := os.MkdirTemp("", "critty-mermaid-")
 	if err != nil {
-		return nil, err
+		return Diagram{}, err
 	}
 	defer os.RemoveAll(dir)
 	theme := "default"
@@ -97,18 +103,22 @@ func (r *Renderer) render(ctx context.Context, source string, dark bool) ([]byte
 		}
 		if _, err := r.run(ctx, r.merman, dir, source, args...); err == nil {
 			if data, err := readPNG(out); err == nil {
-				return data, nil
+				diagram := Diagram{PNG: data}
+				if lines := flowchartLines(source); len(lines.nodes) != 0 {
+					diagram.Nodes = r.readNodeMap(ctx, dir, source, theme, fonts, lines, data)
+				}
+				return diagram, nil
 			}
 		}
 	}
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return Diagram{}, ctx.Err()
 	}
 	if err := os.Remove(out); err != nil && !os.IsNotExist(err) {
-		return nil, err
+		return Diagram{}, err
 	}
 	if r.mmdr == "" {
-		return nil, fmt.Errorf("Mermaid renderer unavailable or failed")
+		return Diagram{}, fmt.Errorf("Mermaid renderer unavailable or failed")
 	}
 	// mmdr has no raster budget flags. Check its natural dimensions before
 	// allowing the PNG allocation, using the same source, theme, and fonts.
@@ -119,27 +129,28 @@ func (r *Renderer) render(ctx context.Context, source string, dark bool) ([]byte
 		if family := r.fontSelector.Family(ctx, source); family != "" {
 			data, err := json.Marshal(map[string]any{"themeVariables": map[string]string{"fontFamily": family}})
 			if err != nil {
-				return nil, err
+				return Diagram{}, err
 			}
 			config := filepath.Join(dir, "config.json")
 			if err := os.WriteFile(config, data, 0o600); err != nil {
-				return nil, err
+				return Diagram{}, err
 			}
 			args = append(args, "--configFile", config)
 		}
 	}
 	size, err := r.run(ctx, r.mmdr, dir, source, append(append([]string(nil), args...), "--size")...)
 	if err != nil {
-		return nil, err
+		return Diagram{}, err
 	}
 	var bounds struct{ Width, Height float64 }
 	if err := json.Unmarshal(size, &bounds); err != nil || !validSize(bounds.Width, bounds.Height) {
-		return nil, fmt.Errorf("invalid Mermaid dimensions")
+		return Diagram{}, fmt.Errorf("invalid Mermaid dimensions")
 	}
 	if _, err := r.run(ctx, r.mmdr, dir, source, append(args, "--outputFormat", "png", "--output", out)...); err != nil {
-		return nil, err
+		return Diagram{}, err
 	}
-	return readPNG(out)
+	data, err := readPNG(out)
+	return Diagram{PNG: data}, err
 }
 
 func validSize(width, height float64) bool {
