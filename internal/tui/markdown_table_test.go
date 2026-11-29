@@ -37,7 +37,7 @@ func TestWrapTableCells(t *testing.T) {
 func TestTableCodePaddingWrap(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "| Terminal |\n| --- |\n| `xdg-terminal`, `ghostty-window`, `iterm-window` |")
-	cells := app.tab().markdownTableCells(3, nil)
+	cells := app.tab().markdownTableCells(3, nil, nil)
 	columns := wrapTableCells(cells, []int{40}, &app.tab().markdown.after.lines[2])
 	if got := ansi.Strip(columns[0][1].text); got != " iterm-window " {
 		t.Fatalf("continuation = %q, want code padding to stay with its text", got)

@@ -13,7 +13,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
-	nethtml "golang.org/x/net/html"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 )
@@ -53,6 +52,9 @@ type markdownImageRef struct {
 }
 
 func markdownImageRefs(source string) []markdownImageRef {
+	if !strings.Contains(source, "![") && !containsHTMLTagPrefix(source, "img") {
+		return nil
+	}
 	data := []byte(source)
 	root := markdownReferenceParser.Parse(data)
 	lines := sourceLineCursor{text: source}
@@ -96,32 +98,6 @@ func markdownImageRefs(source string) []markdownImageRef {
 		}
 		return offset + len(rest)
 	}
-	readHTML := func(start, end int) {
-		if start < 0 || end > len(source) || start > end {
-			return
-		}
-		z := nethtml.NewTokenizer(strings.NewReader(source[start:end]))
-		offset := start
-		for {
-			kind := z.Next()
-			if kind == nethtml.ErrorToken {
-				break
-			}
-			raw := z.Raw()
-			if kind == nethtml.StartTagToken || kind == nethtml.SelfClosingTagToken {
-				token := z.Token()
-				if token.Data == "img" {
-					for _, attr := range token.Attr {
-						if attr.Key == "src" {
-							add(offset, offset+len(raw), attr.Val)
-							break
-						}
-					}
-				}
-			}
-			offset += len(raw)
-		}
-	}
 	err := ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -130,16 +106,8 @@ func markdownImageRefs(source string) []markdownImageRef {
 		case *ast.Image:
 			destination := n.Destination.Str(data)
 			add(n.Pos(), inlineEnd(n.Pos(), destination), destination)
-		case *ast.RawHTML:
-			segments := n.Value.Indices()
-			if len(segments) > 0 {
-				readHTML(segments[0].Start, segments[len(segments)-1].Stop)
-			}
-		case *ast.HTMLBlock:
-			segments := n.Value.Segments()
-			if len(segments) > 0 {
-				readHTML(segments[0].Start, segments[len(segments)-1].Stop)
-			}
+		case *ast.RawHTML, *ast.HTMLBlock:
+			markdownHTMLReferences(n, source, "img", "src", add)
 		}
 		return ast.WalkContinue, nil
 	})

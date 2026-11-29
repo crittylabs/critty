@@ -96,10 +96,23 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 			continue
 		}
 		links := m.referenceSpans(parsed.source)
-		for _, ref := range refs {
-			if ref.line == i+1 {
-				if target, ok := m.commentImageTarget(ref.destination); ok {
-					links = append(links, linkSpan{start: ref.start, end: ref.end, uri: target.uri()})
+		var blocks []string
+		// Image references are sorted by source line. Skip any hidden rows.
+		for len(refs) > 0 && refs[0].line <= i+1 {
+			ref := refs[0]
+			refs = refs[1:]
+			if ref.line != i+1 {
+				continue
+			}
+			target, ok := m.commentImageTarget(ref.destination)
+			if !ok {
+				continue
+			}
+			uri := target.uri()
+			links = append(links, linkSpan{start: ref.start, end: ref.end, uri: uri})
+			if showImages && m.canPreviewImage(target) {
+				if block := m.commentImageBlock(target, uri, width); block != "" {
+					blocks = append(blocks, block)
 				}
 			}
 		}
@@ -143,33 +156,24 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 		}
 		prefixed = true
 		lines = append(lines, rows...)
-		if !showImages {
-			continue
-		}
-		var blocks []string
-		for _, ref := range refs {
-			if ref.line != i+1 {
-				continue
-			}
-			target, ok := m.commentImageTarget(ref.destination)
-			if !ok || !m.canPreviewImage(target) {
-				continue
-			}
-			side := m.commentImageSide(commentImageKey{target: target, width: width})
-			if side == nil {
-				continue
-			}
-			if side.failed {
-				blocks = append(blocks, ansi.Truncate("  Image preview unavailable", width, ""))
-			} else if side.image != nil && side.image.ready {
-				blocks = append(blocks, side.image.linkedPlaceholder(target.uri()))
-			}
-		}
 		for _, row := range packImageBlocks(blocks, width) {
 			lines = append(lines, strings.Split(row, "\n")...)
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+func (m *AppModel) commentImageBlock(target imageTarget, uri string, width int) string {
+	side := m.commentImageSide(commentImageKey{target: target, width: width})
+	if side != nil {
+		if side.failed {
+			return ansi.Truncate("  Image preview unavailable", width, "")
+		}
+		if side.image != nil && side.image.ready {
+			return side.image.linkedPlaceholder(uri)
+		}
+	}
+	return ""
 }
 
 func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {

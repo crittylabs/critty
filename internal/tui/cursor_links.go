@@ -15,7 +15,6 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
-	nethtml "golang.org/x/net/html"
 )
 
 var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser))
@@ -39,28 +38,6 @@ func markdownLinkRefs(source string) []markdownImageRef {
 		}
 		refs = append(refs, markdownImageRef{line: line,
 			destination: destination, start: column, end: column + end - start})
-	}
-	readHTML := func(start, end int) {
-		z := nethtml.NewTokenizer(strings.NewReader(source[start:end]))
-		offset := start
-		for {
-			kind := z.Next()
-			if kind == nethtml.ErrorToken {
-				return
-			}
-			raw := z.Raw()
-			if kind == nethtml.StartTagToken {
-				token := z.Token()
-				if token.Data == "a" {
-					for _, attr := range token.Attr {
-						if attr.Key == "href" {
-							add(offset, offset+len(raw), attr.Val)
-						}
-					}
-				}
-			}
-			offset += len(raw)
-		}
 	}
 	err := ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -88,16 +65,8 @@ func markdownLinkRefs(source string) []markdownImageRef {
 		case *ast.AutoLink:
 			i := n.Text.Index()
 			add(i.Start, i.Stop, n.Destination.Str(data))
-		case *ast.RawHTML:
-			indices := n.Value.Indices()
-			if len(indices) > 0 {
-				readHTML(indices[0].Start, indices[len(indices)-1].Stop)
-			}
-		case *ast.HTMLBlock:
-			segments := n.Value.Segments()
-			if len(segments) > 0 {
-				readHTML(segments[0].Start, segments[len(segments)-1].Stop)
-			}
+		case *ast.RawHTML, *ast.HTMLBlock:
+			markdownHTMLReferences(n, source, "a", "href", add)
 		}
 		return ast.WalkContinue, nil
 	})

@@ -182,6 +182,9 @@ func (m *AppModel) linkFileReferences(body string) string {
 }
 
 func (m *AppModel) referenceSpans(body string) []linkSpan {
+	if !strings.Contains(body, "@") && !strings.Contains(body, "c_") {
+		return nil
+	}
 	var spans []linkSpan
 	for _, match := range fileReferencePattern.FindAllStringSubmatchIndex(body, -1) {
 		if body[match[2]:match[3]] == "\\" {

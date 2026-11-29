@@ -153,7 +153,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	if isMarkdown && !t.markdownSourceView {
 		t.ensureMarkdownCache()
 		if t.markdown != nil {
-			tableBlocks = detectTableBlocks(t.markdown.after.lines, func(line int) []string { return t.markdownTableCells(line, nil) })
+			tableBlocks = detectTableBlocks(t.markdown.after.lines)
 		}
 	}
 	tableBlockMap := make(map[int]*tableBlock)
@@ -396,7 +396,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				rows = []string{formatTableSep(tb.colWidths)}
 			} else {
 				isHeader := lineNum == tb.startLine
-				cells := t.markdownTableCellsWithInline(lineNum, m.documentLinkSpans(lineNum, false), inlineChanges)
+				cells := t.markdownTableCells(lineNum, m.documentLinkSpans(lineNum, false), inlineChanges)
 				m.highlightTableCells(t.markdown.after, lineRef{line: lineNum}, cells)
 				columns = wrapTableCells(cells, tb.colWidths, &t.markdown.after.lines[lineNum-1])
 				for row := range tableRowHeight(columns) {
@@ -996,82 +996,6 @@ func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, 
 	}
 	lines := strings.Split(lipgloss.Wrap(inlineDiffBackground(diffDeletedLineBg, display), width, ""), "\n")
 	return lines
-}
-
-// tableBlock represents a contiguous range of markdown table lines.
-type tableBlock struct {
-	startLine int
-	endLine   int
-	colWidths []int
-	viewport  horizontalBlockViewport
-}
-
-func detectTableBlocks(lines []markdownLine, renderedCells func(int) []string) []tableBlock {
-	var blocks []tableBlock
-	inTable := false
-	var current tableBlock
-
-	for i, line := range lines {
-		cells := renderedCells(i + 1)
-		isTable := len(cells) > 0 || line.tableSep
-		if isTable {
-			if !inTable {
-				inTable = true
-				current = tableBlock{startLine: i + 1}
-			}
-			current.endLine = i + 1
-
-			if !line.tableSep {
-				for len(current.colWidths) < len(cells) {
-					current.colWidths = append(current.colWidths, 0)
-				}
-				for ci, cell := range cells {
-					if width := lipgloss.Width(cell); width > current.colWidths[ci] {
-						current.colWidths[ci] = width
-					}
-				}
-			}
-		} else {
-			if inTable {
-				blocks = append(blocks, current)
-				inTable = false
-			}
-		}
-	}
-	if inTable {
-		blocks = append(blocks, current)
-	}
-	return blocks
-}
-
-func formatTableRow(cells []string, colWidths []int, isHeader bool) string {
-	pipe := mdTablePipe.Render("│")
-
-	var parts []string
-	for ci := 0; ci < len(colWidths); ci++ {
-		w := colWidths[ci]
-		cell := ""
-		if ci < len(cells) {
-			cell = cells[ci]
-		}
-		padded := lipgloss.NewStyle().Width(w).Render(cell)
-		if isHeader {
-			parts = append(parts, mdTableHeaderStyle.Render(" "+padded+" "))
-		} else {
-			parts = append(parts, mdTableCellStyle.Render(" "+padded+" "))
-		}
-	}
-
-	return pipe + strings.Join(parts, pipe) + pipe
-}
-
-func formatTableSep(colWidths []int) string {
-	pipe := mdTablePipe.Render("│")
-	var parts []string
-	for _, w := range colWidths {
-		parts = append(parts, mdTableSepStyle.Render(strings.Repeat("─", w+2)))
-	}
-	return pipe + strings.Join(parts, mdTablePipe.Render("┼")) + pipe
 }
 
 func highlightInline(line string) string {

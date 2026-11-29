@@ -130,3 +130,48 @@ func BenchmarkMarkdownReferences(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkMarkdownReviewTable(b *testing.B) {
+	source := "| Package | Updates | Status |\n| --- | --- | --- |\n" +
+		strings.Repeat("| [library](https://example.org) | "+strings.Repeat("package-name 1.0 to 2.0<br>", 10)+"done | **ready** |\n", 20)
+	lines := strings.Split(source, "\n")
+	b.Run("parse", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			parseMarkdownSource(lines, nil)
+		}
+	})
+	for _, warm := range []bool{false, true} {
+		name := "comment-cold"
+		if warm {
+			name = "comment-warm"
+		}
+		b.Run(name, func(b *testing.B) {
+			var app AppModel
+			app.renderCommentContent("Reviewer", source, "", 72)
+			b.ReportAllocs()
+			for b.Loop() {
+				if !warm {
+					app = AppModel{}
+				}
+				app.renderCommentContent("Reviewer", source, "", 72)
+			}
+		})
+	}
+}
+
+func BenchmarkReviewComment(b *testing.B) {
+	for _, tc := range []struct{ name, body string }{
+		{"prose", "Please check **this change**. See [details](https://example.org).\n\nThe `result` should include the next item."},
+		{"images", strings.Repeat("Expected result:\n\n![example](assets/test.png)\n\n", 32)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			var app AppModel
+			app.renderCommentContent("Reviewer", tc.body, "", 72)
+			b.ReportAllocs()
+			for b.Loop() {
+				app.renderCommentContent("Reviewer", tc.body, "", 72)
+			}
+		})
+	}
+}

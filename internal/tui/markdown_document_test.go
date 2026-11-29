@@ -110,7 +110,7 @@ func TestMarkdownTableCells(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "| First | Second |\n| --- | --- |\n"+tt.source)
-			cells := app.tab().markdownTableCells(3, nil)
+			cells := app.tab().markdownTableCells(3, nil, nil)
 			if len(cells) != len(tt.want) {
 				t.Fatalf("cells = %q, want %q", cells, tt.want)
 			}

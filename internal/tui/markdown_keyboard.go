@@ -55,6 +55,11 @@ func groupKeyboardNodes(parent ast.Node, source []byte) {
 }
 
 func keyboardTag(source string) html.TokenType {
+	name := strings.TrimPrefix(source, "<")
+	name = strings.TrimPrefix(name, "/")
+	if len(name) < 3 || !strings.EqualFold(name[:3], "kbd") {
+		return html.ErrorToken
+	}
 	tokenizer := html.NewTokenizer(strings.NewReader(source))
 	kind := tokenizer.Next()
 	if kind != html.StartTagToken && kind != html.EndTagToken {

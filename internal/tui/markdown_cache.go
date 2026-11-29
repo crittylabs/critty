@@ -84,11 +84,7 @@ func (t *FileTab) markdownDisplayLineInfo(line int, before bool, fallback string
 	return display, "", 0, false
 }
 
-func (t *FileTab) markdownTableCells(line int, links []linkSpan) []string {
-	return t.markdownTableCellsWithInline(line, links, nil)
-}
-
-func (t *FileTab) markdownTableCellsWithInline(line int, links []linkSpan, inline []gitpkg.InlineSegment) []string {
+func (t *FileTab) markdownTableCells(line int, links []linkSpan, inline []gitpkg.InlineSegment) []string {
 	t.ensureMarkdownCache()
 	return t.markdown.after.lines[line-1].renderTableCells(inline, diffCommonTextBg, diffAddedTextBg, links)
 }

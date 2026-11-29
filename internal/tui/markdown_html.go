@@ -8,12 +8,17 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/yuin/goldmark/v2/ast"
 	"golang.org/x/net/html"
 )
 
 func markdownHTMLBreak(source string) bool {
 	if len(source) < len("<br>") || !strings.EqualFold(source[:3], "<br") || strings.ContainsAny(source, "\r\n") {
 		return false
+	}
+	switch source[3:] {
+	case ">", "/>", " />":
+		return true
 	}
 	t := html.NewTokenizer(strings.NewReader(source))
 	if kind := t.Next(); kind != html.StartTagToken && kind != html.SelfClosingTagToken {
@@ -93,4 +98,67 @@ func markdownHTMLStyle(style lipgloss.Style, kind chroma.TokenType) lipgloss.Sty
 		return style
 	}
 	return style.Foreground(tintedBackground(foreground, 85))
+}
+
+// A candidate still needs tokenization: comments, attributes, and raw-text
+// elements can contain text that looks like a tag.
+func containsHTMLTagPrefix(source, name string) bool {
+	for {
+		_, rest, ok := strings.Cut(source, "<")
+		if !ok || len(rest) < len(name) {
+			return false
+		}
+		if strings.EqualFold(rest[:len(name)], name) {
+			return true
+		}
+		source = rest
+	}
+}
+
+func markdownHTMLReferences(node ast.Node, source, tag, attr string, add func(int, int, string)) {
+	var start, end int
+	switch n := node.(type) {
+	case *ast.RawHTML:
+		indices := n.Value.Indices()
+		if len(indices) == 0 {
+			return
+		}
+		start, end = indices[0].Start, indices[len(indices)-1].Stop
+	case *ast.HTMLBlock:
+		segments := n.Value.Segments()
+		if len(segments) == 0 {
+			return
+		}
+		start, end = segments[0].Start, segments[len(segments)-1].Stop
+	default:
+		return
+	}
+	if start < 0 || end < start || end > len(source) {
+		return
+	}
+	raw := source[start:end]
+	if !containsHTMLTagPrefix(raw, tag) {
+		return
+	}
+	z := html.NewTokenizer(strings.NewReader(raw))
+	for offset := start; ; {
+		kind := z.Next()
+		if kind == html.ErrorToken {
+			return
+		}
+		stop := offset + len(z.Raw())
+		if kind == html.StartTagToken || kind == html.SelfClosingTagToken && tag == "img" {
+			if name, hasAttr := z.TagName(); string(name) == tag {
+				for hasAttr {
+					var key, value []byte
+					key, value, hasAttr = z.TagAttr()
+					if string(key) == attr {
+						add(offset, stop, string(value))
+						break
+					}
+				}
+			}
+		}
+		offset = stop
+	}
 }

@@ -12,13 +12,76 @@ import (
 
 const tableColumnMaxWidth = 40
 
+// tableBlock represents a contiguous range of markdown table lines.
+type tableBlock struct {
+	startLine int
+	endLine   int
+	colWidths []int
+	viewport  horizontalBlockViewport
+}
+
+func detectTableBlocks(lines []markdownLine) []tableBlock {
+	var blocks []tableBlock
+	var current *tableBlock
+	for i := range lines {
+		line := &lines[i]
+		if len(line.cells) == 0 && !line.tableSep {
+			current = nil
+			continue
+		}
+		if current == nil {
+			blocks = append(blocks, tableBlock{startLine: i + 1})
+			current = &blocks[len(blocks)-1]
+		}
+		current.endLine = i + 1
+		for col, cell := range line.renderTableCells(nil, lipgloss.Style{}, lipgloss.Style{}, nil) {
+			width := lipgloss.Width(cell)
+			if col == len(current.colWidths) {
+				current.colWidths = append(current.colWidths, width)
+			} else {
+				current.colWidths[col] = max(current.colWidths[col], width)
+			}
+		}
+	}
+	return blocks
+}
+
+func formatTableRow(cells []string, colWidths []int, isHeader bool) string {
+	pipe := mdTablePipe.Render("│")
+
+	style := mdTableCellStyle
+	if isHeader {
+		style = mdTableHeaderStyle
+	}
+	var row strings.Builder
+	row.WriteString(pipe)
+	for i, width := range colWidths {
+		cell := ""
+		if i < len(cells) {
+			cell = cells[i]
+		}
+		// Cells have already been wrapped to this column's width.
+		padding := max(0, width-ansi.StringWidth(cell))
+		row.WriteString(style.Render(" " + cell + strings.Repeat(" ", padding+1)))
+		row.WriteString(pipe)
+	}
+	return row.String()
+}
+
+func formatTableSep(colWidths []int) string {
+	pipe := mdTablePipe.Render("│")
+	var parts []string
+	for _, w := range colWidths {
+		parts = append(parts, mdTableSepStyle.Render(strings.Repeat("─", w+2)))
+	}
+	return pipe + strings.Join(parts, mdTablePipe.Render("┼")) + pipe
+}
+
 func wrappedMarkdownTables(source *markdownSource, width int) map[int]*tableBlock {
 	if source == nil {
 		return nil
 	}
-	tables := detectTableBlocks(source.lines, func(line int) []string {
-		return source.lines[line-1].renderTableCells(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
-	})
+	tables := detectTableBlocks(source.lines)
 	if len(tables) == 0 {
 		return nil
 	}
@@ -113,7 +176,7 @@ func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableC
 // Keep synthetic code padding attached while wrapping, then cut the original
 // styled cell so text, hyperlinks, and source offsets stay unchanged.
 func (line *markdownLine) tableCellWrapText(column int, plain string) string {
-	base := line.displayOffset(line.cells[column][0])
+	base := 0
 	end := line.cells[column][1]
 	var b strings.Builder
 	start := 0
@@ -121,10 +184,16 @@ func (line *markdownLine) tableCellWrapText(column int, plain string) string {
 		if token.start < line.cells[column][0] || token.end > end || token.style&markdownCodePadding == 0 {
 			continue
 		}
+		if start == 0 {
+			base = line.displayOffset(line.cells[column][0])
+		}
 		offset := line.displayOffset(token.start) - base
 		b.WriteString(plain[start:offset])
 		b.WriteRune('\u00a0')
 		start = offset + 1
+	}
+	if start == 0 {
+		return plain
 	}
 	b.WriteString(plain[start:])
 	return b.String()

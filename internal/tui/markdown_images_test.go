@@ -31,6 +31,11 @@ func TestMarkdownImageRefs(t *testing.T) {
 	if got := markdownImageRefs(source); !reflect.DeepEqual(got, want) {
 		t.Fatalf("refs = %#v, want %#v", got, want)
 	}
+	// HTML alone can introduce an image, even inside a block.
+	const block = "<div>\n<!-- <img src='skip.png'> -->\n<IMG SRC='ok.png'/>\n</div>"
+	if got := markdownImageRefs(block); !slices.Equal(got, []markdownImageRef{{3, "ok.png", 0, 19}}) {
+		t.Fatalf("HTML image refs = %#v", got)
+	}
 	for _, tc := range []struct{ destination, want string }{
 		{"../assets/a%20b.png", filepath.Join("assets", "a b.png")},
 		{"猫.png?x=1#part", filepath.Join("docs", "猫.png")},

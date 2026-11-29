@@ -55,6 +55,9 @@ func (m *AppModel) explicitBacklinks(tab *FileTab) map[lineRef][]sourceBacklink 
 		m.sourceBacklinks = sourceBacklinks{origins: origins, targets: m.indexSourceBacklinks(origins)}
 	}
 	targets := m.sourceBacklinks.targets
+	if len(targets) == 0 {
+		return nil
+	}
 	links := targets[m.sourcePath(tab.path)]
 	if tab.attachment != nil && tab.attachment.Source != "" {
 		alias := targets[m.sourcePath(tab.attachment.Source)]
