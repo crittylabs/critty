@@ -5221,7 +5221,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 	if m.readOnly {
 		items := []helpItem{
 			{keys: "q/C-c", desc: "close without saving"},
-			{keys: "@path L30:20-21", desc: "highlight columns 20 through 21 until you leave the line"},
+			{keys: "@path#L30:20-21", desc: "highlight columns 20 through 21 until you leave the line"},
 			{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
 			{keys: "PgUp/PgDn · M-v/C-v", desc: "next/previous page (2-row overlap)"},
 			{keys: "Home/End,g/G,</> · M-</M->", desc: "file top/bottom"},

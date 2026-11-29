@@ -175,7 +175,13 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 		choices = append(choices, referenceChoice{uri: uri, label: heading,
 			heading: highlightedReferenceHeading(heading, styled)})
 	}
+	links := markdownLinkRefs(source)
 	for _, span := range m.documentLinkSpans(line, before) {
+		if _, source := sourceLink(span.uri); source && slices.ContainsFunc(links, func(link markdownImageRef) bool {
+			return link.line == line && span.start < link.end && span.end > link.start
+		}) {
+			continue
+		}
 		add(span.uri, "", span.start, span.end)
 	}
 	var images []markdownImage
@@ -192,7 +198,7 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 			add(ref.destination, "", ref.start, ref.end)
 		}
 	}
-	for _, ref := range markdownLinkRefs(source) {
+	for _, ref := range links {
 		if ref.line == line {
 			var label strings.Builder
 			start, end := len(raw), 0

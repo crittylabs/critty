@@ -125,6 +125,7 @@ func (m *AppModel) navigateSource(location sourceLocation) tea.Cmd {
 		m.locationError = ""
 	} else {
 		m.locationError = "File does not exist on disk."
+		return tea.Raw("\a")
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package tui
 import (
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -272,6 +273,41 @@ func TestAttachmentReferences(t *testing.T) {
 	}
 }
 
+func TestMarkdownSourceDestination(t *testing.T) {
+	const destination = "@target.md#L2:2-3"
+	for _, mouse := range []bool{false, true} {
+		app, _ := formTestAppWithContent(t, "[sample thread]("+destination+")\n")
+		app.tabs[1].doc = document.FromContent("target.md", []byte("one\ntwo\n"))
+		if mouse {
+			cells, _ := linkCells(app.contentViewport.GetContent(), destination)
+			if len(cells) == 0 {
+				t.Fatal("Markdown link label is not clickable")
+			}
+			left, top, _, _ := app.contentBounds()
+			app = clickMouse(app, left+cells[0].X, top+cells[0].Y)
+		} else {
+			app = pressKey(app, 'o')
+		}
+		if app.tab().path != "target.md" || app.tab().cursorLine != 2 || app.modal != noModal {
+			t.Fatalf("mouse=%v: path=%q line=%d modal=%v", mouse, app.tab().path, app.tab().cursorLine, app.modal)
+		}
+		if got := sourceJumpText(app.contentViewport.View()); got != "wo" {
+			t.Fatalf("mouse=%v: highlighted %q", mouse, got)
+		}
+	}
+}
+
+func TestMissingMarkdownSourceDestination(t *testing.T) {
+	app, _ := formTestAppWithContent(t, "[missing](@missing.md#L2)\n")
+	app, cmd := pressKeyCmd(app, 'o')
+	if !strings.Contains(ansi.Strip(app.View().Content), "File does not exist on disk.") {
+		t.Fatalf("missing file error = %q", app.locationError)
+	}
+	if raws := rawMessages(cmd); !slices.Contains(raws, "\a") {
+		t.Fatalf("missing file did not emit BEL: %q", raws)
+	}
+}
+
 func TestReviewReferenceHistory(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := os.WriteFile("target.md", []byte("one\ntwo\n"), 0o600); err != nil {
@@ -429,7 +465,7 @@ func TestCopyReferenceAndYank(t *testing.T) {
 	app.tab().path = "dir/日本 file\\(x).go"
 	app.tab().cursorLine = 2
 	app = pressKey(app, '@')
-	want := `@dir/日本\ file\\\(x\).go L2`
+	want := `@dir/日本\ file\\\(x\).go#L2`
 	if len(app.killRing.entries) != 1 || app.killRing.entries[0] != want {
 		t.Fatalf("ring = %#v, want %q", app.killRing.entries, want)
 	}
@@ -550,7 +586,7 @@ func TestAmbiguousCommentReference(t *testing.T) {
 
 func TestFileReferenceSyntax(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, path := range []string{"file", "file.ext"} {
+	for _, path := range []string{"file", "file.ext", "file#L40"} {
 		if err := os.WriteFile(path, []byte("x"), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -563,6 +599,8 @@ func TestFileReferenceSyntax(t *testing.T) {
 	}{
 		{"@file", 0, true},
 		{"@file.ext L40にある通り、...", 40, true},
+		{"@file.ext#L40にある通り、...", 40, true},
+		{`@file\#L40`, 0, true},
 		{"@file L40-45", 40, true},
 		{"text @file  L999999x", 999999, true},
 		{"@file\nL40", 0, true},
@@ -574,6 +612,7 @@ func TestFileReferenceSyntax(t *testing.T) {
 		{"(@file)", 0, true},
 		{`\@file`, 0, false},
 		{"@file L0", 0, false},
+		{"@file#L0", 0, false},
 		{"@file L9999999999999999999999999999", 0, false},
 		{"name@file.ext", 0, false},
 		{"@missing L40", 0, false},
@@ -782,6 +821,7 @@ func TestColumnReferenceSyntax(t *testing.T) {
 	}{
 		{" L30:20", " L30:20", 20, 20},
 		{" L30:20-21を参照", " L30:20-21", 20, 21},
+		{"#L30:20-21を参照", "#L30:20-21", 20, 21},
 		{" L30-31", " L30", 0, 0},
 		{" L30:0", "", 0, 0},
 		{" L30:21-20", "", 0, 0},

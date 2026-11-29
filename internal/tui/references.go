@@ -16,7 +16,7 @@ import (
 // A bare @path can start after whitespace, punctuation, or a symbol.
 // Paths accept extensionless names and letters, marks, and digits from any
 // script. Prose can follow the optional line and column suffix directly.
-var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\p{P}\p{S}])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?: +L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?)?`)
+var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\p{P}\p{S}])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?:(?: +|#)L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?)?`)
 
 var commentReferencePattern = regexp.MustCompile(`\bc_[a-f0-9]{6,}\b`)
 
@@ -32,7 +32,7 @@ func (m *AppModel) copyReference() tea.Cmd {
 		}
 		text = "@" + escapeReferencePath(t.path)
 		if t.cursorSide != "old" && t.doc != nil && t.doc.HasLine(t.cursorLine) {
-			text += " L" + strconv.Itoa(t.cursorLine)
+			text += "#L" + strconv.Itoa(t.cursorLine)
 		}
 	}
 	return tea.Batch(m.copyText(text), m.flashNotice("Copied reference to kill ring and system clipboard: "+text))
@@ -197,24 +197,12 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 		if used < match[5]-match[4] {
 			match[1], match[5], match[6] = match[4]+used, match[4]+used, -1
 		}
-		query := url.Values{"path": {path}, "line": {"0"}}
-		if match[6] >= 0 {
-			query.Set("line", body[match[6]:match[7]])
-			if match[8] >= 0 {
-				query.Set("column", body[match[8]:match[9]])
-			}
-			if match[10] >= 0 {
-				query.Set("end", body[match[10]:match[11]])
-			}
-		}
-		location, ok := sourceLinkLocation(query)
-		if !ok || match[6] >= 0 && location.line == 0 {
+		location, ok := fileReferenceLocation(body, path, match)
+		if !ok {
 			continue
 		}
-		query.Set("line", strconv.Itoa(location.line))
 		start := match[4] - 1 // include @, preserve the preceding character
-		uri := url.URL{Scheme: "critty", Host: "source", RawQuery: query.Encode()}
-		spans = append(spans, linkSpan{start: start, end: match[1], uri: uri.String()})
+		spans = append(spans, linkSpan{start: start, end: match[1], uri: location.uri()})
 	}
 	for _, match := range commentReferencePattern.FindAllStringIndex(body, -1) {
 		id := body[match[0]:match[1]]
@@ -278,7 +266,28 @@ func (line *markdownLine) hasLinkOverlap(span linkSpan) bool {
 	return false
 }
 
+func fileReferenceLocation(text, path string, match []int) (sourceLocation, bool) {
+	query := url.Values{"path": {path}, "line": {"0"}}
+	if match[6] >= 0 {
+		query.Set("line", text[match[6]:match[7]])
+		if match[8] >= 0 {
+			query.Set("column", text[match[8]:match[9]])
+		}
+		if match[10] >= 0 {
+			query.Set("end", text[match[10]:match[11]])
+		}
+	}
+	location, ok := sourceLinkLocation(query)
+	return location, ok && (match[6] < 0 || location.line > 0)
+}
+
 func sourceLink(uri string) (sourceLocation, bool) {
+	if strings.HasPrefix(uri, "@") && strings.Contains(uri, "#L") {
+		match := fileReferencePattern.FindStringSubmatchIndex(uri)
+		if match != nil && match[1] == len(uri) && match[4] == 1 && match[6] == match[5]+2 && uri[match[5]] == '#' {
+			return fileReferenceLocation(uri, unescapeReferencePath(uri[match[4]:match[5]]), match)
+		}
+	}
 	u, err := url.Parse(uri)
 	if err != nil || u.Scheme != "critty" || u.Host != "source" {
 		return sourceLocation{}, false
@@ -339,7 +348,7 @@ func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
 	if id := commentNavigationID(uri, "quote"); id != "" {
 		return nil, m.navigateQuotedSource(id)
 	}
-	if location, ok := sourceLink(uri); ok && m.referencePathExists(location.path) {
+	if location, ok := sourceLink(uri); ok {
 		return m.navigateSource(location), true
 	}
 	if cmd, ok := m.openImageLink(uri); ok {

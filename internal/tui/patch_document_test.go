@@ -119,7 +119,7 @@ func TestPatchDocumentSourceInteractions(t *testing.T) {
 	m.tab().selecting = false
 	m.tab().cursorLine = 8
 	m, cmd = pressKeyCmd(m, '@')
-	assertCopiedText(t, m, cmd, "@"+escapeReferencePath(m.tab().path)+" L8")
+	assertCopiedText(t, m, cmd, "@"+escapeReferencePath(m.tab().path)+"#L8")
 	for _, n := range []int{6, 8} {
 		m.clearTextSelection()
 		m.rebuildContent()

@@ -55,7 +55,7 @@ func TestCopyFocusedSource(t *testing.T) {
 				t.Fatal("line selection was cleared")
 			}
 			app, cmd = pressKeyCmd(app, '@')
-			assertCopiedText(t, app, cmd, "@"+escapeReferencePath(app.tab().path)+" L1")
+			assertCopiedText(t, app, cmd, "@"+escapeReferencePath(app.tab().path)+"#L1")
 		})
 	}
 }

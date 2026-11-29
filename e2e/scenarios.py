@@ -865,7 +865,7 @@ def scenarios() -> None:
         copying.keys("C-y", "C-s")
         wait_until(
             lambda: any(
-                r["body"].endswith("copy-text.md L2")
+                r["body"].endswith("copy-text.md#L2")
                 for c in copying.comments()
                 for r in c.get("replies", [])
             ),
