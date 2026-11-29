@@ -143,30 +143,34 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 		if location.line > 0 && (t.doc == nil || !t.doc.HasLine(location.line)) {
 			continue
 		}
-		m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
-		m.browsing.forward = nil
-		changed := m.activateTab(i)
-		m.locationError = ""
-		m.focused = contentPane
-		t.selecting, t.cursorOnAnnotation = false, false
-		t.cursorOnForm = false
-		t.cursorSide = ""
-		t.cursorLine = max(1, location.line)
+		ref := lineRef{line: max(1, location.line)}
 		if location.line == 0 {
 			if lines := m.visualLines(t); len(lines) > 0 {
-				t.cursorLine, t.cursorSide = lines[0].line, lines[0].side
+				ref = lines[0]
 			}
 		}
 		m.setSourceJump(t, location)
-		m.rebuildContent()
-		m.updateCommentSidebar()
-		if changed {
-			m.positionTabViewport(1)
-		}
-		m.positionSourceJump()
+		m.focusSourceRef(i, ref)
 		return true
 	}
 	return false
+}
+
+func (m *AppModel) focusSourceRef(index int, ref lineRef) {
+	m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
+	m.browsing.forward = nil
+	changed := m.activateTab(index)
+	t := m.tab()
+	m.locationError = ""
+	m.focused = contentPane
+	t.selecting, t.cursorOnAnnotation, t.cursorOnForm = false, false, false
+	t.cursorLine, t.cursorSide = ref.line, ref.side
+	m.rebuildContent()
+	m.updateCommentSidebar()
+	if changed {
+		m.positionTabViewport(1)
+	}
+	m.positionSourceJump()
 }
 
 const gotoLinePrompt = "Line: "

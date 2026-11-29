@@ -333,7 +333,11 @@ func TestLightboxCyclesImagesOnTheLine(t *testing.T) {
 	}
 	app = pressKey(app, 'j')
 	app = pressKey(app, 'j')
-	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	app = pressAltKey(app, 'o')
+	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 3 {
+		t.Fatalf("image choices = %+v", app.linkChoices.rows)
+	}
+	app, cmd := pressKeyCmd(app, tea.KeyEnter)
 	if app.modal != lightboxModal || cmd == nil || app.lightbox.image.id != 0x101 || len(app.lightbox.siblings) != 3 {
 		t.Fatalf("first image: modal=%v lightbox=%+v", app.modal, app.lightbox)
 	}

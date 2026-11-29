@@ -111,7 +111,7 @@ func TestPatchPartialContext(t *testing.T) {
 	m.modal = commentModal
 	m.tab().cursorLine = 20
 	m.tab().selecting, m.tab().selectAnchor = true, 11
-	if m.canSuggest() || m.anchorText(m.tab(), "", 11, 20) != "" {
+	if m.canSuggest() || anchorText(m.tab(), "", 11, 20) != "" {
 		t.Fatal("suggestion or anchor spans unknown context")
 	}
 }

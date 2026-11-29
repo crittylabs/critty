@@ -9,10 +9,10 @@ import (
 )
 
 type sourceJumpHighlight struct {
-	path, text string
-	line       int
-	start, end int // source byte range
-	target     mouseRect
+	path, text, side, quoteID string
+	line                      int
+	start, end                int // source byte range
+	target                    mouseRect
 }
 
 func (m *AppModel) setSourceJump(tab *FileTab, location sourceLocation) {
@@ -46,8 +46,14 @@ func sourceColumnRange(text string, start, end int) (int, int) {
 }
 
 func (j *sourceJumpHighlight) clearIfMoved(tab *FileTab) {
-	if j.line > 0 && (tab.path != j.path || tab.cursorLine != j.line || tab.cursorSide != "" || tab.cursorOnAnnotation ||
-		tab.doc == nil || !tab.doc.HasLine(j.line) || tab.doc.Lines[j.line-1] != j.text) {
+	if j.line == 0 {
+		return
+	}
+	moved := tab.path != j.path || tab.cursorLine != j.line || tab.cursorSide != j.side || tab.cursorOnAnnotation || tab.doc == nil
+	if j.quoteID == "" && !moved {
+		moved = !tab.doc.HasLine(j.line) || tab.doc.Lines[j.line-1] != j.text
+	}
+	if moved {
 		*j = sourceJumpHighlight{}
 	}
 }
@@ -81,45 +87,65 @@ func sourceJumpColumnStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(lipgloss.Black).Background(background)
 }
 
+type sourceTextRange struct {
+	ref        lineRef
+	text       string
+	start, end int
+}
+
+func sourceDisplayRanges(tab *FileTab, source sourceTextRange) [][2]int {
+	if tab.isMarkdown && !tab.markdownSourceView && tab.markdown != nil {
+		lines := tab.markdown.after
+		if source.ref.side == "old" {
+			lines = tab.markdown.before
+		}
+		if lines == nil || source.ref.line > len(lines.lines) {
+			return nil
+		}
+		line := &lines.lines[source.ref.line-1]
+		if line.source == source.text {
+			return searchDisplayRanges(line.searchDisplayTokens(), source.start, source.end)
+		}
+		return nil
+	}
+	return [][2]int{{len(displaySourceText(source.text[:source.start])), len(displaySourceText(source.text[:source.end]))}}
+}
+
+func sourceSpanRect(span contentTextSpan, r [2]int) mouseRect {
+	from, to := max(0, r[0]-span.offset), min(len(span.text), r[1]-span.offset)
+	if span.literal {
+		from, to = tableJumpRange(span, r[0], r[1])
+	}
+	if from >= to {
+		return mouseRect{}
+	}
+	x, y := span.left+ansi.StringWidth(span.text[:from]), span.left+ansi.StringWidth(span.text[:to])
+	return mouseRect{left: x, right: y, top: span.row, bottom: span.row + 1}
+}
+
 func (m *AppModel) decorateSourceJump(content string) string {
 	jump := &m.sourceJump
 	jump.target = mouseRect{}
-	if jump.line == 0 {
+	if jump.line == 0 || jump.quoteID != "" {
 		return content
 	}
-	tab := m.tab()
-	var ranges [][2]int
-	if tab.isMarkdown && !tab.markdownSourceView && tab.markdown != nil && tab.markdown.after != nil {
-		if jump.line > len(tab.markdown.after.lines) {
-			return content
-		}
-		line := &tab.markdown.after.lines[jump.line-1]
-		if line.source == jump.text {
-			ranges = searchDisplayRanges(line.searchDisplayTokens(), jump.start, jump.end)
-		}
-	} else {
-		ranges = [][2]int{{len(displaySourceText(jump.text[:jump.start])), len(displaySourceText(jump.text[:jump.end]))}}
-	}
+	ref := lineRef{line: jump.line}
+	source := sourceTextRange{ref: ref, text: jump.text, start: jump.start, end: jump.end}
+	ranges := sourceDisplayRanges(m.tab(), source)
 	if len(ranges) == 0 {
 		return content
 	}
 	var rows []string
 	style := sourceJumpColumnStyle()
 	for _, span := range m.contentLayout.textSpans {
-		if span.ref != (lineRef{line: jump.line}) || span.source != jump.text {
+		if span.ref != ref || span.source != jump.text {
 			continue
 		}
 		for _, r := range ranges {
-			from, to := max(0, r[0]-span.offset), min(len(span.text), r[1]-span.offset)
-			if span.literal {
-				from, to = tableJumpRange(span, r[0], r[1])
-			}
-			if from >= to {
-				continue
-			}
-			x, y := span.left+ansi.StringWidth(span.text[:from]), span.left+ansi.StringWidth(span.text[:to])
+			rect := sourceSpanRect(span, r)
+			x, y := rect.left, rect.right
 			if jump.target.bottom == 0 && x < y {
-				jump.target = mouseRect{left: x, right: y, top: span.row, bottom: span.row + 1}
+				jump.target = rect
 			}
 			if span.clipRight > 0 {
 				x, y = max(x, span.clipLeft), min(y, span.clipRight)

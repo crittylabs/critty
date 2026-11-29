@@ -30,7 +30,7 @@ func commentLocation(t *FileTab, c review.Comment) lineRef {
 }
 
 func commentDrifted(t *FileTab, c review.Comment) bool {
-	return !isGeneralCommentScope(c.Scope) && (c.Drifted || commentLocation(t, c).line == 0)
+	return !isGeneralCommentScope(c.Scope) && (c.Drifted || commentLocation(t, c).line == 0 || c.Quote != "" && len(quoteSourceRanges(t, c)) == 0)
 }
 
 func tabAnnotation(t *FileTab, c review.Comment) annotation {

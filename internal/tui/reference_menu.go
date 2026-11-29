@@ -1,0 +1,396 @@
+package tui
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
+)
+
+type referenceChoice struct {
+	uri, label, destination string
+	heading                 string
+}
+
+type referenceMenu struct {
+	rows     []referenceChoice
+	selected int
+	story    bool
+	title    string
+}
+
+func quotedThreadsURI(ids []string) string {
+	if len(ids) == 1 {
+		return commentNavigationURI("comment", ids[0])
+	}
+	u := url.URL{Scheme: "critty", Host: "quote-threads", RawQuery: url.Values{"id": ids}.Encode()}
+	return u.String()
+}
+
+func quotedThreadIDs(uri string) []string {
+	if !strings.HasPrefix(uri, "critty://quote-threads?") {
+		return nil
+	}
+	u, err := url.Parse(uri)
+	if err != nil {
+		return nil
+	}
+	return u.Query()["id"]
+}
+
+func (m *AppModel) followQuotedThreads(ids []string) bool {
+	menu := referenceMenu{title: "Quoted comments"}
+	for _, id := range ids {
+		if row, ok := m.commentDestination(id, true); ok {
+			menu.rows = append(menu.rows, row)
+		}
+	}
+	_, ok := m.openDestinationList(menu)
+	return ok
+}
+
+func (m *AppModel) commentDestination(id string, quoteLocation bool) (referenceChoice, bool) {
+	index, ok := m.commentReferenceTab(id)
+	if !ok {
+		return referenceChoice{}, false
+	}
+	tab := &m.tabs[index]
+	for _, comment := range tab.state.Comments {
+		if comment.ID != id {
+			continue
+		}
+		label := strings.Join(strings.Fields(comment.Body), " ")
+		if comment.Author != "" {
+			label = comment.Author + " · " + label
+		}
+		if comment.Resolved {
+			label = "✓ " + label
+		}
+		row := referenceChoice{uri: commentNavigationURI("comment", id), destination: headerLabel(label)}
+		if quoteLocation {
+			if comment.StartLine > 0 {
+				row.label = referenceLineRangeLabel(comment.StartLine, comment.EndAt())
+			}
+			if ranges := quoteSourceRanges(tab, comment); len(ranges) > 0 {
+				first, last := ranges[0], ranges[len(ranges)-1]
+				start := uniseg.GraphemeClusterCount(first.text[:first.start]) + 1
+				end := uniseg.GraphemeClusterCount(last.text[:last.end])
+				if first.ref.line == last.ref.line {
+					row.label = referenceColumnRangeLabel(comment.Quote, start, end)
+					row.heading = highlightedReferenceHeading(row.label, referenceExcerpt(tab, first))
+				} else {
+					row.label = fmt.Sprintf("%s (%s)", headerLabel(strings.Join(strings.Fields(comment.Quote), " ")), referenceRangeLabel(first.ref.line, start, last.ref.line, end))
+				}
+			}
+		}
+		return row, true
+	}
+	return referenceChoice{}, false
+}
+
+func referenceLineRangeLabel(line, endLine int) string {
+	if endLine > line {
+		return fmt.Sprintf("L%d-%d", line, endLine)
+	}
+	return fmt.Sprintf("L%d", line)
+}
+
+func referenceRangeLabel(line, column, endLine, endColumn int) string {
+	switch {
+	case column == 0:
+		return fmt.Sprintf("L%d", line)
+	case endLine != line:
+		return fmt.Sprintf("L%d:%d-L%d:%d", line, column, endLine, endColumn)
+	case endColumn != column:
+		return fmt.Sprintf("L%d:%d-%d", line, column, endColumn)
+	default:
+		return fmt.Sprintf("L%d:%d", line, column)
+	}
+}
+
+func (m *AppModel) referencePathLabel(path string) string {
+	if doc, ok := m.attachments[path]; ok && doc.Name != "" {
+		return doc.Name
+	}
+	return path
+}
+
+func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bool) (tea.Cmd, bool) {
+	menu := referenceMenu{title: "Links on this line", story: story}
+	add := func(row referenceChoice) {
+		row.destination = headerLabel(row.destination)
+		if !slices.Contains(menu.rows, row) {
+			menu.rows = append(menu.rows, row)
+		}
+	}
+	for _, destination := range destinations {
+		uri, label := destination.uri, destination.label
+		if id := commentNavigationID(uri, "comment"); id != "" {
+			if row, ok := m.commentDestination(id, true); ok {
+				if label != "" {
+					row.label = label
+					row.heading = destination.heading
+				}
+				add(row)
+			}
+		} else if ids := quotedThreadIDs(uri); len(ids) > 0 {
+			for _, id := range ids {
+				if row, ok := m.commentDestination(id, true); ok {
+					add(row)
+				}
+			}
+		} else if path, ref, ok := backlinkSource(uri); ok {
+			for _, row := range m.backlinkChoices(path, ref) {
+				add(row)
+			}
+		} else if location, ok := sourceLink(uri); ok {
+			target := m.referencePathLabel(location.path)
+			if location.line > 0 {
+				target += " " + referenceRangeLabel(location.line, location.column, location.line, location.endColumn)
+			}
+			destination.destination = target
+			add(destination)
+		} else if target, ok := imageLink(uri); ok {
+			destination.destination = target.label()
+			add(destination)
+		} else if _, ok := webImageURL(uri); ok {
+			destination.destination = uri
+			add(destination)
+		} else if _, ok := m.localLinkPath(uri, false); ok || m.readOnly && strings.HasPrefix(uri, "#") {
+			destination.destination = uri
+			add(destination)
+		}
+	}
+	return m.openDestinationList(menu)
+}
+
+func highlightedReferenceHeading(label, styled string) string {
+	text := ansi.Strip(styled)
+	if text == "" {
+		return label
+	}
+	if strings.HasPrefix(label, text+" (") {
+		return styled + label[len(text):]
+	}
+	return label
+}
+
+func shadeReferenceHeading(heading string) string {
+	plain := ansi.Strip(heading)
+	end := strings.LastIndex(plain, " (")
+	if end <= 0 {
+		return heading
+	}
+	width := ansi.StringWidth(plain[:end])
+	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#EDEDED"), lipgloss.Color("#303030"))
+	quote := inlineColorsWithOverride(lipgloss.NewStyle().Background(background), ansi.Cut(heading, 0, width), false, true, true)
+	var italic strings.Builder
+	for _, line := range uv.NewStyledString(quote).Lines(ansi.GraphemeWidth) {
+		for i := range line {
+			line[i].Style.Attrs |= uv.AttrItalic
+		}
+		italic.WriteString(line.Render())
+	}
+	return mdBlockquoteBar.Render("▎") + " " + italic.String() + ansi.Cut(heading, width, ansi.StringWidth(heading))
+}
+
+func referenceExcerpt(tab *FileTab, source sourceTextRange) string {
+	if source.ref.line <= 0 {
+		return ""
+	}
+	tab.ensureHighlightCache()
+	before := source.ref.side == "old"
+	styled := displaySourceText(source.text)
+	if tab.isMarkdown {
+		styled = tab.markdownDisplayLine(source.ref.line, before, source.text, nil, nil)
+	} else if !before {
+		styled = documentDisplayLine(tab, source.ref.line-1, source.text)
+	} else {
+		for after, deleted := range tab.deletedAfter {
+			for i, line := range deleted {
+				cache := tab.deletedLineCache[after]
+				if line.OldLineNum == source.ref.line && i < len(cache) {
+					styled = displaySourceText(cache[i])
+				}
+			}
+		}
+	}
+	plain := ansi.Strip(styled)
+	var excerpt strings.Builder
+	for _, span := range sourceDisplayRanges(tab, source) {
+		if span[0] < 0 || span[0] >= span[1] || span[1] > len(plain) {
+			continue
+		}
+		excerpt.WriteString(ansi.Cut(styled, ansi.StringWidth(plain[:span[0]]), ansi.StringWidth(plain[:span[1]])))
+	}
+	var result strings.Builder
+	for _, line := range uv.NewStyledString(excerpt.String()).Lines(ansi.GraphemeWidth) {
+		for i := range line {
+			line[i].Link = uv.Link{}
+		}
+		result.WriteString(line.Render())
+	}
+	return result.String()
+}
+
+func referenceColumnLabel(line, label string, start, end int) string {
+	if start < 0 || start >= end || end > len(line) {
+		return ""
+	}
+	return referenceColumnRangeLabel(label, uniseg.GraphemeClusterCount(line[:start])+1, uniseg.GraphemeClusterCount(line[:end]))
+}
+
+func referenceColumnRangeLabel(label string, column, endColumn int) string {
+	columns := fmt.Sprintf("C%d", column)
+	if endColumn != column {
+		columns += fmt.Sprintf("-%d", endColumn)
+	}
+	if label == "" {
+		return "(" + columns + ")"
+	}
+	return fmt.Sprintf("%s (%s)", headerLabel(label), columns)
+}
+
+func (m *AppModel) openDestinationList(menu referenceMenu) (tea.Cmd, bool) {
+	switch len(menu.rows) {
+	case 0:
+		return nil, false
+	case 1:
+		return m.openListedDestination(menu.rows[0].uri, menu.story)
+	}
+	groups := make(map[string]int)
+	var order [][]referenceChoice
+	for _, row := range menu.rows {
+		index, ok := groups[row.label]
+		if !ok {
+			index = len(order)
+			groups[row.label] = index
+			order = append(order, nil)
+		}
+		order[index] = append(order[index], row)
+	}
+	menu.rows = slices.Concat(order...)
+	m.linkChoices = menu
+	m.modal = referenceMenuModal
+	return nil, true
+}
+
+func (m *AppModel) openListedDestination(uri string, story bool) (tea.Cmd, bool) {
+	if story {
+		return m.focusStoryReference(uri), true
+	}
+	return m.activateReference(uri)
+}
+
+func (menu *referenceMenu) move(step int) {
+	menu.selected = max(0, min(menu.selected+step, len(menu.rows)-1))
+}
+
+func (m *AppModel) chooseReference(index int) tea.Cmd {
+	menu := m.linkChoices
+	m.linkChoices = referenceMenu{}
+	m.modal = noModal
+	if index >= 0 && index < len(menu.rows) {
+		cmd, _ := m.openListedDestination(menu.rows[index].uri, menu.story)
+		return cmd
+	}
+	return nil
+}
+
+func (m *AppModel) handleReferenceMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "q", "ctrl+c":
+		m.chooseReference(-1)
+	case "enter":
+		return m, m.chooseReference(m.linkChoices.selected)
+	case "down", "j", "ctrl+n":
+		m.linkChoices.move(1)
+	case "up", "k", "ctrl+p":
+		m.linkChoices.move(-1)
+	}
+	return m, nil
+}
+
+func (m *AppModel) handleReferenceMenuMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
+	for _, region := range m.modalMouseRegions() {
+		if !region.rect.contains(mouse) {
+			continue
+		}
+		switch {
+		case region.action.close:
+			m.chooseReference(-1)
+		case region.action.pick:
+			return m, m.chooseReference(region.action.pickIndex)
+		}
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseRegion) {
+	title, closeRegion := m.modalTitle(m.linkChoices.title, width)
+	rows := []string{title, ""}
+	regions := []modalMouseRegion{closeRegion}
+	menu := m.linkChoices
+	type entry struct {
+		text string
+		pick int
+	}
+	var entries []entry
+	var selected int
+	lastLabel := ""
+	const arrow = " ↳ "
+	for i, row := range menu.rows {
+		if row.label != "" && row.label != lastLabel {
+			heading := row.heading
+			if heading == "" {
+				heading = row.label
+			}
+			entries = append(entries, entry{text: ansi.Truncate(shadeReferenceHeading(heading), width, "…"), pick: -1})
+		}
+		lastLabel = row.label
+		if i == menu.selected {
+			selected = len(entries)
+		}
+		suffix := externalLinkSuffix(row.uri, m.icons)
+		if target, ok := imageLink(row.uri); ok {
+			suffix = externalLinkSuffix(target.url, m.icons)
+		}
+		suffix = strings.TrimRight(suffix, " ")
+		indent := ""
+		if row.label != "" {
+			indent = arrow
+		}
+		room := max(1, width-ansi.StringWidth(indent))
+		target := row.destination
+		if excess := ansi.StringWidth(target+suffix) - room; excess > 0 {
+			target = ansi.TruncateLeft(target, excess+1, "…")
+		}
+		style := ansi.NewStyle().ForegroundColor(quoteLinkColor()).Underline(true)
+		target = ansi.Truncate(target, max(1, room-ansi.StringWidth(suffix)), "…")
+		entries = append(entries, entry{text: indent + style.Reverse(i == menu.selected).Styled(target) + style.Styled(suffix), pick: i})
+	}
+	start, end := fileSelectWindow(len(entries), selected, height)
+	for _, entry := range entries[start:end] {
+		if entry.pick >= 0 {
+			top := len(rows)
+			left := 0
+			if menu.rows[entry.pick].label != "" {
+				left = ansi.StringWidth(arrow)
+			}
+			regions = append(regions, modalMouseRegion{
+				rect:   mouseRect{left: left, top: top, bottom: top + 1, right: width},
+				action: modalMouseAction{pick: true, pickIndex: entry.pick},
+			})
+		}
+		rows = append(rows, entry.text)
+	}
+	rows = append(rows, "", footerStyle.Render("↑/↓ choose · RET open · ESC close"))
+	return strings.Join(rows, "\n"), regions
+}

@@ -79,10 +79,23 @@ func textColumnOffset(text string, column int) int {
 func (m *AppModel) startTextSelection(mouse tea.Mouse) {
 	left, top, _, _ := m.contentBounds()
 	x, row := mouse.X-left, mouse.Y-top+m.contentViewport.YOffset()
-	for i, span := range m.contentLayout.textSpans {
-		right := m.contentViewport.Width()
-		if row >= 0 && row < len(m.contentLayout.columns) && span.column == 0 && m.contentLayout.columns[row].split > 0 {
-			right = m.contentLayout.columns[row].split
+	if selection := m.contentLayout.textSelectionAt(m.activeTab, x, row, m.contentViewport.Width()); selection.active {
+		m.textSelection = selection
+		m.tab().selecting = false
+	}
+}
+
+func (layout renderedContentLayout) textSelectionAt(tab, x, row, width int) contentTextSelection {
+	if layout.hasQuoteGutter(x, row) {
+		return contentTextSelection{}
+	}
+	for i, span := range layout.textSpans {
+		if span.row != row {
+			continue
+		}
+		right := width
+		if row >= 0 && row < len(layout.columns) && span.column == 0 && layout.columns[row].split > 0 {
+			right = layout.columns[row].split
 		}
 		if span.right > 0 {
 			right = span.right
@@ -92,19 +105,17 @@ func (m *AppModel) startTextSelection(mouse tea.Mouse) {
 			right = span.left + ansi.StringWidth(span.text)
 			left, right = max(left, span.clipLeft), min(right, span.clipRight)
 		}
-		if span.row == row && x >= left && x < right {
+		if x >= left && x < right {
 			point := textPoint{i, textColumnOffset(span.text, x-span.left)}
-			m.textSelection = contentTextSelection{active: true, dragging: true, tab: m.activeTab,
-				anchor: point, cursor: point, spans: slices.Clone(m.contentLayout.textSpans)}
-			m.tab().selecting = false
-			return
+			return contentTextSelection{active: true, dragging: true, tab: tab,
+				anchor: point, cursor: point, spans: slices.Clone(layout.textSpans)}
 		}
 	}
+	return contentTextSelection{}
 }
 
 func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 	hadText := m.hasTextSelection()
-	s := &m.textSelection
 	left, top, _, bottom := m.contentBounds()
 	if autoScroll && mouse.Y <= top {
 		m.contentViewport.ScrollUp(1)
@@ -112,6 +123,14 @@ func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 		m.contentViewport.ScrollDown(1)
 	}
 	row := min(max(mouse.Y, top), bottom-1) - top + m.contentViewport.YOffset()
+	m.textSelection.extend(mouse.X-left, row)
+	if hadText != m.hasTextSelection() {
+		m.recalculateLayout()
+	}
+	m.rebuildContent()
+}
+
+func (s *contentTextSelection) extend(x, row int) {
 	column := s.spans[s.anchor.span].column
 	best := -1
 	bestRow, bestColumn := int(^uint(0)>>1), int(^uint(0)>>1)
@@ -123,7 +142,6 @@ func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 		if distance < 0 {
 			distance = -distance
 		}
-		x := mouse.X - left
 		right := span.left + ansi.StringWidth(span.text)
 		if span.right > 0 {
 			right = span.right
@@ -142,7 +160,7 @@ func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 	}
 	if best >= 0 {
 		span := s.spans[best]
-		x := mouse.X - left - span.left
+		x := x - span.left
 		if span.row < row {
 			x = ansi.StringWidth(span.text)
 		} else if span.row > row {
@@ -150,10 +168,6 @@ func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 		}
 		s.cursor = textPoint{best, textColumnOffset(span.text, x)}
 	}
-	if hadText != (m.hasTextSelection()) {
-		m.recalculateLayout()
-	}
-	m.rebuildContent()
 }
 
 func (s contentTextSelection) bounds() (textPoint, textPoint) {
@@ -174,25 +188,34 @@ func (s contentTextSelection) bounds() (textPoint, textPoint) {
 
 func (m *AppModel) hasTextSelection() bool {
 	s := m.textSelection
-	return s.active && s.tab == m.activeTab && s.anchor != s.cursor
+	return s.tab == m.activeTab && s.hasText()
 }
 
-func (m *AppModel) selectedText() string {
+func (s contentTextSelection) hasText() bool {
+	return s.active && s.anchor != s.cursor
+}
+
+func (m *AppModel) hasSelectedSourceText() bool {
+	return m.hasTextSelection() || m.story.selection.hasText()
+}
+
+type selectedSourceRange struct {
+	first, last contentTextSpan
+	start, end  int
+	raw         bool
+}
+
+func (m *AppModel) selectedSourceRanges() ([]selectedSourceRange, map[lineRef]string) {
 	s := m.textSelection
 	if !s.active || s.tab != m.activeTab {
-		return ""
+		return nil, nil
 	}
 	a, b := s.bounds()
 	if a == b {
-		return ""
+		return nil, nil
 	}
 	column := s.spans[a.span].column
-	type sourceRange struct {
-		first, last contentTextSpan
-		start, end  int
-		raw         bool
-	}
-	var ranges []sourceRange
+	var ranges []selectedSourceRange
 	rawLines := make(map[lineRef]string)
 	for i := a.span; i <= b.span; i++ {
 		span := s.spans[i]
@@ -255,8 +278,13 @@ func (m *AppModel) selectedText() string {
 				continue
 			}
 		}
-		ranges = append(ranges, sourceRange{first, last, start, end, raw})
+		ranges = append(ranges, selectedSourceRange{first, last, start, end, raw})
 	}
+	return ranges, rawLines
+}
+
+func (m *AppModel) selectedText() string {
+	ranges, rawLines := m.selectedSourceRanges()
 	var result strings.Builder
 	for i, r := range ranges {
 		if i > 0 {
@@ -308,11 +336,18 @@ func (m *AppModel) clearTextSelection() {
 }
 
 func (m *AppModel) copySelectedText() tea.Cmd {
-	text := m.selectedText()
+	var text string
+	if m.story.selection.hasText() {
+		selection := m.story.selectionModel()
+		text = selection.selectedText()
+	} else {
+		text = m.selectedText()
+	}
 	if text == "" {
 		return nil
 	}
 	m.textSelection = contentTextSelection{}
+	m.story.selection = contentTextSelection{}
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.locationError = copiedTextNotice
@@ -522,6 +557,13 @@ func (m *AppModel) decorateTextSelection(content string) string {
 	}
 	s.spans = slices.Clone(m.contentLayout.textSpans)
 	m.textSelection.spans = s.spans
+	return paintTextSelection(content, s, 0)
+}
+
+func paintTextSelection(content string, s contentTextSelection, offset int) string {
+	if !s.hasText() {
+		return content
+	}
 	a, b := s.bounds()
 	column := s.spans[a.span].column
 	rows := strings.Split(content, "\n")
@@ -544,8 +586,12 @@ func (m *AppModel) decorateTextSelection(content string) string {
 		if x >= y {
 			continue
 		}
-		row := rows[span.row]
-		rows[span.row] = ansi.Cut(row, 0, x) + inlineBackground(textSelectionBg, ansi.Cut(row, x, y)) + ansi.Cut(row, y, lipgloss.Width(row))
+		rowIndex := span.row - offset
+		if rowIndex < 0 || rowIndex >= len(rows) {
+			continue
+		}
+		row := rows[rowIndex]
+		rows[rowIndex] = ansi.Cut(row, 0, x) + inlineBackground(textSelectionBg, ansi.Cut(row, x, y)) + ansi.Cut(row, y, lipgloss.Width(row))
 	}
 	return strings.Join(rows, "\n")
 }

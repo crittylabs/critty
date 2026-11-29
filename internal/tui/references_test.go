@@ -76,6 +76,63 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	}
 }
 
+func TestSourceBacklinksOpenStoryAndCommentOrigins(t *testing.T) {
+	story := review.AttachedDocument{
+		ID: "a_story", Name: "story.md", Source: "/missing/story.md", Story: true,
+		Content: "# Story\n\nRead @target.md L2:2-4.\n[Guide @target.md L3](https://example.org).\n",
+	}
+	app := NewApp("target.md", AppConfig{MathRaTeX: "off", Documents: []review.AttachedDocument{story}})
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		tab.state = &fileReview{}
+		if tab.attachment != nil {
+			tab.doc = document.FromContent(tab.path, []byte(story.Content))
+		} else {
+			tab.doc = document.FromContent(tab.path, []byte("first\nsecond\nthird\n"))
+		}
+	}
+	tab := app.tab()
+	tab.state.Comments = []review.Comment{{
+		ID: "c_abcdef", StartLine: 1, Body: "Read @target.md L2.",
+		Replies: []review.Reply{{ID: "rp_first", Body: "See @target.md L2 and @target.md L3."}},
+	}}
+	tab.cursorLine = 2
+	app.width, app.height = 100, 26
+	app.recalculateLayout()
+	app.rebuildContent()
+
+	row := app.contentLayout.lineRanges[2].start
+	x, y := contentScreenPoint(app, app.contentViewport.Width()-1, row)
+	app = clickMouse(app, x, y)
+	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 2 {
+		t.Fatalf("source backlink choices = %+v", app.linkChoices.rows)
+	}
+	menu, _ := app.referenceMenuContent(100, 10)
+	if got := ansi.Strip(menu); !strings.Contains(got, "eco (C2-4)\n ↳ story.md L3") || !strings.Contains(got, "L2\n ↳ ") {
+		t.Fatalf("backlink label = %q", got)
+	}
+	if got := app.linkChoices.rows[1].uri; got != commentNavigationURI("comment", "c_abcdef") {
+		t.Fatalf("comment destination = %q", got)
+	}
+	app = pressKey(app, tea.KeyEnter)
+	if app.tab().path != story.Path() || app.tab().cursorLine != 3 {
+		t.Fatalf("backlink opened %s:%d", app.tab().path, app.tab().cursorLine)
+	}
+	if got := sourceJumpText(app.contentViewport.View()); got != "@target.md L2:2-4" {
+		t.Fatalf("backlink highlighted %q", got)
+	}
+	app = pressAltKey(app, 'b')
+	if app.tab().path != "target.md" || app.tab().cursorLine != 2 {
+		t.Fatal("Back did not return to the referenced source")
+	}
+	row = app.contentLayout.lineRanges[3].start
+	x, y = contentScreenPoint(app, app.contentViewport.Width()-1, row)
+	app = clickMouse(app, x, y)
+	if app.selectedCommentID() != "c_abcdef" {
+		t.Fatal("link in a reply did not open its thread directly")
+	}
+}
+
 func TestStoryMarkdownAndLineComments(t *testing.T) {
 	t.Chdir(t.TempDir())
 	story := review.AttachedDocument{ID: "a_story", Name: "story.md", Story: true,
@@ -203,8 +260,12 @@ func TestAttachmentReferences(t *testing.T) {
 				app.focused = contentPane
 				app.rebuildContent()
 				app, _ = updateApp(app, openingKey)
+				if app.modal != referenceMenuModal || len(app.linkChoices.rows) < 2 {
+					t.Fatalf("%s choices = %+v", openingKey.String(), app.linkChoices.rows)
+				}
+				app = pressKey(app, tea.KeyEnter)
 				if app.activeTab != 1 || app.tab().cursorLine != 2 {
-					t.Fatalf("%s did not follow the first reference on the line", openingKey.String())
+					t.Fatalf("%s did not reach the first reference on the line", openingKey.String())
 				}
 			}
 		})

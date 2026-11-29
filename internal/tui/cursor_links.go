@@ -6,10 +6,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
@@ -107,39 +109,109 @@ func (m *AppModel) openReferenceAtCursor() tea.Cmd {
 	if m.isTextModal() && m.modalFocus == 0 {
 		return m.openCommentReference(true)
 	}
-	t := m.tab()
-	if t.isBinary || t.cursorOnAnnotation || t.cursorLine == 0 || t.cursorSide == "old" || t.doc == nil {
-		return m.openImageAtCursor()
-	}
-	if t.isCode {
+	if id := m.selectedCommentID(); id != "" && m.navigateQuotedSource(id) {
 		return nil
 	}
-	if t.attachment != nil && t.doc.HasLine(t.cursorLine) {
-		for _, span := range m.documentLinkSpans(t.cursorLine, false) {
-			if cmd, ok := m.activateReference(span.uri); ok {
-				return cmd
+	t := m.tab()
+	if t.isBinary || t.cursorOnAnnotation || t.cursorLine == 0 || t.doc == nil {
+		return m.openImageAtCursor()
+	}
+	var choices []referenceChoice
+	if m.focused == contentPane {
+		ref := lineRef{line: t.cursorLine, side: t.cursorSide}
+		if len(m.explicitBacklinks(t)[ref]) > 0 {
+			choices = append(choices, referenceChoice{uri: sourceBacklinksURI(t.path, ref)})
+		} else {
+			for _, id := range quoteIDsOnLine(t, ref) {
+				choices = append(choices, referenceChoice{uri: commentNavigationURI("comment", id)})
 			}
 		}
 	}
-	for _, ref := range markdownImageRefs(t.doc.Content) {
-		if ref.line == t.cursorLine {
-			for _, image := range t.markdownImages {
-				if image.line == t.cursorLine {
-					return m.openImageAtCursor()
+	if !t.isCode {
+		choices = append(choices, m.markdownDestinations(t.cursorLine, t.cursorSide == "old")...)
+	}
+	if cmd, ok := m.openLineDestinations(choices, false); ok {
+		return cmd
+	}
+	return m.openImageAtCursor()
+}
+
+func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice {
+	t := m.tab()
+	var choices []referenceChoice
+	source := t.doc.Content
+	raw := t.doc.LineAt(line)
+	var parsed *markdownLine
+	t.ensureMarkdownCache()
+	if before {
+		source, raw = "", ""
+	}
+	if t.markdown != nil {
+		doc := t.markdown.after
+		if before {
+			doc = t.markdown.before
+		}
+		if doc != nil && line > 0 && line <= len(doc.lines) {
+			parsed = &doc.lines[line-1]
+			source, raw = doc.source, parsed.source
+		}
+	}
+	add := func(uri, label string, start, end int) {
+		if label == "" && start >= 0 && start < end && end <= len(raw) {
+			label = raw[start:end]
+		}
+		heading := referenceColumnLabel(raw, label, start, end)
+		styled := mdLinkStyle.Render(headerLabel(label))
+		if heading != "" && parsed != nil {
+			side := ""
+			if before {
+				side = "old"
+			}
+			excerpt := referenceExcerpt(t, sourceTextRange{ref: lineRef{line: line, side: side}, text: raw, start: start, end: end})
+			if ansi.Strip(excerpt) == headerLabel(label) {
+				styled = excerpt
+			}
+		}
+		choices = append(choices, referenceChoice{uri: uri, label: heading,
+			heading: highlightedReferenceHeading(heading, styled)})
+	}
+	for _, span := range m.documentLinkSpans(line, before) {
+		add(span.uri, "", span.start, span.end)
+	}
+	var images []markdownImage
+	for _, image := range t.markdownImages {
+		if image.line == line && image.before == before && image.renderBody == "" {
+			images = append(images, image)
+			if !slices.ContainsFunc(choices, func(choice referenceChoice) bool { return choice.uri == image.target().uri() }) {
+				add(image.target().uri(), "", image.start, image.end)
+			}
+		}
+	}
+	for _, ref := range markdownImageRefs(source) {
+		if ref.line == line && !slices.ContainsFunc(images, func(image markdownImage) bool { return image.start == ref.start }) {
+			add(ref.destination, "", ref.start, ref.end)
+		}
+	}
+	for _, ref := range markdownLinkRefs(source) {
+		if ref.line == line {
+			var label strings.Builder
+			start, end := len(raw), 0
+			if parsed != nil {
+				for _, token := range parsed.tokens {
+					if token.uri == ref.destination && token.start < token.end && token.start >= ref.start && token.end <= ref.end {
+						label.WriteString(token.text)
+						start, end = min(start, token.start), max(end, token.end)
+					}
 				}
 			}
-			cmd, _ := m.followLink(ref.destination)
-			return cmd
-		}
-	}
-	for _, ref := range markdownLinkRefs(t.doc.Content) {
-		if ref.line == t.cursorLine {
-			if cmd, ok := m.followLink(ref.destination); ok {
-				return cmd
+			if start >= end {
+				start, end = ref.start, ref.end
+				label.WriteString(ref.destination)
 			}
+			add(ref.destination, label.String(), start, end)
 		}
 	}
-	return nil
+	return choices
 }
 
 func (m *AppModel) openCommentReference(includeLinks bool) tea.Cmd {

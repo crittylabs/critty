@@ -65,6 +65,7 @@ const (
 	lightboxModal
 	formTextModal
 	formListModal
+	referenceMenuModal
 )
 
 // FinishEvent is emitted on the finish channel when the reviewer finishes a
@@ -127,6 +128,9 @@ type AppModel struct {
 	maxWrapWidth    int
 	icons           icons.Set
 	textSelection   contentTextSelection
+	commentQuote    quotedSelection
+	linkChoices     referenceMenu
+	sourceBacklinks sourceBacklinks
 	readOnly        bool
 	browsing        viewNavigation
 	reload          reloadState
@@ -290,6 +294,7 @@ type renderedContentLayout struct {
 	oldRanges        map[int]renderedRange
 	actions          []commentHeaderRegion
 	markers          []commentMarker
+	quoteGutters     map[quoteGutterCell]struct{}
 }
 
 type commentHeaderRegion struct {
@@ -317,35 +322,37 @@ type renderedHeaderLayout struct {
 
 type renderedScreenLayout struct {
 	renderedHeaderLayout
-	watchIndicator       mouseRect
-	hasWatchIndicator    bool
-	copyTextButton       mouseRect
-	hasCopyTextButton    bool
-	whitespaceButton     mouseRect
-	hasWhitespaceButton  bool
-	splitButton          mouseRect
-	hasSplitButton       bool
-	finishButton         mouseRect
-	hasFinishButton      bool
-	backButton           mouseRect
-	hasBackButton        bool
-	forwardButton        mouseRect
-	hasForwardButton     bool
-	footerHelp           mouseRect
-	hasFooterHelp        bool
-	formListButton       mouseRect
-	hasFormListButton    bool
-	undoButton           mouseRect
-	hasUndoButton        bool
-	redoButton           mouseRect
-	hasRedoButton        bool
-	imagesButton         mouseRect
-	hasImagesButton      bool
-	lineNumbersButton    mouseRect
-	hasLineNumbersButton bool
-	modalRegions         []modalMouseRegion
-	isearchCursor        *tea.Cursor
-	isearchRegions       []isearchMouseRegion
+	watchIndicator        mouseRect
+	hasWatchIndicator     bool
+	copyTextButton        mouseRect
+	hasCopyTextButton     bool
+	quoteCommentButton    mouseRect
+	hasQuoteCommentButton bool
+	whitespaceButton      mouseRect
+	hasWhitespaceButton   bool
+	splitButton           mouseRect
+	hasSplitButton        bool
+	finishButton          mouseRect
+	hasFinishButton       bool
+	backButton            mouseRect
+	hasBackButton         bool
+	forwardButton         mouseRect
+	hasForwardButton      bool
+	footerHelp            mouseRect
+	hasFooterHelp         bool
+	formListButton        mouseRect
+	hasFormListButton     bool
+	undoButton            mouseRect
+	hasUndoButton         bool
+	redoButton            mouseRect
+	hasRedoButton         bool
+	imagesButton          mouseRect
+	hasImagesButton       bool
+	lineNumbersButton     mouseRect
+	hasLineNumbersButton  bool
+	modalRegions          []modalMouseRegion
+	isearchCursor         *tea.Cursor
+	isearchRegions        []isearchMouseRegion
 }
 
 func newRenderedContentLayout() renderedContentLayout {
@@ -1197,6 +1204,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.modal == formListModal {
 		return m.handleFormListKey(msg)
 	}
+	if m.modal == referenceMenuModal {
+		return m.handleReferenceMenuKey(msg)
+	}
 	m.locationError = ""
 	if m.modal == lightboxModal {
 		return m.handleLightboxKey(msg)
@@ -1264,6 +1274,24 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.story.selection.hasText() {
+		switch {
+		case !m.readOnly && (key.Matches(msg, keys.Confirm) || msg.String() == "c"):
+			m.openStoryQuotedComment()
+			return m, nil
+		case key.Matches(msg, keys.Copy):
+			return m, m.copySelectedText()
+		case key.Matches(msg, keys.Cancel):
+			m.clearStoryTextSelection()
+			return m, nil
+		default:
+			m.clearStoryTextSelection()
+		}
+	}
+	if m.hasTextSelection() && !m.readOnly && key.Matches(msg, keys.Confirm) && m.focused == contentPane {
+		m.openLineComment()
+		return m, nil
+	}
 	if m.textSelection.active && !key.Matches(msg, keys.Copy, keys.Cancel) {
 		m.clearTextSelection()
 	}
@@ -1840,6 +1868,10 @@ func (m *AppModel) openLineComment() {
 	if m.tab().state == nil {
 		return
 	}
+	m.commentQuote = m.quoteSelection()
+	if m.textSelection.active {
+		m.clearTextSelection()
+	}
 	m.modal = commentModal
 	m.modalReferenceOffset = -1
 	m.modalFocus = 0
@@ -1921,20 +1953,23 @@ func (m *AppModel) modalSubmit() {
 			break
 		}
 	case commentModal:
-		startLine, endLine := m.selectionRange()
-		side := m.selectionSide()
+		startLine, endLine, side := m.lineCommentRange()
+		quote := m.commentQuote
 		now := review.Now()
 		c := review.Comment{
 			ID:        review.RandomCommentID(),
 			StartLine: startLine,
 			EndLine:   endLine,
 			Side:      side,
-			Anchor:    m.anchorText(t, side, startLine, endLine),
+			Anchor:    anchorText(t, side, startLine, endLine),
 			Body:      body,
 			Author:    m.author,
 			Scope:     "line",
 			CreatedAt: now,
 			UpdatedAt: now,
+		}
+		if quote.quote != "" {
+			c.Quote, c.QuoteOffset = quote.quote, &quote.offset
 		}
 		if m.session != nil {
 			c.ReviewRound = m.session.CJ.ReviewRound
@@ -1968,6 +2003,7 @@ func (m *AppModel) modalSubmit() {
 	m.editingID = ""
 	m.editingReplyID = ""
 	m.modalInitial = ""
+	m.commentQuote = quotedSelection{}
 	m.discardReturn = noModal
 	m.deleteReturn = noModal
 
@@ -2199,7 +2235,7 @@ func (m *AppModel) sessionComments(path string) []review.Comment {
 
 // anchorText joins the full text of lines start..end as the comment's
 // drift-correction anchor.
-func (m *AppModel) anchorText(t *FileTab, side string, start, end int) string {
+func anchorText(t *FileTab, side string, start, end int) string {
 	if t.doc == nil {
 		return ""
 	}
@@ -2234,7 +2270,7 @@ func (m *AppModel) insertSuggestion() {
 	if !ok {
 		return
 	}
-	code := m.anchorText(m.tab(), "", start, end)
+	code := anchorText(m.tab(), "", start, end)
 	if code == "" {
 		return
 	}
@@ -2316,6 +2352,9 @@ func (m *AppModel) modalDeleteStartFocus() int {
 
 // persist writes every tab's comments back into the session and saves it.
 func (m *AppModel) persist() {
+	if m.story.document != nil {
+		defer m.layoutStory()
+	}
 	if m.readOnly || m.session == nil {
 		return
 	}
@@ -2776,6 +2815,7 @@ type commentTarget struct {
 
 // sidebarItem represents a comment in the sidebar list.
 type sidebarItem struct {
+	hasQuote bool
 	drifted  bool
 	id       string
 	scope    string
@@ -2790,6 +2830,7 @@ type sidebarItem struct {
 
 // annotation represents an inline comment to render.
 type annotation struct {
+	hasQuote bool
 	drifted  bool
 	id       string
 	scope    string
@@ -2804,7 +2845,7 @@ type annotation struct {
 
 func newAnnotation(c review.Comment) annotation {
 	return annotation{
-		id: c.ID, body: c.Body, scope: c.Scope,
+		id: c.ID, body: c.Body, scope: c.Scope, hasQuote: c.Quote != "",
 		line: c.StartLine, endLine: c.EndLine, side: c.Side,
 		author: c.Author, resolved: c.Resolved, replies: c.Replies,
 	}
@@ -2829,7 +2870,8 @@ func (m *AppModel) updateCommentSidebar() {
 	for _, c := range t.state.Comments {
 		t.sidebarItems = append(t.sidebarItems, sidebarItem{
 			id: c.ID, scope: c.Scope, line: c.StartLine, endLine: c.EndLine, drifted: commentDrifted(t, c),
-			side: c.Side, body: c.Body, author: c.Author, replies: c.Replies,
+			hasQuote: c.Quote != "",
+			side:     c.Side, body: c.Body, author: c.Author, replies: c.Replies,
 			resolved: c.Resolved,
 		})
 	}
@@ -2891,7 +2933,7 @@ func (m *AppModel) updateCommentSidebar() {
 		if it.drifted {
 			lineInfo += " (" + m.icons.Label(icons.Warning, "drifted") + ")"
 		}
-		lineInfo = commentLineStyle.Foreground(lipgloss.Cyan).Render(lineInfo)
+		lineInfo = quoteLineLabel(lineInfo, it.id, it.hasQuote && !it.drifted)
 		if len(it.replies) > 0 {
 			lineInfo += commentLineStyle.Render(" · ") + inlineLabelComment.Bold(false).Render(countNoun(len(it.replies), "reply", "replies"))
 		}
@@ -3529,6 +3571,9 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		layout.forwardButton, layout.hasForwardButton = buttonRect(header, 0, button)
 	}
 	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
+	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
+		layout.quoteCommentButton, layout.hasQuoteCommentButton = buttonRect(footer, footerTop, m.quoteCommentButton())
+	}
 	layout.footerHelp, layout.hasFooterHelp = buttonRect(footer, footerTop, m.footerHelpButton())
 	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
 	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
@@ -3745,10 +3790,18 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	m.hoveredCommentAdd = nil
 	m.updateFileTreeHover(mouse)
 	m.lineDrag = mouseLineDrag{}
-	if m.modal == noModal && m.hasTextSelection() {
+	if m.modal == noModal && m.hasSelectedSourceText() {
 		_, layout := m.renderReviewScreen()
 		if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
 			return m, m.copySelectedText()
+		}
+		if layout.hasQuoteCommentButton && layout.quoteCommentButton.contains(mouse) {
+			if m.story.selection.hasText() {
+				m.openStoryQuotedComment()
+			} else {
+				m.openLineComment()
+			}
+			return m, nil
 		}
 	}
 	if m.modal == noModal {
@@ -3758,6 +3811,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal == noModal && m.textSelection.active {
 		m.clearTextSelection()
+	}
+	if m.modal == noModal && m.story.selection.active {
+		m.clearStoryTextSelection()
 	}
 	if m.modal != noModal && m.modalSelectedText() != "" {
 		_, layout := m.renderReviewScreen()
@@ -3776,6 +3832,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal == formListModal {
 		return m.handleFormListMouse(mouse)
+	}
+	if m.modal == referenceMenuModal {
+		return m.handleReferenceMenuMouse(mouse)
 	}
 	if m.modal == helpModal {
 		for _, region := range m.modalMouseRegions() {
@@ -3856,6 +3915,13 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 						return m, nil
 					}
 				}
+			}
+			if selection := story.layout.textSelectionAt(0, point.X, point.Y, story.viewport.Width()); selection.active {
+				selection.link = m.referenceAt(mouse.X, mouse.Y)
+				story.selection = selection
+				m.focused = commentPane
+				m.rebuildContent()
+				return m, nil
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
 				if _, ok := sourceLink(uri); ok {
@@ -4242,6 +4308,10 @@ func (m *AppModel) handleMouseMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd
 		}
 		return m, nil
 	}
+	if m.modal == noModal && m.story.selection.dragging && msg.Mouse().Button == tea.MouseLeft {
+		m.updateStoryTextSelection(msg.Mouse(), true)
+		return m, nil
+	}
 	if m.outline.dragging {
 		if m.modal == noModal && msg.Mouse().Button == tea.MouseLeft && !m.viewMode && m.sidebarView == filesView {
 			m.resizeOutlineAt(msg.Mouse().Y)
@@ -4340,6 +4410,22 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 	}
 	if m.outline.dragging {
 		m.outline.dragging = false
+		return m, nil
+	}
+	if m.modal == noModal && m.story.selection.dragging && msg.Mouse().Button == tea.MouseLeft {
+		m.updateStoryTextSelection(msg.Mouse(), false)
+		m.story.selection.dragging = false
+		if !m.story.selection.hasText() {
+			uri := m.story.selection.link
+			m.clearStoryTextSelection()
+			if _, ok := sourceLink(uri); ok {
+				return m, m.focusStoryReference(uri)
+			}
+			if uri != "" {
+				cmd, _ := m.activateReference(uri)
+				return m, cmd
+			}
+		}
 		return m, nil
 	}
 	if m.modal == noModal && m.textSelection.dragging && msg.Mouse().Button == tea.MouseLeft {
@@ -4710,6 +4796,15 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 		}
 		return m, nil
 	}
+	if m.modal == referenceMenuModal {
+		switch msg.Mouse().Button {
+		case tea.MouseWheelUp:
+			m.linkChoices.move(-1)
+		case tea.MouseWheelDown:
+			m.linkChoices.move(1)
+		}
+		return m, nil
+	}
 	if m.modal != noModal {
 		return m, nil
 	}
@@ -4865,8 +4960,12 @@ func (m AppModel) renderFooterHints() string {
 	if m.reload.err != nil && !m.isearch.active {
 		return footerStyle.Width(m.width).Render("Reload failed: " + headerLabel(m.reload.err.Error()))
 	}
-	if m.modal == noModal && m.hasTextSelection() {
-		return ansi.Truncate(m.copyTextButton()+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
+	if m.modal == noModal && m.hasSelectedSourceText() {
+		buttons := m.copyTextButton()
+		if !m.readOnly {
+			buttons += " " + m.quoteCommentButton()
+		}
+		return ansi.Truncate(buttons+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
 	}
 	if m.isearch.active {
 		controls, _ := m.isearchControls(0)
@@ -5179,7 +5278,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "w · I/M-i", desc: "WS changes · image/math/Mermaid previews"},
 		{keys: "F5/M-r", desc: "reload sources"},
 		{keys: "W/S-F5/M-R", desc: "watch (default off)"},
-		{keys: "o/M-o", desc: "open image/link/reference; local file: tab or editor"},
+		{keys: "o/M-o", desc: "open or choose a link or image"},
 		{keys: "SPC/BS·M-o·RET·esc", desc: "zoom·next·open·close"},
 		{keys: "d", desc: "delete comment"},
 		{keys: "q/C-c", desc: "submit review"},
@@ -5225,7 +5324,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 	contexts := renderHelpGroup("Selection and dialogs", []helpItem{
 		{keys: "enter (comment)", desc: "unfold a folded thread; otherwise open its comment window"},
 		{keys: "←/→,h/l (comment)", desc: "fold/unfold first; otherwise scroll the table or switch diff sides with arrow keys"},
-		{keys: "drag text · M-w/Y · esc", desc: "select text · copy to kill ring and system clipboard · cancel"},
+		{keys: "drag text · RET · M-w/Y · esc", desc: "select text · comment on quote · copy · cancel"},
 		{keys: "M-h · click Copy (Markdown)", desc: "select paragraph or block · copy fence contents"},
 		{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll the cursor's table or block formula with keys, or the block under the pointer with the wheel or edge buttons; long table cells wrap at 40 columns"},
 		{keys: "V", desc: "toggle reading view: hide sidebar and reduce all comments to bubble markers; leaving restores the previous expansion setting"},
@@ -5443,7 +5542,7 @@ func (m AppModel) renderContextPreview(side string, start, end, maxWidth, maxLin
 		maxLineText = 10
 	}
 	for i := start; i <= end; i++ {
-		source := m.anchorText(&t, side, i, i)
+		source := anchorText(&t, side, i, i)
 		if source == "" {
 			continue
 		}
@@ -5495,6 +5594,11 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		regions = append(regions, locationRegions...)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
+	case referenceMenuModal:
+		content, listRegions := m.referenceMenuContent(innerWidth, max(1, bgH-8))
+		regions = append(regions, listRegions...)
+		modalContent = frameStyle.Width(modalWidth).Render(content)
+
 	case formListModal:
 		content, listRegions := m.formListModalContent(innerWidth, max(3, bgH-14))
 		regions = append(regions, listRegions...)
@@ -5524,8 +5628,7 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case commentModal:
-		start, end := m.selectionRange()
-		side := m.selectionSide()
+		start, end, side := m.lineCommentRange()
 		titleText := fmt.Sprintf("Add Comment (line %d)", start)
 		if start != end {
 			titleText = fmt.Sprintf("Add Comment (lines %d-%d)", start, end)

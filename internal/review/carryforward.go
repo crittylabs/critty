@@ -45,6 +45,13 @@ func CarryForwardFile(comments []Comment, prevContent, newContent, now string) [
 			start, end, drifted = verifyAndCorrectPosition(newLines, c.Anchor, start, end)
 			carried.Drifted = drifted != 0
 		}
+		if c.Quote != "" && !carried.Drifted {
+			carried.Drifted = end > len(newLines)
+			if !carried.Drifted {
+				_, _, matched := QuoteRange(strings.Join(newLines[start-1:end], "\n"), c)
+				carried.Drifted = !matched
+			}
+		}
 		carried.StartLine = start
 		carried.EndLine = end
 		out = append(out, carried)

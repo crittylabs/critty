@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -25,8 +27,10 @@ type storySidebar struct {
 	document  *review.AttachedDocument
 	tab       FileTab
 	viewport  viewport.Model
+	selection contentTextSelection
 	layout    renderedContentLayout
 	refs      []storyReference
+	links     []storyReference
 	cursor    int
 	reference int
 }
@@ -79,27 +83,43 @@ func (m *AppModel) layoutStory() {
 	pane.rebuildDocumentContent()
 	offset := story.viewport.YOffset()
 	story.tab = *pane.tab()
+	content := pane.contentViewport.GetContent()
+	if state := m.tabs[index].state; state != nil {
+		content = pane.decorateCommentQuotes(content, width, state.Comments, m.explicitBacklinks(&m.tabs[index]))
+	}
 	story.layout, story.viewport = pane.contentLayout, pane.contentViewport
+	if story.selection.active && !slices.Equal(story.selection.spans, story.layout.textSpans) {
+		story.selection = contentTextSelection{}
+	}
 	if len(story.layout.rows) > 0 && story.layout.rows[len(story.layout.rows)-1].endOfFile {
 		story.layout.rows = story.layout.rows[:len(story.layout.rows)-1]
 	}
-	content := strings.TrimSuffix(pane.contentViewport.GetContent(), "\n")
+	content = strings.TrimSuffix(content, "\n")
 	if len(story.layout.rows) < len(pane.contentLayout.rows) {
 		content = strings.TrimSuffix(content, "\n")
 	}
 	story.viewport.SetContent(content)
 	story.viewport.SetYOffset(offset)
 	story.refs = nil
+	story.links = nil
 	for row, line := range uv.NewStyledString(content).Lines(ansi.GraphemeWidth) {
+		start, x := len(story.links), 0
 		var previous string
 		for _, cell := range line {
 			uri := cell.Link.URL
 			if uri != "" && uri != previous {
-				if _, ok := sourceLink(uri); ok {
-					story.refs = append(story.refs, storyReference{uri: uri, row: row})
+				if story.layout.hasQuoteGutter(x, row) &&
+					slices.ContainsFunc(story.links[start:], func(ref storyReference) bool { return ref.uri == uri }) {
+					break
+				}
+				ref := storyReference{uri: uri, row: row}
+				story.links = append(story.links, ref)
+				if _, ok := sourceLink(uri); ok || commentNavigationID(uri, "comment") != "" || len(quotedThreadIDs(uri)) > 0 {
+					story.refs = append(story.refs, ref)
 				}
 			}
 			previous = uri
+			x += cell.Width
 		}
 	}
 	cursor := story.cursor
@@ -113,7 +133,7 @@ func (m *AppModel) layoutStory() {
 }
 
 func (story storySidebar) view(focused, writable bool) string {
-	view := story.viewport.View()
+	view := paintTextSelection(story.viewport.View(), story.selection, story.viewport.YOffset())
 	if !focused || len(story.layout.rows) == 0 {
 		return view
 	}
@@ -128,14 +148,68 @@ func (story storySidebar) view(focused, writable bool) string {
 	return strings.Join(rows, "\n")
 }
 
+func (story *storySidebar) selectionModel() AppModel {
+	return AppModel{tabs: []FileTab{story.tab}, textSelection: story.selection}
+}
+
+func (m *AppModel) clearStoryTextSelection() {
+	hadText := m.story.selection.hasText()
+	m.story.selection = contentTextSelection{}
+	if hadText {
+		m.recalculateLayout()
+	}
+}
+
+func (m *AppModel) openStoryQuotedComment() {
+	selection := m.story.selectionModel()
+	quote := selection.quoteSelection()
+	m.clearStoryTextSelection()
+	if quote.quote != "" {
+		if row, ok := m.story.layout.lineRanges[quote.first]; ok {
+			m.story.setCursor(row.start)
+		}
+	}
+	m.openStoryComment(false)
+	if m.modal == commentModal {
+		m.commentQuote = quote
+	}
+}
+
+func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
+	story := &m.story
+	s := &story.selection
+	hadText := s.hasText()
+	left, top, _, bottom := m.commentBounds()
+	if autoScroll && mouse.Y <= top {
+		story.viewport.ScrollUp(1)
+	} else if autoScroll && mouse.Y >= bottom-1 {
+		story.viewport.ScrollDown(1)
+	}
+	row := min(max(mouse.Y, top), bottom-1) - top + story.viewport.YOffset()
+	s.extend(mouse.X-left-paneHorizontalPadding, row)
+	if hadText != s.hasText() {
+		m.recalculateLayout()
+	}
+}
+
 func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
+	if m.navigateCommentReference(uri) || m.followQuotedThreads(quotedThreadIDs(uri)) {
+		return nil
+	}
 	if location, ok := sourceLink(uri); ok {
 		m.clearTextSelection()
 		if m.focusSource(location) {
 			return nil
 		}
+		return m.flashNotice("Story reference is outside the current review")
 	}
-	return m.flashNotice("Story reference is outside the current review")
+	if u, err := url.Parse(uri); err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" && !filepath.IsAbs(u.Path) {
+		u.Path = filepath.Join(filepath.Dir(m.sourcePath(m.story.document.Source)), u.Path)
+		u.RawPath = ""
+		uri = u.String()
+	}
+	cmd, _ := m.activateReference(uri)
+	return cmd
 }
 
 func (story *storySidebar) sourceLine(row int) int {
@@ -271,9 +345,32 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 		m.openStoryComment(false)
 	case msg.String() == "o" || msg.String() == "alt+o":
-		if story.reference >= 0 {
-			return m.focusStoryReference(story.refs[story.reference].uri), true
+		line := story.sourceLine(story.cursor)
+		var choices, outgoing []referenceChoice
+		if line > 0 {
+			copy := *m
+			if index := slices.IndexFunc(m.tabs, func(tab FileTab) bool { return tab.path == story.tab.path }); index >= 0 {
+				copy.activeTab = index
+				if copy.tab().doc != nil {
+					outgoing = copy.markdownDestinations(line, false)
+				}
+			}
 		}
+		for _, ref := range story.links {
+			if story.sourceLine(ref.row) == line {
+				start := len(choices)
+				for _, choice := range outgoing {
+					if choice.uri == ref.uri {
+						choices = append(choices, choice)
+					}
+				}
+				if len(choices) == start {
+					choices = append(choices, referenceChoice{uri: ref.uri})
+				}
+			}
+		}
+		cmd, _ := m.openLineDestinations(choices, true)
+		return cmd, true
 	case key.Matches(msg, keys.FileComment):
 		m.openStoryComment(true)
 	case msg.String() == "c":

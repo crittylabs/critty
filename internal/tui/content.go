@@ -579,7 +579,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 
 	var boxContent strings.Builder
 	label := inlineLabelComment.Render("comment")
-	lineRef := commentLineStyle.Foreground(lipgloss.Cyan).Render(lineLabel)
+	lineRef := quoteLineLabel(lineLabel, ann.id, ann.hasQuote && !ann.drifted)
 	header := fmt.Sprintf("%s %s", label, lineRef)
 	if len(ann.replies) > 0 {
 		header += commentLineStyle.Render(" · ") + inlineLabelComment.Bold(false).Render(countNoun(len(ann.replies), "reply", "replies"))

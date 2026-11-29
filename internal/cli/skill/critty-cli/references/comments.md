@@ -64,7 +64,7 @@ Field rules:
 - `resolved` is either `true` or absent.  Absent means unresolved.
 - `anchor` is the text of the commented lines when the comment was written.  Locate content by it rather than trusting `start_line` and `end_line` after edits.
 - `drifted: true` means the anchored text could not be found again; the line numbers are only approximate.
-- `quote`, when present, is the exact text the reviewer selected inside the range.
+- `quote`, when present, is the source text the reviewer selected inside the range.  Critty links that text and its thread.  `quote_offset` can disambiguate repeated text in the original anchor.  It is a zero-based UTF-16 offset from the start of the anchor after collapsing whitespace runs to one space.
 - `replies` may contain earlier agent replies.  Read them before acting on a comment.
 - `review_round` records the round in which a comment or reply was written.
 

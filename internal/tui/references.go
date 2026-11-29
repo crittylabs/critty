@@ -57,11 +57,10 @@ func (m *AppModel) commentReferenceTab(id string) (int, bool) {
 }
 
 func (m *AppModel) navigateCommentReference(uri string) bool {
-	u, err := url.Parse(uri)
-	if err != nil || u.Scheme != "critty" || u.Host != "comment" {
+	id := commentNavigationID(uri, "comment")
+	if id == "" {
 		return false
 	}
-	id := u.Query().Get("id")
 	i, ok := m.commentReferenceTab(id)
 	if !ok {
 		return false
@@ -219,8 +218,7 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 		if _, ok := m.commentReferenceTab(id); !ok {
 			continue
 		}
-		uri := url.URL{Scheme: "critty", Host: "comment", RawQuery: url.Values{"id": {id}}.Encode()}
-		spans = append(spans, linkSpan{start: match[0], end: match[1], uri: uri.String()})
+		spans = append(spans, linkSpan{start: match[0], end: match[1], uri: commentNavigationURI("comment", id)})
 	}
 	sort.SliceStable(spans, func(i, j int) bool {
 		if spans[i].start == spans[j].start {
@@ -252,12 +250,7 @@ func (m *AppModel) documentLinkSpans(line int, before bool) []linkSpan {
 		overlaps := false
 		if t.isMarkdown {
 			t.ensureMarkdownCache()
-			for _, token := range t.markdown.after.lines[line-1].tokens {
-				if token.uri != "" && ref.start < token.end && ref.end > token.start {
-					overlaps = true
-					break
-				}
-			}
+			overlaps = t.markdown.after.lines[line-1].hasLinkOverlap(ref)
 		}
 		for _, span := range spans {
 			if ref.start < span.end && ref.end > span.start {
@@ -271,6 +264,15 @@ func (m *AppModel) documentLinkSpans(line int, before bool) []linkSpan {
 	}
 	sort.SliceStable(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
 	return spans
+}
+
+func (line *markdownLine) hasLinkOverlap(span linkSpan) bool {
+	for _, token := range line.tokens {
+		if token.uri != "" && span.start < token.end && span.end > token.start {
+			return true
+		}
+	}
+	return false
 }
 
 func sourceLink(uri string) (sourceLocation, bool) {
@@ -324,6 +326,15 @@ func (m *AppModel) referenceAt(x, y int) string {
 func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
 	if m.navigateCommentReference(uri) {
 		return nil, true
+	}
+	if ids := quotedThreadIDs(uri); len(ids) > 0 {
+		return nil, m.followQuotedThreads(ids)
+	}
+	if _, _, ok := backlinkSource(uri); ok {
+		return m.openLineDestinations([]referenceChoice{{uri: uri}}, false)
+	}
+	if id := commentNavigationID(uri, "quote"); id != "" {
+		return nil, m.navigateQuotedSource(id)
 	}
 	if location, ok := sourceLink(uri); ok && m.referencePathExists(location.path) {
 		return m.navigateSource(location), true

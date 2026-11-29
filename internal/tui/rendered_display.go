@@ -31,7 +31,11 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	content = m.highlightSourceRows(content, layout)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
 	content = m.decorateMarkdownFences(content, width)
-	m.contentViewport.SetContent(m.decorateSourceJump(content))
+	content = m.decorateSourceJump(content)
+	if tab := m.tab(); tab.state != nil {
+		content = m.decorateCommentQuotes(content, width, tab.state.Comments, m.explicitBacklinks(tab))
+	}
+	m.contentViewport.SetContent(content)
 }
 
 // Place the marker after measuring the source so it has no selectable span.
