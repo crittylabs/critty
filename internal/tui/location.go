@@ -31,7 +31,7 @@ func startupLocation(cfg AppConfig) *sourceLocation {
 	if cfg.FocusPath == "" {
 		return nil
 	}
-	return &sourceLocation{path: cfg.FocusPath, line: cfg.FocusLine}
+	return &sourceLocation{path: cfg.FocusPath, line: cfg.FocusLine, column: cfg.FocusColumn, endColumn: cfg.FocusColumn}
 }
 
 func (m *AppModel) focusStartupLocation() {
@@ -48,8 +48,11 @@ func (m *AppModel) focusStartupLocation() {
 		}
 		changed := m.activateTab(i)
 		m.focused = contentPane
-		if location.line > 0 && t.doc != nil && t.doc.HasLine(location.line) {
+		lineAvailable := t.doc != nil && t.doc.HasLine(location.line)
+		if lineAvailable {
 			t.cursorLine, t.cursorSide = location.line, ""
+			t.cursorOnAnnotation, t.cursorOnForm = false, false
+			m.setSourceJump(t, location)
 		} else if location.line > 0 {
 			m.locationError = fmt.Sprintf("Line %d is not in the review.", location.line)
 		}
@@ -58,7 +61,11 @@ func (m *AppModel) focusStartupLocation() {
 		if changed {
 			m.positionTabViewport(1)
 		}
-		m.scrollToCursor()
+		if location.line == 0 || lineAvailable {
+			m.positionSourceJump()
+		} else {
+			m.scrollToCursor()
+		}
 		return
 	}
 	m.locationError = "Focus file is not in the review."
@@ -156,8 +163,7 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 		if changed {
 			m.positionTabViewport(1)
 		}
-		m.scrollToCursor()
-		m.revealSourceJump()
+		m.positionSourceJump()
 		return true
 	}
 	return false

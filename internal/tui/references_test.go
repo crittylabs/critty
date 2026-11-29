@@ -582,8 +582,8 @@ func TestRenderedReplyReferenceClick(t *testing.T) {
 		t.Fatalf("wrapped link spans %d rows", len(linkedRows))
 	}
 	app, cmd := clickMouseCmd(app, clickX, clickY)
-	if cmd != nil || app.modal != noModal || app.tab().cursorLine != 15 || app.tab().cursorOnAnnotation {
-		t.Fatal("click on wrapped reply reference did not navigate")
+	if cmd == nil || !app.sourceFlash.matches(app.tab()) || app.modal != noModal || app.tab().cursorLine != 15 || app.tab().cursorOnAnnotation {
+		t.Fatal("click on wrapped reply reference did not navigate and flash the destination")
 	}
 	app.modal = helpModal
 	_, cmd = updateApp(app, tea.MouseClickMsg{X: clickX, Y: clickY, Button: tea.MouseLeft})
@@ -701,7 +701,7 @@ func sourceJumpText(content string) string {
 	runes, styles := renderedCells(content)
 	var text strings.Builder
 	for i, r := range runes {
-		if sameColor(styles[i].Bg, isearchCurrentStyle.GetBackground()) {
+		if sameColor(styles[i].Bg, sourceJumpColumnStyle().GetBackground()) {
 			text.WriteRune(r)
 		}
 	}
@@ -771,6 +771,12 @@ func TestColumnReferenceHighlightsRenderedText(t *testing.T) {
 			}
 			if got := sourceJumpText(app.contentViewport.View()); got != tc.want {
 				t.Fatalf("visible highlight = %q, want %q", got, tc.want)
+			}
+			if tc.name == "wrapped offscreen" {
+				row := app.sourceJump.target.top - app.contentViewport.YOffset()
+				if row != app.contentViewport.Height()/3 {
+					t.Fatalf("wrapped target appeared on pane row %d", row)
+				}
 			}
 		})
 	}

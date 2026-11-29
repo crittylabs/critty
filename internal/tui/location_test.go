@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v2/internal/document"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
@@ -24,7 +25,11 @@ func TestStartupFocus(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				app := NewCodeReviewApp([]gitpkg.FileChange{{Path: "z.txt"}, {Path: "a.txt"}}, "HEAD", AppConfig{FocusPath: "./z.txt", FocusLine: line})
+				column := 0
+				if line > 0 {
+					column = 2
+				}
+				app := NewCodeReviewApp([]gitpkg.FileChange{{Path: "z.txt"}, {Path: "a.txt"}}, "HEAD", AppConfig{FocusPath: "./z.txt", FocusLine: line, FocusColumn: column})
 				probeID := app.images.probeID
 				window := tea.WindowSizeMsg{Width: 100, Height: 18}
 				if !lateWindow {
@@ -42,8 +47,14 @@ func TestStartupFocus(t *testing.T) {
 				if app.images.probeID != probeID {
 					t.Fatal("startup focus retried image detection")
 				}
-				if line == 25 && app.contentViewport.YOffset() == 0 {
-					t.Fatal("focused line was not scrolled into view")
+				if line == 25 {
+					row := app.contentLayout.lineRanges[line].start - app.contentViewport.YOffset()
+					if row != app.contentViewport.Height()/3 {
+						t.Fatalf("focused line appeared on pane row %d", row)
+					}
+					if got := sourceJumpText(app.contentViewport.View()); got != "i" {
+						t.Fatalf("startup focus highlighted %q", got)
+					}
 				}
 				app.tab().cursorLine = 3
 				app, _ = updateApp(app, window)
@@ -204,5 +215,67 @@ func TestOpenCurrentSourceAndModalIsolation(t *testing.T) {
 	_, cmd = updateApp(app, tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
 	if cmd != nil {
 		t.Fatal("M-e must not create a missing file")
+	}
+}
+
+func TestLineSourceJumpPreservesReadingContext(t *testing.T) {
+	app := setupAppWithDoc(t, strings.Repeat("line\n", 70))
+	app.width, app.height = 100, 28
+	app.recalculateLayout()
+	app.rebuildContent()
+	for _, line := range []int{35, 20} {
+		app.navigateSource(sourceLocation{path: app.tab().path, line: line})
+		row := app.contentLayout.lineRanges[line].start - app.contentViewport.YOffset()
+		if row != app.contentViewport.Height()/3 {
+			t.Fatalf("jump to line %d appeared on pane row %d", line, row)
+		}
+	}
+}
+
+func TestSourceJumpFlashPreservesColumnAndBeforeSide(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, tc := range []struct {
+		name, row, column string
+		dark              bool
+	}{
+		{name: "light", row: "#F8F9A5", column: "#FFE0A6"},
+		{name: "dark", row: "#F4F66D", column: "208", dark: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			initAdaptiveStyles(tc.dark)
+			if got := sourceJumpColumnStyle().GetBackground(); !sameColor(got, lipgloss.Color(tc.column)) {
+				t.Fatalf("column background = %v, want %s", got, tc.column)
+			}
+			patch := "diff --git a/f.md b/f.md\n--- a/f.md\n+++ b/f.md\n@@ -1 +1 @@\n-Old **value**\n+New **value**\n"
+			app := patchApp(t, patch)
+			app.split = true
+			app.navigateSource(sourceLocation{path: app.tab().path, line: 1, column: 7, endColumn: 7})
+			content := app.contentViewport.View()
+			flash := func() string {
+				return app.renderSourceJumpFlash(content, app.contentViewport.Width())
+			}
+			before := sourceWordStyle(t, content, "Old").Bg
+			first := flash()
+			if !sameColor(sourceWordStyle(t, first, "Old").Bg, before) {
+				t.Fatal("jump tinted the before side")
+			}
+			if got := sourceWordStyle(t, first, "New"); !sameColor(got.Bg, lipgloss.Color(tc.row)) || !sameColor(got.Fg, lipgloss.Black) {
+				t.Fatalf("line did not flash with lime and black text: %+v", got)
+			}
+			if got := sourceJumpText(first); got != "v" || ansi.Strip(first) != ansi.Strip(content) {
+				t.Fatalf("flash changed text or the column highlight: %q", got)
+			}
+			msg := sourceJumpFlashExpiredMsg(app.sourceFlash.generation)
+			app.navigateSource(sourceLocation{path: app.tab().path, line: 1, column: 7, endColumn: 7})
+			app, _ = updateApp(app, msg)
+			if got := flash(); got != first {
+				t.Fatal("old timer cleared the replacement flash")
+			}
+			app, _ = updateApp(app, sourceJumpFlashExpiredMsg(app.sourceFlash.generation))
+			if got := flash(); got != content {
+				t.Fatal("flash expiry did not restore the original rendering")
+			}
+		})
 	}
 }

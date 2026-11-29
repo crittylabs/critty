@@ -20,7 +20,7 @@ import (
 var reviewDemo bool
 
 var viewCmd = &cobra.Command{
-	Use:     "view [file[:LINE]]",
+	Use:     "view [file[:LINE[:COLUMN]]]",
 	Short:   "View changes or a document without reviewing or saving",
 	Long:    "View Git changes, a document, a supplied diff, or attachments in the current terminal.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.",
 	Args:    cobra.MaximumNArgs(1),
@@ -90,6 +90,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
 		Patch:            mode.patch,
 		FocusPath:        mode.focusPath,
 		FocusLine:        mode.focusLine,
+		FocusColumn:      mode.focusColumn,
 
 		RemoteImageCacheMaxBytes: cfg.RemoteImageCacheMaxBytes,
 	}

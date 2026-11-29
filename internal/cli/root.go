@@ -20,7 +20,7 @@ var maxWrapWidth int
 var maxWrapWidthFlag *pflag.Flag
 
 var rootCmd = &cobra.Command{
-	Use:     "critty [file[:LINE]]",
+	Use:     "critty [file[:LINE[:COLUMN]]]",
 	Version: versionString(),
 	Short:   "Review code, make choices, and approve actions with your coding agent",
 	Long: "Critty is a terminal UI for reviewing code and documents, making choices, " +

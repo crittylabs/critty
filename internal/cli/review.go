@@ -58,7 +58,7 @@ func addWatchFlag(cmd *cobra.Command) {
 }
 
 var reviewCmd = &cobra.Command{
-	Use:   "review [file[:LINE]]",
+	Use:   "review [file[:LINE[:COLUMN]]]",
 	Short: "Review git changes (default) or a single document",
 	Long: `Open a review and block until the human finishes it.
 
@@ -106,6 +106,7 @@ type reviewMode struct {
 	source            *git.ReviewSource
 	focusPath         string
 	focusLine         int
+	focusColumn       int
 	launch            *launchSummary
 }
 
@@ -350,7 +351,7 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 		return nil, fmt.Errorf("--scope, --staged, and --unstaged are only valid for code review")
 	}
 	if len(args) == 1 && !reviewCode {
-		filePath, line, err := parseFocus(args[0])
+		filePath, line, column, err := parseFocus(args[0])
 		if err != nil {
 			return nil, err
 		}
@@ -366,7 +367,7 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 			if !doc.HasLine(line) {
 				return nil, fmt.Errorf("focus line %d is not in the review: %s", line, filePath)
 			}
-			mode.focusPath, mode.focusLine = filePath, line
+			mode.focusPath, mode.focusLine, mode.focusColumn = filePath, line, column
 		}
 		return mode, nil
 	}
@@ -567,6 +568,9 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		focus := mode.focusPath
 		if mode.focusLine > 0 {
 			focus += ":" + strconv.Itoa(mode.focusLine)
+			if mode.focusColumn > 0 {
+				focus += ":" + strconv.Itoa(mode.focusColumn)
+			}
 		}
 		command += " --focus " + shellEscape(focus)
 	}

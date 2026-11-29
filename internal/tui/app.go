@@ -98,12 +98,13 @@ type AppConfig struct {
 	Split         bool
 	Watch         bool
 	// Staged reads code-review files and diffs from the Git index.
-	Staged    bool
-	Patch     *gitpkg.Patch
-	Source    *gitpkg.ReviewSource
-	FinishCh  chan<- FinishEvent
-	FocusPath string
-	FocusLine int
+	Staged      bool
+	Patch       *gitpkg.Patch
+	Source      *gitpkg.ReviewSource
+	FinishCh    chan<- FinishEvent
+	FocusPath   string
+	FocusLine   int
+	FocusColumn int
 	// Answers labels Comment as Confirm answers and selects it by default.
 	Answers                    bool
 	MathRaTeX                  string
@@ -245,6 +246,7 @@ type AppModel struct {
 	locationError        string
 	notice               footerNotice
 	sourceJump           sourceJumpHighlight
+	sourceFlash          sourceJumpFlash
 	isearch              isearchState
 	isearchInput         lineEditor // query editor opened with `M-e`
 	searchHistory        *searchhistory.Store
@@ -728,7 +730,8 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
-			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg))
+			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
 		app.refreshCompletion()
@@ -736,7 +739,8 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
-			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg))
+			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.sourceFlash.schedule(m.sourceFlash))
 	}
 	return model, cmd
 }
@@ -880,6 +884,11 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishLightboxLoad(msg)
 	case editorImagesMsg:
 		m.finishEditorImagesDelay(msg)
+		return m, nil
+	case sourceJumpFlashExpiredMsg:
+		if m.sourceFlash.generation == uint64(msg) {
+			m.sourceFlash.active = false
+		}
 		return m, nil
 	case noticeExpiredMsg:
 		m.expireNotice(msg)
@@ -3470,6 +3479,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 
 	paneWidth := max(0, m.contentPaneWidth()-2)
 	content := m.extendSourceBackgrounds(m.contentViewport.View(), paneWidth)
+	content = m.renderSourceJumpFlash(content, paneWidth)
 	content = m.renderViewedButton(content)
 	if m.modal != noModal {
 		content = hideImagePlaceholders(content)

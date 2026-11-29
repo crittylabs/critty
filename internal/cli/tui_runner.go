@@ -75,6 +75,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		Patch:            mode.patch,
 		FocusPath:        mode.focusPath,
 		FocusLine:        mode.focusLine,
+		FocusColumn:      mode.focusColumn,
 
 		RemoteImageCacheMaxBytes: cfg.RemoteImageCacheMaxBytes,
 

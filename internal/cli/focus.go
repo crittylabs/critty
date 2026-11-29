@@ -16,33 +16,45 @@ import (
 var reviewFocus string
 
 func addFocusFlag(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&reviewFocus, "focus", "", "focus a reviewed file, optionally at a line: PATH[:LINE]")
+	cmd.Flags().StringVar(&reviewFocus, "focus", "", "focus a reviewed file at an optional line and column: PATH[:LINE[:COLUMN]]")
 }
 
-func parseFocus(value string) (string, int, error) {
-	path, line := value, 0
-	if i := strings.LastIndexByte(value, ':'); i >= 0 {
-		suffix := value[i+1:]
-		if suffix != "" && strings.Trim(suffix, "+-0123456789") == "" {
-			var err error
-			line, err = strconv.Atoi(suffix)
-			if err != nil || line < 1 {
-				return "", 0, fmt.Errorf("line number must be positive")
-			}
-			path = value[:i]
+func parseFocus(value string) (path string, line, column int, err error) {
+	path, lineText := splitFocusSuffix(value)
+	if file, preceding := splitFocusSuffix(path); lineText != "" && preceding != "" {
+		path = file
+		column, err = strconv.Atoi(lineText)
+		if err != nil || column < 1 {
+			return "", 0, 0, fmt.Errorf("column number must be positive")
+		}
+		lineText = preceding
+	}
+	if lineText != "" {
+		line, err = strconv.Atoi(lineText)
+		if err != nil || line < 1 {
+			return "", 0, 0, fmt.Errorf("line number must be positive")
 		}
 	}
 	if path == "" {
-		return "", 0, fmt.Errorf("file path required")
+		return "", 0, 0, fmt.Errorf("file path required")
 	}
-	return path, line, nil
+	return path, line, column, nil
+}
+
+func splitFocusSuffix(value string) (path, number string) {
+	if i := strings.LastIndexByte(value, ':'); i >= 0 {
+		if suffix := value[i+1:]; suffix != "" && strings.Trim(suffix, "+-0123456789") == "" {
+			return value[:i], suffix
+		}
+	}
+	return value, ""
 }
 
 func resolveFocus(mode *reviewMode) error {
 	if reviewFocus == "" {
 		return nil
 	}
-	path, line, err := parseFocus(reviewFocus)
+	path, line, column, err := parseFocus(reviewFocus)
 	if err != nil {
 		return err
 	}
@@ -67,7 +79,7 @@ func resolveFocus(mode *reviewMode) error {
 		if line > 0 && !document.FromContent(doc.Path(), []byte(doc.Content)).HasLine(line) {
 			return fmt.Errorf("focus line %d is not in the review: %s", line, path)
 		}
-		mode.focusPath, mode.focusLine = doc.Path(), line
+		mode.focusPath, mode.focusLine, mode.focusColumn = doc.Path(), line, column
 		return nil
 	}
 	var data []byte
@@ -134,6 +146,6 @@ func resolveFocus(mode *reviewMode) error {
 	if line > 0 && !document.FromContent(path, data).HasLine(line) {
 		return fmt.Errorf("focus line %d is not in the review: %s", line, path)
 	}
-	mode.focusPath, mode.focusLine = path, line
+	mode.focusPath, mode.focusLine, mode.focusColumn = path, line, column
 	return nil
 }

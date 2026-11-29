@@ -52,23 +52,33 @@ func (j *sourceJumpHighlight) clearIfMoved(tab *FileTab) {
 	}
 }
 
-func (m *AppModel) revealSourceJump() {
-	target := m.sourceJump.target
-	if m.sourceJump.line == 0 || target.bottom == 0 {
+func (m *AppModel) positionSourceJump() {
+	t := m.tab()
+	r, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine)
+	if !ok {
+		m.scrollToCursor()
 		return
 	}
-	if block := m.horizontalBlockAtLine(m.sourceJump.line); block != nil {
-		delta := block.window.reveal(target.left-block.left+block.window.offset, target.right-block.left+block.window.offset) - block.window.offset
-		m.scrollHorizontalBlock(*block, delta)
-		target = m.sourceJump.target
+	row := r.start
+	if target := m.sourceJump.target; target.bottom > 0 {
+		if block := m.horizontalBlockAtLine(m.sourceJump.line); block != nil {
+			left := target.left - block.left + block.window.offset
+			right := target.right - block.left + block.window.offset
+			m.scrollHorizontalBlock(*block, block.window.reveal(left, right)-block.window.offset)
+			target = m.sourceJump.target
+		}
+		if target.bottom > 0 {
+			row = target.top
+		}
 	}
-	top := m.contentViewport.YOffset()
-	switch {
-	case target.top < top:
-		m.contentViewport.SetYOffset(target.top)
-	case target.bottom > top+m.contentViewport.Height():
-		m.contentViewport.SetYOffset(target.bottom - m.contentViewport.Height())
-	}
+	// Keep some preceding context and leave most of the pane below the jump.
+	m.contentViewport.SetYOffset(row - m.contentViewport.Height()/3)
+	m.startSourceJumpFlash()
+}
+
+func sourceJumpColumnStyle() lipgloss.Style {
+	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#FFE0A6"), isearchCurrentStyle.GetBackground())
+	return lipgloss.NewStyle().Foreground(lipgloss.Black).Background(background)
 }
 
 func (m *AppModel) decorateSourceJump(content string) string {
@@ -94,6 +104,7 @@ func (m *AppModel) decorateSourceJump(content string) string {
 		return content
 	}
 	var rows []string
+	style := sourceJumpColumnStyle()
 	for _, span := range m.contentLayout.textSpans {
 		if span.ref != (lineRef{line: jump.line}) || span.source != jump.text {
 			continue
@@ -120,7 +131,7 @@ func (m *AppModel) decorateSourceJump(content string) string {
 				rows = strings.Split(content, "\n")
 			}
 			row := rows[span.row]
-			middle := sourceLineHighlight(isearchCurrentStyle.Foreground(lipgloss.Black), ansi.Cut(row, x, y))
+			middle := sourceLineHighlight(style, ansi.Cut(row, x, y))
 			rows[span.row] = ansi.Cut(row, 0, x) + middle + ansi.Cut(row, y, ansi.StringWidth(row))
 		}
 	}
