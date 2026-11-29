@@ -14,6 +14,6 @@ description: Author a walkthrough beside a Critty diff for consequential decisio
 
 Follow `/critty` to launch and continue the interactive review. Pass `--story <scratch-directory>/story.md` with the scope arguments and required attachments. Verify that the Story tab opens beside the diff and that a source reference jumps to the intended line.
 
-Apply feedback to the reviewed source or the walkthrough as appropriate. Use `/critty`'s per-round Story criteria before resuming. Update the story for each round that displays one, using the current diff and verified source references.
+Apply feedback to the reviewed source or the walkthrough as appropriate. Before resuming, reply in each affected thread and apply `/critty`'s per-round Story criteria. Update the story for each round that displays one, using the current diff and verified source references.
 
 See the [review input reference](../critty-cli/references/inputs.md) for source reference syntax and attachment replacement behavior.

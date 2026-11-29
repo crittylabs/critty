@@ -125,7 +125,7 @@ Open referenced comment images with the image-viewing tool, including images in 
 
 ## Step 4: Address new feedback
 
-Read the overall review comment and each thread with its replies and the work already recorded.  Act on new or edited reviewer feedback and reply once with the change or answer.  Apply requested suggestion blocks verbatim in the reviewed representation.  Leave unanswered agent comments and completion replies unchanged unless a material correction or new result is needed; an unresolved flag or new round alone does not request another reply.
+Read the overall review comment and each thread with its replies and the work already recorded.  Act on new or edited reviewer feedback.  Reply once in each affected thread, including when the round has a Story.  Answer questions directly.  For a requested change, state the outcome and how the reviewer can verify it or what remains open.  Apply requested suggestion blocks verbatim in the reviewed representation.  Leave unanswered agent comments and completion replies unchanged unless a material correction or new result is needed; an unresolved flag or new round alone does not request another reply.
 
 For feedback carrying `textconv` on the comment or file entry, follow [Edit originals from textconv feedback](../critty-cli/references/inputs.md#edit-originals-from-textconv-feedback) to translate the suggestion into the original format and verify it against the converted snapshot.
 
