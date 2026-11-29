@@ -851,6 +851,7 @@ def scenarios() -> None:
             ),
             "partial link source saved as comment",
         )
+        wait_until(lambda: "Add Comment (line 2)" not in copying.screen(), "link comment editor closed")
         copying.click("Before")
         copying.keys("M-w")
         copying.wait_screen("Copied text", "current source line copied")
@@ -861,6 +862,7 @@ def scenarios() -> None:
             lambda: any(c["body"] == "Before `sample` after." for c in copying.comments()),
             "whole source line saved without display padding",
         )
+        wait_until(lambda: "Add Comment (line 1)" not in copying.screen(), "line comment editor closed")
         copying.click("Link:")
         copying.keys("@")
         copying.wait_screen("Copied reference", "reference copied with @")
@@ -875,6 +877,7 @@ def scenarios() -> None:
             ),
             "file and line reference pasted from the kill ring",
         )
+        wait_until(lambda: "Add Reply" not in copying.screen(), "reply editor closed")
         copying.click("Before")
         copying.keys("C-Space", "C-@", "C-Space", "C-n", "C-p", "C-n", "Y")
         copying.wait_screen("Copied text", "NUL selects lines and Y copies the source range")
