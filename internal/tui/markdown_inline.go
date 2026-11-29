@@ -100,8 +100,12 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			}
 			return linkedText(uri, marker+children(n, imageStyle)+suffix)
 		case *ast.RawHTML:
+			raw := n.Value.Str(source)
+			if markdownHTMLBreak(raw) {
+				return "\n"
+			}
 			var b strings.Builder
-			for _, token := range markdownHTMLTokens(n.Value.Str(source)) {
+			for _, token := range markdownHTMLTokens(raw) {
 				b.WriteString(markdownHTMLStyle(style, token.Type).Render(token.Value))
 			}
 			return b.String()

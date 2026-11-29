@@ -51,6 +51,50 @@ func TestTableCodePaddingWrap(t *testing.T) {
 	}
 }
 
+func TestMarkdownTableHTMLBreaks(t *testing.T) {
+	t.Parallel()
+	const link = "[Beta](https://example.org)"
+	const row = "| Alpha<br><br>" + link + " | Gamma |"
+	app := setupPrivateAppWithDoc(t, "| Left | Right |\n| --- | --- |\n"+row)
+	app.width, app.height = 110, 30
+	app.recalculateLayout()
+	app.rebuildContent()
+	rows := strings.Split(app.contentViewport.GetContent(), "\n")
+	firstRow := app.contentLayout.lineRanges[3].start
+	for i, tt := range []struct {
+		text, neighbor string
+	}{{"Alpha", "Gamma"}, {"", ""}, {"Beta ↗", ""}} {
+		plain := ansi.Strip(rows[firstRow+i])
+		_, right, ok := strings.Cut(plain, "│")
+		if !ok {
+			t.Fatalf("row %d has no cell borders: %q", i, plain)
+		}
+		cell, neighbor, ok := strings.Cut(right, "│")
+		neighbor, _, _ = strings.Cut(neighbor, "│")
+		if !ok || strings.TrimSpace(cell) != tt.text || strings.TrimSpace(neighbor) != tt.neighbor {
+			t.Fatalf("row %d = %q, want cells %q and %q", i, plain, tt.text, tt.neighbor)
+		}
+	}
+	if !strings.Contains(rows[firstRow+2], ansi.SetHyperlink("https://example.org")) {
+		t.Fatal("link after the break lost its destination")
+	}
+	var first, last contentTextSpan
+	for _, span := range app.contentLayout.textSpans {
+		if strings.Contains(span.text, "Alpha") {
+			first = span
+		}
+		if strings.Contains(span.text, "Beta") {
+			last = span
+		}
+	}
+	left, top, _, _ := app.contentBounds()
+	app = pressMouse(app, left+first.left+ansi.StringWidth(first.text[:strings.Index(first.text, "Alpha")]), top+first.row)
+	app = releaseMouse(app, left+last.left+ansi.StringWidth(last.text[:strings.Index(last.text, "Beta")])+len("Beta"), top+last.row)
+	if got := app.selectedText(); got != "Alpha<br><br>"+link {
+		t.Fatalf("copied source = %q", got)
+	}
+}
+
 func TestWrappedMarkdownTableSelection(t *testing.T) {
 	t.Parallel()
 	const label = "first one two three four five six seven eight nine last"

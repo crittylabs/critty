@@ -89,15 +89,22 @@ func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableC
 		if line != nil && i < len(line.cells) {
 			wrapText = line.tableCellWrapText(i, plain)
 		}
-		offset := 0
-		for _, text := range strings.Split(lipgloss.Wrap(wrapText, width, ""), "\n") {
-			if start := strings.Index(wrapText[offset:], text); start >= 0 {
-				offset += start
+		plainOffset := 0
+		for styledLine := range strings.SplitSeq(cell, "\n") {
+			var wrapLine string
+			wrapLine, wrapText, _ = strings.Cut(wrapText, "\n")
+			plainLine := ansi.Strip(styledLine)
+			offset := 0
+			for _, fragment := range strings.Split(lipgloss.Wrap(wrapLine, width, ""), "\n") {
+				if start := strings.Index(wrapLine[offset:], fragment); start >= 0 {
+					offset += start
+				}
+				start := ansi.StringWidth(wrapLine[:offset])
+				row := ansi.Cut(styledLine, start, start+ansi.StringWidth(fragment))
+				columns[i] = append(columns[i], tableCellFragment{row, plainOffset + len(ansi.Truncate(plainLine, start, ""))})
+				offset += len(fragment)
 			}
-			start := ansi.StringWidth(wrapText[:offset])
-			row := ansi.Cut(cell, start, start+ansi.StringWidth(text))
-			columns[i] = append(columns[i], tableCellFragment{row, len(ansi.Truncate(plain, start, ""))})
-			offset += len(text)
+			plainOffset += len(plainLine) + 1
 		}
 	}
 	return columns

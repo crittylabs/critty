@@ -11,6 +11,22 @@ import (
 	"golang.org/x/net/html"
 )
 
+func markdownHTMLBreak(source string) bool {
+	if len(source) < len("<br>") || !strings.EqualFold(source[:3], "<br") || strings.ContainsAny(source, "\r\n") {
+		return false
+	}
+	t := html.NewTokenizer(strings.NewReader(source))
+	if kind := t.Next(); kind != html.StartTagToken && kind != html.SelfClosingTagToken {
+		return false
+	}
+	name, _ := t.TagName()
+	return string(name) == "br" && len(t.Raw()) == len(source)
+}
+
+func markdownBreakToken(start, end int) markdownToken {
+	return markdownToken{start: start, end: end, text: "\n", style: markdownHTML | markdownAtomic, syntax: chroma.NameTag}
+}
+
 // HTML token boundaries keep the lexer out of prose and raw-text elements
 // such as scripts.  Keep the original bytes, including quotes and entities.
 func markdownHTMLTokens(source string) []chroma.Token {

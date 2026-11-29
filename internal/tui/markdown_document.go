@@ -283,6 +283,12 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				return
 			}
 			projection := projectMarkdownSegments(data, segments)
+			if raw := strings.TrimSpace(projection.text); first == last && markdownHTMLBreak(raw) {
+				from := projection.sourceOffset(strings.Index(projection.text, raw)) - offsets[first]
+				to := from + len(raw)
+				edits[first] = append(edits[first], markdownEdit{from, to, []markdownToken{markdownBreakToken(from, to)}})
+				return
+			}
 			m.highlightSyntaxSegments(projection, base, chroma.Literator(markdownHTMLTokens(projection.text)...), markdownHTML)
 			return
 		case *ast.ThematicBreak:
@@ -507,8 +513,16 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			return
 		case *ast.RawHTML:
 			if indices := node.Value.Indices(); len(indices) > 0 {
-				from := indices[0].Start
-				for _, token := range markdownHTMLTokens(string(input[from:indices[len(indices)-1].Stop])) {
+				from, to := indices[0].Start, indices[len(indices)-1].Stop
+				raw := string(input[from:to])
+				if markdownHTMLBreak(raw) {
+					global := projection.sourceOffset(from)
+					row := lineAt(global)
+					column := global - offsets[row]
+					output[row] = append(output[row], markdownBreakToken(column, column+len(raw)))
+					return
+				}
+				for _, token := range markdownHTMLTokens(raw) {
 					to := from + len(token.Value)
 					emitSyntax(from, to, "", style|markdownHTML, uri, token.Type)
 					from = to

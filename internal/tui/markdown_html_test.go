@@ -92,3 +92,25 @@ func TestMarkdownHTMLPaletteAdaptsToBackground(t *testing.T) {
 		t.Error("a different terminal background did not adjust the tag color")
 	}
 }
+
+func TestMarkdownHTMLBreaks(t *testing.T) {
+	t.Parallel()
+	const source = "First<br>**second**<BR /><br class=compact>last."
+	line := parseMarkdownSource([]string{source}, nil).lines[0]
+	if got := ansi.Strip(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)); got != "First\nsecond\n\nlast." {
+		t.Fatalf("formatted line = %q", got)
+	}
+	if got := ansi.Strip(line.renderTokens(nil, lipgloss.Style{}, lipgloss.Style{}, nil, true)); got != source {
+		t.Fatalf("source line = %q, want %q", got, source)
+	}
+	standalone := parseMarkdownSource([]string{"First", "", "<br>", "", "Last"}, nil).lines[2]
+	if got := ansi.Strip(standalone.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)); got != "\n" {
+		t.Fatalf("standalone break = %q", got)
+	}
+	for _, source := range []string{"`<br>`", `\<br>`, `<!-- <br> -->`} {
+		line := parseMarkdownSource([]string{source}, nil).lines[0]
+		if got := ansi.Strip(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)); !strings.Contains(got, "<br>") || strings.Contains(got, "\n") {
+			t.Fatalf("literal %q rendered as %q", source, got)
+		}
+	}
+}
