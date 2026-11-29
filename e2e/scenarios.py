@@ -872,7 +872,7 @@ def scenarios() -> None:
             "file and line reference pasted from the kill ring",
         )
         copying.click("Before")
-        copying.keys("C-Space", "C-n", "C-p", "C-n", "Y")
+        copying.keys("C-Space", "C-@", "C-Space", "C-n", "C-p", "C-n", "Y")
         copying.wait_screen("Copied text", "NUL selects lines and Y copies the source range")
         copying.keys("Enter")
         copying.wait_screen("Add Comment (lines 1-2)", "Emacs selection retains source anchors")
@@ -888,7 +888,7 @@ def scenarios() -> None:
         )
         copying.finish(False)
         report(
-            "M-w/Y copy source text; C-SPC and C-p/C-n select lines; @ copies references; editors retain copy and yank"
+            "M-w/Y copy source text; C-SPC/C-@ and C-p/C-n select lines; @ copies references; editors retain copy and yank"
         )
         paragraph_source = "**日本語 é first\nsecond**\n\n`code\ncontinued`\n"
         (WORK / "paragraph.md").write_text(paragraph_source)
