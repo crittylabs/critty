@@ -52,6 +52,23 @@ func TestCommentCodeHighlighting(t *testing.T) {
 	}
 }
 
+func TestCommentBareWebLinks(t *testing.T) {
+	app := NewApp("notes.md", AppConfig{})
+	const uri = "http://example.com/"
+	for _, body := range []string{uri, "See " + uri, "参照。" + uri, "参照。 " + uri, "→" + uri} {
+		view := app.renderCommentContent("Reviewer", body, "", 80)
+		if !strings.Contains(view, ansi.SetHyperlink(uri)) {
+			t.Errorf("%q has no web link: %q", body, view)
+		}
+	}
+	for _, body := range []string{"`参照。" + uri + "`", "```text\n→" + uri + "\n```", "prefix" + uri} {
+		view := app.renderCommentContent("Reviewer", body, "", 80)
+		if strings.Contains(view, ansi.SetHyperlink(uri)) {
+			t.Errorf("%q contains an unexpected web link", body)
+		}
+	}
+}
+
 func TestCommentMarkdownPreservesAuthorColors(t *testing.T) {
 	previousDark := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(previousDark) })

@@ -13,10 +13,10 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Match crit's bare @path syntax, also allowing extensionless files and
-// unescaped letters, marks and digits from any script. Only the optional
-// line and column suffix has no trailing boundary, so prose can follow it.
-var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\x60])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?: +L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?)?`)
+// A bare @path can start after whitespace, punctuation, or a symbol.
+// Paths accept extensionless names and letters, marks, and digits from any
+// script. Prose can follow the optional line and column suffix directly.
+var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\p{P}\p{S}])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?: +L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?)?`)
 
 var commentReferencePattern = regexp.MustCompile(`\bc_[a-f0-9]{6,}\b`)
 
@@ -184,6 +184,9 @@ func (m *AppModel) linkFileReferences(body string) string {
 func (m *AppModel) referenceSpans(body string) []linkSpan {
 	var spans []linkSpan
 	for _, match := range fileReferencePattern.FindAllStringSubmatchIndex(body, -1) {
+		if body[match[2]:match[3]] == "\\" {
+			continue // escaped @
+		}
 		if match[1] < len(body) && body[match[1]] == '\\' {
 			continue // incomplete escape, not a reference to the shorter prefix
 		}
@@ -209,7 +212,7 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 			continue
 		}
 		query.Set("line", strconv.Itoa(location.line))
-		start := match[4] - 1 // include @, preserve the preceding whitespace
+		start := match[4] - 1 // include @, preserve the preceding character
 		uri := url.URL{Scheme: "critty", Host: "source", RawQuery: query.Encode()}
 		spans = append(spans, linkSpan{start: start, end: match[1], uri: uri.String()})
 	}

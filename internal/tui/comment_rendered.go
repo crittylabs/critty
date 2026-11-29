@@ -2,6 +2,8 @@ package tui
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
 )
@@ -41,6 +43,9 @@ func (m *AppModel) parsedComment(body string, lexer chroma.Lexer) *commentRender
 	cached := m.renderedBodies[key]
 	if cached == nil {
 		cached = &commentRenderedBody{source: parseMarkdownWithSyntax(strings.Split(body, "\n"), nil, m.syntax, m.icons, lexer)}
+		for i := range cached.source.lines {
+			linkCommentURLsAfterPunctuation(&cached.source.lines[i])
+		}
 		if strings.Contains(body, "$") || strings.Contains(body, "mermaid") {
 			cached.refs = m.renderedRefs(body)
 		}
@@ -50,6 +55,48 @@ func (m *AppModel) parsedComment(body string, lexer chroma.Lexer) *commentRender
 		m.renderedBodies[key] = cached
 	}
 	return cached
+}
+
+// Goldmark's bare URL extension recognizes ASCII Markdown delimiters. Use
+// the same scanner at other punctuation boundaries in rendered comments.
+func linkCommentURLsAfterPunctuation(line *markdownLine) {
+	if line.codeBlock || !strings.Contains(line.source, "http") {
+		return
+	}
+	var links []linkSpan
+	for _, token := range line.tokens {
+		if token.uri != "" || token.style&markdownCode != 0 || token.syntax != 0 ||
+			token.start >= token.end || token.end > len(line.source) ||
+			token.text != line.source[token.start:token.end] {
+			continue
+		}
+		for offset := token.start; offset < token.end; {
+			next := strings.Index(line.source[offset:token.end], "http")
+			if next < 0 {
+				break
+			}
+			start := offset + next
+			offset = start + len("http")
+			preceding, _ := utf8.DecodeLastRuneInString(line.source[:start])
+			if preceding == '\\' || !(unicode.IsPunct(preceding) || unicode.IsSymbol(preceding) || unicode.IsSpace(preceding)) {
+				continue
+			}
+			tail := line.source[start:token.end]
+			if !strings.HasPrefix(tail, "https://") && !strings.HasPrefix(tail, "http://") {
+				continue
+			}
+			refs := markdownLinkRefs(tail)
+			if len(refs) == 0 || refs[0].line != 1 || refs[0].start != 0 {
+				continue
+			}
+			ref := refs[0]
+			if uri, ok := webImageURL(ref.destination); ok {
+				links = append(links, linkSpan{start: start, end: start + ref.end, uri: uri})
+				offset = start + ref.end
+			}
+		}
+	}
+	line.tokens = linkedMarkdownTokens(line.tokens, links)
 }
 
 func (m *AppModel) commentRenderedDisplay(body string, width int, show bool, suggestion ...chroma.Lexer) *markdownSource {
