@@ -196,8 +196,12 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 	if m.session != nil && m.session.CJ.RoundState.Finished {
 		return nil
 	}
-	if m.images.hidden || m.modal != noModal && !m.editorImagesActive() {
+	threadInDialog := m.hasModalResolution()
+	if m.images.hidden || m.modal != noModal && !m.editorImagesActive() && !threadInDialog {
 		return nil
+	}
+	if threadInDialog && len(m.tabs) > 0 && m.tab().state != nil {
+		m.registerDialogThreadImages()
 	}
 	if !m.images.enabled {
 		if len(m.commentImages) > 0 {
@@ -223,7 +227,8 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 			var cols, rows int
 			switch {
 			case key.renderBody == "":
-				cols, rows = img.size(min(44, key.width), 11, m.images.cell)
+				// Image placeholders include a two-column indent.
+				cols, rows = img.size(max(1, min(44, key.width-2)), 11, m.images.cell)
 			case key.renderKind == renderedMermaid:
 				maxRows := 19
 				if key.editor {
@@ -250,4 +255,27 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 		}
 	}
 	return tea.Batch(cmds...)
+}
+
+func (m *AppModel) registerDialogThreadImages() {
+	width := max(1, m.modalInnerWidth()-4)
+	register := func(body string) {
+		for _, ref := range m.commentImageRefs(body) {
+			if target, ok := m.commentImageTarget(ref.destination); ok && m.canPreviewImage(target) {
+				m.commentImageSide(commentImageKey{target: target, width: width})
+			}
+		}
+	}
+	for _, comment := range m.tab().state.Comments {
+		if comment.ID != m.editingID {
+			continue
+		}
+		register(comment.Body)
+		for _, reply := range comment.Replies {
+			if reply.ID != m.editingReplyID || m.editingReplyID == "" {
+				register(reply.Body)
+			}
+		}
+		break
+	}
 }

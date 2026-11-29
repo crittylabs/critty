@@ -5759,8 +5759,8 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 					end := c.EndAt()
 					referenceContent = m.renderContextPreview(c.Side, start, end, innerWidth-4, 0)
 				}
-				if m.modal == replyModal || m.editingReplyID != "" {
-					thread = m.layoutThread(c.Author, c.Body, c.Replies, m.editingReplyID, innerWidth-4)
+				if m.hasModalResolution() {
+					thread = m.layoutThreadWithImages(c.Author, c.Body, c.Replies, m.editingReplyID, innerWidth-4, !m.images.hidden)
 					if referenceContent != "" {
 						referenceContent = lipgloss.Wrap(referenceContent, max(1, innerWidth-4), "")
 						threadStart = strings.Count(referenceContent, "\n") + 2

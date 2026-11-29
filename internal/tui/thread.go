@@ -20,6 +20,10 @@ type threadLayout struct {
 }
 
 func (m *AppModel) layoutThread(author, body string, replies []review.Reply, editingID string, width int, suggestion ...chroma.Lexer) threadLayout {
+	return m.layoutThreadWithImages(author, body, replies, editingID, width, !m.images.hidden && m.modal == noModal, suggestion...)
+}
+
+func (m *AppModel) layoutThreadWithImages(author, body string, replies []review.Reply, editingID string, width int, showImages bool, suggestion ...chroma.Lexer) threadLayout {
 	var layout threadLayout
 	appendComment := func(author, header, body string) {
 		if len(layout.lines) > 0 {
@@ -27,7 +31,7 @@ func (m *AppModel) layoutThread(author, body string, replies []review.Reply, edi
 		}
 		layout.starts = append(layout.starts, len(layout.lines))
 		style := m.commentAuthorStyle(author)
-		content := lipgloss.Wrap(style.Bold(true).Render(header), max(1, width), "") + "\n" + m.renderCommentContent(author, body, "", width, suggestion...)
+		content := lipgloss.Wrap(style.Bold(true).Render(header), max(1, width), "") + "\n" + m.renderMarkdownWithReferences(author, body, "", width, showImages, suggestion...)
 		layout.lines = append(layout.lines, strings.Split(content, "\n")...)
 	}
 	name := author

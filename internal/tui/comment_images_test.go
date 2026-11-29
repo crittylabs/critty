@@ -155,3 +155,43 @@ func TestCommentImageColorsAndModal(t *testing.T) {
 		t.Fatal("comment image visible beneath modal")
 	}
 }
+
+func TestReplyDialogPreviewsThreadImages(t *testing.T) {
+	app := setupAppWithDoc(t, "source\n")
+	app.images.enabled = true
+	app.width, app.height = 120, 48
+	app.recalculateLayout()
+	app.tab().state.Comments = []review.Comment{{
+		ID: "c_123456", StartLine: 1, Author: "Reviewer", Body: "![parent](parent.png)",
+		Replies: []review.Reply{{ID: "rp_1", Author: "Reviewer", Body: "![earlier](earlier.png)"}},
+	}}
+	app.openCommentThread("c_123456")
+	if app.modal != replyModal {
+		t.Fatal("reply editor did not open")
+	}
+	app.prepareCommentImages()
+	width := app.modalInnerWidth() - 4
+	for i, path := range []string{"parent.png", "earlier.png"} {
+		target, ok := app.commentImageTarget(path)
+		if !ok {
+			t.Fatalf("could not resolve %s", path)
+		}
+		side := app.commentImages[commentImageKey{target: target, width: width}]
+		if side == nil || !side.attempted {
+			t.Fatalf("%s was not scheduled at dialog width", path)
+		}
+		side.image = &inlineImage{id: 0x123456 + i, width: 8, height: 4, columns: 4, rows: 2, ready: true}
+	}
+	app.modalReferenceOffset = 0
+	for _, path := range []string{"parent.png", "earlier.png"} {
+		target, _ := app.commentImageTarget(path)
+		_, images := linkCells(app.View().Content, target.uri())
+		if len(images) == 0 {
+			t.Fatalf("%s has no inline image in the reply dialog", path)
+		}
+	}
+	app.images.hidden = true
+	if strings.ContainsRune(app.View().Content, kitty.Placeholder) {
+		t.Fatal("reply dialog showed an image with previews turned off")
+	}
+}
