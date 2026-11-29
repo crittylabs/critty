@@ -2,11 +2,14 @@ package cli
 
 import (
 	"fmt"
-	"github.com/crittylabs/critty/v2/internal/config"
+
 	"github.com/spf13/cobra"
+
+	"github.com/crittylabs/critty/v2/internal/config"
 )
 
-var tuiSession string
+var tuiSession, tuiFocusFile string
+var tuiFocusLine, tuiFocusColumn int
 
 var tuiCmd = &cobra.Command{
 	Use:    "_tui --session <id>",
@@ -25,7 +28,12 @@ var tuiCmd = &cobra.Command{
 		if mode.source != nil && mode.source.Scope != "range" && mode.expectedBranch != "" && mode.expectedBranch != sess.Meta.Branch {
 			return fmt.Errorf("review branch changed during launch; resume again")
 		}
-		if err := resolveFocus(mode); err != nil {
+		if tuiFocusFile != "" {
+			err = resolveFocusLocation(mode, tuiFocusFile, tuiFocusLine, tuiFocusColumn)
+		} else {
+			err = resolveFocus(mode)
+		}
+		if err != nil {
 			return err
 		}
 		_, err = runTUISession(cfg, sess, mode, true)
@@ -37,5 +45,8 @@ func init() {
 	rootCmd.AddCommand(tuiCmd)
 	addFocusFlag(tuiCmd)
 	addWatchFlag(tuiCmd)
+	tuiCmd.Flags().StringVar(&tuiFocusFile, "focus-file", "", "initial file path")
+	tuiCmd.Flags().IntVar(&tuiFocusLine, "focus-line", 0, "initial source line")
+	tuiCmd.Flags().IntVar(&tuiFocusColumn, "focus-column", 0, "initial source column")
 	tuiCmd.Flags().StringVar(&tuiSession, "session", "", "saved review session")
 }

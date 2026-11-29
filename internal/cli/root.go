@@ -30,8 +30,8 @@ var rootCmd = &cobra.Command{
 		"It provides an interactive TUI for humans and scriptable CLI commands for agents.\n\n" +
 		"Run `critty` to review the current git changes, `critty --staged` to review only the index, " +
 		"`critty <file>` to view a document without saving, `critty review <file>` to review it, " +
-		"or `critty sessions resume <id>` to resume a saved review.  Use `critty view` for a read-only view in the current terminal without saving a session.",
-	Args:              cobra.MaximumNArgs(1),
+		"or `critty sessions resume <id>` to resume a saved review.  Use `critty view` for a read-only view in the current terminal without saving a session.\n\n" + documentPositionHelp,
+	Args:              validateReviewInputArgs,
 	ValidArgsFunction: completeRootFiles,
 	SilenceUsage:      true,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -50,6 +50,9 @@ var rootCmd = &cobra.Command{
 
 func completeRootFiles(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	if len(args) > 0 {
+		if len(args) == 1 && plusDocumentPosition(args[0]) {
+			return nil, cobra.ShellCompDirectiveDefault
+		}
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	// When no command matches, let the shell handle paths, quoting, and directories.

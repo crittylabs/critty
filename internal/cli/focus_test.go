@@ -3,6 +3,8 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,12 +72,15 @@ func TestResolveFocusPatchAndCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		args, err := shellwords.Parse(command)
-		if err != nil || args[len(args)-2] != "--focus" {
-			t.Fatalf("command = %q, error = %v", command, err)
+		want := []string{"--focus-file", mode.focusPath}
+		if mode.focusLine > 0 {
+			want = append(want, "--focus-line", strconv.Itoa(mode.focusLine))
 		}
-		path, line, column, err := parseFocus(args[len(args)-1])
-		if err != nil || path != mode.focusPath || line != mode.focusLine || column != mode.focusColumn || (focus == "./a.txt:10:2" && column != 2) {
-			t.Fatalf("forwarded focus = %q, %d, %d, %v", path, line, column, err)
+		if focus == "./a.txt:10:2" {
+			want = append(want, "--focus-column", "2")
+		}
+		if err != nil || len(args) < len(want) || !slices.Equal(args[len(args)-len(want):], want) {
+			t.Fatalf("command = %q, want suffix %q, error = %v", command, want, err)
 		}
 	}
 }
@@ -100,28 +105,72 @@ func TestResolveFocusPlan(t *testing.T) {
 
 func TestDocumentLineArgument(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("notes.md", []byte("one\ntwo\nthree"), 0o600); err != nil {
-		t.Fatal(err)
+	for _, path := range []string{"notes.md", "notes.md:2", "+notes.md"} {
+		if err := os.WriteFile(path, []byte("one\ntwo\nthree"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	originalFocus := reviewFocus
 	t.Cleanup(func() { reviewFocus = originalFocus })
-	for _, arg := range []string{"notes.md:2:2", "notes.md:0", "notes.md:-1", "notes.md:4"} {
-		mode, err := resolveReviewMode([]string{arg})
-		if arg != "notes.md:2:2" {
-			if err == nil {
-				t.Fatalf("accepted invalid line: %s", arg)
+	for _, tc := range []struct {
+		args         []string
+		path         string
+		line, column int
+	}{
+		{args: []string{"notes.md:2:2"}, path: "notes.md", line: 2, column: 2},
+		{args: []string{"notes.md:2"}, path: "notes.md:2"},
+		{args: []string{"+2", "notes.md"}, path: "notes.md", line: 2},
+		{args: []string{"notes.md", "+2:2"}, path: "notes.md", line: 2, column: 2},
+		{args: []string{"+2", "notes.md:2"}, path: "notes.md:2", line: 2},
+		{args: []string{"notes.md:2", "+2:2"}, path: "notes.md:2", line: 2, column: 2},
+		{args: []string{"+2:2", "+notes.md"}, path: "+notes.md", line: 2, column: 2},
+		{args: []string{"notes.md:0"}},
+		{args: []string{"notes.md:-1"}},
+		{args: []string{"notes.md:4"}},
+		{args: []string{"+0", "notes.md"}},
+		{args: []string{"notes.md", "+2:0"}},
+		{args: []string{"notes.md", "+2:"}},
+		{args: []string{"notes.md", "+2:4:5"}},
+		{args: []string{"+2", "+3"}},
+		{args: []string{"notes.md", "other.md"}},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			mode, err := resolveReviewMode(tc.args)
+			if tc.path == "" {
+				if err == nil {
+					t.Fatalf("accepted invalid arguments: %v", tc.args)
+				}
+				return
 			}
-			continue
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		if mode.docPath != "notes.md" || mode.focusPath != "notes.md" || mode.focusLine != 2 || mode.focusColumn != 2 {
-			t.Fatalf("document mode = %+v", mode)
-		}
-		reviewFocus = "notes.md:3"
-		if err := resolveFocus(mode); err != nil || mode.focusLine != 3 || mode.focusColumn != 0 {
-			t.Fatalf("explicit focus did not override document line: %+v, %v", mode, err)
-		}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode.docPath != tc.path || mode.focusLine != tc.line || mode.focusColumn != tc.column ||
+				(tc.line > 0 && mode.focusPath != tc.path) {
+				t.Fatalf("document mode = %+v", mode)
+			}
+		})
+	}
+
+	if _, err := resolveReviewMode([]string{"notes.md:3", "+2"}); err == nil || err.Error() != "file not found: notes.md:3" {
+		t.Fatalf("missing literal file error = %v", err)
+	}
+
+	mode, err := resolveReviewMode([]string{"notes.md", "+2:2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewFocus = "notes.md:3"
+	if err := resolveFocus(mode); err != nil || mode.focusLine != 3 || mode.focusColumn != 0 {
+		t.Fatalf("explicit focus did not override document position: %+v, %v", mode, err)
+	}
+
+	mode, err = resolveReviewMode([]string{"notes.md:2", "+2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewFocus = "notes.md:2"
+	if err := resolveFocus(mode); err != nil || mode.focusPath != reviewFocus || mode.focusLine != 0 {
+		t.Fatalf("explicit focus lost the exact reviewed path: %+v, %v", mode, err)
 	}
 }

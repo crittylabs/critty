@@ -37,11 +37,12 @@ func TestRootShellCompletion(t *testing.T) {
 		{"directory contents", []string{"review-docs/"}, nil, cobra.ShellCompDirectiveDefault},
 		{"hidden file prefix", []string{".h"}, nil, cobra.ShellCompDirectiveDefault},
 		{"home directory", []string{"~/"}, nil, cobra.ShellCompDirectiveDefault},
+		{"file after position", []string{"+23:5", "aaa"}, nil, cobra.ShellCompDirectiveDefault},
 		{"argument already given", []string{"aaa.md", ""}, nil, cobra.ShellCompDirectiveNoFileComp},
 		{"flag", []string{"--sam"}, []string{"--sample"}, cobra.ShellCompDirectiveNoFileComp},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := &cobra.Command{Use: "critty", Args: cobra.MaximumNArgs(1), Run: func(*cobra.Command, []string) {}, ValidArgsFunction: rootCmd.ValidArgsFunction}
+			cmd := &cobra.Command{Use: "critty", Args: rootCmd.Args, Run: func(*cobra.Command, []string) {}, ValidArgsFunction: rootCmd.ValidArgsFunction}
 			cmd.AddCommand(&cobra.Command{Use: "review", Short: "review command", Run: func(*cobra.Command, []string) {}})
 			cmd.AddCommand(&cobra.Command{Use: "view", Run: func(*cobra.Command, []string) {}})
 			cmd.Flags().Bool("sample", false, "sample flag")
@@ -87,6 +88,7 @@ func TestTransientCommandSelection(t *testing.T) {
 	}{
 		{"bare Git review", rootCmd, nil, "", false, false},
 		{"implicit document view", rootCmd, []string{"notes.md:3"}, "", false, true},
+		{"implicit view with position", rootCmd, []string{"+3:2", "notes.md"}, "", false, true},
 		{"explicit document review", reviewCmd, []string{"notes.md"}, "", false, false},
 		{"legacy document resume", rootCmd, []string{"notes.md"}, "session", false, false},
 		{"explicit view", viewCmd, nil, "", false, true},

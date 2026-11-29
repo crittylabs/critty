@@ -66,7 +66,7 @@ With no file argument, reviews the current git changes (multi-file mode).
 Git reviews apply diff.<driver>.textconv only for driver names or glob patterns
 enabled in Critty's textconv_drivers setting.  Review lines then refer to the
 converted UTF-8 text.
-With a file argument, reviews that document.
+With a file argument, reviews that document.  ` + documentPositionHelp + `
 With --diff[=FILE], reads a Git unified diff from a file or stdin (-), without
 requiring a repository.  A file argument after --diff is also accepted.
 With --null, reviews only attachments without requiring a repository.
@@ -79,7 +79,7 @@ change the order or select another launcher, such as mux or
 custom:EXECUTABLE; see its flag help for the full list. This command blocks
 until the reviewer approves or finishes with comments, printing the
 resulting agent prompt on stdout and "approved: true|false" on stderr.`,
-	Args: cobra.MaximumNArgs(1),
+	Args: validateReviewInputArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runReview(args)
 	},
@@ -336,7 +336,7 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 		}
 		input := reviewDiff
 		if len(args) > 0 {
-			if input != "-" {
+			if input != "-" || len(args) > 1 {
 				return nil, fmt.Errorf("--diff accepts only one input file")
 			}
 			input = args[0]
@@ -350,8 +350,8 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 	if (reviewStaged || reviewUnstaged || reviewScope != "") && len(args) > 0 {
 		return nil, fmt.Errorf("--scope, --staged, and --unstaged are only valid for code review")
 	}
-	if len(args) == 1 && !reviewCode {
-		filePath, line, column, err := parseFocus(args[0])
+	if len(args) > 0 && !reviewCode {
+		filePath, line, column, err := documentFocus(args)
 		if err != nil {
 			return nil, err
 		}
@@ -565,14 +565,13 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		command += " --watch"
 	}
 	if mode.focusPath != "" {
-		focus := mode.focusPath
+		command += " --focus-file " + shellEscape(mode.focusPath)
 		if mode.focusLine > 0 {
-			focus += ":" + strconv.Itoa(mode.focusLine)
-			if mode.focusColumn > 0 {
-				focus += ":" + strconv.Itoa(mode.focusColumn)
-			}
+			command += " --focus-line " + strconv.Itoa(mode.focusLine)
 		}
-		command += " --focus " + shellEscape(focus)
+		if mode.focusColumn > 0 {
+			command += " --focus-column " + strconv.Itoa(mode.focusColumn)
+		}
 	}
 	return command, nil
 }

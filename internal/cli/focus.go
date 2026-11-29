@@ -15,6 +15,8 @@ import (
 
 var reviewFocus string
 
+const documentPositionHelp = "Use +LINE[:COLUMN] before or after a document path to open at a position."
+
 func addFocusFlag(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&reviewFocus, "focus", "", "focus a reviewed file at an optional line and column: PATH[:LINE[:COLUMN]]")
 }
@@ -50,14 +52,70 @@ func splitFocusSuffix(value string) (path, number string) {
 	return value, ""
 }
 
+func plusDocumentPosition(arg string) bool {
+	position, ok := strings.CutPrefix(arg, "+")
+	return ok && position != "" && strings.Trim(position, "0123456789:") == ""
+}
+
+func validateReviewInputArgs(cmd *cobra.Command, args []string) error {
+	if len(args) != 2 || reviewDiff != "" || reviewCode || rootSession != "" {
+		return cobra.MaximumNArgs(1)(cmd, args)
+	}
+	_, _, _, err := documentFocus(args)
+	return err
+}
+
+func documentFocus(args []string) (path string, line, column int, err error) {
+	switch len(args) {
+	case 1:
+		if info, err := os.Stat(args[0]); err == nil && !info.IsDir() {
+			return args[0], 0, 0, nil
+		}
+		return parseFocus(args[0])
+	case 2:
+		first, second := plusDocumentPosition(args[0]), plusDocumentPosition(args[1])
+		if first != second {
+			path, position := args[0], args[1]
+			if first {
+				path, position = position, path
+			}
+			if path == "" {
+				return "", 0, 0, fmt.Errorf("file path required")
+			}
+			lineText, columnText, hasColumn := strings.Cut(position[1:], ":")
+			line, err = strconv.Atoi(lineText)
+			if err != nil || line < 1 {
+				return "", 0, 0, fmt.Errorf("line number must be positive")
+			}
+			if hasColumn {
+				column, err = strconv.Atoi(columnText)
+				if err != nil || column < 1 {
+					return "", 0, 0, fmt.Errorf("column number must be positive")
+				}
+			}
+			return path, line, column, nil
+		}
+	}
+	return "", 0, 0, fmt.Errorf("expected one file and an optional +LINE[:COLUMN]")
+}
+
 func resolveFocus(mode *reviewMode) error {
 	if reviewFocus == "" {
 		return nil
+	}
+	if _, suffix := splitFocusSuffix(reviewFocus); suffix != "" {
+		if err := resolveFocusLocation(mode, reviewFocus, 0, 0); err == nil {
+			return nil
+		}
 	}
 	path, line, column, err := parseFocus(reviewFocus)
 	if err != nil {
 		return err
 	}
+	return resolveFocusLocation(mode, path, line, column)
+}
+
+func resolveFocusLocation(mode *reviewMode, path string, line, column int) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
