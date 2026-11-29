@@ -25,7 +25,7 @@ While a review waits for you, Critty tells the terminal it needs your input thro
 
 Work through a questionnaire: check related items together, write answers, choose paths, and arrange priorities in a hierarchy.  Check the **Answers** list before sending your choices back to the agent.
 
-https://github.com/user-attachments/assets/8c70e243-0238-4fb7-ae78-1e468393a4e3
+https://github.com/user-attachments/assets/6f1ddb6a-b8a9-4118-a447-cec6f7d2ca6e
 
 For example:
 
@@ -440,7 +440,7 @@ https://github.com/user-attachments/assets/7145a638-fce5-4534-bd5f-b628647d852f
 
 ### Inspecting an attached image in the lightbox
 
-![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/195ea1cf-282d-4913-929f-6e183a3630d0 "Captured with v2.4.0")
+![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/98c8af2a-5e83-4127-9027-2f6312c30a5b "Captured with v2.4.1")
 
 ### Reviewing an image replacement
 
@@ -448,25 +448,25 @@ https://github.com/user-attachments/assets/7145a638-fce5-4534-bd5f-b628647d852f
 
 ### Attached checklist with an inline image
 
-![Attached review checklist with required confirmations, clickable checkboxes, and an inline image](https://github.com/user-attachments/assets/6c1f3c7a-aa10-4123-a051-510956eb5cfa "Captured with v2.4.0")
+![Attached review checklist with required confirmations, clickable checkboxes, and an inline image](https://github.com/user-attachments/assets/d0e19db9-00ae-4a47-9c0d-d3d65d6ffde3 "Captured with v2.4.1")
 
 ### Answering a questionnaire with form widgets
 
 See the [questionnaire walkthrough above](#critty) for select-all controls, written answers, path completion, rankings, and the Answers list.
 
-![A release questionnaire in Critty with a mixed select-all control, checked and required items, a choice with a note, a text answer, and a reordered ranking](https://github.com/user-attachments/assets/cd0cd8ce-f72a-4284-b816-b564896fd171 "Captured with v2.4.0")
+![A release questionnaire in Critty with a mixed select-all control, checked and required items, a choice with a note, a text answer, and a reordered ranking](https://github.com/user-attachments/assets/648ea9ec-0d50-4fdd-a6c1-55ffbfeafc59 "Captured with v2.4.1")
 
 ### Review progress and pending items
 
-![Actionable counters, tab markers, and a thread on an attached checklist in Ghostty](https://github.com/user-attachments/assets/73adc1bd-a57c-40b6-9aa9-f1ebdaca4150 "Captured with v2.4.0")
+![Actionable counters, tab markers, and a thread on an attached checklist in Ghostty](https://github.com/user-attachments/assets/ba4229be-8261-48ed-81f0-abc27f5fb329 "Captured with v2.4.1")
 
 ### Approval checks for unfinished items
 
-![Approval dialog warning about unresolved threads and unanswered required and optional items](https://github.com/user-attachments/assets/dcda995b-94e1-42f3-9031-a7d44ec86c6f "Captured with v2.4.0")
+![Approval dialog warning about unresolved threads and unanswered required and optional items](https://github.com/user-attachments/assets/dc19213c-5c22-4890-baac-2a9197f19fd0 "Captured with v2.4.1")
 
 ### Incremental search
 
-![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/76b280e2-d42b-4609-9b44-f204f7e9e05a "Captured with v2.4.0")
+![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/e0485cde-ec77-4460-9a65-9dbc76bc2cb3 "Captured with v2.4.1")
 
 ## Contributing
 

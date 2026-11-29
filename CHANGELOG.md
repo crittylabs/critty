@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.4.1
+
 ### Changed
 
 - Markdown tables use spare pane width for long columns, so descriptions wrap less in wide terminals.  Short columns keep their natural widths.
