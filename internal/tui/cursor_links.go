@@ -20,6 +20,8 @@ import (
 
 var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser))
 
+type linkOpenErrorMsg string
+
 // markdownLinkRefs uses the Markdown and HTML parsers to exclude code and
 // resolve links and plain web URLs.  Images are collected separately.
 func markdownLinkRefs(source string) []markdownImageRef {
@@ -324,8 +326,7 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if !regularFile(path) {
-			m.locationError = "File does not exist on disk."
-			return nil, true
+			return m.reportLocationError("File does not exist on disk."), true
 		}
 		m.locationError = ""
 		return m.openUnreviewedLink(destination, path), true
@@ -341,12 +342,12 @@ func (m *AppModel) openUnreviewedLink(destination, path string) tea.Cmd {
 	return func() tea.Msg {
 		file, err := os.Open(path)
 		if err != nil {
-			return externalOpenMsg{"Cannot open " + destination + ": " + err.Error()}
+			return linkOpenErrorMsg("Cannot open " + destination + ": " + err.Error())
 		}
 		defer func() { _ = file.Close() }()
 		data, err := io.ReadAll(io.LimitReader(file, maxShebangLineBytes+1))
 		if err != nil {
-			return externalOpenMsg{"Cannot read " + destination + ": " + err.Error()}
+			return linkOpenErrorMsg("Cannot read " + destination + ": " + err.Error())
 		}
 		cmd := external
 		if lexer := tab.codeLexer(string(data)); markdownPath(path) ||
@@ -368,14 +369,14 @@ func (m AppModel) openLink(destination string, editor bool) tea.Cmd {
 	}
 	return func() tea.Msg {
 		if remoteSession() {
-			return externalOpenMsg{"Not opened: this session runs over SSH"}
+			return linkOpenErrorMsg("Not opened: this session runs over SSH")
 		}
 		opener := externalOpener()
 		if opener == "" {
-			return externalOpenMsg{"Opening links is not supported on this platform"}
+			return linkOpenErrorMsg("Opening links is not supported on this platform.")
 		}
 		if err := startOpener(opener, arg); err != nil {
-			return externalOpenMsg{"Cannot open " + destination + ": " + err.Error()}
+			return linkOpenErrorMsg("Cannot open " + destination + ": " + err.Error())
 		}
 		return externalOpenMsg{"Opened " + destination}
 	}

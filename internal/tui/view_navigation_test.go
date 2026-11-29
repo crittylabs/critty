@@ -227,8 +227,8 @@ func TestViewNavigationFailuresAndExternalLinks(t *testing.T) {
 	app := newViewNavigationApp(t, "# Start\n")
 	start := app.tab().path
 	for _, link := range []string{"missing.md", "#missing"} {
-		followViewTestLink(t, &app, link)
-		if app.tab().path != start || app.locationError == "" || len(app.browsing.back) != 0 {
+		_, handled := app.followLink(link)
+		if !handled || app.tab().path != start || app.locationError == "" || len(app.browsing.back) != 0 {
 			t.Fatal("failed navigation changed the document or history")
 		}
 	}

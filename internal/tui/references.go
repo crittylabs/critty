@@ -354,5 +354,8 @@ func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
 	if cmd, ok := m.openImageLink(uri); ok {
 		return cmd, true
 	}
-	return m.followLink(uri)
+	if cmd, ok := m.followLink(uri); ok || uri == "" {
+		return cmd, ok
+	}
+	return m.reportLocationError("Cannot open link: unsupported or invalid destination."), true
 }

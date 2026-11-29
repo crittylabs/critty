@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -192,14 +193,59 @@ func TestOpenLinksRespectsRemoteAndSchemes(t *testing.T) {
 	opened := stubOpener(t, true)
 	app := setupAppWithDoc(t, "[site](https://example.org)\n")
 	app = pressKey(app, 'j')
-	_, cmd := updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
-	if status := openStatus(cmd); !strings.HasPrefix(status, "Not opened:") || len(*opened) != 0 {
-		t.Fatalf("remote open: %q %v", status, *opened)
+	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	app, cmd = updateApp(app, cmd())
+	if !strings.HasPrefix(app.locationError, "Not opened:") || len(*opened) != 0 || !slices.Contains(rawMessages(cmd), "\a") {
+		t.Fatalf("remote open: %q %v", app.locationError, *opened)
 	}
 	for _, destination := range []string{"javascript:alert(1)", "file:///etc/passwd", "//example.org/a", "#anchor"} {
 		if arg, ok := app.linkArgument(destination, false); ok {
 			t.Fatalf("accepted %q as %q", destination, arg)
 		}
+	}
+}
+
+func TestBrokenMarkdownLinkFeedback(t *testing.T) {
+	for _, tt := range []struct {
+		name, destination, reason string
+		readOnly                  bool
+	}{
+		{name: "missing file", destination: "missing.md", reason: "File does not exist on disk."},
+		{name: "unsupported scheme", destination: "custom:page", reason: "unsupported or invalid destination"},
+		{name: "missing heading in view", destination: "#missing", reason: "Heading not found: missing", readOnly: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			body := "[Link](" + tt.destination + ")\n"
+			var app AppModel
+			if tt.readOnly {
+				app = newViewNavigationApp(t, body)
+			} else {
+				app = setupAppWithDoc(t, body)
+				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			}
+			app.tab().cursorLine = 1
+			app.rebuildContent()
+			cells, _ := linkCells(app.contentViewport.GetContent(), tt.destination)
+			if len(cells) == 0 {
+				t.Fatal("link has no clickable cells")
+			}
+			left, top, _, _ := app.contentBounds()
+			for _, mouse := range []bool{false, true} {
+				var model AppModel
+				var cmd tea.Cmd
+				if mouse {
+					point := tea.Mouse{X: left + cells[0].X, Y: top + cells[0].Y, Button: tea.MouseLeft}
+					pressed, pressCmd := updateApp(app, tea.MouseClickMsg(point))
+					model, cmd = updateApp(pressed, tea.MouseReleaseMsg(point))
+					cmd = tea.Batch(pressCmd, cmd)
+				} else {
+					model, cmd = pressKeyCmd(app, 'o')
+				}
+				if !strings.Contains(model.View().Content, tt.reason) || !slices.Contains(rawMessages(cmd), "\a") {
+					t.Fatalf("mouse=%v: location error = %q, want %q and BEL", mouse, model.locationError, tt.reason)
+				}
+			}
+		})
 	}
 }
 

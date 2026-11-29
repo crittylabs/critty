@@ -159,10 +159,7 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 		} else if target, ok := imageLink(uri); ok {
 			destination.destination = target.label()
 			add(destination)
-		} else if _, ok := webImageURL(uri); ok {
-			destination.destination = uri
-			add(destination)
-		} else if _, ok := m.localLinkPath(uri, false); ok || m.readOnly && strings.HasPrefix(uri, "#") {
+		} else if uri != "" {
 			destination.destination = uri
 			add(destination)
 		}

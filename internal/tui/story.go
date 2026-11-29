@@ -201,7 +201,7 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 		if m.focusSource(location) {
 			return nil
 		}
-		return m.flashNotice("Story reference is outside the current review")
+		return m.reportLocationError("Story reference is outside the current review.")
 	}
 	if u, err := url.Parse(uri); err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" && !filepath.IsAbs(u.Path) {
 		u.Path = filepath.Join(filepath.Dir(m.sourcePath(m.story.document.Source)), u.Path)

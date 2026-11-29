@@ -906,6 +906,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case externalOpenMsg:
 		m.locationError = msg.status
 		return m, nil
+	case linkOpenErrorMsg:
+		return m, m.reportLocationError(string(msg))
 	case watchReadyMsg:
 		if msg.epoch != m.reload.epoch || !m.reload.watch {
 			if msg.watcher != nil {
@@ -1075,14 +1077,13 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sourceEditorReadyMsg:
 		if msg.err != nil {
-			m.locationError = msg.err.Error()
-			return m, nil
+			return m, m.reportLocationError(msg.err.Error())
 		}
 		return m, tea.ExecProcess(msg.cmd, func(err error) tea.Msg { return sourceEditorFinishedMsg{err: err} })
 
 	case sourceEditorFinishedMsg:
 		if msg.err != nil {
-			m.locationError = fmt.Sprintf("running $EDITOR: %v", msg.err)
+			return m, m.reportLocationError(fmt.Sprintf("running $EDITOR: %v", msg.err))
 		}
 		return m, nil
 

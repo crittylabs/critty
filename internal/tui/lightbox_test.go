@@ -59,6 +59,8 @@ func openStatus(cmd tea.Cmd) string {
 	switch msg := cmd().(type) {
 	case externalOpenMsg:
 		return msg.status
+	case linkOpenErrorMsg:
+		return string(msg)
 	case tea.BatchMsg:
 		for _, sub := range msg {
 			if status := openStatus(sub); status != "" {

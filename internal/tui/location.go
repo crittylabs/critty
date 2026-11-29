@@ -87,6 +87,11 @@ func regularFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+func (m *AppModel) reportLocationError(reason string) tea.Cmd {
+	m.locationError = headerLabel(reason)
+	return tea.Raw("\a")
+}
+
 func (m *AppModel) openSourceEditor(location sourceLocation) tea.Cmd {
 	if m.readOnly {
 		m.locationError = "View: editing is disabled"
@@ -123,11 +128,9 @@ func (m *AppModel) navigateSource(location sourceLocation) tea.Cmd {
 		m.pendingLocation = location
 		m.modal, m.modalFocus = openSourceModal, 1
 		m.locationError = ""
-	} else {
-		m.locationError = "File does not exist on disk."
-		return tea.Raw("\a")
+		return nil
 	}
-	return nil
+	return m.reportLocationError("File does not exist on disk.")
 }
 
 func (m *AppModel) focusSource(location sourceLocation) bool {
@@ -275,10 +278,16 @@ func (m *AppModel) handleLocationModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd
 func (m *AppModel) confirmSourceEditor() tea.Cmd {
 	external := m.modal == openExternalModal
 	m.modal = noModal
+	var cmd tea.Cmd
 	if external {
-		return m.openLink(m.pendingLocation.path, false)
+		cmd = m.openLink(m.pendingLocation.path, false)
+	} else {
+		cmd = m.openSourceEditor(m.pendingLocation)
 	}
-	return m.openSourceEditor(m.pendingLocation)
+	if cmd == nil {
+		return m.reportLocationError("File does not exist on disk.")
+	}
+	return cmd
 }
 
 func (m AppModel) locationModalContent(width int) (string, []modalMouseRegion) {

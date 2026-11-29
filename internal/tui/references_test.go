@@ -19,7 +19,7 @@ import (
 func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	t.Chdir(t.TempDir())
 	story := review.AttachedDocument{ID: "a_story", Name: "story.md", Source: "/missing/story.md", Story: true,
-		Content: "# Routing\n\n- @target.md L2:2\n- @target.md L3:2-4\n"}
+		Content: "# Routing\n\n- @target.md L2:2\n- @target.md L3:2-4\n- [Outside](@target.md#L10)\n"}
 	app := NewApp("target.md", AppConfig{MathRaTeX: "off", Documents: []review.AttachedDocument{story}})
 	for i := range app.tabs {
 		tab := &app.tabs[i]
@@ -33,7 +33,7 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	app.width, app.height = 80, 24
 	app.recalculateLayout()
 	app.rebuildContent()
-	if app.sidebarView != storyView || len(app.story.refs) != 2 || app.tab().path != "target.md" {
+	if app.sidebarView != storyView || len(app.story.refs) != 3 || app.tab().path != "target.md" {
 		t.Fatalf("initial view = %v, refs = %+v, file = %s", app.sidebarView, app.story.refs, app.tab().path)
 	}
 	for _, tc := range []struct {
@@ -74,6 +74,18 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	}
 	if app.tab().cursorLine != 2 || app.sidebarView != storyView || app.focused != contentPane {
 		t.Fatal("click did not focus the referenced line beside the story")
+	}
+	cells, _ = linkCells(app.story.viewport.View(), "@target.md#L10")
+	if len(cells) == 0 {
+		t.Fatal("Story lost the out-of-range link")
+	}
+	point = cells[0]
+	x, y := left+paneHorizontalPadding+point.X, top+point.Y
+	app = pressMouse(app, x, y)
+	app, cmd := updateApp(app, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if !strings.Contains(app.View().Content, "Story reference is outside the current review.") ||
+		!slices.Contains(rawMessages(cmd), "\a") || app.tab().cursorLine != 2 {
+		t.Fatalf("out-of-range Story link: line=%d error=%q", app.tab().cursorLine, app.locationError)
 	}
 }
 

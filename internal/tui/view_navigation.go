@@ -95,8 +95,7 @@ func (m *AppModel) followViewLink(destination string) (tea.Cmd, bool) {
 		if m.sourcePath(tab.path) == path || tab.attachment != nil && m.sourcePath(tab.attachment.Source) == path {
 			line, ok := viewFragmentLine(tab, u.Fragment)
 			if !ok {
-				m.locationError = "Heading not found: " + u.Fragment
-				return nil, true
+				return m.reportLocationError("Heading not found: " + u.Fragment), true
 			}
 			origin := m.currentViewVisit()
 			m.activateTab(i)
@@ -113,8 +112,7 @@ func (m *AppModel) followViewLink(destination string) (tea.Cmd, bool) {
 		}
 	}
 	if !regularFile(path) {
-		m.locationError = "File does not exist on disk."
-		return nil, true
+		return m.reportLocationError("File does not exist on disk."), true
 	}
 	return m.loadViewLink(path, u.Fragment, false), true
 }
@@ -144,6 +142,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.reload.busy = false
 	}
 	if msg.err != nil {
+		if !msg.reload {
+			return m.reportLocationError("Cannot open file: " + msg.err.Error())
+		}
 		m.locationError = "Cannot open file: " + msg.err.Error()
 		return nil
 	}
@@ -159,8 +160,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	line, ok := viewFragmentLine(&tab, msg.fragment)
 	if !ok {
-		m.locationError = "Heading not found: " + msg.fragment
-		return nil
+		return m.reportLocationError("Heading not found: " + msg.fragment)
 	}
 	origin := m.currentViewVisit()
 	if !msg.reload {
