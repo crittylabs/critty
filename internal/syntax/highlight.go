@@ -4,14 +4,14 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
+	"github.com/alecthomas/chroma/v3/lexers"
 )
 
 // NewHighlighter reuses the selected lexer.  Each call independently
 // tokenises content and returns lines with ANSI styling.  Observers receive
-// every token of the pass, including errors before restyling and the final EOF.
+// every token of the pass, including errors before restyling.
 // The caller must supply a non-nil style.
 //
 // On tokenisation/formatting failure or a line-count mismatch, the result is
@@ -28,26 +28,29 @@ func NewHighlighter(lexer chroma.Lexer, style *chroma.Style, observers ...func(c
 
 	// Chroma's default options turn a lone CR into a newline, which would
 	// shift every later line against the document's line numbers.
-	options := &chroma.TokeniseOptions{State: "root", EnsureLF: false}
+	keepLineEndings := chroma.WithEnsureLF(false)
 
 	return func(content string) []string {
 		raw := strings.Split(content, "\n")
-		iterator, err := lexer.Tokenise(options, content)
+		iterator, err := lexer.Tokenise(content, keepLineEndings)
 		if err != nil {
 			return raw
 		}
 
 		// Lexer failures can flag valid constructs, such as TOML multiline
 		// strings.  Render them as text rather than syntax diagnostics.
-		readable := func() chroma.Token {
-			token := iterator()
-			for _, observe := range observers {
-				observe(token)
+		readable := func(yield func(chroma.Token) bool) {
+			for token := range iterator {
+				for _, observe := range observers {
+					observe(token)
+				}
+				if token.Type == chroma.Error {
+					token.Type = chroma.Text
+				}
+				if !yield(token) {
+					return
+				}
 			}
-			if token.Type == chroma.Error {
-				token.Type = chroma.Text
-			}
-			return token
 		}
 		var buf bytes.Buffer
 		if err := formatter.Format(&buf, style, readable); err != nil {

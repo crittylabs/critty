@@ -1,17 +1,34 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/v2/text"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 	"github.com/crittylabs/critty/v2/internal/syntax"
 )
+
+func TestMarkdownKeepsOriginalTokensOnLexerFailure(t *testing.T) {
+	const source = "value"
+	doc := parseMarkdownSource([]string{source}, nil)
+	before := slices.Clone(doc.lines[0].tokens)
+	projection := projectMarkdownSegments([]byte(source), []text.Segment{{Stop: len(source)}})
+	doc.highlightSyntaxSegments(projection, 0, func(yield func(chroma.Token) bool) {
+		if yield(chroma.Token{Type: chroma.Keyword, Value: source}) {
+			panic("lexer timeout")
+		}
+	}, 0)
+	if !slices.Equal(doc.lines[0].tokens, before) {
+		t.Fatalf("failed lexer changed tokens: %+v", doc.lines[0].tokens)
+	}
+}
 
 func TestMarkdownCodeBlocks(t *testing.T) {
 	for _, tt := range []struct {

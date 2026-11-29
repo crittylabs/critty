@@ -2,12 +2,11 @@ package tui
 
 import (
 	"image/color"
-	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/yuin/goldmark/v2/ast"
 	"golang.org/x/net/html"
 )
@@ -58,24 +57,28 @@ func markdownHTMLTokens(source string) []chroma.Token {
 }
 
 func markdownTagTokens(raw string) []chroma.Token {
-	iterator, err := lexers.Get("html").Tokenise(&chroma.TokeniseOptions{State: "root", EnsureLF: false}, raw)
+	iterator, err := lexers.Get("html").Tokenise(raw, chroma.WithEnsureLF(false))
 	if err == nil {
-		tokens := slices.DeleteFunc(iterator.Tokens(), func(token chroma.Token) bool { return token.Value == "" })
+		var tokens []chroma.Token
 		rest := raw
-		for i := range tokens {
-			token := &tokens[i]
+		complete := scanTokens(iterator, func(token chroma.Token) bool {
+			if token.Value == "" {
+				return true
+			}
 			var ok bool
 			rest, ok = strings.CutPrefix(rest, token.Value)
 			if !ok {
-				return []chroma.Token{{Value: raw}}
+				return false
 			}
 			switch token.Type {
 			case chroma.NameTag, chroma.NameAttribute, chroma.LiteralString, chroma.Punctuation, chroma.Operator:
 			default:
 				token.Type = 0
 			}
-		}
-		if rest == "" {
+			tokens = append(tokens, token)
+			return true
+		})
+		if complete && rest == "" {
 			return tokens
 		}
 	}

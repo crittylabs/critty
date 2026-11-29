@@ -3,8 +3,8 @@ package tui
 import (
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 )
 
 // Only a complete block at the document start is frontmatter.  Patch gaps
@@ -43,20 +43,20 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	}
 	m.lines[0].fenceEdge.label = "frontmatter"
 	stop := m.offsets[end-1] + len(m.lines[end-1].source)
-	iterator, err := lexers.Get("yaml").Tokenise(&chroma.TokeniseOptions{State: "root", EnsureLF: false}, m.source[:stop])
+	iterator, err := lexers.Get("yaml").Tokenise(m.source[:stop], chroma.WithEnsureLF(false))
 	if err != nil {
 		return end
 	}
 	tokens := make([][]markdownToken, end)
 	row, column := 0, 0
-	for token := iterator(); token != chroma.EOF; token = iterator() {
+	ok := scanTokens(iterator, func(token chroma.Token) bool {
 		for i, part := range strings.Split(token.Value, "\n") {
 			if i > 0 {
 				row++
 				column = 0
 			}
 			if row >= end || !strings.HasPrefix(m.lines[row].source[column:], part) {
-				return end
+				return false
 			}
 			kind := token.Type
 			if kind == chroma.Error {
@@ -67,8 +67,9 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 				column += len(part)
 			}
 		}
-	}
-	if row != end-1 || column != len(m.lines[row].source) {
+		return true
+	})
+	if !ok || row != end-1 || column != len(m.lines[row].source) {
 		return end
 	}
 	for i := 1; i < end-1; i++ {

@@ -11,8 +11,8 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
@@ -57,18 +57,22 @@ func (s *outlineSymbol) tokenize(lexer chroma.Lexer, goSource bool) {
 		// Some lexers require an opening parenthesis to identify a function.
 		text += "("
 	}
-	iter, err := lexer.Tokenise(&chroma.TokeniseOptions{State: "root", EnsureLF: false}, text)
+	iter, err := lexer.Tokenise(text, chroma.WithEnsureLF(false))
 	if err != nil {
 		return
 	}
 	remaining := len(s.label)
-	for token := iter(); token != chroma.EOF && remaining > 0; token = iter() {
+	ok := scanTokens(iter, func(token chroma.Token) bool {
 		token.Value = token.Value[:min(remaining, len(token.Value))]
 		remaining -= len(token.Value)
 		if goSource && token.Value == "*" {
 			token.Type = chroma.Punctuation
 		}
 		s.tokens = append(s.tokens, token)
+		return remaining > 0
+	})
+	if !ok && remaining > 0 {
+		s.tokens = nil
 	}
 }
 

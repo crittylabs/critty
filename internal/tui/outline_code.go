@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
 
 	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/icons"
@@ -83,6 +83,9 @@ func (m *outlineMask) observe(token chroma.Token) {
 }
 
 func (m *outlineMask) finish() *outlineMask {
+	if m.b.Len() != len(m.source) {
+		return nil
+	}
 	m.code = maskRawStrings(m.language, m.source, m.b.String())
 	return m
 }
@@ -160,7 +163,7 @@ func outlineCode(language, source string) string {
 	if lexer == nil {
 		return ""
 	}
-	tokens, err := lexer.Tokenise(&chroma.TokeniseOptions{State: "root", EnsureLF: false}, source)
+	tokens, err := lexer.Tokenise(source, chroma.WithEnsureLF(false))
 	if err != nil {
 		return ""
 	}
@@ -168,7 +171,7 @@ func outlineCode(language, source string) string {
 	b.Grow(len(source))
 	heredocs := map[int]string{}
 	line := 0
-	for token := tokens(); token != chroma.EOF; token = tokens() {
+	ok := scanTokens(tokens, func(token chroma.Token) bool {
 		line += strings.Count(token.Value, "\n")
 		if language == "ruby" && token.Type == chroma.LiteralString {
 			if m := outlineRubyHeredoc.FindStringSubmatch(token.Value); m != nil {
@@ -176,6 +179,10 @@ func outlineCode(language, source string) string {
 			}
 		}
 		maskToken(&b, token)
+		return true
+	})
+	if !ok {
+		return ""
 	}
 	code := maskRawStrings(language, source, b.String())
 	if len(heredocs) > 0 {

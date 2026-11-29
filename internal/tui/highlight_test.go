@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/pelletier/go-toml/v2"
 
@@ -57,12 +57,12 @@ func TestLexerErrorsUsePlainTextWithoutBackground(t *testing.T) {
 	for _, dark := range []bool{true, false} {
 		initAdaptiveStyles(dark)
 		lexer := codeLexer("sample.toml", source, nil)
-		iterator, err := lexer.Tokenise(nil, source)
+		iterator, err := lexer.Tokenise(source)
 		if err != nil {
 			t.Fatal(err)
 		}
 		errors := ""
-		for token := iterator(); token != chroma.EOF; token = iterator() {
+		for token := range iterator {
 			if token.Type == chroma.Error {
 				errors += token.Value
 			}

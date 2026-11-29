@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/lexers"
+	"github.com/alecthomas/chroma/v3/styles"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -54,11 +54,10 @@ func TestHighlighterObserversAndFallback(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var observed strings.Builder
-			sawError, sawEOF := false, false
+			sawError := false
 			got := NewHighlighter(tt.lexer, styles.Fallback, func(token chroma.Token) {
 				observed.WriteString(token.Value)
 				sawError = sawError || token.Type == chroma.Error
-				sawEOF = sawEOF || token == chroma.EOF
 			})(tt.source)
 			for i := range got {
 				got[i] = ansi.Strip(got[i])
@@ -66,8 +65,8 @@ func TestHighlighterObserversAndFallback(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("lines = %q, want %q", got, tt.want)
 			}
-			if observed.String() != tt.source || sawError != tt.wantError || !sawEOF {
-				t.Fatalf("observed %q, error=%v, EOF=%v", observed.String(), sawError, sawEOF)
+			if observed.String() != tt.source || sawError != tt.wantError {
+				t.Fatalf("observed %q, error=%v", observed.String(), sawError)
 			}
 		})
 	}

@@ -9,7 +9,7 @@ import (
 	"go/token"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3/lexers"
 
 	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/icons"
@@ -29,8 +29,9 @@ func (t *FileTab) ensureGoOutline() *goOutlineCache {
 	c := &goOutlineCache{doc: t.doc, content: t.doc.Content, partial: t.doc.Known != nil}
 	t.goOutline = c
 	c.rows = parseOutlineDocument(t.doc, parseGoOutline)
+	lexer := lexers.Get("go")
 	for i := range c.rows {
-		c.rows[i].tokenize(lexers.Go, true)
+		c.rows[i].tokenize(lexer, true)
 	}
 	return c
 }

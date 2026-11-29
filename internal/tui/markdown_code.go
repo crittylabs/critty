@@ -1,10 +1,11 @@
 package tui
 
 import (
+	"iter"
 	"sort"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
@@ -156,22 +157,22 @@ func (m *markdownSource) highlightCodeBlock(block *ast.CodeBlock, data []byte, b
 		m.highlightMarkdownSuggestion(projection, base)
 		return
 	}
-	iterator, err := info.lexer.Tokenise(&chroma.TokeniseOptions{State: "root", EnsureLF: false}, projection.text)
+	iterator, err := info.lexer.Tokenise(projection.text, chroma.WithEnsureLF(false))
 	if err != nil {
 		return
 	}
 	m.highlightSyntaxSegments(projection, base, iterator, 0)
 }
 
-func (m *markdownSource) highlightSyntaxSegments(projection markdownProjection, base int, iterator chroma.Iterator, style markdownStyle) {
+func (m *markdownSource) highlightSyntaxSegments(projection markdownProjection, base int, iterator iter.Seq[chroma.Token], style markdownStyle) {
 	source := projection.text
 	// Project tokens through the parser's segments so quote/list prefixes and
 	// source columns remain intact.  Commit only a lossless tokenisation.
 	output := make(map[int][]markdownToken)
 	pos := 0
-	for token := iterator(); token != chroma.EOF; token = iterator() {
+	ok := scanTokens(iterator, func(token chroma.Token) bool {
 		if !strings.HasPrefix(source[pos:], token.Value) {
-			return
+			return false
 		}
 		end := pos + len(token.Value)
 		kind := token.Type
@@ -180,8 +181,9 @@ func (m *markdownSource) highlightSyntaxSegments(projection markdownProjection, 
 		}
 		m.projectSyntaxToken(projection, base, markdownToken{start: pos, end: end, syntax: kind, style: style}, output)
 		pos = end
-	}
-	if pos != len(source) {
+		return true
+	})
+	if !ok || pos != len(source) {
 		return
 	}
 	m.setSyntaxTokens(output)

@@ -1,13 +1,37 @@
 package tui
 
 import (
+	"iter"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/styles"
 
 	"github.com/crittylabs/critty/v2/internal/syntax"
 )
+
+// scanTokens reports whether the visitor consumed the whole stream. Chroma
+// can time out after yielding a prefix. Keep errors in the visitor visible.
+func scanTokens(tokens iter.Seq[chroma.Token], visit func(chroma.Token) bool) (ok bool) {
+	visiting := false
+	defer func() {
+		if err := recover(); err != nil {
+			if visiting {
+				panic(err)
+			}
+			ok = false
+		}
+	}()
+	for token := range tokens {
+		visiting = true
+		more := visit(token)
+		visiting = false
+		if !more {
+			return false
+		}
+	}
+	return true
+}
 
 var patchLightStyle = chroma.MustNewStyle("critty-diff-light", chroma.StyleEntries{
 	chroma.Text:              "#272822",
