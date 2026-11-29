@@ -101,6 +101,27 @@ func TestViewedSurvivesResumeAndClearsOnReload(t *testing.T) {
 	}
 }
 
+func TestViewedAlignsFormAndDocumentAttachments(t *testing.T) {
+	app, _ := formTestApp(t)
+	app.addDocuments([]review.AttachedDocument{{ID: "notes", Name: "notes.md", Content: "Notes\n"}})
+	app.fileTree.viewport.SetWidth(40)
+	app.syncFileTree()
+	tree := ansi.Strip(app.fileTree.viewport.GetContent())
+	column := func(name string) int {
+		t.Helper()
+		for line := range strings.SplitSeq(tree, "\n") {
+			if prefix, _, ok := strings.Cut(line, name); ok {
+				return ansi.StringWidth(prefix)
+			}
+		}
+		t.Fatalf("%s missing from Files: %q", name, tree)
+		return -1
+	}
+	if form, notes := column("form.md"), column("notes.md"); form != notes {
+		t.Fatalf("form starts at column %d, notes at %d: %q", form, notes, tree)
+	}
+}
+
 func TestViewedUsesBothSidesOfPatch(t *testing.T) {
 	const path = "internal/pkg/test.go"
 	const original = "diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n"

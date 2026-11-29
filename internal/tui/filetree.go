@@ -303,14 +303,13 @@ func (m *AppModel) treeRowText(i int, indicators []string) string {
 func (m *AppModel) treeRowPrefix(i int) string {
 	row := m.fileTree.rows[i]
 	indent := row.depth * treeIndent
-	if !row.isDir && m.canMarkViewed(&m.tabs[row.tabIndex]) {
+	if !row.isDir && m.session != nil && !m.readOnly {
 		indent = max(2, indent)
-		if i != m.fileTree.cursor && row.path != m.fileTree.hoverPath && !m.isViewed(row.path) {
-			return strings.Repeat(" ", indent)
+		if m.canMarkViewed(&m.tabs[row.tabIndex]) && (i == m.fileTree.cursor || row.path == m.fileTree.hoverPath || m.isViewed(row.path)) {
+			checked := lipgloss.LightDark(terminalIsDark)(viewedColor(), lipgloss.Color("#78AFFF"))
+			mark := m.viewedMark(row.path, checked)
+			return mark + strings.Repeat(" ", max(0, indent-ansi.StringWidth(mark)))
 		}
-		checked := lipgloss.LightDark(terminalIsDark)(viewedColor(), lipgloss.Color("#78AFFF"))
-		mark := m.viewedMark(row.path, checked)
-		return mark + strings.Repeat(" ", max(0, indent-ansi.StringWidth(mark)))
 	}
 	return strings.Repeat(" ", indent)
 }
