@@ -105,7 +105,7 @@ func TestWrappedMarkdownTableSelection(t *testing.T) {
 	for _, selection := range []string{"link", "note", "code", "whole"} {
 		t.Run(selection, func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, content)
-			app.width, app.height, app.viewMode = 200, 40, true
+			app.width, app.height, app.viewMode = 145, 40, true
 			app.recalculateLayout()
 			app.rebuildContent()
 			spans := app.contentLayout.textSpans

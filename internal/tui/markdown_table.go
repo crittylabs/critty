@@ -10,7 +10,10 @@ import (
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 )
 
-const tableColumnMaxWidth = 40
+const (
+	minTableCellWidth          = 2 // Leave room for wide characters.
+	scrollableTableColumnLimit = 40
+)
 
 // tableBlock represents a contiguous range of markdown table lines.
 type tableBlock struct {
@@ -77,6 +80,35 @@ func formatTableSep(colWidths []int) string {
 	return pipe + strings.Join(parts, mdTablePipe.Render("┼")) + pipe
 }
 
+// fitColumns shares the available space among long columns after short ones
+// take their natural widths. Scrollable tables may overflow at the given limit.
+func (table *tableBlock) fitColumns(width, minLimit int) int {
+	remaining := width - 1 - 3*len(table.colWidths)
+	sorted := slices.Clone(table.colWidths)
+	slices.Sort(sorted)
+	limit, extra := minLimit, 0
+	for i, natural := range sorted {
+		count := len(sorted) - i
+		limit = max(minLimit, remaining/count)
+		if natural > limit {
+			extra = max(0, remaining-limit*count)
+			break
+		}
+		remaining -= max(minTableCellWidth, natural)
+	}
+	total := 1
+	for i, natural := range table.colWidths {
+		cell := max(minTableCellWidth, min(natural, limit))
+		if natural > limit && extra > 0 {
+			cell++
+			extra--
+		}
+		table.colWidths[i] = cell
+		total += cell + 3
+	}
+	return total
+}
+
 func wrappedMarkdownTables(source *markdownSource, width int) map[int]*tableBlock {
 	if source == nil {
 		return nil
@@ -94,27 +126,10 @@ func wrappedMarkdownTables(source *markdownSource, width int) map[int]*tableBloc
 		}) {
 			continue
 		}
-		const minCellWidth = 2 // Leave room for wide characters.
-		budget := width - (1 + 3*len(table.colWidths))
-		if budget < minCellWidth*len(table.colWidths) {
+		if width < 1+(3+minTableCellWidth)*len(table.colWidths) {
 			continue
 		}
-		for _, desired := range table.colWidths {
-			budget -= max(minCellWidth, min(desired, tableColumnMaxWidth))
-		}
-		// Cap the widest columns first, leaving short columns intact.
-		limit := tableColumnMaxWidth
-		for budget < 0 && limit > minCellWidth {
-			for _, desired := range table.colWidths {
-				if desired >= limit {
-					budget++
-				}
-			}
-			limit--
-		}
-		for column, desired := range table.colWidths {
-			table.colWidths[column] = max(minCellWidth, min(desired, limit))
-		}
+		table.fitColumns(width, minTableCellWidth)
 		for line := table.startLine; line <= table.endLine; line++ {
 			rows[line] = table
 		}

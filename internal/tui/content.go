@@ -159,11 +159,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	tableBlockMap := make(map[int]*tableBlock)
 	for i := range tableBlocks {
 		tb := &tableBlocks[i]
-		totalWidth := 1
-		for i, width := range tb.colWidths {
-			tb.colWidths[i] = max(2, min(width, tableColumnMaxWidth))
-			totalWidth += tb.colWidths[i] + 3
-		}
+		totalWidth := tb.fitColumns(textWidth, scrollableTableColumnLimit)
 		width, left := textWidth, m.sourceGutterWidth()
 		if totalWidth > width {
 			width -= 2

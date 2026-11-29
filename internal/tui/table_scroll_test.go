@@ -48,8 +48,28 @@ func TestTableHorizontalControlsAndResize(t *testing.T) {
 	}
 	before := app.horizontalBlockAtLine(7).window.contentWidth
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 140, Height: 40})
-	if app.horizontalBlockAtLine(7).window.offset != 0 || app.horizontalBlockAtLine(7).window.contentWidth != before {
-		t.Fatal("resize changed column widths or retained an invalid offset")
+	wide := app.horizontalBlockAtLine(7).window
+	if wide.offset != 0 || wide.contentWidth <= before || wide.maxOffset() != 0 {
+		t.Fatalf("wide table did not grow into the viewport after scrolling: %+v", wide)
+	}
+}
+
+func TestTableUsesSpareWidthForLongDescription(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Date | Changes |\n| --- | --- |\n| Nov 30 | "+strings.Repeat("Description ", 20)+"|")
+	app.viewMode = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 180, Height: 40})
+	for _, limit := range []int{0, 80} {
+		app.maxWrapWidth = limit
+		app.rebuildContent()
+		table := app.horizontalBlockAtLine(3).window
+		if table.contentWidth != table.width || (limit > 0 && table.width != limit) {
+			t.Fatalf("wrap limit %d: table uses %d of %d columns", limit, table.contentWidth, table.width)
+		}
+		row := ansi.Strip(strings.Split(app.contentViewport.GetContent(), "\n")[app.contentLayout.lineRanges[3].start])
+		if !strings.Contains(row, "│ Nov 30 │ Description") {
+			t.Fatalf("short column grew with the description: %q", row)
+		}
 	}
 }
 

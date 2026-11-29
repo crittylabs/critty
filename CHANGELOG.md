@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Markdown tables use spare pane width for long columns, so descriptions wrap less in wide terminals.  Short columns keep their natural widths.
+
 ### Fixed
 
 - Forms now line up with other files at the same depth in the Files sidebar, including when a neighbor shows its Viewed checkbox.
