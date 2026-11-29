@@ -15,8 +15,9 @@ import (
 )
 
 type sourceLocation struct {
-	path string
-	line int // zero opens the file without a line argument
+	path              string
+	line              int // zero opens the file without a line argument
+	column, endColumn int // 1-based inclusive grapheme positions, or zero for a line jump
 }
 
 type sourceEditorReadyMsg struct {
@@ -149,12 +150,14 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 				t.cursorLine, t.cursorSide = lines[0].line, lines[0].side
 			}
 		}
+		m.setSourceJump(t, location)
 		m.rebuildContent()
 		m.updateCommentSidebar()
 		if changed {
 			m.positionTabViewport(1)
 		}
 		m.scrollToCursor()
+		m.revealSourceJump()
 		return true
 	}
 	return false

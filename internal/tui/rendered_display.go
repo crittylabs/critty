@@ -31,7 +31,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	content = m.highlightSourceRows(content, layout)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
 	content = m.decorateMarkdownFences(content, width)
-	m.contentViewport.SetContent(content)
+	m.contentViewport.SetContent(m.decorateSourceJump(content))
 }
 
 // Place the marker after measuring the source so it has no selectable span.

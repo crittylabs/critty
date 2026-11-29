@@ -65,11 +65,13 @@ func documentDisplayLine(t *FileTab, index int, fallback string) string {
 // line numbers, and bordered inline annotations.
 func (m *AppModel) rebuildContent() {
 	if len(m.tabs) == 0 {
+		m.sourceJump = sourceJumpHighlight{}
 		m.textSelection = contentTextSelection{}
 		m.contentViewport.SetContent("")
 		return
 	}
 	t := m.tab()
+	m.sourceJump.clearIfMoved(t)
 	t.ensureHighlightCache()
 	m.syncOutline()
 	m.prepareRenderedDisplay()

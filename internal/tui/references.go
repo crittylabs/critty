@@ -15,8 +15,8 @@ import (
 
 // Match crit's bare @path syntax, also allowing extensionless files and
 // unescaped letters, marks and digits from any script. Only the optional
-// Ldigits suffix has no trailing boundary, so L40に and L40-45 work.
-var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\x60])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?: +L([0-9]+))?`)
+// line and column suffix has no trailing boundary, so prose can follow it.
+var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\x60])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?: +L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?)?`)
 
 var commentReferencePattern = regexp.MustCompile(`\bc_[a-f0-9]{6,}\b`)
 
@@ -195,18 +195,23 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 		if used < match[5]-match[4] {
 			match[1], match[5], match[6] = match[4]+used, match[4]+used, -1
 		}
-		line := 0
+		query := url.Values{"path": {path}, "line": {"0"}}
 		if match[6] >= 0 {
-			var err error
-			line, err = strconv.Atoi(body[match[6]:match[7]])
-			if err != nil || line < 1 {
-				continue
+			query.Set("line", body[match[6]:match[7]])
+			if match[8] >= 0 {
+				query.Set("column", body[match[8]:match[9]])
+			}
+			if match[10] >= 0 {
+				query.Set("end", body[match[10]:match[11]])
 			}
 		}
+		location, ok := sourceLinkLocation(query)
+		if !ok || match[6] >= 0 && location.line == 0 {
+			continue
+		}
+		query.Set("line", strconv.Itoa(location.line))
 		start := match[4] - 1 // include @, preserve the preceding whitespace
-		uri := url.URL{Scheme: "critty", Host: "source", RawQuery: url.Values{
-			"path": {path}, "line": {strconv.Itoa(line)},
-		}.Encode()}
+		uri := url.URL{Scheme: "critty", Host: "source", RawQuery: query.Encode()}
 		spans = append(spans, linkSpan{start: start, end: match[1], uri: uri.String()})
 	}
 	for _, match := range commentReferencePattern.FindAllStringIndex(body, -1) {
@@ -273,9 +278,30 @@ func sourceLink(uri string) (sourceLocation, bool) {
 	if err != nil || u.Scheme != "critty" || u.Host != "source" {
 		return sourceLocation{}, false
 	}
-	path := u.Query().Get("path")
-	line, err := strconv.Atoi(u.Query().Get("line"))
-	return sourceLocation{path: path, line: line}, err == nil && line >= 0 && path != ""
+	return sourceLinkLocation(u.Query())
+}
+
+func sourceLinkLocation(query url.Values) (sourceLocation, bool) {
+	path := query.Get("path")
+	line, err := strconv.Atoi(query.Get("line"))
+	if err != nil || line < 0 || path == "" {
+		return sourceLocation{}, false
+	}
+	location := sourceLocation{path: path, line: line}
+	if column := query.Get("column"); column != "" {
+		location.column, err = strconv.Atoi(column)
+		if err != nil || location.column < 1 || line == 0 {
+			return sourceLocation{}, false
+		}
+		location.endColumn = location.column
+	}
+	if end := query.Get("end"); end != "" {
+		location.endColumn, err = strconv.Atoi(end)
+		if err != nil || location.endColumn < location.column || location.column == 0 {
+			return sourceLocation{}, false
+		}
+	}
+	return location, true
 }
 
 // Read the composed terminal cell rather than estimating offsets in the raw

@@ -18,7 +18,7 @@ import (
 func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	t.Chdir(t.TempDir())
 	story := review.AttachedDocument{ID: "a_story", Name: "story.md", Source: "/missing/story.md", Story: true,
-		Content: "# Routing\n\n- @target.md L2\n- @target.md L3\n"}
+		Content: "# Routing\n\n- @target.md L2:2\n- @target.md L3:2-4\n"}
 	app := NewApp("target.md", AppConfig{MathRaTeX: "off", Documents: []review.AttachedDocument{story}})
 	for i := range app.tabs {
 		tab := &app.tabs[i]
@@ -54,10 +54,13 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	if app.tab().cursorLine != 3 || app.sidebarView != storyView || app.focused != contentPane {
 		t.Fatal("keyboard jump did not focus the referenced line beside the story")
 	}
+	if got := sourceJumpText(app.contentViewport.View()); got != "hir" {
+		t.Fatalf("Story jump highlighted %q", got)
+	}
 	app.width = 56
 	app.recalculateLayout()
 	app.rebuildContent()
-	uri := "critty://source?line=2&path=target.md"
+	uri := "critty://source?column=2&line=2&path=target.md"
 	cells, _ := linkCells(app.story.viewport.View(), uri)
 	if len(cells) == 0 {
 		t.Fatal("resized story lost its source link")
@@ -65,6 +68,9 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	left, top, _, _ := app.commentBounds()
 	point := cells[0]
 	app = clickMouse(app, left+paneHorizontalPadding+point.X, top+point.Y)
+	if got := sourceJumpText(app.contentViewport.View()); got != "e" {
+		t.Fatalf("clicked jump highlighted %q", got)
+	}
 	if app.tab().cursorLine != 2 || app.sidebarView != storyView || app.focused != contentPane {
 		t.Fatal("click did not focus the referenced line beside the story")
 	}
@@ -688,5 +694,111 @@ func TestFileReferenceFollowedByProse(t *testing.T) {
 		if linked != want {
 			t.Errorf("%q linked text = %q, want %q", tt.body, linked, want)
 		}
+	}
+}
+
+func sourceJumpText(content string) string {
+	runes, styles := renderedCells(content)
+	var text strings.Builder
+	for i, r := range runes {
+		if sameColor(styles[i].Bg, isearchCurrentStyle.GetBackground()) {
+			text.WriteRune(r)
+		}
+	}
+	return text.String()
+}
+
+func TestColumnReferenceSyntax(t *testing.T) {
+	app := setupAppWithDoc(t, "source\n")
+	path := app.tab().path
+	for _, tc := range []struct {
+		suffix, linked string
+		start, end     int
+	}{
+		{" L30:20", " L30:20", 20, 20},
+		{" L30:20-21を参照", " L30:20-21", 20, 21},
+		{" L30-31", " L30", 0, 0},
+		{" L30:0", "", 0, 0},
+		{" L30:21-20", "", 0, 0},
+		{" L30:20-9999999999999999999999999", "", 0, 0},
+	} {
+		label := "@" + escapeReferencePath(path) + tc.suffix
+		spans := app.referenceSpans(label)
+		if tc.linked == "" {
+			if len(spans) != 0 {
+				t.Errorf("%q unexpectedly linked", label)
+			}
+			continue
+		}
+		if len(spans) != 1 || label[spans[0].start:spans[0].end] != "@"+escapeReferencePath(path)+tc.linked {
+			t.Fatalf("spans for %q = %+v", label, spans)
+		}
+		want := sourceLocation{path: path, line: 30, column: tc.start, endColumn: tc.end}
+		if got, ok := sourceLink(spans[0].uri); !ok || got != want {
+			t.Errorf("location for %q = %+v, want %+v", label, got, want)
+		}
+	}
+}
+
+func TestColumnReferenceHighlightsRenderedText(t *testing.T) {
+	for _, tc := range []struct {
+		name, source, want string
+		line, start, end   int
+		width, height      int
+	}{
+		{name: "graphemes and tab", source: "A界é\tEnd\n", want: "界é    ", line: 1, start: 2, end: 4},
+		{name: "Markdown table", source: "| First | Second |\n| --- | --- |\n| alpha | **beta** |\n", want: "et", line: 3, start: 14, end: 15},
+		{name: "horizontally scrolled table",
+			source: strings.Repeat("| Wide cell ", 8) + "| Last |\n" + strings.Repeat("| --- ", 9) + "|\n" +
+				strings.Repeat("| filler ", 8) + "| target |\n",
+			want: "target", line: 3, start: 75, end: 80, width: 65, height: 15},
+		{name: "Markdown emphasis", source: "A **bold** item.\n", want: "ol", line: 1, start: 6, end: 7},
+		{name: "wrapped offscreen", source: strings.Repeat("prefix words ", 40) + "**target** " + strings.Repeat("suffix words ", 40) + "\n",
+			want: "target", line: 1, start: 523, end: 528, width: 58, height: 12},
+		{name: "end beyond line", source: "abc\n", want: "bc", line: 1, start: 2, end: 10},
+		{name: "start beyond line", source: "abc\n", line: 1, start: 4, end: 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _ := formTestAppWithContent(t, tc.source)
+			if tc.width > 0 {
+				app.width, app.height = tc.width, tc.height
+				app.recalculateLayout()
+			}
+			location := sourceLocation{path: app.tab().path, line: tc.line, column: tc.start, endColumn: tc.end}
+			app.navigateSource(location)
+			if app.tab().cursorLine != tc.line || app.textSelection.active || app.tab().selecting {
+				t.Fatal("jump did not place the cursor, or started a selection")
+			}
+			if got := sourceJumpText(app.contentViewport.View()); got != tc.want {
+				t.Fatalf("visible highlight = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestColumnReferenceHighlightsNewSideInSplit(t *testing.T) {
+	patch := "diff --git a/f.md b/f.md\n--- a/f.md\n+++ b/f.md\n@@ -1 +1 @@\n-A **old** item.\n+A **new** item.\n"
+	app := patchApp(t, patch)
+	app.split = true
+	app.navigateSource(sourceLocation{path: app.tab().path, line: 1, column: 5, endColumn: 7})
+	if got := sourceJumpText(app.contentViewport.View()); got != "new" {
+		t.Fatalf("Split jump highlighted %q", got)
+	}
+}
+
+func TestColumnReferenceHighlightLastsUntilLeavingLine(t *testing.T) {
+	app, _ := formTestAppWithContent(t, "First line.\nSecond line.\n")
+	app.navigateSource(sourceLocation{path: app.tab().path, line: 1, column: 1, endColumn: 5})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	if got := sourceJumpText(app.contentViewport.View()); got != "First" {
+		t.Fatalf("resize changed highlight to %q", got)
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'j'})
+	if got := sourceJumpText(app.contentViewport.View()); got != "" || app.tab().cursorLine != 2 {
+		t.Fatalf("moving down left highlight %q at line %d", got, app.tab().cursorLine)
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'k'})
+	if got := sourceJumpText(app.contentViewport.View()); got != "" || app.tab().cursorLine != 1 {
+		t.Fatalf("returning restored highlight %q at line %d", got, app.tab().cursorLine)
 	}
 }

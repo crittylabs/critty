@@ -17,6 +17,7 @@ type markdownSearchHighlight struct {
 type markdownSearchToken struct {
 	sourceStart, sourceEnd int
 	start, end             int
+	rawText                string // source text before expanding tabs or control characters
 }
 
 func (s *isearchState) markdownSearchHighlights(source *markdownSource) map[int][]markdownSearchHighlight {
@@ -85,7 +86,14 @@ func (line *markdownLine) searchDisplayTokens() []markdownSearchToken {
 			rawEnd = token.end
 		}
 		if value != "" {
-			tokens = append(tokens, markdownSearchToken{token.start, rawEnd, offset, offset + len(value)})
+			mapped := markdownSearchToken{sourceStart: token.start, sourceEnd: rawEnd, start: offset, end: offset + len(value)}
+			if token.start >= 0 && token.start <= rawEnd && rawEnd <= len(line.source) && rawEnd-token.start != len(value) {
+				raw := line.source[token.start:rawEnd]
+				if value == displaySourceText(raw) {
+					mapped.rawText = raw
+				}
+			}
+			tokens = append(tokens, mapped)
 		}
 		offset += len(value)
 	}
@@ -100,9 +108,13 @@ func searchDisplayRanges(tokens []markdownSearchToken, start, end int) [][2]int 
 			break
 		}
 		from, to := token.start, token.end
-		if token.sourceEnd-token.sourceStart == token.end-token.start {
-			from += max(0, start-token.sourceStart)
-			to -= max(0, token.sourceEnd-end)
+		a, b := max(0, start-token.sourceStart), min(token.sourceEnd-token.sourceStart, end-token.sourceStart)
+		switch {
+		case token.rawText != "":
+			from = token.start + len(displaySourceText(token.rawText[:a]))
+			to = token.start + len(displaySourceText(token.rawText[:b]))
+		case token.sourceEnd-token.sourceStart == token.end-token.start:
+			from, to = token.start+a, token.start+b
 		}
 		if from < to {
 			ranges = append(ranges, [2]int{from, to})
