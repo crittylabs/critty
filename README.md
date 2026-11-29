@@ -9,6 +9,10 @@
   <a href="https://github.com/crittylabs/critty/actions/workflows/ci.yml"><img src="https://github.com/crittylabs/critty/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
 </p>
 
+<!-- yarkr:badges:start -->
+[![Indexed on Yarkr](https://api.yarkr.com/functions/v1/api/api/v1/badges/repos/crittylabs/critty/version.svg)](https://yarkr.com/arks/crittylabs/critty)
+<!-- yarkr:badges:end -->
+
 Review changes, refine documents, make choices, and approve actions with your agent in the terminal.
 
 You can review a diff, file, or document on its own.  Your agent can also attach a document asking for your permission or a decision.  You can agree in advance on which actions need your approval, such as pushing code or deploying.
@@ -163,6 +167,40 @@ critty codex
 Alternatively, put the bundled `codex` wrapper ahead of Codex on your `PATH`.  Run `critty doctor` to inspect wrapper and terminal-filter detection.  For an end-to-end binding test, use the [marker-based doctor check](internal/cli/skill/critty-cli/references/terminals.md#environment-diagnostics).  See [terminal-filter integration](docs/terminal-filter.md) for setup.
 
 If your mux cannot list panes or read their screens, use a notifying terminal filter, start Codex with `--no-daemon`, or ask your agent to use a desktop/custom launcher that opens its own review window.  A mux launcher name alone cannot identify the correct pane.
+
+<!-- yarkr:install:start -->
+## Install with Yarkr
+
+This repo is indexed on [Yarkr](https://yarkr.com/arks/crittylabs/critty) as the ark [crittylabs/critty](https://yarkr.com/arks/crittylabs/critty), so its skills install into Claude Code, Codex, Cursor and other agent harnesses with one command.
+
+### CLI
+
+Install the whole ark, which Yarkr keeps equal to this repo:
+
+```bash
+npx yarkr-cli sync crittylabs/critty
+```
+
+Or add individual skills:
+
+```bash
+npx yarkr-cli add skill:crittylabs/critty/critty
+npx yarkr-cli add skill:crittylabs/critty/critty-ai-cowork
+npx yarkr-cli add skill:crittylabs/critty/critty-ai-review
+```
+
+No Node.js? `curl -fsSL https://yarkr.com/install.sh | sh` (macOS, Linux) or `irm https://yarkr.com/install.ps1 | iex` (Windows PowerShell) installs `yarkr` as a standalone binary; then type `yarkr` in place of `npx yarkr-cli`.
+
+### MCP
+
+Connect your agent to the ark over MCP:
+
+```bash
+npx yarkr-cli mcp add crittylabs/critty
+```
+
+Or point any MCP client at `https://api.yarkr.com/functions/v1/api/mcp/o/crittylabs/critty`.
+<!-- yarkr:install:end -->
 
 ## Basic workflow
 
