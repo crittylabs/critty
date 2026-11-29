@@ -37,7 +37,7 @@ type patchDocumentSourceLine struct {
 // Split projections always refer to the patch document's own source lines.
 // A Git change to a patch file keeps the existing outer diff renderer.
 func (m *AppModel) documentPatch(t *FileTab) *patchDocumentCache {
-	if m.multiFile && t.attachment == nil && !t.viewDocument {
+	if t.roundDiff != nil || m.multiFile && t.attachment == nil && !t.viewDocument {
 		return nil
 	}
 	return t.documentPatch()

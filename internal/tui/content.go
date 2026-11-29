@@ -184,6 +184,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	b.Grow(len(sourceLines) * 200) // pre-allocate to reduce allocations
 	layout := newRenderedContentLayout()
 	layout.gutter = m.sourceGutterWidth()
+	m.appendRoundNotice(&b, &layout)
 	if t.outsideChanges && t.doc != nil {
 		layout.appendBlock(&b, ansi.Wrap("Saved snapshot: outside current changes.\n", max(1, contentWidth), ""), contentMouseTarget{})
 	} else if m.documentSnapshot != nil && t.path == m.filePath {

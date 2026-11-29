@@ -129,12 +129,12 @@ func (m *AppModel) contentColumnOffset(x, y int) int {
 }
 
 func (m *AppModel) alternateDiff(t *FileTab) bool {
-	return m.multiFile && (t.diff != nil || t.status == "untracked") && t.doc != nil && !t.isBinary &&
+	return (t.roundDiff != nil || m.multiFile && (t.diff != nil || t.status == "untracked")) && t.doc != nil && !t.isBinary &&
 		m.split && m.contentViewport.Width() >= 2*diffColumnMinimum+3
 }
 
 func (m AppModel) splitButton() string {
-	if !m.multiFile && (len(m.tabs) == 0 || m.documentPatch(m.tab()) == nil) {
+	if !m.multiFile && (len(m.tabs) == 0 || m.tab().roundDiff == nil && m.documentPatch(m.tab()) == nil) {
 		return ""
 	}
 	glyph := m.icons.Glyph(icons.UnifiedDiff, "▤")
@@ -148,28 +148,40 @@ func diffControlStyle() lipgloss.Style {
 	return reviewBarStyle.Bold(true)
 }
 
-func (m AppModel) diffControlText(whitespace, split string) string {
-	if split == "" {
-		return whitespace
+type diffHeaderControls struct {
+	prefix, split, whitespaceMarker, all, round string
+	whitespace                                  bool
+}
+
+func (c diffHeaderControls) text() string {
+	return c.prefix + c.split + c.whitespaceMarker + c.all + c.round
+}
+
+func (m AppModel) diffControls() diffHeaderControls {
+	c := diffHeaderControls{split: m.splitButton(), whitespace: m.whitespaceButton() != ""}
+	c.all, c.round = m.roundScopeSegments()
+	if !c.whitespace && c.split == "" && c.all == "" {
+		return c
 	}
-	prefix := diffControlStyle().Render("Diff:")
-	if whitespace == "" {
-		return prefix + split
+	style := diffControlStyle()
+	c.prefix = style.Render("Diff:")
+	if c.whitespace && c.split != "" {
+		padding := ""
+		if m.icons {
+			padding = " "
+		}
+		marker := " "
+		if m.ignoreWhitespace {
+			marker = "↹"
+		}
+		c.whitespaceMarker = style.Render(padding + marker)
 	}
-	padding := ""
-	if m.icons {
-		padding = " "
-	}
-	marker := " "
-	if m.ignoreWhitespace {
-		marker = "↹"
-	}
-	return prefix + split + diffControlStyle().Render(padding+marker)
+	return c
 }
 
 func (m AppModel) layoutDiffControls(header string, layout *renderedScreenLayout) {
-	whitespace, split := m.whitespaceButton(), m.splitButton()
-	control := m.diffControlText(whitespace, split)
+	c := m.diffControls()
+	control := c.text()
 	if control == "" {
 		return
 	}
@@ -178,16 +190,19 @@ func (m AppModel) layoutDiffControls(header string, layout *renderedScreenLayout
 		if !found {
 			continue
 		}
-		start := lipgloss.Width(before)
-		if whitespace != "" {
-			layout.whitespaceButton = mouseRect{left: start, right: start + lipgloss.Width(whitespace), top: y, bottom: y + 1}
-			layout.hasWhitespaceButton = true
+		x := lipgloss.Width(before)
+		region := func(label string) mouseRect {
+			left := x
+			x += lipgloss.Width(label)
+			return mouseRect{left: left, right: x, top: y, bottom: y + 1}
 		}
-		if size := lipgloss.Width(split); size > 0 {
-			left := start + len("Diff:")
-			layout.splitButton = mouseRect{left: left, right: left + size, top: y, bottom: y + 1}
-			layout.hasSplitButton = true
-		}
+		layout.whitespaceButton = region(c.prefix)
+		layout.hasWhitespaceButton = c.whitespace
+		layout.splitButton = region(c.split)
+		layout.hasSplitButton = c.split != ""
+		layout.whitespaceMarker = region(c.whitespaceMarker)
+		layout.allScope = region(c.all)
+		layout.roundScope = region(c.round)
 		return
 	}
 }
@@ -256,7 +271,7 @@ func (m *AppModel) restoreDiffAttention(attention diffAttention) {
 }
 
 func (m *AppModel) toggleSplit() {
-	if len(m.tabs) == 0 || !m.multiFile && m.documentPatch(m.tab()) == nil {
+	if len(m.tabs) == 0 || !m.multiFile && m.tab().roundDiff == nil && m.documentPatch(m.tab()) == nil {
 		return
 	}
 	attention := m.captureDiffAttention()
@@ -292,10 +307,11 @@ func diffHunks(t *FileTab) []diffHunk {
 			lines = nil
 		}
 	}
+	info := t.displayDiff()
 	old := 1
 	originalDeletions := make(map[int]gitpkg.DeletedLine)
-	if t.diff != nil {
-		for _, deleted := range t.diff.DeletedAfter {
+	if info != nil {
+		for _, deleted := range info.DeletedAfter {
 			for _, line := range deleted {
 				originalDeletions[line.OldLineNum] = line
 			}
@@ -313,8 +329,8 @@ func diffHunks(t *FileTab) []diffHunk {
 		}
 		// Use the original diff for coordinate accounting even when whitespace
 		// filtering hides some deletions and additions.
-		if t.diff != nil {
-			for _, del := range t.diff.DeletedAfter[n] {
+		if info != nil {
+			for _, del := range info.DeletedAfter[n] {
 				old = del.OldLineNum + 1
 			}
 		}
@@ -328,14 +344,14 @@ func diffHunks(t *FileTab) []diffHunk {
 		}
 		line := &diffLine{ref: lineRef{line: next}, text: t.doc.Lines[n],
 			styled:  documentDisplayLine(t, n, t.doc.Lines[n]),
-			changed: t.changedLines[next] || t.status == "untracked", inline: t.inlineChanges[next]}
+			changed: t.changedLines[next] || t.roundDiff == nil && t.status == "untracked", inline: t.inlineChanges[next]}
 		if mapped := t.commonLines[next]; mapped > 0 {
 			line.oldLine, old = mapped, mapped+1
-		} else if !line.changed && (t.diff == nil || !t.diff.ChangedLines[next]) {
+		} else if !line.changed && (info == nil || !info.ChangedLines[next]) {
 			line.oldLine = old
 			old++
 		}
-		if t.diff != nil && t.diff.ChangedLines[next] && !line.changed {
+		if info != nil && info.ChangedLines[next] && !line.changed {
 			if original, ok := originalDeletions[line.oldLine]; ok {
 				before := *line
 				before.text, before.styled = original.Content, displaySourceText(original.Content)
@@ -440,6 +456,7 @@ func (m *AppModel) rebuildDiffContent() {
 	layout := newRenderedContentLayout()
 	layout.gutter = m.sourceGutterWidth()
 	var b strings.Builder
+	m.appendRoundNotice(&b, &layout)
 	m.appendTextFilePreview(&b, &layout)
 	width := m.diffContentWidth()
 	groups := m.commentMarkerGroups()

@@ -1,0 +1,185 @@
+package tui
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/review"
+)
+
+func TestDocumentRoundScope(t *testing.T) {
+	app := setupAppWithDoc(t, "# Plan\n\nInitial text\n")
+	if app.canCompareRound(app.tab()) {
+		t.Fatal("comparison available before submission")
+	}
+	if err := app.session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
+		t.Fatal(err)
+	}
+	load := func(content string) AppModel {
+		t.Helper()
+		if err := os.WriteFile(app.filePath, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		next := NewApp(app.filePath, AppConfig{Session: app.session, NerdFonts: true})
+		next, _ = updateApp(next, next.loadDocuments()())
+		next, _ = updateApp(next, tea.WindowSizeMsg{Width: 130, Height: 32})
+		if next.err != nil {
+			t.Fatal(next.err)
+		}
+		return next
+	}
+	app = load("# Plan\n\nIntermediate text\n")
+	app = load("# Plan\n\nUpdated text\n")
+	_, layout := app.renderReviewScreen()
+	if bar := ansi.Strip(app.renderReviewBar()); !strings.Contains(bar, "Diff:all▌round") {
+		t.Fatalf("all scope in review bar: %s", bar)
+	}
+	assertRegionContainsRenderedText(t, app, layout.roundScope, "round")
+	revision, err := app.viewedRevision(app.tab())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app = clickMouse(app, layout.roundScope.left, layout.roundScope.top)
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "all▐round") || !strings.Contains(screen, "Initial text") || !strings.Contains(screen, "Updated text") || strings.Contains(screen, "Intermediate text") {
+		t.Fatalf("round view:\n%s", screen)
+	}
+	if got, err := app.viewedRevision(app.tab()); err != nil || got != revision {
+		t.Fatalf("round scope changed viewed revision: %q, %v", got, err)
+	}
+	if err := os.WriteFile(app.filePath, []byte("# Plan\n\nUpdated text after reload\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reloadApp(t, &app)
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "Initial text") || !strings.Contains(screen, "after reload") {
+		t.Fatalf("reloaded comparison:\n%s", screen)
+	}
+	revision, err = app.viewedRevision(app.tab())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, layout = app.renderReviewScreen()
+	if layout.splitButton.right != layout.whitespaceMarker.left || layout.whitespaceMarker.right != layout.allScope.left {
+		t.Fatal("expected layout, whitespace, then scope")
+	}
+	app = clickMouse(app, layout.whitespaceMarker.right-1, layout.whitespaceMarker.top)
+	if !app.ignoreWhitespace || !strings.Contains(ansi.Strip(app.renderReviewBar()), "↹all▐round") {
+		t.Fatal("whitespace marker did not toggle before the scope")
+	}
+	app = clickMouse(app, layout.splitButton.left, layout.splitButton.top)
+	if !app.alternateDiff(app.tab()) {
+		t.Fatal("split layout unavailable")
+	}
+	if got, err := app.viewedRevision(app.tab()); err != nil || got != revision {
+		t.Fatalf("viewed revision changed: %q, %v", got, err)
+	}
+	app.tab().cursorSide, app.tab().cursorLine = "old", 3
+	app.openLineComment()
+	if app.modal == commentModal {
+		t.Fatal("comment anchored to a previous submission")
+	}
+	app = pressKey(app, 'D')
+	if screen := ansi.Strip(app.View().Content); app.showRound || app.tab().cursorSide != "" || strings.Contains(screen, "Initial text") || !strings.Contains(screen, "Updated text") {
+		t.Fatalf("all view:\n%s", screen)
+	}
+	app.icons = false
+	_, layout = app.renderReviewScreen()
+	assertRegionContainsRenderedText(t, app, layout.allScope, "[all]")
+	if err := app.session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
+		t.Fatal(err)
+	}
+	app = load("")
+	app = pressKey(app, 'D')
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "Updated text") || strings.Contains(screen, "Initial text") {
+		t.Fatalf("third round:\n%s", screen)
+	}
+}
+
+func TestStagedRoundComparison(t *testing.T) {
+	dir := newGitRepo(t)
+	stage := func(path, text string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGitIn(t, dir, "add", "--", path)
+	}
+	stage("code.txt", "original\n")
+	stage("later.txt", "stable\noriginal\n")
+	runGitIn(t, dir, "commit", "-qm", "initial")
+	stage("code.txt", "first staged\n")
+	stage("dropped.txt", "first only\n")
+	session, err := review.OpenCodeSessionWithArgs("", []string{"--staged"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := gitpkg.ReviewSource{Scope: "staged"}
+	attachment := review.AttachedDocument{ID: "notice", Name: "notice.md", Content: "Preview"}
+	load := func() AppModel {
+		t.Helper()
+		files, err := source.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := NewCodeReviewApp(files, "HEAD", AppConfig{Session: session, Source: &source, Documents: []review.AttachedDocument{attachment}})
+		m, _ = updateApp(m, m.loadDocuments()())
+		m, _ = updateApp(m, tea.WindowSizeMsg{Width: 140, Height: 35})
+		if m.err != nil {
+			t.Fatal(m.err)
+		}
+		return m
+	}
+	app := load()
+	if err := session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
+		t.Fatal(err)
+	}
+	stage("code.txt", "second staged\n")
+	stage("later.txt", "stable\nnew change\n")
+	runGitIn(t, dir, "restore", "--staged", "--", "dropped.txt")
+	if err := os.WriteFile("code.txt", []byte("unstaged work\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app = load()
+	for i := range app.tabs {
+		if app.tabs[i].attachment != nil {
+			app.selectTab(i)
+			break
+		}
+	}
+	_, layout := app.renderReviewScreen()
+	assertRegionContainsRenderedText(t, app, layout.roundScope, "round")
+	app = clickMouse(app, layout.roundScope.left, layout.roundScope.top)
+	if app.tab().attachment != nil || !strings.Contains(ansi.Strip(app.renderReviewBar()), "staged") {
+		t.Fatal("scope switch did not focus staged code")
+	}
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		switch tab.path {
+		case "code.txt":
+			app.selectTab(i)
+			screen := ansi.Strip(app.View().Content)
+			if !strings.Contains(screen, "first staged") || !strings.Contains(screen, "second staged") || strings.Contains(screen, "unstaged work") || !strings.Contains(screen, "dropped.txt") {
+				t.Fatalf("staged round:\n%s", screen)
+			}
+			if ref := commentLocation(tab, review.Comment{Side: "old", StartLine: 1, EndLine: 1}); ref.line != 0 {
+				t.Fatalf("original old-side comment mapped to round coordinates: %v", ref)
+			}
+		case "later.txt":
+			if !tab.enteredRound || tab.changedLines[1] || !tab.changedLines[2] {
+				t.Fatal("newly reviewed tracked file lost its Git patch")
+			}
+		}
+	}
+	app = pressKey(app, 'D')
+	for i := range app.tabs {
+		if tab := &app.tabs[i]; tab.path == "code.txt" {
+			app.selectTab(i)
+		}
+	}
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "original") || strings.Contains(screen, "first staged") {
+		t.Fatalf("all staged:\n%s", screen)
+	}
+}

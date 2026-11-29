@@ -15,11 +15,12 @@ type markdownCache struct {
 }
 
 func (t *FileTab) ensureMarkdownCache() {
-	if t.doc == nil || !t.isMarkdown || t.markdown != nil && t.markdown.doc == t.doc && t.markdown.diff == t.diff && t.markdown.content == t.doc.Content && t.markdown.partial == (t.doc.Known != nil) {
+	info := t.displayDiff()
+	if t.doc == nil || !t.isMarkdown || t.markdown != nil && t.markdown.doc == t.doc && t.markdown.diff == info && t.markdown.content == t.doc.Content && t.markdown.partial == (t.doc.Known != nil) {
 		return
 	}
-	cache := &markdownCache{doc: t.doc, diff: t.diff, content: t.doc.Content, partial: t.doc.Known != nil, after: parseMarkdownWithSyntax(t.doc.Lines, t.doc.Known, t.syntax, t.symbols)}
-	if t.diff != nil {
+	cache := &markdownCache{doc: t.doc, diff: info, content: t.doc.Content, partial: t.doc.Known != nil, after: parseMarkdownWithSyntax(t.doc.Lines, t.doc.Known, t.syntax, t.symbols)}
+	if info != nil {
 		oldLines := t.beforeSourceLines()
 		last := 0
 		for n := range oldLines {
