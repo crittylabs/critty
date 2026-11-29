@@ -46,6 +46,34 @@ func TestMouseWheelScrollsCodePane(t *testing.T) {
 	}
 }
 
+func TestWheelBurstRendersLatestPosition(t *testing.T) {
+	t.Parallel()
+	var doc strings.Builder
+	for i := range 80 {
+		fmt.Fprintf(&doc, "Line %d\n", i)
+	}
+	app := setupPrivateAppWithDoc(t, doc.String())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	x, y := contentScreenPoint(app, 10, 1)
+	app = wheelMouse(app, x, y, tea.MouseWheelDown)
+	first := app.View().Content
+	frame := app.wheelFrame
+	app = wheelMouse(app, x, y, tea.MouseWheelDown)
+	if app.contentViewport.YOffset() != 2*app.contentViewport.MouseWheelDelta || app.View().Content != first {
+		t.Fatal("wheel input should move the viewport between frames")
+	}
+	app, _ = updateApp(app, wheelFrameMsg{frame})
+	if app.View().Content == first || app.View().Content != app.renderView().Content {
+		t.Fatal("end of burst did not display the latest position")
+	}
+	app = wheelMouse(app, x, y, tea.MouseWheelUp)
+	app.View()
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 74, Height: 20})
+	if app.wheelFrame != nil || app.View().Content != app.renderView().Content {
+		t.Fatal("resize retained an obsolete wheel frame")
+	}
+}
+
 func TestMouseClickFocusesCodeLine(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

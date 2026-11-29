@@ -158,6 +158,7 @@ type AppModel struct {
 	topic         string
 	version       string
 	width, height int
+	wheelFrame    *wheelFrame
 	focused       pane
 	modal         modalType
 
@@ -730,6 +731,26 @@ func codeDiff(path, oldPath, ref string, staged bool) (*gitpkg.DiffInfo, error) 
 }
 
 func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if frame, ok := msg.(wheelFrameMsg); ok {
+		if m.wheelFrame == frame.frame {
+			m.wheelFrame = nil
+		}
+		return m, nil
+	}
+	var frameCmd tea.Cmd
+	if wheel, ok := msg.(tea.MouseWheelMsg); ok && m.modal == noModal && (wheel.Button == tea.MouseWheelUp || wheel.Button == tea.MouseWheelDown) {
+		if m.wheelFrame == nil {
+			frame := &wheelFrame{}
+			// Scrolling a read-only document without threads only moves its viewport.
+			if m.readOnly && len(m.tabs) == 1 && m.tab().state != nil && len(m.tab().state.Comments) == 0 {
+				frame.headerHeight = m.headerHeight()
+			}
+			m.wheelFrame = frame
+			frameCmd = tea.Tick(time.Second/60, func(time.Time) tea.Msg { return wheelFrameMsg{frame} })
+		}
+	} else {
+		m.wheelFrame = nil
+	}
 	emptyBefore := m.modal == finishModal && m.modalFocus == finishText && m.modalTextarea.Value() == ""
 	previousHeaderHeight := m.headerHeight()
 	model, cmd := m.update(msg)
@@ -740,7 +761,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
@@ -749,7 +770,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
@@ -3460,7 +3481,27 @@ func (m AppModel) reviewScopeLabel() string {
 	return ""
 }
 
+// Bubble Tea requests a view for each input, even between terminal frames.
+type wheelFrame struct {
+	headerHeight int
+	view         tea.View
+	ready        bool
+}
+
+type wheelFrameMsg struct{ frame *wheelFrame }
+
 func (m AppModel) View() tea.View {
+	if m.wheelFrame == nil {
+		return m.renderView()
+	}
+	if !m.wheelFrame.ready {
+		m.wheelFrame.view = m.renderView()
+		m.wheelFrame.ready = true
+	}
+	return m.wheelFrame.view
+}
+
+func (m AppModel) renderView() tea.View {
 	if m.err != nil {
 		hint := "Press q to quit."
 		if m.finishSaveFailed {
@@ -4759,6 +4800,9 @@ func (m *AppModel) selectSidebarItem(i int) {
 }
 
 func (m *AppModel) headerHeight() int {
+	if m.wheelFrame != nil && m.wheelFrame.headerHeight > 0 {
+		return m.wheelFrame.headerHeight
+	}
 	if m.width > 0 && len(m.tabs) > 0 {
 		return lipgloss.Height(m.renderHeader())
 	}

@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Rapid mouse-wheel scrolling could delay clicks and keystrokes behind repeated screen redraws.
 - Forms now line up with other files at the same depth in the Files sidebar, including when a neighbor shows its Viewed checkbox.
 
 ## 2.4.0
