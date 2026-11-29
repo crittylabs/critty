@@ -3,6 +3,7 @@
 import json
 import os
 import pty
+import select
 import signal
 import subprocess
 import sys
@@ -17,6 +18,7 @@ SCRIPT = Path(__file__).with_name("native_terminal.py")
 class NativeTerminalTest(unittest.TestCase):
     def launch(self, command: str | list[str], output: Path) -> subprocess.Popen[bytes]:
         master, slave = pty.openpty()
+        self.master = master
         self.addCleanup(os.close, master)
         env = dict(os.environ)
         env.update(
@@ -114,6 +116,37 @@ class NativeTerminalTest(unittest.TestCase):
             result = json.loads((output / "result.json").read_text())
             self.assertEqual(result["interrupted"], signal.SIGHUP)
             self.assertEqual(result["returncode"], -signal.SIGKILL)
+
+    def test_input_burst_while_child_writes_a_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "result"
+            proc = self.launch(
+                "import os,sys,tty; tty.setraw(0); print('ready',flush=True); "
+                "assert os.read(0,1) == b'x'; "
+                "sys.stdout.buffer.write(b'y'*131072); sys.stdout.flush(); "
+                "assert sys.stdin.buffer.read(131071) == b'x'*131071; "
+                "print('done',flush=True)",
+                output,
+            )
+            self.assertTrue(select.select([self.master], [], [], 5)[0])
+            self.assertEqual(os.read(self.master, 32).strip(), b"ready")
+            os.set_blocking(self.master, False)
+            pending = b"x" * 131072
+            frame = bytearray()
+            deadline = time.monotonic() + 10
+            while not frame.endswith(b"done\n"):
+                remaining = deadline - time.monotonic()
+                self.assertGreater(remaining, 0, "input and output stopped progressing")
+                reads, writes, _ = select.select(
+                    [self.master], [self.master] if pending else [], [], remaining
+                )
+                if reads:
+                    frame.extend(os.read(self.master, 65536))
+                if writes:
+                    pending = pending[os.write(self.master, pending[:4096]) :]
+            self.assertEqual(pending, b"")
+            self.assertEqual(frame, b"y" * 131072 + b"done\n")
+            self.assertEqual(proc.wait(timeout=5), 0)
 
     def test_missing_executable_is_recorded(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

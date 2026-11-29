@@ -91,31 +91,51 @@ def record(command: list[str], output: Path, env: dict[str, str]) -> int:
             handlers[signum] = signal.signal(signum, handler)
         resize()
         tty.setraw(input_fd)
+        os.set_blocking(master, False)
         with (
             (output / "stdout.ansi").open("wb") as out,
             (output / "stderr.ansi").open("wb") as err,
         ):
             streams = {master: (out, 1), err_master: (err, 2)}
-            inputs = [input_fd, *streams]
+            input_open = True
+            pending = b""
             while streams:
-                ready, _, _ = select.select(inputs, [], [])
+                inputs = list(streams)
+                if input_open and master in streams and not pending:
+                    inputs.append(input_fd)
+                # Drain output while the child makes room for more input.
+                writes = [master] if pending and master in streams else []
+                ready, writable, _ = select.select(inputs, writes, [])
                 for fd in ready:
                     try:
                         data = os.read(fd, 65536)
+                    except BlockingIOError:
+                        continue
                     except OSError as error:
                         if error.errno != errno.EIO:
                             raise
                         data = b""
                     if not data:
-                        inputs.remove(fd)
-                        streams.pop(fd, None)
+                        if fd == input_fd:
+                            input_open = False
+                        else:
+                            del streams[fd]
                     elif fd == input_fd:
-                        write_all(master, data)
+                        pending = data
                     else:
                         log, destination = streams[fd]
                         log.write(data)
                         log.flush()
                         write_all(destination, data)
+                if writable and master in streams:
+                    try:
+                        pending = pending[os.write(master, pending) :]
+                    except BlockingIOError:
+                        pass
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                        input_open, pending = False, b""
     except Interrupted as error:
         interrupted = error.signum
     finally:
