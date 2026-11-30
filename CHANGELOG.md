@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.4.3
+
 ### Changed
 
 - Form labels highlight required fields, defaults, and consent.  Select-all controls highlight their state and how many consent items they include.
