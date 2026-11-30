@@ -8,6 +8,11 @@
 - Comment and form progress counters have individual labels in the header and Submit dialog.  An empty comment count uses a neutral color.
 - With Nerd Fonts off, tabs, header controls, and buttons use half-block edges.
 
+### Fixed
+
+- Fixed awkward line breaks caused by relying on spaces to wrap Markdown paragraphs and form labels in languages such as Japanese and Chinese.
+- Wrapped form labels now line up under the label text, with the same background alignment on every row.
+
 ## 2.4.2
 
 ### Fixed

@@ -72,7 +72,7 @@ func TestNerdFontLabelSpacing(t *testing.T) {
 		{"outline", (outlineSymbol{outlineHeading: outlineHeading{label: "Name"}, kind: icons.Heading}).displayLabel(icons.Nerd, lipgloss.NewStyle(), nil), icons.Heading},
 		{"button", app.iconBarButton(icons.Watch, "Name"), icons.Watch},
 		{"resolution", renderResolution(false, "Name", true, false, icons.Nerd), icons.Unchecked},
-		{"form", app.renderFormBadge(icons.Nerd.Glyph(icons.Unchecked, ""), "Name", lipgloss.Cyan, lipgloss.NewStyle()), icons.Unchecked},
+		{"form", app.renderFormBadge(icons.Nerd.Glyph(icons.Unchecked, ""), "Name", lipgloss.Cyan, lipgloss.NewStyle()).content, icons.Unchecked},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := ansi.Strip(tc.rendered)

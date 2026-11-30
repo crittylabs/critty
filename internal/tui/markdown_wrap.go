@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
@@ -100,26 +101,121 @@ func markdownContinuationPrefix(prefix string) string {
 }
 
 func (line *markdownLine) continuationWidth(width int) int {
-	if line == nil || line.previewTokens != nil || line.wrapIndent >= width {
+	if line == nil || line.previewTokens != nil || width-line.wrapIndent < 2 {
 		return 0
 	}
 	return line.wrapIndent
 }
 
-func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []string {
+// wrapProseRows fits Unicode line break opportunities to terminal cells.
+// Styles and links are restored on each row independently.
+func wrapProseRows(content string, width int) []string {
 	if !strings.ContainsRune(content, '\n') && ansi.StringWidth(content) <= width {
 		return []string{content}
 	}
-	indent := line.continuationWidth(width - initialPrefix)
-	if indent == 0 {
+	if width <= 0 {
 		return strings.Split(lipgloss.Wrap(content, width, ""), "\n")
 	}
-	indent += initialPrefix
+	var rows []string
+	for _, cells := range uv.NewStyledString(content).Lines(ansi.GraphemeWidth) {
+		rows = append(rows, wrapUnicodeLine(cells, width)...)
+	}
+	if strings.HasSuffix(content, "\n") || len(rows) == 0 {
+		rows = append(rows, "")
+	}
+	return rows
+}
+
+func wrapUnicodeLine(cells uv.Line, width int) []string {
+	// Match Unicode break opportunities (byte offsets) to whole styled cells.
+	var plain strings.Builder
+	for _, cell := range cells {
+		plain.WriteString(cell.Content)
+	}
+	var rows []string
+	var rowStart, used, pos, bytePos, boundary int
+	emit := func(end int) {
+		rows = append(rows, cells[rowStart:end].Render())
+		rowStart, used = end, 0
+	}
+	rest, state := plain.String(), -1
+	for len(rest) > 0 {
+		var segment string
+		segment, rest, _, state = uniseg.FirstLineSegmentInString(rest, state)
+		boundary += len(segment)
+		start, segmentWidth := pos, 0
+		for bytePos < boundary {
+			segmentWidth += cells[pos].Width
+			bytePos += len(cells[pos].Content)
+			pos++
+		}
+		if used+segmentWidth <= width {
+			used += segmentWidth
+			continue
+		}
+		// A word fits at the right edge even when its following spaces do not.
+		trailingSpaces := len(segment) - len(strings.TrimRight(segment, " "))
+		wordWidth := segmentWidth - trailingSpaces
+		if used > 0 && used+wordWidth > width && (wordWidth <= width || !hasOversizedWord(segment, width)) {
+			emit(start)
+		}
+		// A single unbreakable segment can be wider than the pane.
+		for i := start; i < pos; i++ {
+			if used > 0 && used+cells[i].Width > width {
+				emit(i)
+				if i >= pos-trailingSpaces && trailingSpaces < pos-start {
+					rowStart = pos
+					break
+				}
+			}
+			used += cells[i].Width
+		}
+	}
+	if rowStart < len(cells) || len(rows) == 0 {
+		emit(len(cells))
+	}
+	return rows
+}
+
+// Punctuation and control decorations can make a segment wider than the
+// pane even when its word fits. Keep that word off a partly occupied row.
+func hasOversizedWord(segment string, width int) bool {
+	state := -1
+	for len(segment) > 0 {
+		var word string
+		word, segment, state = uniseg.FirstWordInString(segment, state)
+		if ansi.StringWidth(word) > width {
+			return true
+		}
+	}
+	return false
+}
+
+func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []string {
+	if line != nil && line.codeBlock {
+		return strings.Split(lipgloss.Wrap(content, width, ""), "\n")
+	}
+	indent := line.continuationWidth(width - initialPrefix)
+	if indent > 0 {
+		indent += initialPrefix
+	}
+	return wrapIndentedRows(content, width, indent, func(prefix string) string {
+		return strings.Repeat(" ", initialPrefix) + markdownContinuationPrefix(ansi.Cut(prefix, initialPrefix, indent))
+	})
+}
+
+func wrapIndentedRows(content string, width, indent int, continuationPrefix func(string) string) []string {
+	if indent == 0 || width-indent < 2 {
+		return wrapProseRows(content, width)
+	}
+	if !strings.ContainsRune(content, '\n') && ansi.StringWidth(content) <= width {
+		return []string{content}
+	}
 	prefix := ansi.Cut(content, 0, indent)
 	body := ansi.Cut(content, indent, ansi.StringWidth(content))
-	rows := strings.Split(lipgloss.Wrap(body, width-indent, ""), "\n")
+	rows := wrapProseRows(body, width-indent)
 	rows[0] = prefix + rows[0]
-	continuation := strings.Repeat(" ", initialPrefix) + markdownContinuationPrefix(ansi.Cut(prefix, initialPrefix, indent))
+	continuation := continuationPrefix(prefix)
 	for row := 1; row < len(rows); row++ {
 		rows[row] = continuation + rows[row]
 	}

@@ -1,14 +1,136 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/crittylabs/critty/v2/internal/icons"
 )
 
 const wrapWords = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima"
+
+func TestMixedJapaneseWrap(t *testing.T) {
+	for _, lead := range []string{"Raycast 2.10", "npm ci、lint"} {
+		source := lead + "の動作を確認しました。続けて設定を確認します。"
+		line := &parseMarkdownSource([]string{source}, nil).lines[0]
+		rows := line.wrapRows(line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil), 24, 0)
+		if first := ansi.Strip(rows[0]); !strings.HasPrefix(first, lead+"の") {
+			t.Errorf("first row = %q, want the Japanese text after %q", first, lead)
+		}
+		for _, row := range rows {
+			if ansi.StringWidth(row) > 24 || strings.HasPrefix(ansi.Strip(row), "。") {
+				t.Errorf("bad break in %q", ansi.Strip(row))
+			}
+		}
+		if got := ansi.Strip(strings.Join(rows, "")); got != source {
+			t.Errorf("wrapped text = %q, want %q", got, source)
+		}
+	}
+}
+
+func TestWrapAtBreaksWithoutSpaces(t *testing.T) {
+	for _, tc := range []struct {
+		source, first string
+		width         int
+	}{
+		{"See docs next", "See docs", 8},
+		{"See docs/settings/display/colors", "See docs/settings/", 18},
+		{"Read 安装指南并选择显示设置", "Read 安装", 9},
+		{"See alpha\u200bbeta\u200bgamma", "See alpha\u200b", 10},
+	} {
+		rows := wrapProseRows(tc.source, tc.width)
+		if rows[0] != tc.first {
+			t.Errorf("wrap %q: first row = %q, want %q", tc.source, rows[0], tc.first)
+		}
+	}
+}
+
+func TestWrapLongEnglishWord(t *testing.T) {
+	for _, tc := range []struct {
+		source string
+		rows   []string
+	}{
+		{"Try encyclopedia", []string{"Try", "encyclopedia"}},
+		{"Try antidisestablishmentarianism", []string{"Try antidise", "stablishment", "arianism"}},
+	} {
+		got := wrapProseRows(tc.source, 12)
+		for i := range got {
+			got[i] = strings.TrimRight(got[i], " ")
+		}
+		if !slices.Equal(got, tc.rows) {
+			t.Errorf("wrap %q: got %q, want %q", tc.source, got, tc.rows)
+		}
+	}
+}
+
+func TestJapaneseWrapPreservesLinkedGraphemes(t *testing.T) {
+	const url = "https://example.org/"
+	const text = "か\u3099👩‍💻「設定」を確認"
+	styled := ansi.SetHyperlink(url) + "\x1b[1m" + text + "\x1b[m" + ansi.ResetHyperlink()
+	rows := wrapProseRows(styled, 6)
+	if got := ansi.Strip(strings.Join(rows, "")); got != text {
+		t.Fatalf("wrapped text = %q", got)
+	}
+	for _, row := range rows {
+		plain := ansi.Strip(row)
+		if !strings.Contains(row, url) || ansi.StringWidth(row) > 6 || strings.HasSuffix(plain, "「") || strings.HasPrefix(plain, "」") {
+			t.Errorf("bad linked row: %q", row)
+		}
+	}
+	if !strings.Contains(ansi.Strip(rows[0]), "か\u3099👩‍💻") {
+		t.Fatalf("split a grapheme: %q", rows[0])
+	}
+}
+
+func TestWrappedFormLabelAlignment(t *testing.T) {
+	label := strings.Repeat("項目を確認します。", 8)
+	for _, nerd := range []bool{false, true} {
+		app, _ := formTestAppWithContent(t, "  - [x] "+label+" <!-- form: id=check -->\n    追加の項目です。\n")
+		app.icons, app.tab().symbols = icons.Set(nerd), icons.Set(nerd)
+		app.tab().cursorLine = app.tab().doc.LineCount()
+		app.rebuildContent()
+		styledRows := strings.Split(app.contentViewport.GetContent(), "\n")
+		rows := strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")
+		controls := app.contentLayout.formControls
+		if len(controls) < 2 {
+			t.Fatal("expected a wrapped checkbox")
+		}
+		first := rows[controls[0].rect.top]
+		start, _, ok := strings.Cut(first, "項")
+		if !ok {
+			t.Fatalf("first checkbox row has no label: %q", first)
+		}
+		want := ansi.StringWidth(start)
+		labelBackgroundStart := func(row string) int {
+			prefix := ansi.Cut(row, controls[0].rect.left, want)
+			x := controls[0].rect.left
+			for _, cell := range uv.NewStyledString(prefix).Lines(ansi.GraphemeWidth)[0] {
+				if sameColor(cell.Style.Bg, formChip.label.GetBackground()) {
+					break
+				}
+				x += cell.Width
+			}
+			return x
+		}
+		firstBackground := labelBackgroundStart(styledRows[controls[0].rect.top])
+		for _, control := range controls[1:] {
+			if control.rect.left != want {
+				t.Errorf("wrapped hit area starts at %d, want label column %d", control.rect.left, want)
+			}
+			row := rows[control.rect.top]
+			if got := labelBackgroundStart(styledRows[control.rect.top]); got != firstBackground {
+				t.Errorf("nerd=%v: label background starts at %d, want first row's %d", nerd, got, firstBackground)
+			}
+			if text := ansi.Cut(row, want, want+2); strings.TrimSpace(text) == "" {
+				t.Errorf("missing label at column %d in %q", want, row)
+			}
+		}
+	}
+}
 
 func TestMarkdownHangingRows(t *testing.T) {
 	for _, tc := range []struct{ name, source, prefix string }{

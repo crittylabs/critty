@@ -501,20 +501,40 @@ func (m *AppModel) formTextRows(line int, width int) []string {
 	return rows
 }
 
+type formDisplay struct {
+	content          string
+	controlX, labelX int
+	labelPadding     string
+}
+
+func (f formDisplay) indented(indent string) formDisplay {
+	f.content = indent + f.content
+	width := lipgloss.Width(indent)
+	f.controlX += width
+	f.labelX += width
+	return f
+}
+
+// Keep exactly the padding drawn between the control and the first label
+// character. The Nerd Font icon field already supplies its own spacing.
+func (f formDisplay) labelIndent(width int, background lipgloss.Style) string {
+	return strings.Repeat(" ", width-len(f.labelPadding)) + background.Render(f.labelPadding)
+}
+
 // formDisplayLine hides only parsed metadata and retains each original line.
 // Labels of form items are drawn on background, which the caller extends to
 // the end of each row.
-func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Style, focused bool) (string, int, bool) {
+func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Style, focused bool, firstLine formDisplay) (formDisplay, bool) {
 	if m.tab().markdownSourceView {
-		return "", 0, false
+		return formDisplay{}, false
 	}
 	d := m.forms.Document(m.tab().path)
 	if d == nil || len(d.Items) == 0 {
-		return "", 0, false
+		return formDisplay{}, false
 	}
 	row, ok := m.formRows[d.Path()][line]
 	if !ok {
-		return "", 0, false
+		return formDisplay{}, false
 	}
 	checkbox := row.item
 	for i := len(row.hidden) - 1; i >= 0; i-- {
@@ -522,7 +542,7 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 		raw = raw[:span.Start] + raw[span.End:]
 	}
 	if checkbox == nil {
-		return m.linkFileReferences(strings.TrimRight(raw, " \t\r")), -1, true
+		return formDisplay{content: m.linkFileReferences(strings.TrimRight(raw, " \t\r")), controlX: -1}, true
 	}
 	if checkbox.Line != line {
 		label := highlightInlineReferences(strings.TrimSpace(raw), formChip.link, formChip.code, m.icons, m.linkFileReferences)
@@ -535,11 +555,12 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 			start := rankSourceIndent(source)
 			width = max(0, width-start+m.rankIndent(d, checkbox, start))
 		}
-		indent := strings.Repeat(" ", width)
+		width = max(width, firstLine.labelX)
+		indent := firstLine.labelIndent(width, background)
 		if checkbox.Rank && focused {
-			return sourceLineHighlight(background, indent+label), width, true
+			return formDisplay{content: sourceLineHighlight(background, indent+label), controlX: width, labelX: width}, true
 		}
-		return indent + inlineColors(background, label, true), lipgloss.Width(indent), true
+		return formDisplay{content: indent + inlineColors(background, label, true), controlX: width, labelX: width}, true
 	}
 	column := checkbox.Offset - row.offset
 	// Preserve nesting without treating an ordered-list marker as indentation.
@@ -547,11 +568,11 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	indent := expandDisplayTabs(prefix[:len(prefix)-len(strings.TrimLeft(prefix, " \t"))]) + "  "
 	label := highlightInlineReferences(strings.TrimSpace(raw[column+3:]), formChip.link, formChip.code, m.icons, m.linkFileReferences)
 	if checkbox.SelectAll != nil {
-		return indent + m.selectAllDisplay(d, checkbox, label, background), lipgloss.Width(indent), true
+		return m.selectAllDisplay(d, checkbox, label, background).indented(indent), true
 	}
 	if checkbox.Rank {
 		indent = strings.Repeat(" ", m.rankIndent(d, checkbox, rankSourceIndent(prefix)))
-		return indent + m.rankDisplay(d, checkbox, label, background, focused), lipgloss.Width(indent), true
+		return m.rankDisplay(d, checkbox, label, background, focused).indented(indent), true
 	}
 	answer := d.Answers[checkbox.ID]
 	selected := form.Selected(*checkbox, answer)
@@ -584,15 +605,19 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	if checkbox.Consent {
 		label += " " + m.renderTag("Consent", tag, background.GetBackground())
 	}
-	return indent + m.renderFormBadge(symbol, label, tint, background), lipgloss.Width(indent), true
+	return m.renderFormBadge(symbol, label, tint, background).indented(indent), true
 }
 
-func (m AppModel) renderFormBadge(symbol, label string, tint color.Color, background lipgloss.Style) string {
+func (m AppModel) renderFormBadge(symbol, label string, tint color.Color, background lipgloss.Style) formDisplay {
 	badge := lipgloss.NewStyle().Foreground(formChip.badgeSymbol).Background(tint).Bold(true).Render(" " + m.icons.Join(symbol, ""))
+	padding := ""
 	if !m.icons {
-		label = " " + label
+		padding = " "
 	}
-	return badge + inlineColors(background, label, true)
+	return formDisplay{
+		content: badge + inlineColors(background, padding+label, true),
+		labelX:  lipgloss.Width(badge) + len(padding), labelPadding: padding,
+	}
 }
 
 // selectAllState reports how many targets of a select-all item are selected.
@@ -603,7 +628,7 @@ func (m *AppModel) selectAllState(d *review.FormDocument, item *form.Item) (sele
 
 // selectAllDisplay labels select-all items so that their state does not depend
 // on color alone.
-func (m *AppModel) selectAllDisplay(d *review.FormDocument, item *form.Item, label string, background lipgloss.Style) string {
+func (m *AppModel) selectAllDisplay(d *review.FormDocument, item *form.Item, label string, background lipgloss.Style) formDisplay {
 	selected, total := m.selectAllState(d, item)
 	tint, tagColor, symbol := color.Color(lipgloss.Cyan), formChip.cyan, m.icons.Glyph(icons.Unchecked, "☐")
 	if selected == total {

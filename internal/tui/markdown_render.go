@@ -273,5 +273,5 @@ func markdownDisplayRows(content string, width int, decorate func(string) (strin
 	if decorate != nil {
 		content, _ = decorate(content)
 	}
-	return strings.Split(lipgloss.Wrap(content, width, ""), "\n")
+	return wrapProseRows(content, width)
 }

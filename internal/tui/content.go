@@ -290,6 +290,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	seenForms := map[string]bool{}
 	formGroups := map[string]int{}
 	var bracketRows []formBracketRow
+	var firstFormLine formDisplay
 	endOfFileRow := -1
 	for _, i := range m.lineOrder(t) {
 		line := t.doc.Lines[i]
@@ -428,9 +429,9 @@ func (m *AppModel) rebuildDocumentContent() {
 					tb.viewport.match = match
 				}
 			}
-		} else if formLine, checkboxX, interactive := m.formDisplayLine(lineNum, line, formBackground, focus != nil); interactive {
-			if focus != nil || isSidebarHighlight {
-				formLine = inlineBackground(formBackground, formLine)
+		} else if formLine, interactive := m.formDisplayLine(lineNum, line, formBackground, focus != nil, firstFormLine); interactive {
+			if formItem != nil && lineNum == formItem.Line {
+				firstFormLine = formLine
 			}
 			width, left := textWidth, m.sourceGutterWidth()
 			if group >= 0 {
@@ -445,12 +446,18 @@ func (m *AppModel) rebuildDocumentContent() {
 				}
 				layout.appendBlock(&b, prefix+row, lineTarget)
 			}
-			for wi, row := range strings.Split(lipgloss.Wrap(highlight(formLine), width, ""), "\n") {
-				if checkboxX >= 0 {
+			rows := wrapIndentedRows(highlight(formLine.content), width, formLine.labelX, func(string) string {
+				return firstFormLine.labelIndent(formLine.labelX, formBackground)
+			})
+			for wi, row := range rows {
+				if focus != nil || isSidebarHighlight {
+					row = inlineBackground(formBackground, row)
+				}
+				if formLine.controlX >= 0 {
 					plain := ansi.Strip(row)
 					start := lipgloss.Width(plain[:len(plain)-len(strings.TrimLeft(plain, " \t"))])
 					if wi == 0 {
-						start = checkboxX
+						start = formLine.controlX
 					}
 					end := contentWidth - left
 					if start < end {
