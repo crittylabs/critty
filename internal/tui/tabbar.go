@@ -11,7 +11,7 @@ import (
 
 func (m AppModel) renderTabLabel(style lipgloss.Style, label string) string {
 	width := style.GetWidth()
-	if !m.icons || width > 0 && width < 3 {
+	if width > 0 && width < 3 {
 		return inlineBackground(style, style.Render(label))
 	}
 	body := style.Padding(0)
@@ -19,9 +19,9 @@ func (m AppModel) renderTabLabel(style lipgloss.Style, label string) string {
 		body = body.Width(width - 2)
 	}
 	edge := lipgloss.NewStyle().Foreground(style.GetBackground())
-	return edge.Render(m.icons.Glyph(icons.TabLeft, "")) +
+	return edge.Render(m.icons.Edge(icons.TabLeft)) +
 		inlineBackground(body, body.Render(label)) +
-		edge.Render(m.icons.Glyph(icons.TabRight, ""))
+		edge.Render(m.icons.Edge(icons.TabRight))
 }
 
 type tabBarItem struct {

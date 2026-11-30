@@ -11,28 +11,21 @@ import (
 	"github.com/crittylabs/critty/v2/internal/icons"
 )
 
-const codeCopyLabel = " Copy "
-
 const fenceCopyRailWidth = 5 // label separator, a horizontal rule, and the right corner
 
 func codeCopyButtonLabel(symbols icons.Set) string {
-	if symbols {
-		return symbols.Glyph(icons.PillLeft, "") + symbols.Glyph(icons.FenceCopy, "") + symbols.Glyph(icons.PillRight, "")
-	}
-	return codeCopyLabel
+	return symbols.Edge(icons.PillLeft) + symbols.Glyph(icons.FenceCopy, "Copy") + symbols.Edge(icons.PillRight)
 }
 
-func renderCodeCopyButton(label, underlay string, symbols icons.Set) string {
+func renderCodeCopyButton(label, underlay string) string {
 	style := modalBtnNormalLabel.Padding(0)
-	if !symbols {
-		return style.Render(label)
-	}
-	cells := fenceRowCells(underlay, ansi.StringWidth(label))
+	width := ansi.StringWidth(label)
+	cells := fenceRowCells(underlay, width)
 	style = style.Foreground(readableDiffForeground(mdHrStyle.GetForeground(), style.GetBackground()))
 	edge := lipgloss.NewStyle().Foreground(style.GetForeground())
 	return edge.Background(cells[0].Style.Bg).Render(ansi.Cut(label, 0, 1)) +
-		style.Reverse(true).Render(ansi.Cut(label, 1, 2)) +
-		edge.Background(cells[2].Style.Bg).Render(ansi.Cut(label, 2, 3))
+		style.Reverse(true).Render(ansi.Cut(label, 1, width-1)) +
+		edge.Background(cells[width-1].Style.Bg).Render(ansi.Cut(label, width-1, width))
 }
 
 type codeCopyButton struct {
@@ -129,7 +122,7 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 			buttonLeft := buttonRight - buttonWidth
 			if textRight <= buttonLeft {
 				row += strings.Repeat(" ", max(0, buttonRight-ansi.StringWidth(row)))
-				button := renderCodeCopyButton(label, ansi.Cut(row, buttonLeft, buttonRight), m.icons)
+				button := renderCodeCopyButton(label, ansi.Cut(row, buttonLeft, buttonRight))
 				row = ansi.Cut(row, 0, buttonLeft) + button + ansi.Cut(row, buttonRight, ansi.StringWidth(row))
 				rect := mouseRect{left: buttonLeft, right: buttonRight, top: span.row, bottom: span.row + 1}
 				m.contentLayout.codeCopyButtons = append(m.contentLayout.codeCopyButtons, codeCopyButton{rect, line.copyCode})

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- Form labels highlight required fields, defaults, and consent.  Select-all controls highlight their state and how many consent items they include.
+- With Nerd Fonts off, tabs, header controls, and buttons use half-block edges.
+
 ## 2.4.2
 
 ### Fixed

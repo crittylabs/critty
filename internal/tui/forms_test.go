@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v2/internal/document"
@@ -252,6 +253,47 @@ func formTestAppWithContent(t *testing.T, content string) (AppModel, chan Finish
 	app.rebuildContent()
 	app.markVisibleForms()
 	return app, ch
+}
+
+func TestConsentLabel(t *testing.T) {
+	wasDark := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(wasDark) })
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		for _, tc := range []struct {
+			symbols icons.Set
+			label   string
+		}{{icons.Plain, "▐Consent▌"}, {icons.Nerd, "Consent"}} {
+			app, _ := formTestAppWithContent(t, "- [ ] Publish <!-- form: id=publish consent -->\n")
+			app.icons, app.tab().symbols = tc.symbols, tc.symbols
+			for _, selected := range []bool{false, true} {
+				if selected {
+					app.toggleForm(1)
+				}
+				app.rebuildContent()
+				row := strings.Split(app.contentViewport.GetContent(), "\n")[0]
+				runes, cells := renderedCells(row)
+				line := string(runes)
+				start := strings.Index(line, tc.label)
+				if start < 0 {
+					t.Fatalf("missing %q in %q", tc.label, string(runes))
+				}
+				start = len([]rune(line[:start]))
+				want := formChip.cyan
+				if selected {
+					want = formChip.green
+				}
+				label := []rune(tc.label)
+				for i := range label {
+					cell := cells[start+i]
+					reverse := i > 0 && i < len(label)-1
+					if !sameColor(cell.Fg, want) || (cell.Attrs&uv.AttrReverse != 0) != reverse {
+						t.Fatalf("%q cell %d (selected=%t dark=%t): %+v", tc.label, i, selected, dark, cell)
+					}
+				}
+			}
+		}
+	}
 }
 
 func TestFormLinksTakePriorityOverSelection(t *testing.T) {
@@ -593,11 +635,12 @@ func TestSelectAllForm(t *testing.T) {
 			line := func() string {
 				return ansi.Strip(strings.Split(app.contentViewport.GetContent(), "\n")[0])
 			}
-			gap := "  "
+			gap, left, right := "  ", "▐", "▌"
 			if symbols {
-				gap = ""
+				gap, left, right = "", "", ""
 			}
-			if !strings.Contains(line(), symbols.Glyph(icons.Unchecked, "☐")+gap+"All Check all (0/2) 1 consent") {
+			tag := func(text string) string { return left + text + right }
+			if !strings.Contains(line(), symbols.Glyph(icons.Unchecked, "☐")+gap+tag("All")+" Check all (0/2) "+tag("1\u00a0consent")) {
 				t.Fatalf("initial display: %q", line())
 			}
 			if len(app.formReviewItems()) != 2 {
@@ -605,19 +648,19 @@ func TestSelectAllForm(t *testing.T) {
 			}
 			app.toggleForm(1)
 			d := app.forms.Document(app.tab().path)
-			if !strings.Contains(line(), symbols.Glyph(icons.Checked, "✓")+gap+"All Check all (2/2)") || d.Answers["errors"].Via != "all" || !d.Answers["errors"].Human {
+			if !strings.Contains(line(), symbols.Glyph(icons.Checked, "✓")+gap+tag("All")+" Check all (2/2) "+tag("1\u00a0consent")) || d.Answers["errors"].Via != "all" || !d.Answers["errors"].Human {
 				t.Fatalf("select all: %q %+v", line(), d.Answers)
 			}
 			if !app.tab().cursorOnForm || app.tab().cursorLine != 1 {
 				t.Fatal("focus left the select-all item")
 			}
 			app.toggleForm(2)
-			if !strings.Contains(line(), symbols.Glyph(icons.Mixed, "⊟")+gap+"All Mixed Check all (1/2)") || d.Answers["auth"].Via != "" {
+			if !strings.Contains(line(), symbols.Glyph(icons.Mixed, "⊟")+gap+tag("All")+" "+tag("Mixed")+" Check all (1/2) "+tag("1\u00a0consent")) || d.Answers["auth"].Via != "" {
 				t.Fatalf("mixed: %q %+v", line(), d.Answers)
 			}
 			app.toggleForm(1)
 			app.toggleForm(1)
-			if !strings.Contains(line(), symbols.Glyph(icons.Unchecked, "☐")+gap+"All Check all (0/2)") {
+			if !strings.Contains(line(), symbols.Glyph(icons.Unchecked, "☐")+gap+tag("All")+" Check all (0/2)") {
 				t.Fatalf("clear all: %q", line())
 			}
 			saved, err := app.session.LoadForms()

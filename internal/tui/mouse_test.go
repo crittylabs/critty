@@ -826,7 +826,7 @@ func TestMouseClickCommentPaneTabFocusesSidebar(t *testing.T) {
 		t.Fatalf("focus = %v, view = %v; want the Comments tab focused", app.focused, app.sidebarView)
 	}
 	rows := strings.Split(app.View().Content, "\n")
-	if tabRow := ansi.Strip(rows[y]); !strings.Contains(tabRow, "╭  Files   Comments (0) ") {
+	if tabRow := ansi.Strip(rows[y]); !strings.Contains(tabRow, "╭ ▐Files▌ ▐Comments (0)▌") {
 		t.Fatalf("tab row = %q, want the sidebar tabs", tabRow)
 	}
 	_, cells := renderedCells(ansi.Cut(rows[y], tabLeft, tabLeft+1))

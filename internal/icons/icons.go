@@ -171,9 +171,20 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 	return glyphs[kind] + " "
 }
 
+// Edge returns a single cell with its fill on the side facing the label.
+func (s Set) Edge(kind Kind) string {
+	switch kind {
+	case TabLeft, PillLeft:
+		return s.Glyph(kind, "▐")
+	case TabRight, PillRight:
+		return s.Glyph(kind, "▌")
+	}
+	return ""
+}
+
 // IsTabEdge identifies shapes painted with a tab's background color.
 func IsTabEdge(glyph string) bool {
-	return glyph == glyphs[TabLeft] || glyph == glyphs[TabRight]
+	return glyph == Nerd.Edge(TabLeft) || glyph == Nerd.Edge(TabRight) || glyph == Plain.Edge(TabLeft) || glyph == Plain.Edge(TabRight)
 }
 
 func (s Set) Label(kind Kind, label string) string {

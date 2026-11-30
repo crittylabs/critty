@@ -170,15 +170,13 @@ func (m AppModel) roundScopeSegments() (all, round string) {
 	}
 	base := reviewBarStyle
 	active := modalBtnFocusedLabel.Padding(0)
-	if !m.icons {
-		if m.showRound {
-			return base.Render("all "), active.Render("[round]")
-		}
-		return active.Render("[all]"), base.Render(" round")
+	left, right := " ", " "
+	if m.icons {
+		left, right = "", ""
 	}
 	edge := base.Foreground(active.GetBackground())
 	if m.showRound {
-		return base.Render("all"), edge.Render("▐") + active.Render("round") + edge.Render(m.icons.Glyph(icons.PillRight, ""))
+		return base.Render(left+"all"), edge.Render("▐") + active.Render("round") + edge.Render(m.icons.Edge(icons.PillRight))
 	}
-	return edge.Render(m.icons.Glyph(icons.PillLeft, "")) + active.Render("all") + edge.Render("▌"), base.Render("round")
+	return edge.Render(m.icons.Edge(icons.PillLeft)) + active.Render("all") + edge.Render("▌"), base.Render("round"+right)
 }

@@ -416,7 +416,7 @@ func (m *AppModel) rankDisplay(d *review.FormDocument, item *form.Item, label st
 	}
 	tag := lipgloss.NewStyle().Foreground(tagColor).Bold(true)
 	if item.Required {
-		label = lipgloss.NewStyle().Bold(true).Render(label) + " " + tag.Render("Required")
+		label = lipgloss.NewStyle().Bold(true).Render(label) + " " + m.formTag("Required", tag, background)
 	}
 	if item.RankFixed {
 		tint = formChip.fixedRankBadge

@@ -576,15 +576,21 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	}
 	tag := lipgloss.NewStyle().Foreground(tagColor).Bold(true)
 	if checkbox.Required {
-		label = lipgloss.NewStyle().Bold(true).Render(label) + " " + tag.Render("Required")
+		label = lipgloss.NewStyle().Bold(true).Render(label) + " " + m.formTag("Required", tag, background)
 	}
 	if checkbox.Default != "" && !answer.Human {
-		label += " " + tag.Render("Default")
+		label += " " + m.formTag("Default", tag, background)
 	}
 	if checkbox.Consent {
-		label += " " + tag.Render("Consent")
+		label += " " + m.formTag("Consent", tag, background)
 	}
 	return indent + m.renderFormBadge(symbol, label, tint, background), lipgloss.Width(indent), true
+}
+
+func (m AppModel) formTag(text string, tag, background lipgloss.Style) string {
+	return tag.Render(m.icons.Edge(icons.PillLeft)) +
+		tag.Background(background.GetBackground()).Reverse(true).Render(text) +
+		tag.Render(m.icons.Edge(icons.PillRight))
 }
 
 func (m AppModel) renderFormBadge(symbol, label string, tint color.Color, background lipgloss.Style) string {
@@ -612,9 +618,9 @@ func (m *AppModel) selectAllDisplay(d *review.FormDocument, item *form.Item, lab
 		symbol = m.icons.Glyph(icons.Mixed, "⊟")
 	}
 	tag := lipgloss.NewStyle().Foreground(tagColor).Bold(true)
-	tags := tag.Render("All")
+	tags := m.formTag("All", tag, background)
 	if selected > 0 && selected < total {
-		tags += " " + tag.Render("Mixed")
+		tags += " " + m.formTag("Mixed", tag, background)
 	}
 	label += fmt.Sprintf(" (%d/%d)", selected, total)
 	consents := 0
@@ -624,9 +630,9 @@ func (m *AppModel) selectAllDisplay(d *review.FormDocument, item *form.Item, lab
 		}
 	}
 	if consents == 1 {
-		label += " " + tag.Render("1 consent")
+		label += " " + m.formTag("1\u00a0consent", tag, background)
 	} else if consents > 1 {
-		label += " " + tag.Render(fmt.Sprintf("%d consents", consents))
+		label += " " + m.formTag(fmt.Sprintf("%d\u00a0consents", consents), tag, background)
 	}
 	return m.renderFormBadge(symbol, tags+" "+label, tint, background)
 }

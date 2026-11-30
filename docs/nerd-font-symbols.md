@@ -8,6 +8,7 @@ The ranking handle shows which moves the current item allows.  Radio groups and 
 
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
+| Form labels and select-all consent counts | `Consent` | `▐Consent▌` | `U+E0B6`, `U+E0B4` |
 | Fixed ranking item | `` | `▣` | `U+F456` |
 | Move within the current level | `󰧈` | `↕` | `U+F09C8` |
 | A change of nesting depth is also available | `` | `✥` | `U+F0B2` |
@@ -58,13 +59,13 @@ The plain header uses spacing and background colors to separate sections.  The w
 | Hosting terminal or multiplexer | ` tmux` | `◫ tmux` | `U+EBC8` |
 | Current line and source line count | ` 5:100` | `L 5:100` | `U+E0A1` |
 | Watch enabled | ` Watch: on` | `Watch: on` | `U+EA70` |
-| Left-pointing header or tab edge | `` | Spacing or background only | `U+E0B2` |
-| Right-pointing header or tab edge | `` | Spacing or background only | `U+E0B0` |
+| Left-pointing header or tab edge | `` | `▐` | `U+E0B2` |
+| Right-pointing header or tab edge | `` | `▌` | `U+E0B0` |
 | Thin divider before header controls | `` | No divider glyph | `U+E0B3` |
 | Thin divider after diff scope | `` | No divider glyph | `U+E0B1` |
 | Syntax label in the file header | ` Markdown` | `· Markdown` | `U+E0B3` |
-| Left edge of the Help demo badge | `` | No edge glyph | `U+E0B6` |
-| Right edge of the Help demo badge | `` | No edge glyph | `U+E0B4` |
+| Left edge of the Help demo badge | `` | `▐` | `U+E0B6` |
+| Right edge of the Help demo badge | `` | `▌` | `U+E0B4` |
 | Help demo badge, narrow form | ` Demo` | `⚠︎ Demo` | `U+EA6C` |
 | Submit review | ` Submit` | `Submit` | `U+EC0F` |
 | Close viewer from the header | `󰈆 Close` | `Close` | `U+F0206` |
@@ -74,7 +75,7 @@ The plain header uses spacing and background colors to separate sections.  The w
 | Go forward | ` Forward` | `Forward` | `U+EA9C` |
 | Save edits | ` Save` | `Save` | `U+EB4B` |
 | Copy selection | ` Copy text` | `Copy text` | `U+EBCC` |
-| Copy the contents of a Markdown fence | `` | `Copy` | `U+E0B6`, `U+F0C5`, `U+E0B4` |
+| Copy the contents of a Markdown fence | `` | `▐Copy▌` | `U+E0B6`, `U+F0C5`, `U+E0B4` |
 | Before the language label on a Markdown fence | `` | Horizontal rule | `U+E0B3` |
 | After the language label on a Markdown fence | `` | Space | `U+E0B1` |
 | Before a Markdown image label | `` | `!` | `U+F03E` |

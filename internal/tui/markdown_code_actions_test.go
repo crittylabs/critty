@@ -25,7 +25,7 @@ func TestMarkdownCodeActions(t *testing.T) {
 	}
 	rect := app.contentLayout.codeCopyButtons[0].rect
 	rows := strings.Split(app.contentViewport.GetContent(), "\n")
-	if got := ansi.Strip(ansi.Cut(rows[rect.top], rect.left, rect.right)); got != codeCopyLabel {
+	if got := ansi.Strip(ansi.Cut(rows[rect.top], rect.left, rect.right)); got != "▐Copy▌" {
 		t.Fatalf("code copy button = %q", got)
 	}
 	app.contentViewport.SetYOffset(1)

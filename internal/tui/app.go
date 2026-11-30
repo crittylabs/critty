@@ -3083,10 +3083,7 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 
 	ld := lipgloss.LightDark(terminalIsDark)
 	gapStyle := lipgloss.NewStyle().Background(ld(lipgloss.Color("#E9E7EB"), lipgloss.Color("#303030")))
-	pathEdge := headerPathStyle.Render(" ")
-	if m.icons {
-		pathEdge += m.headerEdge(icons.TabRight, headerBackground, gapStyle)
-	}
+	pathEdge := headerPathStyle.Render(" ") + m.headerEdge(icons.TabRight, headerBackground, gapStyle)
 	minPathWidth := 4
 	if m.width > 0 && m.width < 24 {
 		pathEdge, minPathWidth = "", 1
@@ -3362,16 +3359,10 @@ func wrapHeaderItems(items []headerItem, width, firstWidth int) []string {
 }
 
 func (m AppModel) headerEdge(kind icons.Kind, fill color.Color, base lipgloss.Style) string {
-	if !m.icons {
-		return base.Render(" ")
-	}
-	return base.Foreground(fill).Render(m.icons.Glyph(kind, ""))
+	return base.Foreground(fill).Render(m.icons.Edge(kind))
 }
 
 func (m AppModel) headerRightDivider(from, to lipgloss.Style) string {
-	if !m.icons {
-		return ""
-	}
 	return m.headerEdge(icons.TabRight, from.GetBackground(), to)
 }
 
@@ -5549,11 +5540,7 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 	edge := lipgloss.NewStyle().Foreground(background)
 	icon := m.icons.Join(m.icons.Glyph(icons.Warning, "⚠\ufe0e"), "")
 	label := func(text string) string {
-		if !m.icons {
-			return style.Render(" " + icon + text + " ")
-		}
-		return edge.Render(m.icons.Glyph(icons.PillLeft, "")) + style.Render(icon+text) +
-			edge.Render(m.icons.Glyph(icons.PillRight, ""))
+		return edge.Render(m.icons.Edge(icons.PillLeft)) + style.Render(icon+text) + edge.Render(m.icons.Edge(icons.PillRight))
 	}
 	demo := label("Demo · not saved")
 	if lipgloss.Width(brand)+1+lipgloss.Width(demo) > width {

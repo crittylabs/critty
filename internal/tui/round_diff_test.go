@@ -87,7 +87,7 @@ func TestDocumentRoundScope(t *testing.T) {
 	}
 	app.icons = false
 	_, layout = app.renderReviewScreen()
-	assertRegionContainsRenderedText(t, app, layout.allScope, "[all]")
+	assertRegionContainsRenderedText(t, app, layout.allScope, "▐all▌")
 	if err := app.session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
 		t.Fatal(err)
 	}

@@ -101,7 +101,7 @@ func TestTabLabelsKeepOnlyNecessaryRootPrefixes(t *testing.T) {
 	}
 	assertLabel := func(index int, want string) {
 		t.Helper()
-		if got := strings.TrimSpace(ansi.Strip(app.renderTabWidth(app.tabLabels(), index, 0))); got != want {
+		if got := ansi.Strip(app.renderTabWidth(app.tabLabels(), index, 0)); got != "▐"+want+"▌" {
 			t.Fatalf("tab %d = %q, want %q", index, got, want)
 		}
 	}
@@ -217,7 +217,7 @@ func TestPathColorsSurviveHeaderAndTabClipping(t *testing.T) {
 				}
 				runes, styles := renderedCells(rendered)
 				if name == "tab" {
-					for _, style := range styles {
+					for _, style := range styles[1 : len(styles)-1] {
 						if !sameColor(style.Bg, activeTabStyle.GetBackground()) {
 							t.Fatal("clipped tab path changes the background")
 						}

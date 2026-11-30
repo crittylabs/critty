@@ -60,7 +60,7 @@ func TestReviewBarProjectAndTopic(t *testing.T) {
 		t.Fatalf("plain header launcher = %q", bar)
 	}
 	header := ansi.Strip(app.renderHeader())
-	if !strings.Contains(header, "▱ repository  ⎇ main  ") || strings.Contains(bar, "⎇ main") {
+	if !strings.Contains(header, "▱ repository ▌ ⎇ main ▌ ") || strings.Contains(bar, "⎇ main") {
 		t.Fatalf("path breadcrumb missing: %q", header)
 	}
 	app.icons = true
@@ -172,7 +172,7 @@ func TestRenderHeaderStaysOnOneLineWithLongPath(t *testing.T) {
 			if !strings.Contains(plainHeader, "…") {
 				t.Errorf("header = %q, want truncated path", plainHeader)
 			}
-			if !strings.Contains(strings.Join(strings.Fields(plainHeader), " "), strings.Join(strings.Fields(tt.want), " ")) {
+			if !strings.Contains(strings.Join(strings.Fields(strings.ReplaceAll(plainHeader, "▐", " ")), " "), strings.Join(strings.Fields(tt.want), " ")) {
 				t.Errorf("header = %q, want status %q", plainHeader, tt.want)
 			}
 			if app.tab().selecting {
@@ -412,7 +412,7 @@ func TestReviewFrameFitsTerminalWithSidebar(t *testing.T) {
 				if left != paneRight+2 || right != width-1 {
 					t.Fatalf("sidebar bounds [%d,%d), want [%d,%d) inside the comment pane", left, right, paneRight+2, width-1)
 				}
-				if got := ansi.Cut(rows[top-1], paneRight+1, width); !strings.HasPrefix(got, "╭") || !strings.Contains(got, "Files   Comments (1)") || !strings.HasSuffix(got, "╮") {
+				if got := ansi.Cut(rows[top-1], paneRight+1, width); !strings.HasPrefix(got, "╭") || !strings.Contains(got, "▐Files▌ ▐Comments (1)▌") || !strings.HasSuffix(got, "╮") {
 					t.Fatalf("comment pane tab row = %q, want a single tab row with rounded corners", got)
 				}
 				if got := ansi.Cut(rows[bottom], paneRight-1, width); got != "─╯╰"+strings.Repeat("─", width-paneRight-3)+"╯" {
@@ -1042,11 +1042,17 @@ func TestTabBackgroundCoversLabelAndLeavesGapsClear(t *testing.T) {
 				}
 				tab := app.renderTabWidth(app.tabLabels(), 0, 0)
 				plain := ansi.Strip(tab)
-				if !strings.HasPrefix(plain, " a/s/z.go 💬 ") || strings.HasPrefix(plain, "  ") {
+				if plain != "▐a/s/z.go 💬▌" {
 					t.Fatalf("tab padding or label changed: %q", plain)
 				}
 				runes, styles := renderedCells(tab)
 				for i := range runes {
+					if i == 0 || i == len(runes)-1 {
+						if !sameColor(styles[i].Fg, style.GetBackground()) || styles[i].Bg != nil {
+							t.Fatalf("tab edge %q has the wrong fill: %+v", runes[i], styles[i])
+						}
+						continue
+					}
 					if !sameColor(styles[i].Bg, style.GetBackground()) {
 						t.Fatalf("tab cell %q lost its background: %+v", runes[i], styles[i])
 					}
@@ -1054,6 +1060,12 @@ func TestTabBackgroundCoversLabelAndLeavesGapsClear(t *testing.T) {
 				overflow := app.renderTabOverflowIndicator("1 more …")
 				overflowRunes, overflowStyles := renderedCells(overflow)
 				for i, cell := range overflowStyles {
+					if i == 0 || i == len(overflowStyles)-1 {
+						if !sameColor(cell.Fg, inactiveTabStyle.GetBackground()) || cell.Bg != nil {
+							t.Fatalf("overflow edge has the wrong fill: %+v", cell)
+						}
+						continue
+					}
 					if !sameColor(cell.Bg, inactiveTabStyle.GetBackground()) {
 						t.Fatalf("overflow background differs from inactive tabs: %+v", cell)
 					}

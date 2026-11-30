@@ -38,7 +38,7 @@ func TestAttachmentTabColorMatchesFilesAcrossFocusAndClipping(t *testing.T) {
 			tab := app.renderTabWidth(app.tabLabels(), 0, tc.width)
 			runes, styles := renderedCells(tab)
 			for i, r := range runes {
-				if r != ' ' && !sameColor(styles[i].Fg, want) {
+				if i > 0 && i < len(runes)-1 && r != ' ' && !sameColor(styles[i].Fg, want) {
 					t.Fatalf("attachment character %q color = %v, want %v: %q", r, styles[i].Fg, want, tab)
 				}
 			}
@@ -78,7 +78,7 @@ func TestOverflowTabsAnchorAndPreviewNeighbors(t *testing.T) {
 			if !left.overflow || !right.overflow || left.left != 2 || right.left+right.width != tc.width-2 {
 				t.Fatalf("overflow controls are not pinned to the pane edges: %+v", items)
 			}
-			if !strings.HasPrefix(ansi.Strip(left.text), fmt.Sprintf(" … %d more", left.target+1)) || !strings.Contains(ansi.Strip(right.text), fmt.Sprintf("%d more", len(app.tabs)-right.target)) || !strings.HasSuffix(ansi.Strip(right.text), "… ") {
+			if !strings.HasPrefix(ansi.Strip(left.text), fmt.Sprintf("▐… %d more", left.target+1)) || !strings.Contains(ansi.Strip(right.text), fmt.Sprintf("%d more", len(app.tabs)-right.target)) || !strings.HasSuffix(ansi.Strip(right.text), "…▌") {
 				t.Fatalf("overflow text is not aligned to its outer edge: %q / %q", left.text, right.text)
 			}
 			if tc.preview {
@@ -195,7 +195,7 @@ func TestTabPathsExpandWithinTheirPaneShare(t *testing.T) {
 			if lipgloss.Width(item) > limit {
 				t.Fatalf("tab exceeds its pane share: %q", item)
 			}
-			if got := strings.TrimSpace(ansi.Strip(item)); got != tc.want {
+			if got := ansi.Strip(item); got != "▐"+tc.want+"▌" {
 				t.Fatalf("path = %q, want %q", got, tc.want)
 			}
 		})
@@ -331,7 +331,7 @@ func TestActiveTabKeepsFilenameBeforeNeighbors(t *testing.T) {
 				}
 				app.filePath = ""
 				header := app.renderHeader()
-				if got := ansi.Strip(header); !strings.Contains(got, filename+" +1 -1") {
+				if got := ansi.Strip(header); !strings.Contains(got, filename+"▌ +1 -1") {
 					t.Fatalf("header lost its counts or path at width %d: %q", width, got)
 				}
 				added := sourceWordStyle(t, header, "+1")
