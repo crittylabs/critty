@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.4.2
+
 ### Fixed
 
 - Markdown image previews that went blank during rapid scrolling in tmux now retry automatically.
