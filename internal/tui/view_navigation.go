@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net/url"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -54,14 +53,7 @@ func (m *AppModel) currentViewVisit() viewVisit {
 	}
 	tab.preview.before.image, tab.preview.after.image = nil, nil
 	tab.preview.before.attempted, tab.preview.after.attempted = false, false
-	tab.markdownImages = slices.Clone(tab.markdownImages)
-	for i := range tab.markdownImages {
-		ref := &tab.markdownImages[i]
-		if ref.image != nil {
-			ref.columns, ref.rows = ref.image.columns, ref.image.rows
-		}
-		ref.image, ref.attempted = nil, false
-	}
+	tab.markdownImages = markdownImageLayout(tab.markdownImages)
 	tab.markdownImagesPending = false
 	return viewVisit{tab: tab}
 }
@@ -167,6 +159,11 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.browsing.back = appendViewVisit(m.browsing.back, origin)
 		m.browsing.forward = nil
 	} else {
+		tab.markdownSourceView = origin.tab.markdownSourceView
+		if origin.tab.doc.Content == tab.doc.Content && origin.tab.markdownImages != nil {
+			tab.markdownImages = origin.tab.markdownImages
+			tab.markdownImagesPending = true
+		}
 		tab.cursorLine = min(origin.tab.cursorLine, max(1, len(tab.doc.Lines)))
 		tab.contentOffset, tab.commentOffset = origin.tab.contentOffset, origin.tab.commentOffset
 	}

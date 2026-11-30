@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,6 +34,18 @@ type markdownImage struct {
 	start, end    int
 	columns, rows int // retain layout while pixels are released or reloading
 	previewSide
+}
+
+// Keep measured rows in place while fresh pixels are loaded.
+func markdownImageLayout(images []markdownImage) []markdownImage {
+	refs := slices.Clone(images)
+	for i := range refs {
+		if img := refs[i].image; img != nil && img.rows > 0 {
+			refs[i].columns, refs[i].rows = img.columns, img.rows
+		}
+		refs[i].previewSide = previewSide{}
+	}
+	return refs
 }
 
 func (ref markdownImage) target() imageTarget {

@@ -289,7 +289,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		return nil
 	}
 	m.saveTabViewport()
-	active, offset := "", m.contentViewport.YOffset()
+	active := ""
 	var previous FileTab
 	if len(m.tabs) > 0 {
 		active = m.tab().path
@@ -312,7 +312,12 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		tab.symbols = m.icons
 		if previous, ok := old[tab.path]; ok {
 			tab.markdownSourceView = previous.markdownSourceView && tab.markdownFile()
-			tab.unread = previous.unread || tabContentChanged(previous, *tab)
+			changed := tabContentChanged(previous, *tab)
+			tab.unread = previous.unread || changed
+			if !changed && !m.multiFile && tab.attachment == nil && previous.markdownImages != nil {
+				tab.markdownImages = markdownImageLayout(previous.markdownImages)
+				tab.markdownImagesPending = true
+			}
 			tab.cursorLine, tab.cursorSide = previous.cursorLine, previous.cursorSide
 			tab.sidebarCursor = previous.sidebarCursor
 			tab.contentOffset, tab.commentOffset = previous.contentOffset, previous.commentOffset
@@ -406,10 +411,6 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	m.rebuildContent()
 	m.updateCommentSidebar()
 	m.positionTabViewport(0)
-	if len(m.tabs) > 0 && m.tab().path == active {
-		m.contentViewport.SetYOffset(offset)
-		m.scrollToCursor()
-	}
 	if active != "" {
 		if len(m.tabs) == 0 || m.tab().path != active {
 			return m.flashNotice("Review updated")

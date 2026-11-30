@@ -145,6 +145,49 @@ func TestReloadPreservesPerFileViewport(t *testing.T) {
 	}
 }
 
+func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
+	for _, linked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("linked=%t", linked), func(t *testing.T) {
+			content := "![First](first.png)\n\n![Second](second.png)\n" + strings.Repeat("Text.\n", 40)
+			app := newViewNavigationApp(t, content)
+			if linked {
+				path := filepath.Join(filepath.Dir(app.filePath), "linked.md")
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+				followViewTestLink(t, &app, "linked.md")
+			}
+			app.images.enabled = true
+			app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
+			app.tab().markdownImagesPending = true
+			for i := range app.tab().markdownImages {
+				ref := &app.tab().markdownImages[i]
+				ref.image = &inlineImage{id: i + 1, width: 80, height: 120, columns: 8, rows: 12, ready: true}
+			}
+			app.rebuildContent()
+			app.contentViewport.SetYOffset(17)
+			top := app.contentLayout.rows[17]
+			cmd := app.requestReload(true)
+			switch msg := cmd().(type) {
+			case reloadMsg:
+				app.finishReload(msg)
+			case viewLinkLoadedMsg:
+				app.finishViewLink(msg)
+			default:
+				t.Fatalf("unexpected reload result %T", msg)
+			}
+			if got := app.contentViewport.YOffset(); got != 17 || app.contentLayout.rows[got] != top {
+				t.Fatalf("reload moved from row 17 of source line %d to row %d of source line %d", top.line, got, app.contentLayout.rows[got].line)
+			}
+			for _, ref := range app.tab().markdownImages {
+				if ref.image != nil || ref.attempted {
+					t.Fatal("reload retained stale preview pixels")
+				}
+			}
+		})
+	}
+}
+
 func TestReloadDeferralAndFailure(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "original\n")

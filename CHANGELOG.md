@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Reloading a document after scrolling with the mouse wheel keeps the reading position, including within an image preview.
+
 ## 2.4.1
 
 ### Changed
