@@ -189,12 +189,11 @@ func (m *AppModel) prepareLightbox() tea.Cmd {
 	}
 	img := &m.lightbox.image
 	cols, rows := m.lightboxCells(m.lightbox.zoom)
-	if cols == img.columns && rows == img.rows || cols == 0 || rows == 0 {
+	if !img.resize(cols, rows) {
 		return nil
 	}
-	img.columns, img.rows, img.ready = cols, rows, false
 	msg := lightboxReadyMsg{id: img.id, columns: cols, rows: rows}
-	return tea.Sequence(tea.Raw(m.images.wrap(img.placement())), func() tea.Msg { return msg })
+	return m.images.place(*img, msg)
 }
 
 func (m *AppModel) finishLightboxPlacement(msg lightboxReadyMsg) {

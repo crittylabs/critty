@@ -834,7 +834,16 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch msg := msg.(type) {
-	case uv.KittyGraphicsEvent, tea.CursorPositionMsg, imageProbeMsg, imageProbeTimeoutMsg:
+	case markdownPlacementMsg:
+		cmd := m.finishMarkdownPlacement(msg)
+		return m, cmd
+	case uv.KittyGraphicsEvent:
+		if m.images.enabled && msg.Options.ID == msg.Options.PlacementID && string(msg.Payload) == "OK" {
+			cmd := m.finishMarkdownPlacement(markdownPlacementMsg{id: msg.Options.ID})
+			return m, cmd
+		}
+		return m.updateImageCapability(msg)
+	case tea.CursorPositionMsg, imageProbeMsg, imageProbeTimeoutMsg:
 		return m.updateImageCapability(msg)
 	case imageProbeSkippedMsg:
 		if msg.id == m.images.probeID && m.images.checking {
@@ -893,7 +902,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.tabs[i].path != msg.path {
 				continue
 			}
-			img := m.tabs[i].imageSide(msg.before, msg.markdown).image
+			img := m.tabs[i].preview.side(msg.before).image
 			if img != nil && img.columns == msg.columns && img.rows == msg.rows {
 				img.ready = true
 			}
@@ -979,7 +988,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 					continue
 				}
 				if side.image != nil {
-					fmt.Fprintf(&clearMath, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", side.image.id)
+					clearMath.WriteString(deleteImage(side.image.id))
 				}
 				*side = previewSide{}
 			}
@@ -990,7 +999,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 					for _, before := range tab.previewSides() {
 						side := tab.preview.side(before)
 						if side.image != nil {
-							fmt.Fprintf(&clearMath, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", side.image.id)
+							clearMath.WriteString(deleteImage(side.image.id))
 						}
 						*side = previewSide{}
 					}
@@ -1001,7 +1010,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 						continue
 					}
 					if ref.image != nil {
-						fmt.Fprintf(&clearMath, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", ref.image.id)
+						clearMath.WriteString(deleteImage(ref.image.id))
 					}
 					ref.previewSide = previewSide{}
 				}

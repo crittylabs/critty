@@ -146,16 +146,30 @@ func TestReloadPreservesPerFileViewport(t *testing.T) {
 }
 
 func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
-	for _, linked := range []bool{false, true} {
-		t.Run(fmt.Sprintf("linked=%t", linked), func(t *testing.T) {
-			content := "![First](first.png)\n\n![Second](second.png)\n" + strings.Repeat("Text.\n", 40)
+	for _, kind := range []string{"document", "link", "attachment"} {
+		t.Run(kind, func(t *testing.T) {
+			const pictures = "![First](first.png)\n\n![Second](second.png)\n"
+			body := strings.Repeat("Text.\n", 40)
+			content := pictures + body
+			if kind == "attachment" {
+				content = body + pictures
+			}
 			app := newViewNavigationApp(t, content)
-			if linked {
+			switch kind {
+			case "link":
 				path := filepath.Join(filepath.Dir(app.filePath), "linked.md")
 				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 					t.Fatal(err)
 				}
 				followViewTestLink(t, &app, "linked.md")
+			case "attachment":
+				docs, err := review.ReadAttachedDocuments([]string{app.filePath})
+				if err != nil {
+					t.Fatal(err)
+				}
+				app = NewCodeReviewApp(nil, "", AppConfig{Patch: &gitpkg.Patch{}, Documents: docs})
+				app, _ = updateApp(app, app.loadDocuments()())
+				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 25})
 			}
 			app.images.enabled = true
 			app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
@@ -165,8 +179,13 @@ func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
 				ref.image = &inlineImage{id: i + 1, width: 80, height: 120, columns: 8, rows: 12, ready: true}
 			}
 			app.rebuildContent()
-			app.contentViewport.SetYOffset(17)
-			top := app.contentLayout.rows[17]
+			if kind == "attachment" {
+				app.contentViewport.GotoBottom()
+			} else {
+				app.contentViewport.SetYOffset(17)
+			}
+			offset := app.contentViewport.YOffset()
+			top := app.contentLayout.rows[offset]
 			cmd := app.requestReload(true)
 			switch msg := cmd().(type) {
 			case reloadMsg:
@@ -176,8 +195,8 @@ func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
 			default:
 				t.Fatalf("unexpected reload result %T", msg)
 			}
-			if got := app.contentViewport.YOffset(); got != 17 || app.contentLayout.rows[got] != top {
-				t.Fatalf("reload moved from row 17 of source line %d to row %d of source line %d", top.line, got, app.contentLayout.rows[got].line)
+			if got := app.contentViewport.YOffset(); got != offset || app.contentLayout.rows[got] != top {
+				t.Fatalf("reload moved from row %d of source line %d to row %d of source line %d", offset, top.line, got, app.contentLayout.rows[got].line)
 			}
 			for _, ref := range app.tab().markdownImages {
 				if ref.image != nil || ref.attempted {

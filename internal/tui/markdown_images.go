@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -31,8 +32,9 @@ type markdownImage struct {
 	renderFirst, renderColumn, renderStop int
 	renderSource                          string
 	// start and end bound the reference text on its line.
-	start, end    int
-	columns, rows int // retain layout while pixels are released or reloading
+	start, end        int
+	columns, rows     int // retain layout while pixels are released or reloading
+	placementFailures int
 	previewSide
 }
 
@@ -44,6 +46,7 @@ func markdownImageLayout(images []markdownImage) []markdownImage {
 			refs[i].columns, refs[i].rows = img.columns, img.rows
 		}
 		refs[i].previewSide = previewSide{}
+		refs[i].placementFailures = 0
 	}
 	return refs
 }
@@ -315,7 +318,7 @@ func (m *AppModel) releaseRetiredMarkdownImages(tabs []FileTab) tea.Cmd {
 	for _, tab := range tabs {
 		for _, ref := range tab.markdownImages {
 			if img := ref.image; img != nil && img.id != 0 && !live[img.id] {
-				fmt.Fprintf(&sequence, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", img.id)
+				sequence.WriteString(deleteImage(img.id))
 			}
 		}
 	}
@@ -365,12 +368,13 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 			break
 		}
 		img := ref.image
-		fmt.Fprintf(&sequence, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", img.id)
+		sequence.WriteString(deleteImage(img.id))
 		bytes -= img.width * img.height * 4
 		if img.columns > 0 && img.rows > 0 {
 			ref.columns, ref.rows = img.columns, img.rows
 		}
 		img.id, img.ready, ref.attempted = 0, false, false
+		ref.placementFailures = 0
 	}
 	if sequence.Len() == 0 {
 		return nil
@@ -395,17 +399,18 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 	for i := range t.markdownImages {
 		ref := &t.markdownImages[i]
 		if !m.markdownImageVisible(*ref) {
+			ref.resetPlacementFailure()
 			continue
 		}
 		if img := ref.image; img != nil && img.id != 0 {
 			cols, rows := m.markdownPreviewSize(*ref, img)
-			if cols == img.columns && rows == img.rows || cols == 0 || rows == 0 {
+			placement := *img
+			if img.awaitingPlacement() || !placement.resize(cols, rows) {
 				continue
 			}
-			img.columns, img.rows, img.ready = cols, rows, false
 			ref.columns, ref.rows = cols, rows
-			msg := imageReadyMsg{path: t.path, before: ref.before, columns: cols, rows: rows, markdown: i + 1}
-			cmds = append(cmds, tea.Sequence(tea.Raw(m.images.wrap(img.placement())), func() tea.Msg { return msg }))
+			ref.image = &placement
+			cmds = append(cmds, m.images.placeMarkdownImage(&placement))
 		} else {
 			if ref.image != nil {
 				ref.columns, ref.rows = m.markdownPreviewSize(*ref, ref.image)
@@ -421,6 +426,73 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 		m.rebuildContent()
 	}
 	return tea.Batch(cmds...)
+}
+
+const maxMarkdownPlacementFailures = 3
+
+// A timeout identifies its exact placement so it cannot expire a later resize.
+type markdownPlacementMsg struct {
+	id      int
+	expired *inlineImage
+}
+
+func (d imageDisplay) placeMarkdownImage(img *inlineImage) tea.Cmd {
+	ready := markdownPlacementMsg{id: img.id}
+	quiet := d.place(*img, ready)
+	if !d.tmux {
+		return quiet
+	}
+	sequence := d.wrap(img.placement(0))
+	return func() tea.Msg {
+		// tmux can lose passthrough data on redraw.  Ask for a reply only
+		// when tmux routes terminal input back to this pane.
+		if imageProbeStatus() != imageProbeReady {
+			return quiet()
+		}
+		return tea.Sequence(tea.Raw(sequence), tea.Tick(time.Second, func(time.Time) tea.Msg {
+			return markdownPlacementMsg{id: ready.id, expired: img}
+		}))()
+	}
+}
+
+func (img *inlineImage) awaitingPlacement() bool {
+	return img != nil && img.id != 0 && img.columns > 0 && !img.ready
+}
+
+func (ref *markdownImage) resetPlacementFailure() {
+	if ref.placementFailures >= maxMarkdownPlacementFailures {
+		ref.placementFailures, ref.failed, ref.attempted = 0, false, false
+	}
+}
+
+func (m *AppModel) finishMarkdownPlacement(msg markdownPlacementMsg) tea.Cmd {
+	for i := range m.tabs {
+		for j := range m.tabs[i].markdownImages {
+			ref := &m.tabs[i].markdownImages[j]
+			if !ref.image.awaitingPlacement() || ref.image.id != msg.id {
+				continue
+			}
+			var cmd tea.Cmd
+			if msg.expired == nil {
+				ref.image.ready = true
+				ref.placementFailures = 0
+			} else {
+				if msg.expired != ref.image {
+					continue
+				}
+				ref.image = nil
+				ref.placementFailures++
+				ref.failed = ref.placementFailures >= maxMarkdownPlacementFailures
+				ref.attempted = ref.failed
+				cmd = tea.Raw(m.images.wrap(deleteImage(msg.id)))
+			}
+			if i == m.activeTab {
+				m.rebuildContent()
+			}
+			return cmd
+		}
+	}
+	return nil
 }
 
 func (m *AppModel) renderMarkdownImages(line int, before bool) string {
@@ -459,6 +531,11 @@ func (m *AppModel) toggleImages() tea.Cmd {
 		return m.images.restartProbe()
 	}
 	m.images.hidden = !m.images.hidden
+	if !m.images.hidden && len(m.tabs) > 0 {
+		for i := range m.tab().markdownImages {
+			m.tab().markdownImages[i].resetPlacementFailure()
+		}
+	}
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.updateCommentSidebar()

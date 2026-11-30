@@ -4,7 +4,8 @@
 
 ### Fixed
 
-- Reloading a document after scrolling with the mouse wheel keeps the reading position, including within an image preview.
+- Markdown image previews that went blank during rapid scrolling in tmux now retry automatically.
+- Reloading a document or review attachment after scrolling with the mouse wheel keeps the reading position, including within an image preview.
 
 ## 2.4.1
 

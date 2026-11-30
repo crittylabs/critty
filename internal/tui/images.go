@@ -138,7 +138,6 @@ type imageReadyMsg struct {
 	comment       *commentImageKey
 	before        bool
 	columns, rows int
-	markdown      int
 }
 
 func newImageDisplay() imageDisplay {
@@ -209,7 +208,7 @@ func (d imageDisplay) probeSequence() string {
 	sequence := ansi.SaveCursor + ansi.CursorPosition(1, imageProbeRow) + ansi.KittyGraphics([]byte("AAAAAA=="),
 		"a=T", "f=32", "s=1", "v=1", "U=1", "c=1", "r=1",
 		fmt.Sprintf("i=%d", d.probeID)) + ansi.RequestCursorPositionReport +
-		ansi.KittyGraphics(nil, "a=d", "d=I", "q=2", fmt.Sprintf("i=%d", d.probeID)) + ansi.RestoreCursor
+		deleteImage(d.probeID) + ansi.RestoreCursor
 	return d.wrap(sequence)
 }
 
@@ -372,13 +371,11 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 		side := t.preview.side(before)
 		if img := side.image; img != nil {
 			cols, rows := img.size(width, height, m.images.cell)
-			if cols == img.columns && rows == img.rows || cols == 0 || rows == 0 {
+			if !img.resize(cols, rows) {
 				continue
 			}
-			img.columns, img.rows, img.ready = cols, rows, false
-			path := t.path
-			cmds = append(cmds, tea.Sequence(tea.Raw(m.images.wrap(img.placement())),
-				func() tea.Msg { return imageReadyMsg{path: path, before: before, columns: cols, rows: rows} }))
+			msg := imageReadyMsg{path: t.path, before: before, columns: cols, rows: rows}
+			cmds = append(cmds, m.images.place(*img, msg))
 		} else if !side.attempted {
 			side.attempted = true
 			cmds = append(cmds, m.loadImage(before))
@@ -714,8 +711,24 @@ func (img inlineImage) fitAspect(width, height int, cell cellSize) (int, int) {
 	return cols, rows
 }
 
-func (img inlineImage) placement() string {
-	return ansi.KittyGraphics(nil, "a=p", "U=1", "q=2", fmt.Sprintf("p=%d", img.placementID()),
+func (img *inlineImage) resize(cols, rows int) bool {
+	if cols == 0 || rows == 0 || cols == img.columns && rows == img.rows {
+		return false
+	}
+	img.columns, img.rows, img.ready = cols, rows, false
+	return true
+}
+
+func deleteImage(id int) string {
+	return ansi.KittyGraphics(nil, "a=d", "d=I", "q=2", fmt.Sprintf("i=%d", id))
+}
+
+func (d imageDisplay) place(img inlineImage, ready tea.Msg) tea.Cmd {
+	return tea.Sequence(tea.Raw(d.wrap(img.placement(2))), func() tea.Msg { return ready })
+}
+
+func (img inlineImage) placement(quiet int) string {
+	return ansi.KittyGraphics(nil, "a=p", "U=1", fmt.Sprintf("q=%d", quiet), fmt.Sprintf("p=%d", img.placementID()),
 		fmt.Sprintf("i=%d", img.id), fmt.Sprintf("c=%d", img.columns), fmt.Sprintf("r=%d", img.rows))
 }
 

@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
@@ -216,6 +217,49 @@ func TestMarkdownImagesEvictPixelsAndRetainLayout(t *testing.T) {
 	}
 }
 
+func TestMarkdownImagesRetryUnconfirmedPlacement(t *testing.T) {
+	app := setupAppWithDoc(t, "![first](a.png) ![second](b.png)")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app.images.enabled, app.images.tmux = true, true
+	app.tab().markdownImagesPending = true
+	refs := app.findMarkdownImages()().(markdownImagesMsg).images
+	app.tab().markdownImages = refs
+	for i := range refs {
+		refs[i].attempted = true
+		refs[i].image = &inlineImage{id: 41 + i, width: 100, height: 50}
+	}
+	app.prepareMarkdownImages()
+	first, second := refs[0].image, refs[1].image
+	if !first.awaitingPlacement() || !second.awaitingPlacement() {
+		t.Fatal("both visible images should request placement")
+	}
+	reply := func(id int, payload string) uv.KittyGraphicsEvent {
+		return uv.KittyGraphicsEvent{Options: kitty.Options{ID: id, PlacementID: id}, Payload: []byte(payload)}
+	}
+	app, _ = updateApp(app, reply(first.id, "OK"))
+	app, _ = updateApp(app, reply(second.id, "ENOENT: image not found"))
+	app, _ = updateApp(app, markdownPlacementMsg{id: first.id, expired: first})
+	if !refs[0].image.ready || refs[1].image.ready {
+		t.Fatal("only the confirmed placement should be ready")
+	}
+	// Loss of the placement itself produces no response.  The same timer
+	// must reload the visible image even if scrolling has stopped.
+	app, _ = updateApp(app, markdownPlacementMsg{id: second.id, expired: second})
+	if refs[1].image != nil || !refs[1].attempted || refs[1].rows != second.rows || refs[0].image.id != first.id {
+		t.Fatal("timeout should retry just the unconfirmed image and retain its layout")
+	}
+	app, _ = updateApp(app, imageTransmittedMsg{imageLoadedMsg{path: app.tab().path, markdown: 2, id: 43, width: 100, height: 50}})
+	app, _ = updateApp(app, reply(second.id, "OK"))
+	app, _ = updateApp(app, markdownPlacementMsg{id: second.id, expired: second})
+	if !refs[1].image.awaitingPlacement() {
+		t.Fatal("stale replies and timers must leave the new placement pending")
+	}
+	app, _ = updateApp(app, reply(43, "OK"))
+	if !refs[1].image.ready || refs[1].placementFailures != 0 || !strings.ContainsRune(app.renderMarkdownImages(1, false), kitty.Placeholder) {
+		t.Fatal("the replacement should render without further input")
+	}
+}
+
 func TestMarkdownImagesEvictLeastRecentlyUsed(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, "Other document")
 	older := &inlineImage{id: 41, width: 3072, height: 3072, lastUsed: 1}
@@ -342,7 +386,7 @@ func TestMarkdownImagesInAttachmentsWithoutGit(t *testing.T) {
 			if img == nil {
 				t.Fatal("image was not placed")
 			}
-			updated, _ = app.Update(imageReadyMsg{path: app.tab().path, markdown: 1, columns: img.columns, rows: img.rows})
+			updated, _ = app.Update(markdownPlacementMsg{id: img.id})
 			app = updated.(AppModel)
 			if preview := app.renderMarkdownImages(2, false); !strings.ContainsRune(preview, kitty.Placeholder) {
 				t.Fatalf("image not rendered: %q", preview)

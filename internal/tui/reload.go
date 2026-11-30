@@ -314,7 +314,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 			tab.markdownSourceView = previous.markdownSourceView && tab.markdownFile()
 			changed := tabContentChanged(previous, *tab)
 			tab.unread = previous.unread || changed
-			if !changed && !m.multiFile && tab.attachment == nil && previous.markdownImages != nil {
+			if !changed && (tab.attachment != nil || !m.multiFile) && previous.markdownImages != nil {
 				tab.markdownImages = markdownImageLayout(previous.markdownImages)
 				tab.markdownImagesPending = true
 			}

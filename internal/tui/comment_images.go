@@ -246,12 +246,11 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 				}
 				cols, rows = img.mathFit(min(44, key.width), maxRows, m.images.cell)
 			}
-			if cols == img.columns && rows == img.rows || cols == 0 || rows == 0 {
+			if !img.resize(cols, rows) {
 				continue
 			}
-			img.columns, img.rows, img.ready = cols, rows, false
 			msg := imageReadyMsg{comment: &key, columns: cols, rows: rows}
-			cmds = append(cmds, tea.Sequence(tea.Raw(m.images.wrap(img.placement())), func() tea.Msg { return msg }))
+			cmds = append(cmds, m.images.place(*img, msg))
 		} else if !side.attempted && loading < 2 {
 			side.attempted = true
 			loading++

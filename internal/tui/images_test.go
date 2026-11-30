@@ -631,8 +631,8 @@ func TestImagesUseDistinctPlacementIDs(t *testing.T) {
 	}
 	for _, img := range images {
 		placement := fmt.Sprintf("p=%d", img.id)
-		if !strings.Contains(img.placement(), placement+",") {
-			t.Fatalf("image %d has no distinct placement ID: %q", img.id, img.placement())
+		if !strings.Contains(img.placement(2), placement+",") {
+			t.Fatalf("image %d has no distinct placement ID: %q", img.id, img.placement(2))
 		}
 		for _, line := range uv.NewStyledString(img.placeholder()).Lines(ansi.GraphemeWidth) {
 			for _, cell := range line {
