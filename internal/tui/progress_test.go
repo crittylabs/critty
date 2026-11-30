@@ -72,6 +72,34 @@ func TestSubmitProgressCountersFocusAndNavigate(t *testing.T) {
 	}
 }
 
+func TestProgressCounterSpacing(t *testing.T) {
+	app := progressTestApp(t, false)
+	for _, tc := range []struct {
+		symbols   icons.Set
+		separator string
+	}{{icons.Plain, "▌▐"}, {icons.Nerd, " "}} {
+		app.icons = tc.symbols
+		row, _ := app.layoutProgressCounts(0, 0, -1)
+		labels := strings.Split(ansi.Strip(row), tc.separator)
+		if len(labels) != len(app.progressCounts()) {
+			t.Fatalf("unexpected spacing between counters: %q", ansi.Strip(row))
+		}
+		for _, label := range labels {
+			if strings.HasSuffix(strings.TrimSuffix(label, tc.symbols.Edge(icons.PillRight)), " ") {
+				t.Fatalf("unexpected padding after icon: %q", label)
+			}
+		}
+	}
+	app.width, app.icons = 150, icons.Nerd
+	header, layout := app.renderHeaderLayout()
+	rect := layout.progressRegions[0].rect
+	row := strings.Split(header, "\n")[rect.top]
+	runes, styles := renderedCells(ansi.Cut(row, rect.left-2, rect.left+1))
+	if len(runes) != 3 || string(runes[1:]) != " " || !sameColor(styles[1].Bg, styles[2].Bg) || sameColor(styles[0].Bg, styles[1].Bg) {
+		t.Fatalf("missing header gap between the line position and the first counter: %q", string(runes))
+	}
+}
+
 func TestProgressCounterMouseRegionsSurviveWrappingAndResize(t *testing.T) {
 	sizes := []tea.WindowSizeMsg{{Width: 110, Height: 30}, {Width: 40, Height: 16}, {Width: 80, Height: 24}}
 	kinds := []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices}
@@ -117,12 +145,12 @@ func TestProgressCounterMouseRegionsSurviveWrappingAndResize(t *testing.T) {
 			for _, count := range app.progressCounts() {
 				if count.kind == kind {
 					row := strings.Split(app.View().Content, "\n")[rect.top]
-					if text := ansi.Strip(ansi.Cut(row, rect.left, rect.right)); text != ansi.Strip(count.render(false, app.icons)) {
-						t.Fatalf("counter mouse region contains %q, want %q", text, ansi.Strip(count.render(false, app.icons)))
+					if text := ansi.Strip(ansi.Cut(row, rect.left, rect.right)); text != ansi.Strip(app.renderProgressCount(count, false)) {
+						t.Fatalf("counter mouse region contains %q, want %q", text, ansi.Strip(app.renderProgressCount(count, false)))
 					}
 				}
 			}
-			app, cmd := clickMouseCmd(app, (rect.left+rect.right)/2, rect.top)
+			app, cmd := clickMouseCmd(app, rect.right-1, rect.top)
 			if isQuit(cmd) || app.modal != noModal || app.activeTab != 0 {
 				t.Fatal("clicking a progress counter did not navigate")
 			}

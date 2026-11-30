@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/crittylabs/critty/v2/internal/icons"
 )
 
 // BrandVersion renders the Critty brand mark followed by the build version,
@@ -517,6 +519,13 @@ type formChipPalette struct {
 	rankDragForeground                                                  color.Color
 	rankPendingBadge, rankSavedBadge, rankRequiredBadge, fixedRankBadge color.Color
 	rankBadgeSymbol                                                     color.Color
+}
+
+func (m AppModel) renderTag(text string, style lipgloss.Style, ink color.Color) string {
+	edge := style.Underline(false)
+	return edge.Render(m.icons.Edge(icons.PillLeft)) +
+		style.Background(ink).Reverse(true).Render(text) +
+		edge.Render(m.icons.Edge(icons.PillRight))
 }
 
 func headerPercentStyle() lipgloss.Style {

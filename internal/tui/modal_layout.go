@@ -35,23 +35,23 @@ type modalButtonSpec struct {
 }
 
 func layoutModalButtonRow(specs []modalButtonSpec, width, top int) (string, []modalMouseRegion) {
+	return layoutButtonRow(specs, width, top, 2)
+}
+
+func layoutButtonRow(specs []modalButtonSpec, width, top, gap int) (string, []modalMouseRegion) {
+	separator := strings.Repeat(" ", gap)
 	var row strings.Builder
 	regions := make([]modalMouseRegion, 0, len(specs))
 	x, y := 0, top
 	for _, spec := range specs {
 		buttonWidth := lipgloss.Width(spec.rendered)
-		gap := 0
-		if x > 0 {
-			gap = 2
-		}
 		if x > 0 && x+gap+buttonWidth > width {
 			row.WriteByte('\n')
 			x = 0
 			y++
-			gap = 0
 		}
-		if gap > 0 {
-			row.WriteString("  ")
+		if x > 0 {
+			row.WriteString(separator)
 			x += gap
 		}
 		row.WriteString(spec.rendered)

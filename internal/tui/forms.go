@@ -576,21 +576,15 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	}
 	tag := lipgloss.NewStyle().Foreground(tagColor).Bold(true)
 	if checkbox.Required {
-		label = lipgloss.NewStyle().Bold(true).Render(label) + " " + m.formTag("Required", tag, background)
+		label = lipgloss.NewStyle().Bold(true).Render(label) + " " + m.renderTag("Required", tag, background.GetBackground())
 	}
 	if checkbox.Default != "" && !answer.Human {
-		label += " " + m.formTag("Default", tag, background)
+		label += " " + m.renderTag("Default", tag, background.GetBackground())
 	}
 	if checkbox.Consent {
-		label += " " + m.formTag("Consent", tag, background)
+		label += " " + m.renderTag("Consent", tag, background.GetBackground())
 	}
 	return indent + m.renderFormBadge(symbol, label, tint, background), lipgloss.Width(indent), true
-}
-
-func (m AppModel) formTag(text string, tag, background lipgloss.Style) string {
-	return tag.Render(m.icons.Edge(icons.PillLeft)) +
-		tag.Background(background.GetBackground()).Reverse(true).Render(text) +
-		tag.Render(m.icons.Edge(icons.PillRight))
 }
 
 func (m AppModel) renderFormBadge(symbol, label string, tint color.Color, background lipgloss.Style) string {
@@ -618,9 +612,9 @@ func (m *AppModel) selectAllDisplay(d *review.FormDocument, item *form.Item, lab
 		symbol = m.icons.Glyph(icons.Mixed, "⊟")
 	}
 	tag := lipgloss.NewStyle().Foreground(tagColor).Bold(true)
-	tags := m.formTag("All", tag, background)
+	tags := m.renderTag("All", tag, background.GetBackground())
 	if selected > 0 && selected < total {
-		tags += " " + m.formTag("Mixed", tag, background)
+		tags += " " + m.renderTag("Mixed", tag, background.GetBackground())
 	}
 	label += fmt.Sprintf(" (%d/%d)", selected, total)
 	consents := 0
@@ -630,9 +624,9 @@ func (m *AppModel) selectAllDisplay(d *review.FormDocument, item *form.Item, lab
 		}
 	}
 	if consents == 1 {
-		label += " " + m.formTag("1\u00a0consent", tag, background)
+		label += " " + m.renderTag("1\u00a0consent", tag, background.GetBackground())
 	} else if consents > 1 {
-		label += " " + m.formTag(fmt.Sprintf("%d\u00a0consents", consents), tag, background)
+		label += " " + m.renderTag(fmt.Sprintf("%d\u00a0consents", consents), tag, background.GetBackground())
 	}
 	return m.renderFormBadge(symbol, tags+" "+label, tint, background)
 }

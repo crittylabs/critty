@@ -5,6 +5,7 @@
 ### Changed
 
 - Form labels highlight required fields, defaults, and consent.  Select-all controls highlight their state and how many consent items they include.
+- Comment and form progress counters have individual labels in the header and Submit dialog.  An empty comment count uses a neutral color.
 - With Nerd Fonts off, tabs, header controls, and buttons use half-block edges.
 
 ## 2.4.2

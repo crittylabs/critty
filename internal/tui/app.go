@@ -3088,7 +3088,6 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 	if m.width > 0 && m.width < 24 {
 		pathEdge, minPathWidth = "", 1
 	}
-	progressEdge := m.headerEdge(icons.TabLeft, buttonBackground, gapStyle)
 	percentStyle := headerPercentStyle()
 	position, percent := m.headerPosition(percentStyle)
 	positionEdge := ""
@@ -3101,13 +3100,7 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 
 	headerWidth := max(0, m.width-headerStyle.GetHorizontalFrameSize())
 	progress, regions := m.layoutProgressCounts(0, 0, -1)
-	if progress != "" {
-		progress = progressEdge + inlineBackground(lipgloss.NewStyle().Background(buttonBackground), progress)
-		for i := range regions {
-			regions[i].rect.left++
-			regions[i].rect.right++
-		}
-	}
+	progress = inlineBackground(gapStyle, progress)
 	counts := t.changeCounts(false, m.icons)
 	if counts != "" {
 		countStyle := lipgloss.NewStyle().Background(percentStyle.GetBackground())
@@ -3121,12 +3114,16 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 			pathEdge = countSegment
 		}
 	}
+	inlineProgress := progress
+	if m.icons && position != "" {
+		inlineProgress = gapStyle.Render(" ") + progress
+	}
 	pathFrame := 1 + ansi.StringWidth(pathNote+pathEdge)
 	wrapProgress := progress != "" && m.width > 0 &&
-		pathFrame+ansi.StringWidth(positionEdge+position+progress)+minPathWidth > headerWidth
+		pathFrame+ansi.StringWidth(positionEdge+position+inlineProgress)+minPathWidth > headerWidth
 	right := position
 	if !wrapProgress {
-		right += progress
+		right += inlineProgress
 	}
 	if percent != "" && (m.width <= 0 || pathFrame+ansi.StringWidth(percent+positionEdge+right)+8 <= headerWidth) {
 		positionEdge = percent + m.headerEdge(icons.TabLeft, headerPositionStyle.GetBackground(), percentStyle)
@@ -3161,15 +3158,14 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 
 	progressLeft, progressTop := ansi.StringWidth(headerContent)-ansi.StringWidth(progress), 0
 	if wrapProgress {
-		progress, regions = m.layoutProgressCounts(max(1, headerWidth-1), 0, -1)
+		progress, regions = m.layoutProgressCounts(max(1, headerWidth), 0, -1)
 		for y, line := range strings.Split(progress, "\n") {
-			padding := max(0, headerWidth-1-ansi.StringWidth(line))
-			headerContent += "\n" + gapStyle.Render(strings.Repeat(" ", padding)) + progressEdge +
-				inlineBackground(lipgloss.NewStyle().Background(buttonBackground), line)
+			padding := max(0, headerWidth-ansi.StringWidth(line))
+			headerContent += "\n" + gapStyle.Render(strings.Repeat(" ", padding)) + inlineBackground(gapStyle, line)
 			for i := range regions {
 				if regions[i].rect.top == y {
-					regions[i].rect.left += padding + 1
-					regions[i].rect.right += padding + 1
+					regions[i].rect.left += padding
+					regions[i].rect.right += padding
 				}
 			}
 		}

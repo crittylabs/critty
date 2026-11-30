@@ -50,7 +50,7 @@ func TestFinishPendingSummary(t *testing.T) {
 	app.openFinishModal()
 	content, _ := app.finishModalContent(70)
 	plain := strings.Join(strings.Fields(ansi.Strip(content)), " ")
-	const status = "0/1 💬 0/1 ☐ 0/1 ○ 0/1 ☐"
+	const status = "▐0/1 💬▌▐0/1 ☐▌▐0/1 ○▌▐0/1 ☐▌"
 	if !strings.Contains(plain, status) || strings.Index(plain, status) > strings.Index(plain, "Abort q") {
 		t.Fatalf("progress counters are not above the buttons: %s", plain)
 	}
@@ -60,17 +60,17 @@ func TestFinishPendingSummary(t *testing.T) {
 	app.toggleForm(4)
 	app.toggleForm(5)
 	app.toggleResolve(testComment().ID)
-	if status, _ := app.layoutProgressCounts(70, 0, -1); ansi.Strip(status) != "1/1 💬  1/1 ☑  1/1 ●  1/1 ☑" {
+	if status, _ := app.layoutProgressCounts(70, 0, -1); ansi.Strip(status) != "▐1/1 💬▌▐1/1 ☑▌▐1/1 ●▌▐1/1 ☑▌" {
 		t.Fatalf("completed counts or marks are wrong: %s", status)
 	}
 	app.forms.Documents[0].Items[1].Required = false
 	app.forms.Documents[0].Items[2].Required = false
-	if status, _ := app.layoutProgressCounts(90, 0, -1); ansi.Strip(status) != "1/1 💬  1/1 ☑  1/1 ☑  1/1 ●" {
+	if status, _ := app.layoutProgressCounts(90, 0, -1); ansi.Strip(status) != "▐1/1 💬▌▐1/1 ☑▌▐1/1 ☑▌▐1/1 ●▌" {
 		t.Fatalf("optional choice counted alternatives instead of groups: %s", status)
 	}
 	app.forms.Documents[0].Items[3].Required = true
 	app.toggleForm(5)
-	if status, _ := app.layoutProgressCounts(90, 0, -1); ansi.Strip(status) != "1/1 💬  1/2 ☐  1/1 ●" {
+	if status, _ := app.layoutProgressCounts(90, 0, -1); ansi.Strip(status) != "▐1/1 💬▌▐1/2 ☐▌▐1/1 ●▌" {
 		t.Fatalf("partially completed checkboxes used a completed mark: %s", status)
 	}
 }

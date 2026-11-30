@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 
@@ -126,34 +127,39 @@ func (k progressKind) symbol(complete bool, symbols icons.Set) string {
 	}
 }
 
-func (p progressCount) render(focused bool, symbols icons.Set) string {
-	foreground := progressColors.pending
-	if p.kind <= progressRequiredChoices {
-		foreground = progressColors.required
-		if p.complete == p.total {
-			foreground = progressColors.complete
-		}
+func (m AppModel) renderProgressCount(p progressCount, focused bool) string {
+	fill := progressColors.pending
+	switch {
+	case p.total == 0:
+		fill = lipgloss.Color("#B8B8B8")
+	case p.kind <= progressRequiredChoices && p.complete == p.total:
+		fill = progressColors.complete
+	case p.kind <= progressRequiredChoices:
+		fill = progressColors.required
 	}
-	symbol := p.kind.symbol(p.total > 0 && p.complete == p.total, symbols)
-	// Counters are clickable, so they share the gray background of buttons;
-	// the focused one is underlined.
-	style := lipgloss.NewStyle().Foreground(foreground).Background(buttonBackground).Bold(true).Underline(focused)
-	return style.Render(fmt.Sprintf("%d/%d %s", p.complete, p.total, symbol))
+	symbol := p.kind.symbol(p.total > 0 && p.complete == p.total, m.icons)
+	label := fmt.Sprintf("%d/%d %s", p.complete, p.total, strings.TrimRight(symbol, " "))
+	style := lipgloss.NewStyle().Foreground(fill).Bold(true).Underline(focused)
+	return m.renderTag(label, style, lipgloss.Color("#101010"))
 }
 
 func (m *AppModel) layoutProgressCounts(width, top int, focused progressKind) (string, []progressRegion) {
 	var specs []modalButtonSpec
 	counts := m.progressCounts()
+	gap := 0
+	if m.icons {
+		gap = 1
+	}
 	unwrappedWidth := 0
 	for _, count := range counts {
-		rendered := count.render(count.kind == focused, m.icons)
-		unwrappedWidth += lipgloss.Width(rendered) + 2
+		rendered := m.renderProgressCount(count, count.kind == focused)
+		unwrappedWidth += lipgloss.Width(rendered)
 		specs = append(specs, modalButtonSpec{rendered: rendered, action: modalMouseAction{focus: int(count.kind)}})
 	}
 	if width <= 0 {
-		width = unwrappedWidth
+		width = unwrappedWidth + gap*(len(counts)-1)
 	}
-	text, buttons := layoutModalButtonRow(specs, width, top)
+	text, buttons := layoutButtonRow(specs, width, top, gap)
 	var regions []progressRegion
 	for _, button := range buttons {
 		for _, count := range counts {
