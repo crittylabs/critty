@@ -77,12 +77,6 @@ go install github.com/crittylabs/critty/v2/cmd/critty@latest
 
 Release binaries are available for macOS and Linux on amd64 and arm64.  Building from source requires Go 1.27.2 or later.
 
-### Upgrading from v1
-
-Go installations use the `/v2` module path shown above.  Release archives and mise keep their existing names; existing settings and saved reviews remain supported.  Refresh your agent's bundled skills after upgrading as described below.
-
-File arguments now open a read-only viewer: use `critty review <file>` to collect feedback.  Bare `critty` still reviews Git changes.  <kbd>M-w</kbd> copies text or comment content; use <kbd>@</kbd> for file/line references and comment IDs.  See the [v2.0.0 release notes](CHANGELOG.md#200) for the complete changes.
-
 ### Check prerequisites
 
 Git 2.31.0 or later is required for repository reviews and the `critty tmp` workflow for applying changes outside Git.  Standalone documents, attachment-only reviews, and scratch directories created with `critty tmp create` can run without Git.  Prefer a maintained Git package with current security fixes.
