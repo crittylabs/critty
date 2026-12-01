@@ -103,7 +103,7 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 				markerLeft := span.left + ansi.StringWidth(span.text[:marker])
 				markerWidth := ansi.StringWidth(span.text[marker:markerEnd])
 				if markerWidth >= 3 {
-					row = m.frameMarkdownFence(row, edge, markerLeft, markerWidth, textRight, railRight, right)
+					row = m.frameMarkdownFence(row, line, markerLeft, markerWidth, textRight, railRight, right)
 					buttonRight = railRight + buttonWidth
 					framedEdge = true
 				}
@@ -113,8 +113,8 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 			start := t.markdownParsedLine(line.fenceOpening, span.ref.side == "old")
 			if start != nil && textRight < right {
 				cells := fenceRowCells(row, right)
-				paintFence(cells, left+start.fenceInset(), "│", false)
-				paintFence(cells, right-1, "│", false)
+				line.paintFence(cells, left+start.fenceInset(), "│", false)
+				line.paintFence(cells, right-1, "│", false)
 				row = cells.Render()
 			}
 		}
@@ -154,18 +154,22 @@ func fenceRowCells(row string, width int) uv.Line {
 }
 
 // Fence borders yield to marks and real source text already in a cell.
-func paintFence(cells uv.Line, column int, text string, replace bool) {
+func (line *markdownLine) paintFence(cells uv.Line, column int, text string, replace bool) {
 	for _, glyph := range text {
 		if cell := cells.At(column); cell != nil && (replace || cell.Content == " ") {
 			cell.Content = string(glyph)
 			cell.Style.Fg = mdHrStyle.GetForeground()
+			if line.codeBlock && cell.Style.Bg == nil {
+				cell.Style.Bg = codeBlockBackground()
+			}
 		}
 		column++
 	}
 }
 
-func (m *AppModel) frameMarkdownFence(row string, edge markdownFenceEdge, left, markerWidth, textRight, railRight, right int) string {
+func (m *AppModel) frameMarkdownFence(row string, line *markdownLine, left, markerWidth, textRight, railRight, right int) string {
 	cells := fenceRowCells(row, right)
+	edge := line.fenceEdge
 	start, end := "╰", "╯"
 	markerEnd := left + markerWidth
 	if edge.opening {
@@ -185,21 +189,21 @@ func (m *AppModel) frameMarkdownFence(row string, edge markdownFenceEdge, left, 
 			textRight = labelEnd
 		}
 	}
-	paintFence(cells, left-1, start, false)
+	line.paintFence(cells, left-1, start, false)
 	if edge.opening && textRight > markerEnd {
 		lead := m.icons.Glyph(icons.DividerLeft, "─")
 		tail := " " + m.icons.Glyph(icons.DividerRight, "")
-		paintFence(cells, left, strings.Repeat("─", markerWidth-1)+lead, true)
-		paintFence(cells, textRight, tail, false)
+		line.paintFence(cells, left, strings.Repeat("─", markerWidth-1)+lead, true)
+		line.paintFence(cells, textRight, tail, false)
 		textRight += ansi.StringWidth(tail)
 	} else {
-		paintFence(cells, left, strings.Repeat("─", markerWidth), true)
+		line.paintFence(cells, left, strings.Repeat("─", markerWidth), true)
 	}
 	if right == railRight {
-		paintFence(cells, textRight, strings.Repeat("─", right-textRight-1)+end, false)
+		line.paintFence(cells, textRight, strings.Repeat("─", right-textRight-1)+end, false)
 	} else {
-		paintFence(cells, textRight, strings.Repeat("─", railRight-textRight), false)
-		paintFence(cells, right-2, "─"+end, false)
+		line.paintFence(cells, textRight, strings.Repeat("─", railRight-textRight), false)
+		line.paintFence(cells, right-2, "─"+end, false)
 	}
 	return cells.Render()
 }

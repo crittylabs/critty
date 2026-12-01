@@ -28,9 +28,12 @@ func TestCodeBlockBackgroundAndCopy(t *testing.T) {
 				first = span
 			}
 			last = span
-			_, cells := renderedCells(rows[span.row])
+			glyphs, cells := renderedCells(rows[span.row])
 			if len(cells) != app.contentViewport.Width() || !sameColor(cells[len(cells)-1].Bg, codeBlockBackground()) {
 				t.Fatalf("dark=%t: code row %d lacks full background: %q", dark, span.row, rows[span.row])
+			}
+			if rail := app.contentLayout.gutter - 1; strings.ContainsRune("╭│╰", glyphs[rail]) && !sameColor(cells[rail].Bg, codeBlockBackground()) {
+				t.Errorf("dark=%t: left border %c on row %d lacks code background", dark, glyphs[rail], span.row)
 			}
 			if strings.HasSuffix(span.text, " ") {
 				t.Fatal("decorative padding entered selectable source")
