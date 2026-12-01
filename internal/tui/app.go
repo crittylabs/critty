@@ -189,6 +189,9 @@ type AppModel struct {
 	previousReplyIDs []string // submission baseline pending initial window dimensions
 	initialFocus     *sourceLocation
 
+	// Includes removed documents that have no visible tab. Reloads keep the session's attachment identities.
+	roundAttachmentPaths map[string]bool
+
 	// Finish-flow state (see AppConfig).
 	finishCh chan<- FinishEvent
 	baseRef  string
@@ -608,7 +611,9 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 func (m *AppModel) addDocuments(docs []review.AttachedDocument) {
 	var active, removed []FileTab
 	m.attachments = make(map[string]review.AttachedDocument, len(docs))
+	m.roundAttachmentPaths = make(map[string]bool, len(docs))
 	for _, d := range docs {
+		m.roundAttachmentPaths[d.Path()] = true
 		if d.Removed && (m.session == nil || len(m.session.FileComments(d.Path())) == 0) {
 			continue
 		}
@@ -1490,8 +1495,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.toggleLineNumbers()
 		return m, nil
 	case key.Matches(msg, keys.RoundScope):
-		m.setRoundScope(!m.showRound)
-		return m, nil
+		return m, m.setRoundScope(!m.showRound)
 	case key.Matches(msg, keys.Split):
 		m.toggleSplit()
 		return m, nil
@@ -4022,8 +4026,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 	if imageLayout.allScope.contains(mouse) || imageLayout.roundScope.contains(mouse) {
-		m.setRoundScope(imageLayout.roundScope.contains(mouse))
-		return m, nil
+		return m, m.setRoundScope(imageLayout.roundScope.contains(mouse))
 	}
 	if imageLayout.hasSplitButton && imageLayout.splitButton.contains(mouse) {
 		m.toggleSplit()

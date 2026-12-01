@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
@@ -62,7 +63,7 @@ func (m AppModel) departedRoundPaths() string {
 		}
 	}
 	for path := range state.PreviousFiles {
-		if _, attachment := m.attachments[path]; !attachment && !renamed[path] && state.Files[path].OutsideScope {
+		if !m.roundAttachmentPaths[path] && !renamed[path] && state.Files[path].OutsideScope {
 			paths = append(paths, headerLabel(path))
 		}
 	}
@@ -89,10 +90,13 @@ func (m *AppModel) applyRoundDiff(t *FileTab) {
 	t.applyWhitespace(m.ignoreWhitespace)
 }
 
-func (m *AppModel) setRoundScope(round bool) {
+func (m *AppModel) setRoundScope(round bool) tea.Cmd {
 	index := m.roundTarget()
+	if index < 0 && m.session != nil && m.session.CJ.RoundState.PreviousFiles != nil {
+		return m.flashNotice("No comparable files. Round comparison needs complete text.")
+	}
 	if index < 0 || m.showRound == round {
-		return
+		return nil
 	}
 	if round && index != m.activeTab {
 		for i := range m.tabs {
@@ -126,6 +130,7 @@ func (m *AppModel) setRoundScope(round bool) {
 	} else {
 		m.restoreDiffAttention(attention)
 	}
+	return nil
 }
 
 func (t *FileTab) leaveDiffSide() {

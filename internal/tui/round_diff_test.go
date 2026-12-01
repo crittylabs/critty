@@ -117,14 +117,15 @@ func TestStagedRoundComparison(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := gitpkg.ReviewSource{Scope: "staged"}
-	attachment := review.AttachedDocument{ID: "notice", Name: "notice.md", Content: "Preview"}
+	attachment := review.AttachedDocument{ID: "notice", Source: "notice.md", Name: "notice.md", Content: "Preview"}
+	oldStory := review.AttachedDocument{ID: "old", Source: "old.md", Name: "old.md", Story: true}
 	load := func() AppModel {
 		t.Helper()
 		files, err := source.Files()
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := NewCodeReviewApp(files, "HEAD", AppConfig{Session: session, Source: &source, Documents: []review.AttachedDocument{attachment}})
+		m := NewCodeReviewApp(files, "HEAD", AppConfig{Session: session, Source: &source, Documents: []review.AttachedDocument{attachment, oldStory}})
 		m, _ = updateApp(m, m.loadDocuments()())
 		m, _ = updateApp(m, tea.WindowSizeMsg{Width: 140, Height: 35})
 		if m.err != nil {
@@ -138,11 +139,15 @@ func TestStagedRoundComparison(t *testing.T) {
 	}
 	stage("code.txt", "second staged\n")
 	stage("later.txt", "stable\nnew change\n")
+	oldStory.Removed = true
 	runGitIn(t, dir, "restore", "--staged", "--", "dropped.txt")
 	if err := os.WriteFile("code.txt", []byte("unstaged work\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	app = load()
+	if got := app.roundDepartures; got != "Left the review since the last submission: dropped.txt" {
+		t.Fatalf("departed files: %s", got)
+	}
 	for i := range app.tabs {
 		if app.tabs[i].attachment != nil {
 			app.selectTab(i)
@@ -181,5 +186,19 @@ func TestStagedRoundComparison(t *testing.T) {
 	}
 	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "original") || strings.Contains(screen, "first staged") {
 		t.Fatalf("all staged:\n%s", screen)
+	}
+}
+
+func TestPartialPatchRoundScopeNotice(t *testing.T) {
+	app := patchApp(t, "diff --git a/code.txt b/code.txt\n--- a/code.txt\n+++ b/code.txt\n@@ -5 +5 @@\n-old\n+new\n")
+	if err := app.session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.restoreRound(); err != nil {
+		t.Fatal(err)
+	}
+	app = pressKey(app, 'D')
+	if app.showRound || !strings.Contains(ansi.Strip(app.renderFooter()), "Round comparison needs complete text.") {
+		t.Fatalf("partial patch comparison: %s", ansi.Strip(app.renderFooter()))
 	}
 }
