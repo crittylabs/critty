@@ -26,9 +26,7 @@ and output paths are resolved from the directory where you run this command.
 Use --attachment repeatedly to replace the complete attachment list, or
 --clear-attachments to remove it.  For supplied diffs, --diff[=FILE] replaces
 the saved input from a file or stdin (-).  To add a new version of a plan,
-use critty plan --session <id> <file> instead.
-
-The legacy form critty --session <id> remains supported.`,
+use critty plan --session <id> <file> instead.`,
 	Args: cobra.RangeArgs(1, 2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return resumeReview(args[0], args[1:])

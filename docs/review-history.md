@@ -79,10 +79,6 @@ Old open tasks and ungrouped sessions can be inspected during requested maintena
 
 Verification covers passive review-flow warnings, throttling, quiet recent completion, age-only decision requests, oldest-first rotation with headroom, protection of busy and ongoing work, archive survival, directory scope, explicit fixed policy, and interrupted cleanup.  Archive inventory and explicit verification/deletion, persistent age deferrals, member-safe clearing, and directory-scoped budgets are covered by regression tests.  Archive moving and background maintenance remain outside the current CLI.
 
-### Related upstream behavior
-
-[Crit's README](https://github.com/tomasz-tomczyk/crit/blob/main/README.md), checked on 2026-10-18, documents explicit `crit cleanup` and an age-based background sweep when reviews start (`stale_review_days`, default 14).  Critty uses explicit task membership and task-boundary decisions to preserve multi-review work and future interchange.  A stale review alone is insufficient evidence that its task or only saved copy may be discarded.
-
 ## Live records
 
 The default state root is `$XDG_STATE_HOME/critty`, usually `~/.local/state/critty`.

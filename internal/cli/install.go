@@ -349,11 +349,9 @@ projects and its XDG config directory for users. Antigravity uses
 .agents/skills in projects and ~/.gemini/antigravity-cli/skills for users.
 The agents target uses .agents/skills in either scope. Prefer a shared
 installation or selected host variants to avoid duplicate skill names.
-Existing files in old locations are left untouched.
 
-After installing replacements, recognized legacy crit-ai-review and
-crit-ai-cowork skill folders and their resources are removed once all
-integration files are up to date.`,
+Once an agent's integration files are up to date, the installer removes
+bundled AI review and cowork skill folders it recognizes under their former names.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		target := args[0]
