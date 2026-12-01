@@ -37,7 +37,7 @@ For example:
 
 [More videos and screenshots](#gallery).
 
-> **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit; see [CHANGELOG.md](CHANGELOG.md) for every change since crit 0.2.2.
+> **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
 ## Key Features
 
@@ -105,11 +105,11 @@ Install the skills for your agent.  The table shows how to start a review; use `
 
 The `agy` target also accepts `antigravity`.  Omit `--user` to install for the current project.  Use `critty install agents` for shared skills, or `critty install all` for all agent-specific integrations except legacy Gemini CLI.  Choose shared skills or agent-specific variants to avoid duplicate skill names.
 
-Rerun the installer with `--force` after upgrading to refresh the bundled skills and commands.  For Antigravity CLI, run `critty install --user --force agy`; v1.8.1 splits detailed instructions into linked reference files so the skills fit its size limit.  In v1.2.0, Codex skills use `.codex/skills` in projects and `~/.codex/skills` for users; remove obsolete copies from `.agents/skills` if needed.  When migrating from TCrit, use the new binary and skill names; see the [changelog](CHANGELOG.md) for migration details.
+Rerun the installer with `--force` after upgrading to refresh the bundled skills and commands.
 
 After installing or upgrading the skills, run `critty doctor` from your project to check for missing or outdated integration files.
 
-In v1.3.0, user settings move to `~/.config/critty/config.toml` and project `.critty.toml`.  Startup converts older JSON settings when the TOML destination is absent.  Local state and prompt paths also use Critty names; update custom launchers to use `CRITTY_HOST`.  See [configuration](docs/configuration.md) and the [release notes](CHANGELOG.md#130) for migration details.
+Use `~/.config/critty/config.toml` for user settings and `.critty.toml` for project settings.  See the [configuration reference](docs/configuration.md).
 
 ### Preview tools
 
@@ -220,7 +220,7 @@ critty sessions resume <id>      # Continue a saved review
 
 The list shows each review's status and local start time.  Resume from any checkout of the same Git project, even after deleting the original worktree.  Git reviews use the current checkout, while comments, replies, attachments, and answers carry forward.  Changed inputs require fresh confirmations and consents.
 
-Saved text remains available when an original document is missing or a file is outside the current changes.  Plans and supplied diffs keep their saved snapshots; unavailable binary data cannot be restored.  Older sessions need the original checkout or its Git registration to identify the project.  See `critty sessions --help` for sorting, stopping, and removing sessions, and the [session reference](internal/cli/skill/critty-cli/references/sessions.md#targeting-a-session-or-plan) for details.
+Saved text remains available when an original document is missing or a file is outside the current changes.  Plans and supplied diffs keep their saved snapshots; unavailable binary data cannot be restored.  See `critty sessions --help` for sorting, stopping, and removing sessions, and the [session reference](internal/cli/skill/critty-cli/references/sessions.md#targeting-a-session-or-plan) for details.
 
 ### Live Review Updates
 
@@ -343,8 +343,6 @@ For a Python gate or MCP setup, run `critty doctor` to check its prerequisites. 
 ```bash
 critty doctor --python /absolute/path/to/venv/bin/python
 ```
-
-If you installed the earlier `crit-ai-review` or `crit-ai-cowork` skills, reinstall with `critty install --force <agent>` to update them.
 
 ## Gallery
 
