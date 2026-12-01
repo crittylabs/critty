@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A thin divider follows the project name in the review header when there is no topic.
+
 ### Fixed
 
 - Removed attachments no longer appear among files that left a Git review.  If no files can be compared with the previous submission, pressing <kbd>D</kbd> explains why the view stays unchanged.

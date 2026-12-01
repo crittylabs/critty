@@ -1387,4 +1387,7 @@ func TestReviewButtonsStayRightOnSecondLine(t *testing.T) {
 	if len(lines) != 2 || !strings.HasSuffix(lines[1], "Submit q ") || lipgloss.Width(lines[1]) != app.width {
 		t.Fatalf("second-line buttons are not right aligned: %q", lines)
 	}
+	if !strings.Contains(lines[0], app.project+" ›") {
+		t.Fatalf("missing plain project divider: %q", lines[0])
+	}
 }

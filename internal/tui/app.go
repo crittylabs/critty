@@ -3372,6 +3372,12 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 	identity := lipgloss.NewStyle().Foreground(ld(lipgloss.Black, lipgloss.BrightWhite))
 	brand := identity.Background(ld(lipgloss.Color("#F3F3F3"), lipgloss.Color("#171717")))
 	topic := identity.Background(headerPercentStyle().GetBackground())
+	divider := func(from, to lipgloss.Style) string {
+		if m.topic == "" && from.GetBackground() == to.GetBackground() {
+			return to.Render(m.icons.Glyph(icons.DividerRight, "›"))
+		}
+		return m.headerRightDivider(from, to)
+	}
 	var previous lipgloss.Style
 	var previousSpace string
 	if !compact {
@@ -3388,13 +3394,13 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 		space := style.Render(" ")
 		separator := space
 		if len(left) > 0 {
-			separator = previousSpace + m.headerRightDivider(previous, style) + space
+			separator = previousSpace + divider(previous, style) + space
 		}
 		left = append(left, headerItem{
 			text:      style.Render(value),
 			separator: separator,
 			leading:   space,
-			trailing:  space + m.headerEdge(icons.TabRight, style.GetBackground(), reviewBarStyle),
+			trailing:  space + divider(style, reviewBarStyle),
 		})
 		previous = style
 		previousSpace = space

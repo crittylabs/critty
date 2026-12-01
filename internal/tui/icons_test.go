@@ -231,6 +231,14 @@ func TestNerdFontHeaderControls(t *testing.T) {
 						t.Fatal("header exceeds terminal width")
 					}
 				}
+				app.topic = ""
+				if bar := ansi.Strip(app.renderReviewBar()); !strings.Contains(bar, "sample   staged") {
+					t.Fatalf("missing divider between project and scope: %q", bar)
+				}
+				app.staged, app.multiFile = false, false
+				if bar := ansi.Strip(app.renderReviewBar()); !strings.Contains(bar, "sample ") {
+					t.Fatalf("missing trailing project divider: %q", bar)
+				}
 			})
 		}
 	}
