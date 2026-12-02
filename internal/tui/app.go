@@ -3858,38 +3858,6 @@ func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) s
 	return m.renderTabLabel(style, label)
 }
 
-func (m *AppModel) renderTabOverflowIndicator(text string) string {
-	return m.renderTabOverflowWidth(text, 0, true)
-}
-
-func (m *AppModel) renderTabOverflowWidth(text string, width int, backwards bool) string {
-	style := inactiveTabStyle
-	if width > 0 {
-		if width < 3 {
-			style = style.Padding(0)
-		}
-		style = style.Width(width)
-		if !backwards {
-			style = style.Align(lipgloss.Right)
-		}
-		text = ansi.Truncate(text, max(1, width-style.GetHorizontalFrameSize()), "…")
-	}
-	return m.renderTabLabel(style, text)
-}
-
-func (m *AppModel) tabOverflowText(count int, backwards bool) string {
-	if m.contentPaneWidth() < 32 {
-		if backwards {
-			return "↤"
-		}
-		return "↦"
-	}
-	if backwards {
-		return fmt.Sprintf("… %d more", count)
-	}
-	return fmt.Sprintf("%d more …", count)
-}
-
 // modalClickGuard is how long a click that opened a dialog blocks another
 // click at the same cell.
 const modalClickGuard = 500 * time.Millisecond

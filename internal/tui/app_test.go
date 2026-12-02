@@ -1057,7 +1057,7 @@ func TestTabBackgroundCoversLabelAndLeavesGapsClear(t *testing.T) {
 						t.Fatalf("tab cell %q lost its background: %+v", runes[i], styles[i])
 					}
 				}
-				overflow := app.renderTabOverflowIndicator("1 more …")
+				overflow := app.renderTabOverflow(1, 4, false)
 				overflowRunes, overflowStyles := renderedCells(overflow)
 				for i, cell := range overflowStyles {
 					if i == 0 || i == len(overflowStyles)-1 {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -22,6 +23,28 @@ func (m AppModel) renderTabLabel(style lipgloss.Style, label string) string {
 	return edge.Render(m.icons.Edge(icons.TabLeft)) +
 		inlineBackground(body, body.Render(label)) +
 		edge.Render(m.icons.Edge(icons.TabRight))
+}
+
+// Keep the badge against the outer edge. Spare cells remain a clickable gap.
+func (m AppModel) renderTabOverflow(count, width int, left bool) string {
+	label := "+" + strconv.Itoa(count)
+	style := inactiveTabStyle.Padding(0)
+	edge := lipgloss.NewStyle().Foreground(style.GetBackground())
+	badge := style.Render(label)
+	if width >= len(label)+2 {
+		badge = edge.Render(m.icons.Edge(icons.PillLeft)) + badge + edge.Render(m.icons.Edge(icons.PillRight))
+	} else if width < len(label) {
+		arrow := "↦"
+		if left {
+			arrow = "↤"
+		}
+		badge = style.Render(arrow)
+	}
+	gap := strings.Repeat(" ", max(0, width-lipgloss.Width(badge)))
+	if left {
+		return badge + gap
+	}
+	return gap + badge
 }
 
 type tabBarItem struct {
@@ -54,18 +77,18 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 		labels[i].width = lipgloss.Width(labels[i].rendered)
 		return labels[i].width
 	}
-	overflowWidth := func(count int, backwards bool) int {
+	overflowWidth := func(count int) int {
 		if count == 0 {
 			return 0
 		}
-		return lipgloss.Width(m.renderTabOverflowIndicator(m.tabOverflowText(count, backwards)))
+		return len(strconv.Itoa(count)) + 3
 	}
 	rangeWidth := func(start, end, width int) int {
 		if start > 0 {
-			width += overflowWidth(start, true) + 1
+			width += overflowWidth(start) + 1
 		}
 		if end < len(labels) {
-			width += overflowWidth(len(labels)-end, false) + 1
+			width += overflowWidth(len(labels)-end) + 1
 		}
 		return width
 	}
@@ -96,7 +119,7 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 			}
 		}
 	}
-	leftWidth, rightWidth := overflowWidth(start, true), overflowWidth(len(labels)-end, false)
+	leftWidth, rightWidth := overflowWidth(start), overflowWidth(len(labels)-end)
 	overflows := 0
 	if leftWidth > 0 {
 		overflows++
@@ -145,7 +168,7 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 		if preview > 0 {
 			leftWidth -= preview + 1
 		}
-		appendItem(m.renderTabOverflowWidth(m.tabOverflowText(start, true), leftWidth, true), start-1, true)
+		appendItem(m.renderTabOverflow(start, leftWidth, true), start-1, true)
 		if preview > 0 {
 			appendItem(m.renderTabWidth(labels, start-1, preview), start-1, false)
 		}
@@ -164,7 +187,7 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 			rightWidth -= preview + 1
 			appendItem(m.renderTabWidth(labels, end, preview), end, false)
 		}
-		appendItem(m.renderTabOverflowWidth(m.tabOverflowText(len(labels)-end, false), rightWidth, false), end, true)
+		appendItem(m.renderTabOverflow(len(labels)-end, rightWidth, false), end, true)
 	}
 	return items
 }

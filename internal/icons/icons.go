@@ -193,7 +193,7 @@ func (s Set) Edge(kind Kind) string {
 
 // IsTabEdge identifies shapes painted with a tab's background color.
 func IsTabEdge(glyph string) bool {
-	return glyph == Nerd.Edge(TabLeft) || glyph == Nerd.Edge(TabRight) || glyph == Plain.Edge(TabLeft) || glyph == Plain.Edge(TabRight)
+	return glyph == Nerd.Edge(TabLeft) || glyph == Nerd.Edge(TabRight) || glyph == Nerd.Edge(PillLeft) || glyph == Nerd.Edge(PillRight) || glyph == Plain.Edge(TabLeft) || glyph == Plain.Edge(TabRight)
 }
 
 func (s Set) Label(kind Kind, label string) string {

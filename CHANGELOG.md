@@ -8,6 +8,7 @@
 
 ### Changed
 
+- The tab bar shows hidden tabs as a compact `+N` count, leaving more room for filenames.
 - A thin divider follows the project name in the review header when there is no topic.
 
 ### Fixed

@@ -60,6 +60,24 @@ func overflowTabTestApp() AppModel {
 	return app
 }
 
+func TestCompactOverflowBadge(t *testing.T) {
+	app := AppModel{icons: true}
+	for _, tc := range []struct {
+		count, width int
+		left         bool
+		want         string
+	}{
+		{5, 4, false, "+5"},
+		{12, 7, true, "+12  "},
+		{12, 3, false, "+12"},
+		{12, 1, true, "↤"},
+	} {
+		if got := ansi.Strip(app.renderTabOverflow(tc.count, tc.width, tc.left)); got != tc.want {
+			t.Errorf("overflow = %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestOverflowTabsAnchorAndPreviewNeighbors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -68,7 +86,7 @@ func TestOverflowTabsAnchorAndPreviewNeighbors(t *testing.T) {
 		preview bool
 	}{
 		{"partial neighbors", 64, true},
-		{"space absorbed by overflow", 37, false},
+		{"space absorbed by overflow", 28, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overflowTabTestApp()
@@ -78,7 +96,7 @@ func TestOverflowTabsAnchorAndPreviewNeighbors(t *testing.T) {
 			if !left.overflow || !right.overflow || left.left != 2 || right.left+right.width != tc.width-2 {
 				t.Fatalf("overflow controls are not pinned to the pane edges: %+v", items)
 			}
-			if !strings.HasPrefix(ansi.Strip(left.text), fmt.Sprintf("▐… %d more", left.target+1)) || !strings.Contains(ansi.Strip(right.text), fmt.Sprintf("%d more", len(app.tabs)-right.target)) || !strings.HasSuffix(ansi.Strip(right.text), "…▌") {
+			if !strings.HasPrefix(ansi.Strip(left.text), fmt.Sprintf("▐+%d▌", left.target+1)) || !strings.HasSuffix(ansi.Strip(right.text), fmt.Sprintf("▐+%d▌", len(app.tabs)-right.target)) {
 				t.Fatalf("overflow text is not aligned to its outer edge: %q / %q", left.text, right.text)
 			}
 			if tc.preview {
@@ -107,8 +125,8 @@ func TestMouseClickOverflowPreviewsAndExpandedControls(t *testing.T) {
 	}{
 		{"left preview", 64, false, false},
 		{"right preview", 64, true, false},
-		{"left expanded control", 37, false, true},
-		{"right expanded control", 37, true, true},
+		{"left expanded control", 28, false, true},
+		{"right expanded control", 28, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overflowTabTestApp()
