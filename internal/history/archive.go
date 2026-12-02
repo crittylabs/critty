@@ -428,6 +428,9 @@ func (w *archiveWriter) session(main *strings.Builder, session *review.Session) 
 			return err
 		}
 		if entry.IsDir() {
+			if path == filepath.Join(session.Dir, review.DraftsDir) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if path == filepath.Join(session.Dir, "run.lock") || path == session.Path()+".lock" {

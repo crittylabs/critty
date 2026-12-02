@@ -110,9 +110,19 @@ func TestArchiveIsPortableAndPreservesOriginals(t *testing.T) {
 	if err := os.WriteFile(first.Path(), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	drafts := filepath.Join(first.Dir, review.DraftsDir)
+	if err := os.MkdirAll(drafts, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(drafts, "pending.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	archive, err := store.Export(task.ID, t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(archive, "sessions", first.Key, review.DraftsDir)); !os.IsNotExist(err) {
+		t.Fatalf("private draft directory in archive: %v", err)
 	}
 	var m manifest
 	manifestData, err := os.ReadFile(filepath.Join(archive, "manifest.json"))

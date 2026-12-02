@@ -328,7 +328,17 @@ func TestCommitThreadsRoundTrip(t *testing.T) {
 	sha := app.source.Head
 	app.tab().cursorLine = 2
 	app.openLineComment()
-	app.modalTextarea.SetValue("Explain this line.")
+	editorMessage(&app, tea.PasteMsg{Content: "Explain this line."})
+	editorMessage(&app, editorDraftTick(app.draftSaveAt))
+	restarted := NewCodeReviewApp(nil, source.Base, AppConfig{Source: &source, Session: sess, Author: "Reviewer"})
+	model, loadDraft := restarted.updateMessage(restarted.loadDocuments()())
+	if loadDraft == nil {
+		t.Fatal("no pending commit draft")
+	}
+	app, _ = updateApp(model.(AppModel), loadDraft())
+	if app.modal != commentModal || app.source.Head != sha || app.modalTextarea.Value() != "Explain this line." {
+		t.Fatalf("failed to resume commit draft: %v", app.notice.text)
+	}
 	app.modalSubmit()
 	thread := app.tab().state.Comments[0]
 	if thread.CommitSHA != sha || thread.Anchor != "historical line" || thread.StartLine != 2 || thread.Author != "Reviewer" {

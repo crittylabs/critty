@@ -9,6 +9,9 @@ import (
 	"github.com/crittylabs/critty/v2/internal/xdg"
 )
 
+// DraftsDir contains private editor state excluded from review exports.
+const DraftsDir = "drafts"
+
 // SessionKey derives the stable 12-hex-char review session key, matching
 // crit's algorithm: sha256 over the working directory plus either the file
 // arguments (files mode; branch-independent) or the branch (git mode).

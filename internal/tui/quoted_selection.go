@@ -75,7 +75,7 @@ func (m *AppModel) quoteSelection() quotedSelection {
 }
 
 func (m *AppModel) lineCommentRange() (start, end int, side string) {
-	if quote := m.commentQuote; quote.quote != "" {
+	if quote := m.commentQuote; quote.first > 0 {
 		return quote.first, quote.last, quote.side
 	}
 	start, end = m.selectionRange()

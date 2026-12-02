@@ -241,6 +241,8 @@ type AppModel struct {
 	pendingFormAnswer    *form.Answer
 	editingFormLine      int    // line of the form item whose text is being edited
 	modalInitial         string // textarea value when the current text modal opened
+	editorDraft          *editorDraft
+	draftSaveAt          time.Time
 	modalOpenedAt        time.Time
 	modalOpeningClick    tea.Mouse
 	editorDragging       bool // a mouse selection in the comment editor is in progress
@@ -730,6 +732,10 @@ func codeDiff(path, oldPath, ref string, staged bool) (*gitpkg.DiffInfo, error) 
 }
 
 func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if tick, ok := msg.(editorDraftTick); ok {
+		cmd := m.autosaveEditor(tick)
+		return m, cmd
+	}
 	if frame, ok := msg.(wheelFrameMsg); ok {
 		if m.wheelFrame == frame.frame {
 			m.wheelFrame = nil
@@ -756,20 +762,22 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch app := model.(type) {
 	case AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
+		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
+		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
 		app.refreshHeaderLayout(previousHeaderHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
 			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
@@ -823,6 +831,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.commitRequest != nil {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg, tea.PasteMsg:
+			if m.commitRequest.draft != nil {
+				return m, nil
+			}
 			m.commitRequest = nil
 		}
 	}
@@ -1139,7 +1150,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateCommentSidebar()
 		m.focusStartupLocation()
 		m.focusNewReply()
-		return m, nil
+		cmd := m.resumeEditorDraft()
+		return m, cmd
 
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
@@ -2042,7 +2054,7 @@ func (m *AppModel) modalSubmit() {
 				continue
 			}
 			c.Replies = append(c.Replies, review.Reply{
-				ID:          review.RandomReplyID(),
+				ID:          m.newEditorItemID(replyModal),
 				Body:        body,
 				Author:      m.author,
 				CreatedAt:   now,
@@ -2057,7 +2069,7 @@ func (m *AppModel) modalSubmit() {
 		quote := m.commentQuote
 		now := review.Now()
 		c := review.Comment{
-			ID:        review.RandomCommentID(),
+			ID:        m.newEditorItemID(commentModal),
 			StartLine: startLine,
 			EndLine:   endLine,
 			Side:      side,
@@ -2085,7 +2097,7 @@ func (m *AppModel) modalSubmit() {
 	case fileCommentModal:
 		now := review.Now()
 		c := review.Comment{
-			ID:        review.RandomCommentID(),
+			ID:        m.newEditorItemID(fileCommentModal),
 			Body:      body,
 			Author:    m.author,
 			Scope:     "file",
@@ -2113,7 +2125,9 @@ func (m *AppModel) modalSubmit() {
 	m.discardReturn = noModal
 	m.deleteReturn = noModal
 
-	m.persist()
+	if m.persist() {
+		m.clearEditorDraft()
+	}
 	m.modal = noModal
 	m.modalTextarea.Blur()
 	t.selecting = false
@@ -2198,6 +2212,9 @@ func (m *AppModel) modalDelete(targetIndex int) {
 	m.modal = noModal
 	m.modalTextarea.Blur()
 	m.deleteFromThread(m.activeTab, id, target.replyID)
+	if m.err == nil {
+		m.clearEditorDraft()
+	}
 }
 
 // toggleResolve flips the resolution of thread id in place.
@@ -2467,12 +2484,12 @@ func (m *AppModel) modalDeleteStartFocus() int {
 }
 
 // persist writes every tab's comments back into the session and saves it.
-func (m *AppModel) persist() {
+func (m *AppModel) persist() bool {
 	if m.story.document != nil {
 		defer m.layoutStory()
 	}
 	if m.readOnly || m.session == nil {
-		return
+		return true
 	}
 	for i := range m.tabs {
 		if m.tabs[i].state == nil {
@@ -2496,7 +2513,7 @@ func (m *AppModel) persist() {
 	m.session.CJ.RoundState.NewFeedback = m.newFeedback
 	if err := m.session.Save(); err != nil {
 		m.err = err
-		return
+		return false
 	}
 	m.refreshSavedComments()
 	if parent := m.comparison.review; parent != nil {
@@ -2504,6 +2521,7 @@ func (m *AppModel) persist() {
 		parent.addHistoryTabs(false)
 		parent.refreshSavedComments()
 	}
+	return true
 }
 
 func (m *AppModel) refreshSavedComments() {
@@ -2622,6 +2640,7 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 			m.err, m.finishSaveFailed = err, true
 			return m, nil
 		}
+		m.clearEditorDraft()
 		m.refreshSavedComments()
 	}
 	var result *review.FormResult
@@ -2783,6 +2802,7 @@ func (m *AppModel) closeTextModal() {
 }
 
 func (m *AppModel) discardTextModal() {
+	m.clearEditorDraft()
 	m.modal = noModal
 	m.discardReturn = noModal
 	m.deleteReturn = noModal

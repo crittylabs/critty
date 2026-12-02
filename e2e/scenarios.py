@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -393,6 +394,52 @@ def commit_range_comments() -> None:
     assert combined["commit_base"] == base and combined["anchor"] == "Final content"
     assert base in review.out.read_text()
     report("single and combined commit diffs submit comments with the original revisions and lines")
+
+
+def interrupted_reply() -> None:
+    (WORK / "draft-review.md").write_text("# Draft review\n")
+    initial = Round("draft-reply", ["review", "draft-review.md"])
+    initial.comment("Check this file.")
+    initial.keys("f")
+    initial.wait_screen("Add Reply", "reply editor is open")
+    initial.text("Draft reply")
+    drafts = initial.directory() / "drafts"
+
+    def saved(body: str) -> bool:
+        return any(
+            json.loads(p.read_text())["Body"] == body for p in drafts.glob("*.json")
+        )
+
+    wait_until(lambda: saved("Draft reply"), "reply checkpoint before process loss")
+    entries = json.loads(cli("status").stdout)
+    pid = next(e["pid"] for e in entries if e["key"] == initial.session)
+    assert pid > 1
+    os.kill(pid, signal.SIGKILL)
+    initial.completed(None)
+    crashed = Round("draft-after-crash", ["sessions", "resume", initial.session])
+    crashed.wait_screen("Draft reply", "process loss restores the reply editor")
+    crashed.text(" continued")
+    wait_until(
+        lambda: saved("Draft reply continued"), "reply checkpoint before pane loss"
+    )
+    tmux("kill-pane", "-t", crashed.pane)
+    crashed.completed(None)
+    resumed = Round("draft-reply-resumed", ["sessions", "resume", initial.session])
+    resumed.wait_screen("Draft reply continued", "pane loss restores the reply editor")
+    assert not resumed.comments()[0].get("replies")
+    resumed.text(" after reopening")
+    resumed.keys("C-s")
+    wait_until(
+        lambda: (
+            [r["body"] for r in resumed.comments()[0].get("replies", [])]
+            == ["Draft reply continued after reopening"]
+        ),
+        "the recovered reply is saved once",
+    )
+    resumed.finish(False)
+    report(
+        "process and pane loss preserve a checkpointed reply until its author saves it"
+    )
 
 
 def project_sessions() -> None:
@@ -828,6 +875,7 @@ def scenarios() -> None:
     try:
         transient_views()
         finish_prompt_errors()
+        interrupted_reply()
         project_sessions()
         commit_range_comments()
         image_source = WORK / "attached-image.png"

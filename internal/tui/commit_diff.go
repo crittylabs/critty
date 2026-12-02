@@ -12,6 +12,7 @@ import (
 type commitLoad struct {
 	commitSpan
 	filePath string
+	draft    *editorDraft
 }
 
 type commitLoadedMsg struct {
@@ -97,6 +98,9 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	}
 	m.commitRequest = nil
 	if msg.err != nil {
+		if msg.request.draft != nil {
+			return m.keepUnmatchedDraft(msg.err.Error())
+		}
 		return m.flashNotice(headerLabel(msg.err.Error()))
 	}
 	parent := m.comparison.review
@@ -135,6 +139,9 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	}
 	if msg.request.filePath != "" {
 		m.focusCommitFile(msg.request.filePath)
+	}
+	if msg.request.draft != nil {
+		return m.reopenEditor(msg.request.draft)
 	}
 	return nil
 }

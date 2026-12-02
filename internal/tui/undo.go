@@ -63,6 +63,7 @@ func (m *AppModel) replaceTextareaValue(text string) {
 // setTextareaValueAt sets the editor text and places the cursor.
 func (m *AppModel) setTextareaValueAt(value string, line, col int) {
 	m.modalTextarea.SetValue(value)
+	line = min(line, m.modalTextarea.LineCount()-1)
 	m.modalTextarea.MoveToBegin()
 	for m.modalTextarea.Line() < line {
 		m.modalTextarea.CursorEnd()

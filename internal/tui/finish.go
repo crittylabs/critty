@@ -126,15 +126,20 @@ func (m *AppModel) saveFinishDraft() {
 	m.finishDraft = m.modalTextarea.Value()
 	if m.session != nil {
 		m.session.CJ.RoundState.ReviewCommentDraft = m.finishDraft
-		m.persist()
+		if m.persist() {
+			m.clearEditorDraft()
+		}
 	}
 }
 
 // SaveUnsubmittedDraft preserves the editor when the program is stopped
 // externally rather than through the modal's own controls.
 func (m *AppModel) SaveUnsubmittedDraft() error {
-	if (m.modal != finishModal && m.modal != finishResolveModal && m.modal != finishAbortModal && m.modal != finishFormsModal) || m.session == nil || m.session.CJ.RoundState.Finished {
+	if m.session == nil || m.session.CJ.RoundState.Finished {
 		return nil
+	}
+	if m.modal != finishModal && m.modal != finishResolveModal && m.modal != finishAbortModal && m.modal != finishFormsModal {
+		return m.saveEditorDraft()
 	}
 	m.err = nil
 	m.saveFinishDraft()

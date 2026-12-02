@@ -4,6 +4,7 @@
 
 ### Added
 
+- Resume the same review after a crash or closed terminal to continue writing your comment or reply in its original editor.  Critty saves changes to the draft every two seconds.
 - Review one commit or the combined changes from a continuous range within a Git review.  Search commit messages, copy text or a SHA, and open changed files from each commit's diff statistics.  Comments retain their original Git comparison and line coordinates.  See [Selecting commits in a Git range](https://github.com/crittylabs/critty/blob/main/docs/commit-selection.md).
 
 ### Changed
