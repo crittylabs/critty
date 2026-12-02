@@ -2,10 +2,13 @@ package tui
 
 import (
 	"math"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 )
 
 func (m *AppModel) caretPoint() (textPoint, bool) {
@@ -56,9 +59,11 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 		m.toggleCaretMode()
 		return true
 	}
+	wordMotion := msg.String() == "alt+b" || msg.String() == "alt+f"
 	p, ok := m.caretPoint()
 	if !ok {
-		return false
+		// At an annotation or other non-text row there is no word to move to.
+		return m.caretMode && wordMotion
 	}
 	s := &m.textSelection
 	spans := m.contentLayout.textSpans
@@ -74,6 +79,13 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, keys.Cancel):
 		s.marking = false
 		s.anchor = p
+	case wordMotion:
+		step := 1
+		if msg.String() == "alt+b" {
+			step = -1
+		}
+		p = stepCaretWord(spans, p, step)
+		s.hasGoal = false
 	case key.Matches(msg, keys.HorizontalLeft, keys.HorizontalRight):
 		step := 1
 		if key.Matches(msg, keys.HorizontalLeft) {
@@ -122,25 +134,11 @@ func stepCaret(spans []contentTextSpan, p textPoint, step int) textPoint {
 	span := spans[p.span]
 	atEdge := step < 0 && p.offset == 0 || step > 0 && p.offset == len(span.text)
 	if atEdge {
-		i := p.span + step
-		for i >= 0 && i < len(spans) && spans[i].column != span.column {
-			i += step
+		next, joined := adjacentCaretSpan(spans, p, step)
+		if !joined {
+			return next
 		}
-		if i < 0 || i >= len(spans) {
-			return p
-		}
-		boundary := span.offset + p.offset
-		next := spans[i]
-		p = textPoint{span: i}
-		if step < 0 {
-			p.offset = len(next.text)
-		}
-		// Both sides of a soft wrap can represent the same source offset.
-		if next.ref != span.ref || next.literal || span.literal ||
-			next.offset+p.offset != boundary {
-			return p
-		}
-		span = next
+		p, span = next, spans[next.span]
 	}
 	if step > 0 {
 		cluster, _ := ansi.FirstGraphemeCluster(span.text[p.offset:], ansi.GraphemeWidth)
@@ -154,6 +152,85 @@ func stepCaret(spans []contentTextSpan, p textPoint, step int) textPoint {
 		}
 	}
 	return p
+}
+
+// Return the adjacent span on this side of the diff. A soft wrap joins
+// spans when both edges represent the same offset in the source line.
+func adjacentCaretSpan(spans []contentTextSpan, p textPoint, step int) (textPoint, bool) {
+	span := spans[p.span]
+	for i := p.span + step; i >= 0 && i < len(spans); i += step {
+		next := spans[i]
+		if next.column != span.column {
+			continue
+		}
+		q := textPoint{span: i}
+		if step < 0 {
+			q.offset = len(next.text)
+		}
+		joined := next.ref == span.ref && !next.literal && !span.literal &&
+			next.offset+q.offset == span.offset+p.offset
+		return q, joined
+	}
+	return p, false
+}
+
+// Like the comment editor, skip whitespace and cross the nearest run of
+// non-space characters. A word can occupy more than one displayed row.
+func stepCaretWord(spans []contentTextSpan, p textPoint, step int) textPoint {
+	inWord := false
+	for {
+		text := spans[p.span].text
+		from, to := p.offset, len(text)
+		if step < 0 {
+			from, to = 0, p.offset
+		}
+		start, end := nearestCaretWord(text[from:to], step)
+		edge := to
+		if step < 0 {
+			edge = from
+		}
+		if start >= 0 {
+			entry, exit := from+start, from+end
+			if step < 0 {
+				entry, exit = exit, entry
+			}
+			if inWord && entry != p.offset {
+				return p
+			}
+			p.offset, inWord = exit, true
+			if exit != edge {
+				return p
+			}
+		} else if inWord && from != to {
+			return p
+		}
+		p.offset = edge
+		next, joined := adjacentCaretSpan(spans, p, step)
+		if next == p || inWord && !joined {
+			return p
+		}
+		p = next
+	}
+}
+
+func nearestCaretWord(text string, step int) (start, end int) {
+	start, end = -1, -1
+	gs := uniseg.NewGraphemes(text)
+	for gs.Next() {
+		r, _ := utf8.DecodeRuneInString(gs.Str())
+		if unicode.IsSpace(r) {
+			if start >= 0 && step > 0 {
+				break
+			}
+			continue
+		}
+		a, b := gs.Positions()
+		if a != end {
+			start = a
+		}
+		end = b
+	}
+	return start, end
 }
 
 // Keep the preferred screen column across short lines and skip decorations

@@ -100,3 +100,28 @@ func TestCaretSoftWrapBoundary(t *testing.T) {
 		t.Fatalf("left from soft wrap = %+v", got)
 	}
 }
+
+func TestCaretWordAcrossSpans(t *testing.T) {
+	// The first word wraps beside another diff column. The next wrap
+	// omits a space, and the final word starts on a different source line.
+	spans := []contentTextSpan{
+		{text: "ab"},
+		{text: "other", column: 1},
+		{text: "é界", offset: 2},
+		{text: "next", offset: 2 + len("é界 ")},
+		{text: "  last word", ref: lineRef{line: 2}},
+	}
+	p := textPoint{}
+	for _, want := range []textPoint{{2, len("é界")}, {3, 4}, {4, 6}, {4, 11}} {
+		p = stepCaretWord(spans, p, 1)
+		if p != want {
+			t.Fatalf("forward = %v, want %v", p, want)
+		}
+	}
+	for _, want := range []textPoint{{4, 7}, {4, 2}, {3, 0}, {0, 0}} {
+		p = stepCaretWord(spans, p, -1)
+		if p != want {
+			t.Fatalf("backward = %v, want %v", p, want)
+		}
+	}
+}

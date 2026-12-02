@@ -826,6 +826,16 @@ def transient_views() -> None:
                     lambda: "Destination content." in screen() and "Back" in screen(),
                     "view follows a local file and heading link",
                 )
+                tmux("send-keys", "-t", pane, "F7", "v", "M-f")
+                wait_until(
+                    lambda: "Copy text" in screen() and "Destination content." in screen(),
+                    "Meta+f selects a word at the destination",
+                )
+                tmux("send-keys", "-l", "-t", pane, "\x1bB")
+                wait_until(lambda: "Changed content." in screen(), "Meta+B goes back in caret mode")
+                tmux("send-keys", "-l", "-t", pane, "\x1bF")
+                wait_until(lambda: "Destination content." in screen(), "Meta+F goes forward in caret mode")
+                tmux("send-keys", "-t", pane, "F7")
                 # Ghostty's default Option+arrows emit word-motion sequences.
                 tmux("send-keys", "-l", "-t", pane, "\x1bb")
                 wait_until(

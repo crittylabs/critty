@@ -4,12 +4,13 @@
 
 ### Added
 
-- Press <kbd>F7</kbd> or <kbd>Shift+Enter</kbd> to move a terminal cursor through file text.  Select part of a line or several lines with the keyboard to copy the source or quote it in a comment.  In the comment editor, <kbd>Ctrl+Space</kbd> or <kbd>Ctrl+@</kbd> starts or finishes a selection.
+- Press <kbd>F7</kbd> or <kbd>Shift+Enter</kbd> to move a terminal cursor through file text by character or word.  Select part of a line or several lines with the keyboard to copy the source or quote it in a comment.  In the comment editor, <kbd>Ctrl+Space</kbd> or <kbd>Ctrl+@</kbd> starts or finishes a selection.
 - Resume the same review after a crash or closed terminal to continue writing your comment or reply in its original editor.  Critty saves changes to the draft every two seconds.
 - Review one commit or the combined changes from a continuous range within a Git review.  Search commit messages, copy text or a SHA, and open changed files from each commit's diff statistics.  Comments retain their original Git comparison and line coordinates.  See [Selecting commits in a Git range](https://github.com/crittylabs/critty/blob/main/docs/commit-selection.md).
 
 ### Changed
 
+- Use <kbd>M-B</kbd> and <kbd>M-F</kbd> to go back and forward through visited locations.  In the file pane, lowercase <kbd>M-b</kbd> and <kbd>M-f</kbd> move by word while caret browsing is on and keep their usual shortcuts when it is off.
 - Menus and dialogs mark each hidden image with a tinted background and a centered picture icon.
 - YAML timestamps use the same color for the `T` separator and time zone in source files, Markdown frontmatter and commit details.
 - The tab bar shows hidden tabs as a compact `+N` count, leaving more room for filenames.

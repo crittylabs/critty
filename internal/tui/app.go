@@ -1438,9 +1438,9 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch msg.String() {
-	case "alt+left", "alt+b":
+	case "alt+left", "alt+b", "alt+shift+b", "alt+shift+B", "alt+B":
 		return m, m.stepViewHistory(false)
-	case "alt+right", "alt+f":
+	case "alt+right", "alt+f", "alt+shift+f", "alt+shift+F", "alt+F":
 		return m, m.stepViewHistory(true)
 	}
 	if redo, matched := editHistoryKey(msg); matched {
@@ -5235,7 +5235,7 @@ func (m AppModel) renderFooterHints() string {
 		if m.textSelection.marking {
 			action = "finish selection"
 		}
-		return m.renderFooterItems([]string{m.caretButton(), k("←/→", "character"), k("↑/↓", "row"), k("v/C-SPC", action), m.footerHelpButton()})
+		return m.renderFooterItems([]string{m.caretButton(), k("←/→", "character"), k("M-b/M-f", "word"), k("↑/↓", "row"), k("v/C-SPC", action), m.footerHelpButton()})
 	}
 	t := m.tabs[m.activeTab]
 	var items []string
@@ -5483,9 +5483,9 @@ func (m AppModel) renderHelp(innerWidth int) string {
 			{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll a table or block formula horizontally when it exceeds the pane width"},
 			{keys: "tab/shift+tab · 1-9", desc: "switch file"},
 			{keys: "o/M-o · click", desc: "follow a link or open an image; local files stay in the viewer"},
-			{keys: "M-←/M-→ · M-b/M-f · Back/Forward", desc: "restore previous/next document and reading position (up to 64 visits)"},
+			{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f also work outside caret browsing"},
 			{keys: "/ ? · C-s/C-r", desc: "search forward / backward"},
-			{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; arrows or h/j/k/l move the terminal cursor"},
+			{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; arrows or h/j/k/l move the cursor, M-b/f move by word"},
 			{keys: "v/C-SPC/C-@ · M-h · esc", desc: "select characters or lines / select paragraph or block / cancel"},
 			{keys: "M-w/Y", desc: "copy selected text, current line, or selected lines"},
 			{keys: "@", desc: "copy file/line reference"},
@@ -5543,9 +5543,9 @@ func (m AppModel) renderHelp(innerWidth int) string {
 	}, columnWidth)
 
 	navigation := renderHelpGroup("Navigation", []helpItem{
-		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
+		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; M-b/f move by word"},
 		{keys: "v/C-SPC (caret)", desc: "start/finish text selection"},
-		{keys: "M-←/M-→ · M-b/M-f · Back/Forward", desc: "restore previous/next reference position (up to 64 visits)"},
+		{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f in line mode"},
 		{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
 		{keys: "←/→,h/l · C-b/C-f", desc: "scroll table/formula"},
 		{keys: "C-a/^ · C-e/$", desc: "table/formula left/right edge"},

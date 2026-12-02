@@ -211,6 +211,21 @@ func TestViewNavigationExistingTabsAndAnchors(t *testing.T) {
 	if app.tab().cursorLine != 3 {
 		t.Fatal("Forward did not restore the heading position")
 	}
+	app = pressKey(app, tea.KeyF7)
+	app = pressKey(app, 'v')
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt})
+	if app.tab().cursorLine != 3 || app.selectedText() == "" {
+		t.Fatal("lowercase Meta+f did not select a word in the heading")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt | tea.ModShift})
+	if app.tab().cursorLine != 40 {
+		t.Fatal("uppercase Meta+B did not go back in caret mode")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'F', Mod: tea.ModAlt})
+	if app.tab().cursorLine != 3 {
+		t.Fatal("legacy Meta+F did not go forward in caret mode")
+	}
+	app = pressKey(app, tea.KeyF7)
 	app.stepViewHistory(false)
 	app.stepViewHistory(false)
 	if app.activeTab != 0 || len(app.tabs) != 2 {
