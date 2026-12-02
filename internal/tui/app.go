@@ -2899,7 +2899,7 @@ func (m *AppModel) handleDeleteConfirmModal(msg tea.KeyPressMsg) (tea.Model, tea
 	return m, nil
 }
 
-func (m *AppModel) recalculateLayout() {
+func (m *AppModel) mainPaneHeight() int {
 	headerHeight := m.headerHeight()
 	tabBarHeight := m.tabBarHeight()
 	footerHeight := 0
@@ -2910,7 +2910,11 @@ func (m *AppModel) recalculateLayout() {
 	}
 	// The tab bar serves as the top border of the content pane; one row
 	// remains for the bottom border.
-	mainHeight := max(0, m.height-headerHeight-tabBarHeight-footerHeight-1)
+	return max(0, m.height-headerHeight-tabBarHeight-footerHeight-1)
+}
+
+func (m *AppModel) recalculateLayout() {
+	mainHeight := m.mainPaneHeight()
 
 	// The comment pane takes
 	// commentPanelWidth columns; the content pane's borders take two.

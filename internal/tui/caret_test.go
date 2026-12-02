@@ -52,6 +52,7 @@ func TestCaretWrappedRowsAndScroll(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 55, Height: 10})
 	app = pressKey(app, tea.KeyF7)
 	app = pressKey(app, 'v')
+	fullHeight := app.contentViewport.Height()
 	for range len(app.contentLayout.rows) {
 		app = pressKey(app, tea.KeyDown)
 	}
@@ -63,6 +64,13 @@ func TestCaretWrappedRowsAndScroll(t *testing.T) {
 	_, top, _, bottom := app.contentBounds()
 	if app.contentViewport.YOffset() == 0 || c == nil || c.Y < top || c.Y >= bottom {
 		t.Fatalf("cursor not scrolled into view: %v, scroll %d", c, app.contentViewport.YOffset())
+	}
+	if app.contentViewport.Height() != fullHeight-1 || app.commentViewport.Height() != fullHeight-1 {
+		t.Fatal("selection buttons should take one row from both panes")
+	}
+	app = pressKey(app, tea.KeyEscape)
+	if app.contentViewport.Height() != fullHeight || app.commentViewport.Height() != fullHeight {
+		t.Fatal("clearing the selection should restore both pane heights")
 	}
 }
 

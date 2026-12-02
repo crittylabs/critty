@@ -66,6 +66,7 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 	spans := m.contentLayout.textSpans
 	span := spans[p.span]
 	hadText := m.hasTextSelection()
+	oldAnchor, oldCursor := s.anchor, s.cursor
 	oldRef := span.ref
 	switch {
 	case key.Matches(msg, keys.VisualMode):
@@ -118,9 +119,21 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 	t.cursorLine, t.cursorSide = next.ref.line, next.ref.side
 	hasText := m.hasTextSelection()
 	if hadText != hasText || key.Matches(msg, keys.VisualMode) {
-		m.recalculateLayout()
+		// Only the footer can change size during selection. Keep the
+		// rendered Story and editor layout when resizing the file pane.
+		if h := m.mainPaneHeight(); h != m.contentViewport.Height() {
+			m.contentViewport.SetHeight(h)
+			m.commentViewport.SetHeight(h)
+			if m.story.document != nil {
+				m.story.viewport.SetHeight(h)
+				m.story.viewport.SetYOffset(m.story.viewport.YOffset())
+				m.story.revealCursor()
+			}
+			m.layoutFilesSidebar()
+		}
 	}
-	if oldRef != next.ref || hadText || hasText {
+	rangeChanged := s.anchor != oldAnchor || s.cursor != oldCursor
+	if oldRef != next.ref || (hadText || hasText) && rangeChanged {
 		m.rebuildContent()
 	}
 	m.revealCaret()
