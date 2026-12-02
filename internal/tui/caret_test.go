@@ -107,21 +107,51 @@ func TestCaretWordAcrossSpans(t *testing.T) {
 	spans := []contentTextSpan{
 		{text: "ab"},
 		{text: "other", column: 1},
-		{text: "é界", offset: 2},
-		{text: "next", offset: 2 + len("é界 ")},
+		{text: "é👾", offset: 2},
+		{text: "next", offset: 2 + len("é👾 ")},
 		{text: "  last word", ref: lineRef{line: 2}},
 	}
+	var motion caretWordMotion
 	p := textPoint{}
-	for _, want := range []textPoint{{2, len("é界")}, {3, 4}, {4, 6}, {4, 11}} {
-		p = stepCaretWord(spans, p, 1)
+	for _, want := range []textPoint{{2, len("é👾")}, {3, 4}, {4, 6}, {4, 11}} {
+		p = motion.move(spans, p, 1)
 		if p != want {
 			t.Fatalf("forward = %v, want %v", p, want)
 		}
 	}
 	for _, want := range []textPoint{{4, 7}, {4, 2}, {3, 0}, {0, 0}} {
-		p = stepCaretWord(spans, p, -1)
+		p = motion.move(spans, p, -1)
 		if p != want {
 			t.Fatalf("backward = %v, want %v", p, want)
 		}
+	}
+}
+
+func TestJapaneseCaretWords(t *testing.T) {
+	app := setupAppWithDoc(t, "私は学生です")
+	app = pressKey(app, tea.KeyF7)
+	app = pressKey(app, 'v')
+	for _, want := range []string{"私", "私は", "私は学生", "私は学生です"} {
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt})
+		if got := app.selectedText(); got != want {
+			t.Fatalf("forward selection = %q, want %q", got, want)
+		}
+	}
+	for _, want := range []string{"私は学生", "私は", "私", ""} {
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+		if got := app.selectedText(); got != want {
+			t.Fatalf("backward selection = %q, want %q", got, want)
+		}
+	}
+
+	// The wrap falls inside 学生. Moving from either side must use the
+	// same word boundaries, including when starting inside the word.
+	spans := []contentTextSpan{{text: "私は学"}, {text: "other", column: 1}, {text: "生です", offset: len("私は学")}}
+	var motion caretWordMotion
+	if got := motion.move(spans, textPoint{0, len("私は")}, 1); got != (textPoint{2, len("生")}) {
+		t.Fatalf("forward across wrap = %v", got)
+	}
+	if got := motion.move(spans, textPoint{2, 0}, -1); got != (textPoint{0, len("私は")}) {
+		t.Fatalf("backward across wrap = %v", got)
 	}
 }

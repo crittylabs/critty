@@ -2,13 +2,10 @@ package tui
 
 import (
 	"math"
-	"unicode"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/rivo/uniseg"
 )
 
 func (m *AppModel) caretPoint() (textPoint, bool) {
@@ -84,7 +81,7 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 		if msg.String() == "alt+b" {
 			step = -1
 		}
-		p = stepCaretWord(spans, p, step)
+		p = m.caretWords.move(spans, p, step)
 		s.hasGoal = false
 	case key.Matches(msg, keys.HorizontalLeft, keys.HorizontalRight):
 		step := 1
@@ -172,65 +169,6 @@ func adjacentCaretSpan(spans []contentTextSpan, p textPoint, step int) (textPoin
 		return q, joined
 	}
 	return p, false
-}
-
-// Like the comment editor, skip whitespace and cross the nearest run of
-// non-space characters. A word can occupy more than one displayed row.
-func stepCaretWord(spans []contentTextSpan, p textPoint, step int) textPoint {
-	inWord := false
-	for {
-		text := spans[p.span].text
-		from, to := p.offset, len(text)
-		if step < 0 {
-			from, to = 0, p.offset
-		}
-		start, end := nearestCaretWord(text[from:to], step)
-		edge := to
-		if step < 0 {
-			edge = from
-		}
-		if start >= 0 {
-			entry, exit := from+start, from+end
-			if step < 0 {
-				entry, exit = exit, entry
-			}
-			if inWord && entry != p.offset {
-				return p
-			}
-			p.offset, inWord = exit, true
-			if exit != edge {
-				return p
-			}
-		} else if inWord && from != to {
-			return p
-		}
-		p.offset = edge
-		next, joined := adjacentCaretSpan(spans, p, step)
-		if next == p || inWord && !joined {
-			return p
-		}
-		p = next
-	}
-}
-
-func nearestCaretWord(text string, step int) (start, end int) {
-	start, end = -1, -1
-	gs := uniseg.NewGraphemes(text)
-	for gs.Next() {
-		r, _ := utf8.DecodeRuneInString(gs.Str())
-		if unicode.IsSpace(r) {
-			if start >= 0 && step > 0 {
-				break
-			}
-			continue
-		}
-		a, b := gs.Positions()
-		if a != end {
-			start = a
-		}
-		end = b
-	}
-	return start, end
 }
 
 // Keep the preferred screen column across short lines and skip decorations

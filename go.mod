@@ -18,6 +18,7 @@ require (
 	github.com/dlclark/regexp2/v2 v2.13.2
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gofrs/flock v0.13.2
+	github.com/ikawaha/tinysegmenter.go v0.0.0-20210402111501-e6ebb73eee83
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/mattn/go-shellwords v1.0.17
 	github.com/pelletier/go-toml/v2 v2.4.3

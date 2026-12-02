@@ -132,6 +132,7 @@ type AppModel struct {
 	maxWrapWidth    int
 	icons           icons.Set
 	caretMode       bool
+	caretWords      caretWordMotion
 	textSelection   contentTextSelection
 	commentQuote    quotedSelection
 	linkChoices     referenceMenu
