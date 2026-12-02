@@ -35,6 +35,9 @@ func (m *AppModel) updateModalTextarea(msg tea.Msg) tea.Cmd {
 }
 
 func (m *AppModel) applyTextareaInput(msg tea.Msg) tea.Cmd {
+	if _, ok := msg.(tea.PasteMsg); ok {
+		m.editorMark = false
+	}
 	if m.pathInputType() != "" {
 		if press, ok := msg.(tea.KeyPressMsg); ok && key.Matches(press, m.modalTextarea.KeyMap.InsertNewline) {
 			m.modalSubmit()

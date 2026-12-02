@@ -400,6 +400,7 @@ func (m *AppModel) copyModalSelection() tea.Cmd {
 	if editor := m.focusedLineEditor(); editor != nil {
 		return m.copyLineEditorSelection(editor)
 	}
+	m.editorMark = false
 	text := m.modalSelectedText()
 	if text == "" {
 		return nil

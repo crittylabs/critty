@@ -954,7 +954,10 @@ def scenarios() -> None:
         copying.wait_screen("Copied text", "selected text copied")
         copying.keys("f")
         copying.wait_screen("Add File Comment", "comment editor for copied text")
-        copying.keys("C-y", "C-s")
+        copying.keys("C-y", "C-Space", "C-b", "C-@")
+        copying.wait_screen("Copy text", "mark selects the final character in the editor")
+        copying.text("`")
+        copying.keys("C-s")
         wait_until(lambda: copying.comments(), "copied text saved as comment")
         assert copying.comments()[0]["body"] == "`sample`", copying.comments()
         wait_until(

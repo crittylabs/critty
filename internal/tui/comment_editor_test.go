@@ -1009,3 +1009,31 @@ func TestEnterAddsThenEditsOwnCurrentRoundReply(t *testing.T) {
 		t.Error("edit modal should preserve the preceding reply")
 	}
 }
+
+func TestCommentEditorMark(t *testing.T) {
+	m := newKillRingApp("Aé界\nend")
+	editorControl(&m, 'f')
+	editorControl(&m, tea.KeySpace)
+	editorControl(&m, 'f')
+	editorMessage(&m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift})
+	editorMeta(&m, 'f')
+	editorControl(&m, '@')
+	if m.editorMark || m.modalTextarea.SelectedText() != "é界\nend" {
+		t.Fatalf("finished region = %q", m.modalTextarea.SelectedText())
+	}
+	editorMeta(&m, 'w')
+	if m.killRing.current() != "é界\nend" || m.modalTextarea.HasSelection() {
+		t.Fatalf("copied region = %q", m.killRing.current())
+	}
+	editorControl(&m, '@')
+	editorMessage(&m, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.modal != commentModal || m.editorMark {
+		t.Fatal("Esc at the mark should cancel selection and keep the editor open")
+	}
+	editorControl(&m, '@')
+	editorControl(&m, 'b')
+	editorMessage(&m, tea.PasteMsg{Content: "!"})
+	if m.editorMark || m.modalTextarea.Value() != "Aé界\nen!" {
+		t.Fatalf("paste over region = %q", m.modalTextarea.Value())
+	}
+}

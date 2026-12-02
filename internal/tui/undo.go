@@ -42,6 +42,7 @@ func (h *editHistory) step(current editSnapshot, redo bool) (editSnapshot, bool)
 
 func (m *AppModel) resetTextarea() {
 	m.editorHistory = editHistory{}
+	m.editorMark = false
 	m.modalTextarea.Reset()
 }
 

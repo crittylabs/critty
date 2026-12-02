@@ -246,6 +246,7 @@ type AppModel struct {
 	draftSaveAt          time.Time
 	modalOpenedAt        time.Time
 	modalOpeningClick    tea.Mouse
+	editorMark           bool // extend the textarea selection with unshifted movement keys
 	editorDragging       bool // a mouse selection in the comment editor is in progress
 	editorHistory        editHistory
 	reviewUndo           []reviewEdit // resolves and deletes, oldest first
@@ -4371,6 +4372,7 @@ func (m *AppModel) focusTextareaAt(mouse tea.Mouse, rect mouseRect) {
 	if !ok {
 		return
 	}
+	m.editorMark = false
 	m.modalTextarea.BeginSelection(x, y)
 	m.editorDragging = true
 	m.modalFocus = 0
@@ -4407,18 +4409,53 @@ func (m *AppModel) dragTextarea(mouse tea.Mouse) {
 	}
 }
 
-// handleTextareaSelectionKey handles keys acting on the editor's selection:
-// `M-w` copies it and `esc` cancels it.
+// Mark mode uses the textarea's existing Shift selections, including their
+// grapheme movement, highlighting and replacement behavior.
 func (m *AppModel) handleTextareaSelectionKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	if !m.modalTextarea.Focused() || !m.modalTextarea.HasSelection() {
+	if !m.modalTextarea.Focused() {
 		return false, nil
 	}
-	switch msg.String() {
-	case "alt+w":
-		return true, m.copyModalSelection()
-	case "esc":
-		m.modalTextarea.ClearSelection()
+	if msg.Mod&tea.ModCtrl != 0 && key.Matches(msg, keys.VisualMode) {
+		m.editorMark = !m.editorMark
+		if m.editorMark {
+			m.modalTextarea.ClearSelection()
+		}
 		return true, nil
+	}
+	if m.editorMark {
+		k := m.modalTextarea.KeyMap
+		movement := tea.KeyPressMsg{Mod: tea.ModShift}
+		switch {
+		case key.Matches(msg, k.CharacterBackward, k.SelectCharacterBackward):
+			movement.Code = tea.KeyLeft
+		case key.Matches(msg, k.CharacterForward, k.SelectCharacterForward):
+			movement.Code = tea.KeyRight
+		case key.Matches(msg, k.LinePrevious, k.SelectLineUp):
+			movement.Code = tea.KeyUp
+		case key.Matches(msg, k.LineNext, k.SelectLineDown):
+			movement.Code = tea.KeyDown
+		case key.Matches(msg, k.WordBackward, k.SelectWordBackward):
+			movement.Code, movement.Mod = tea.KeyLeft, tea.ModCtrl|tea.ModShift
+		case key.Matches(msg, k.WordForward, k.SelectWordForward):
+			movement.Code, movement.Mod = tea.KeyRight, tea.ModCtrl|tea.ModShift
+		}
+		if movement.Code != 0 {
+			return true, m.updateModalTextarea(movement)
+		}
+		m.editorMark = false
+		if key.Matches(msg, keys.Cancel) {
+			m.modalTextarea.ClearSelection()
+			return true, nil
+		}
+	}
+	if m.modalTextarea.HasSelection() {
+		switch msg.String() {
+		case "alt+w":
+			return true, m.copyModalSelection()
+		case "esc":
+			m.modalTextarea.ClearSelection()
+			return true, nil
+		}
 	}
 	return false, nil
 }
@@ -5137,6 +5174,9 @@ const footerMinHeight = 22
 // the Copy button at the hints' height, so the dialog does not move.
 func (m AppModel) renderFooter() string {
 	hints := m.renderFooterHints()
+	if m.editorMark && m.isTextModal() && m.modalTextarea.Focused() && !m.modalTextarea.HasSelection() {
+		return footerStyle.Render(ansi.Truncate("Mark set · move to select · C-SPC/ESC to finish", m.width, "")) + strings.Repeat("\n", strings.Count(hints, "\n"))
+	}
 	if m.modal != noModal && m.modalSelectedText() != "" {
 		footer := ansi.Truncate(m.copyTextButton()+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
 		return footer + strings.Repeat("\n", strings.Count(hints, "\n"))
@@ -5571,7 +5611,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "C-s/o · M-s · tab/S-tab · enter/esc", desc: "save/editor (also M-E) · suggest · focus · activate/close"},
 		{keys: "M-i (editors)", desc: "show/hide image, math, and Mermaid previews without changing source"},
 		{keys: "C-v/M-v (editors and inputs)", desc: "paste from the system clipboard; comment editors also accept images"},
-		{keys: "drag,S-arrows · M-w · esc (editors)", desc: "select text · copy it · cancel selection"},
+		{keys: "C-SPC/C-@ · drag/S-arrows (editors)", desc: "toggle mark and move to select, or select directly; M-w copies, esc clears"},
 		{keys: "C-/,C-_,C-z,M-z · M-_,M-Z (editors)", desc: "undo · redo"},
 		{keys: "C-k/u/w,M-d · C-y/M-y · @path,tab", desc: "kill · yank · complete"},
 		{keys: "tab · ↑/↓ · enter (path answers)", desc: "complete · ⇅ choose · accept/save; no @ needed"},
