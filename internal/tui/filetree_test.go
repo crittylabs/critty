@@ -361,6 +361,17 @@ func TestFileTreeMouse(t *testing.T) {
 	app := newFileTreeTestApp()
 	left, top, _, _ := app.commentBounds()
 
+	cursor, tab := app.fileTree.cursor, app.activeTab
+	blank := len(app.fileTree.rows)
+	if blank >= app.fileTree.viewport.Height() {
+		t.Fatal("no empty tree space in fixture")
+	}
+	app.focused = contentPane
+	app = clickMouse(app, left+2, top+blank)
+	if app.focused != commentPane || app.outline.focused || app.fileTree.cursor != cursor || app.activeTab != tab {
+		t.Fatal("clicking empty tree space should focus Files and keep the selection")
+	}
+
 	app = clickMouse(app, left+1, top+5) // b/
 	if !app.fileTree.collapsed["b"] || app.focused != commentPane {
 		t.Fatalf("clicking a directory: folded = %t, focus = %v", app.fileTree.collapsed["b"], app.focused)

@@ -538,10 +538,12 @@ func (m *AppModel) treeScrollStep() int {
 // or unfolds.
 func (m *AppModel) handleFileTreeClick(row int) {
 	tree := &m.fileTree
+	m.focused = commentPane
 	if row < 0 || row >= len(tree.rows) {
+		m.renderFileTree()
+		m.renderOutline()
 		return
 	}
-	m.focused = commentPane
 	if tree.rows[row].isDir {
 		m.toggleTreeDir(row)
 		return
