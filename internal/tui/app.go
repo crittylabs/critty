@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/color"
 	"os"
 	"path/filepath"
@@ -3667,9 +3668,6 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	content := m.extendSourceBackgrounds(m.contentViewport.View(), paneWidth)
 	content = m.renderSourceJumpFlash(content, paneWidth)
 	content = m.renderViewedButton(content)
-	if m.modal != noModal {
-		content = hideImagePlaceholders(content)
-	}
 	contentBox := lipgloss.NewStyle().
 		Width(paneWidth).
 		Height(m.contentViewport.Height()).
@@ -3723,7 +3721,6 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	full := lipgloss.JoinVertical(lipgloss.Left, sections...)
 
 	if m.modal != noModal {
-		full = hideImagePlaceholders(full)
 		underlyingModal := noModal
 		switch m.modal {
 		case discardChangesModal:
@@ -3737,7 +3734,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 			underlying := m
 			underlying.modal = underlyingModal
 			underlying.modalFocus = 0
-			full = hideImagePlaceholders(underlying.renderWithModal(full))
+			full = underlying.renderWithModal(full)
 		}
 		full, layout.modalRegions = m.renderWithModalLayout(full)
 	}
@@ -6100,14 +6097,20 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		action: modalMouseAction{dialog: true},
 	})
 
+	dialog := image.Rect(mx, my, mx+modalW, my+modalH)
+	menu, menuRect := m.completionLayout(regions, bgW, bgH)
+	popup := image.Rect(menuRect.left, menuRect.top, menuRect.right, menuRect.bottom)
 	background = dimRendered(background, bgW, bgH)
-
+	background = maskBackgroundImages(background, m.icons, dialog, popup)
+	if menu != "" {
+		modalContent = maskBackgroundImages(modalContent, m.icons, popup.Sub(dialog.Min))
+	}
 	layers := []*lipgloss.Layer{
 		lipgloss.NewLayer(background),
 		lipgloss.NewLayer(modalContent).X(mx).Y(my).Z(1),
 	}
-	if menu := m.completionLayer(regions, bgW, bgH); menu != nil {
-		layers = append(layers, menu)
+	if menu != "" {
+		layers = append(layers, lipgloss.NewLayer(menu).X(popup.Min.X).Y(popup.Min.Y).Z(2))
 	}
 	return lipgloss.NewCompositor(layers...).Render(), regions
 }

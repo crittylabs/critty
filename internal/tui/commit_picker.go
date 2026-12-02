@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image"
 	"slices"
 	"strings"
 
@@ -302,6 +303,7 @@ func (m AppModel) renderPicker(background string) string {
 		gap := strings.Repeat(" ", max(0, width-lipgloss.Width(cancel)-lipgloss.Width(save)))
 		rows = append(rows, cancel+commitIDStyle.Render(gap)+save)
 	}
+	background = maskBackgroundImages(background, m.icons, image.Rect(r.left, r.top, r.right, r.bottom))
 	return lipgloss.NewCompositor(lipgloss.NewLayer(background),
 		lipgloss.NewLayer(strings.Join(rows, "\n")).X(r.left).Y(r.top).Z(1)).Render()
 }

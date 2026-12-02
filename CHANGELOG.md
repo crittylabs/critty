@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Menus and dialogs mark each hidden image with a tinted background and a centered picture icon.
 - YAML timestamps use the same color for the `T` separator and time zone in source files, Markdown frontmatter and commit details.
 - The tab bar shows hidden tabs as a compact `+N` count, leaving more room for filenames.
 - A thin divider follows the project name in the review header when there is no topic.

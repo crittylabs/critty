@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/crittylabs/critty/v2/internal/document"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
@@ -609,17 +610,65 @@ func TestImagePlaceholderSurvivesRendering(t *testing.T) {
 	if count != img.columns*img.rows {
 		t.Fatalf("placeholder count=%d want=%d", count, img.columns*img.rows)
 	}
-	app.modal = helpModal
-	if strings.ContainsRune(app.View().Content, kitty.Placeholder) {
-		t.Fatal("image remains behind the dialog")
+	app.comparison.commits = []gitpkg.Commit{{ShortID: "abcd"}}
+	app.openDiffScope()
+	menu := app.View().Content
+	icon := app.icons.Glyph(icons.MarkdownImage, "🖼️")
+	if strings.ContainsRune(menu, kitty.Placeholder) || !strings.Contains(menu, icon) {
+		t.Fatal("opening the scope menu did not mark the hidden image")
+	}
+	app.modal = gotoLineModal
+	dialog := app.View().Content
+	if strings.ContainsRune(dialog, kitty.Placeholder) || !strings.Contains(dialog, icon) {
+		t.Fatal("missing image icon behind the dialog")
 	}
 	app.modal = noModal
-	if !strings.ContainsRune(app.View().Content, kitty.Placeholder) {
-		t.Fatal("closing dialog did not restore image")
+	if got := strings.Count(app.View().Content, string(kitty.Placeholder)); got != count {
+		t.Fatalf("closing the dialog restored %d image cells, want %d", got, count)
 	}
-	masked := hideImagePlaceholders(img.placeholder())
-	if lipgloss.Width(masked) != img.columns+2 || lipgloss.Height(masked) != img.rows {
-		t.Fatal("hiding image changed layout")
+}
+
+func TestMaskedImageCells(t *testing.T) {
+	img := inlineImage{id: 0x123456, columns: 4, rows: 2}
+	cellRows := img.linkedPlaceholder("critty://image?path=sample")
+	for _, symbols := range []icons.Set{false, true} {
+		icon := symbols.Glyph(icons.MarkdownImage, "🖼️")
+		// Two placements of the same image, with the first one's center covered.
+		sideBySide := lipgloss.JoinHorizontal(lipgloss.Top, cellRows, cellRows)
+		masked := maskBackgroundImages(sideBySide, symbols, image.Rect(4, 0, 6, 2))
+		want := "            \n   " + icon + "      " + icon + " "
+		if !symbols {
+			want = "            \n  🖼️     🖼️ "
+		}
+		if plain := ansi.Strip(masked); plain != want {
+			t.Fatalf("masked images = %q, want %q", plain, want)
+		}
+		lines := uv.NewStyledString(masked).Lines(ansi.GraphemeWidth)
+		bg := lines[0][2].Style.Bg
+		if bg == nil {
+			t.Fatal("image mask has no background")
+		}
+		for _, line := range lines {
+			x := 0
+			for _, cell := range line {
+				within := x >= 2 && x < 6 || x >= 8 && x < 12
+				if within != sameColor(cell.Style.Bg, bg) || cell.Style.UnderlineColor != nil || cell.Link.URL != "" {
+					t.Fatalf("unexpected mask background or link at %d: %+v", x, cell)
+				}
+				x += cell.Width
+			}
+			if x != 12 {
+				t.Fatalf("masked row width = %d, want 12", x)
+			}
+		}
+	}
+}
+
+func TestMaskedImageTooNarrowForEmoji(t *testing.T) {
+	img := inlineImage{id: 123, columns: 1, rows: 2}
+	masked := maskBackgroundImages(img.placeholder(), false)
+	if text := ansi.Strip(masked); text != "   \n   " {
+		t.Errorf("one-column mask = %q", text)
 	}
 }
 

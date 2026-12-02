@@ -1,11 +1,16 @@
 package tui
 
 import (
+	"image"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 
@@ -299,37 +304,105 @@ func (m *AppModel) openImageAtCursor() tea.Cmd {
 	return nil
 }
 
-var kittyDiacritics = func() map[rune]bool {
-	set := map[rune]bool{}
-	for i := 0; ; i++ {
-		r := kitty.Diacritic(i)
-		if i > 0 && r == kitty.Diacritic(0) {
-			return set
-		}
-		set[r] = true
+var kittyCoordinate = func() map[rune]int {
+	coords := make(map[rune]int, maxPlaceholderCells)
+	for i := range maxPlaceholderCells {
+		coords[kitty.Diacritic(i)] = i
 	}
+	return coords
 }()
 
-// hideImagePlaceholders blanks placeholder cells so dimming behind a dialog
-// cannot alter the colors that carry image IDs.  Other cells keep their
-// content and width.
-func hideImagePlaceholders(content string) string {
+type imageMaskCell struct {
+	at   image.Point
+	cell *uv.Cell
+}
+
+type imageMask struct {
+	bounds  image.Rectangle
+	visible []imageMaskCell
+}
+
+// Locate the center of the visible footprint. If the overlay covers it,
+// use the nearest exposed cell so the image still has a visible label.
+func (mask imageMask) label(icon string, style uv.Style) {
+	width := ansi.StringWidth(icon)
+	center := mask.bounds.Min.Add(mask.bounds.Size().Div(2))
+	center.X = mask.bounds.Min.X + (mask.bounds.Dx()-width+1)/2
+	closest, best := -1, 0
+	for i, candidate := range mask.visible {
+		// Visible cells are in row order. A wide icon needs consecutive
+		// columns of this placement, clear of the edge and the overlay.
+		last := i + width - 1
+		if last >= len(mask.visible) || mask.visible[last].at != candidate.at.Add(image.Pt(width-1, 0)) {
+			continue
+		}
+		delta := candidate.at.Sub(center)
+		distance := delta.X*delta.X + delta.Y*delta.Y
+		if closest < 0 || distance < best {
+			closest, best = i, distance
+		}
+	}
+	if closest < 0 {
+		return
+	}
+	*mask.visible[closest].cell = uv.Cell{Content: icon, Width: width, Style: style}
+	for _, extra := range mask.visible[closest+1 : closest+width] {
+		*extra.cell = uv.Cell{}
+	}
+}
+
+// Replace Kitty cells, including their encoded coordinates, colors and links,
+// before painting the overlay. The row and column marks identify each
+// placement's origin even when its first row or column has scrolled away.
+func maskBackgroundImages(content string, symbols icons.Set, covers ...image.Rectangle) string {
 	if !strings.ContainsRune(content, kitty.Placeholder) {
 		return content
 	}
-	var b strings.Builder
-	b.Grow(len(content))
-	skipping := false
-	for _, r := range content {
-		switch {
-		case r == kitty.Placeholder:
-			b.WriteByte(' ')
-			skipping = true
-		case skipping && kittyDiacritics[r]:
-		default:
-			skipping = false
-			b.WriteRune(r)
+	ld := lipgloss.LightDark(terminalIsDark)
+	fill := uv.Style{Bg: ld(lipgloss.Color("#C7D1DA"), lipgloss.Color("#394653"))}
+	label := fill
+	label.Fg = ld(lipgloss.Color("#20374E"), lipgloss.Color("#E4EFFA"))
+	label.Attrs = uv.AttrBold
+	lines := uv.NewStyledString(content).Lines(ansi.GraphemeWidth)
+	masks := make(map[image.Point]*imageMask)
+	for y, cells := range lines {
+		x := 0
+		for i := range cells {
+			cell := &cells[i]
+			at := image.Pt(x, y)
+			x += cell.Width
+			marks, ok := strings.CutPrefix(cell.Content, string(kitty.Placeholder))
+			if !ok {
+				continue
+			}
+			*cell = uv.Cell{Content: " ", Width: 1, Style: fill}
+			if slices.ContainsFunc(covers, at.In) {
+				continue
+			}
+			row, n := utf8.DecodeRuneInString(marks)
+			col, _ := utf8.DecodeRuneInString(marks[n:])
+			origin := at.Sub(image.Pt(kittyCoordinate[col], kittyCoordinate[row]))
+			mask := masks[origin]
+			if mask == nil {
+				mask = &imageMask{}
+				masks[origin] = mask
+			}
+			mask.visible = append(mask.visible, imageMaskCell{at, cell})
+			mask.bounds = mask.bounds.Union(image.Rect(x-1, y, x, y+1))
 		}
 	}
-	return b.String()
+	for _, mask := range masks {
+		mask.label(symbols.Glyph(icons.MarkdownImage, "🖼️"), label)
+	}
+	var masked strings.Builder
+	for i, cells := range lines {
+		if i > 0 {
+			masked.WriteByte('\n')
+		}
+		masked.WriteString(cells.Render())
+	}
+	if strings.HasSuffix(content, "\n") {
+		masked.WriteByte('\n')
+	}
+	return masked.String()
 }

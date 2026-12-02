@@ -384,14 +384,6 @@ func (m AppModel) completionLayout(regions []modalMouseRegion, width, height int
 	return "", mouseRect{}
 }
 
-func (m AppModel) completionLayer(regions []modalMouseRegion, width, height int) *lipgloss.Layer {
-	menu, rect := m.completionLayout(regions, width, height)
-	if menu == "" {
-		return nil
-	}
-	return lipgloss.NewLayer(menu).X(rect.left).Y(rect.top).Z(2)
-}
-
 func (m *AppModel) handleCompletionClick(mouse tea.Mouse) bool {
 	if !m.completion.active() {
 		return false
