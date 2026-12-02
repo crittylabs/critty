@@ -182,7 +182,9 @@ Critty opens a review pane or tab in the detected multiplexer, or a new window o
 
 When a change needs explanation, your agent can add a **Story** beside the diff.  Follow a link to the lines the Story explains, then click the orange backlink to return to the passage.  To comment on the walkthrough, select a passage and press Enter.  The [critty-story skill](internal/cli/skill/critty-story/SKILL.md) describes when agents include a walkthrough.
 
-When your agent returns with revisions, read its replies and press <kbd>D</kbd> or click **round** in the top-right diff controls to compare against your last submission.  Choose **all** to see the full review again.  This works for Git changes, documents, and plans with complete text snapshots.
+When your agent returns with revisions, read its replies and choose **round** from the diff menu (<kbd>D</kbd>) to compare against your last submission.  Choose **all** to see the full review again.  This works for Git changes, documents, and plans with complete text snapshots.
+
+For a Git range such as `HEAD~3..HEAD`, choose **commit** to inspect one commit or the combined changes from several consecutive commits.  Open one with Enter, or press Space to start selecting a range.  The panel above the file tabs lists each selected commit's author, date, and message.  You can search the log or copy text from it.  Comments retain the Git revisions your agent needs to find the original lines.  See [Selecting commits in a Git range](docs/commit-selection.md) for the controls and an example.
 
 Watch a review through to the commit with [Claude Code](#review-round-trips-with-claude-code) or [Codex](#review-round-trips-with-codex).
 

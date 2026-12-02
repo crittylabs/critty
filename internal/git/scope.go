@@ -24,6 +24,118 @@ type ReviewSource struct {
 	Head            string
 }
 
+// IsCommitRange distinguishes an explicit A..B or A...B range from a single
+// revision, which also uses two trees for its diff.
+func (s ReviewSource) IsCommitRange() bool {
+	return s.Scope == "range" && strings.Contains(s.Range, "..")
+}
+
+type Commit struct {
+	ID, ShortID, Subject string
+}
+
+// Commits lists the head side of the resolved comparison, newest first.
+func (s ReviewSource) Commits() ([]Commit, error) {
+	if !s.IsCommitRange() {
+		return nil, nil
+	}
+	out, err := gitCommand("log", "--no-color", "--no-show-signature", "--topo-order", "-z", "--format=%H%x00%h%x00%s", s.Base+".."+s.Head, "--")
+	if err != nil {
+		return nil, err
+	}
+	var commits []Commit
+	for out != "" {
+		var c Commit
+		c.ID, out, _ = strings.Cut(out, "\x00")
+		c.ShortID, out, _ = strings.Cut(out, "\x00")
+		c.Subject, out, _ = strings.Cut(out, "\x00")
+		commits = append(commits, c)
+	}
+	return commits, nil
+}
+
+type CommitDetails struct {
+	Author, Date, Message string
+	Files                 []CommitFileStat
+}
+
+type CommitFileStat struct {
+	FileChange
+	Added, Deleted int
+}
+
+// commitStatRecords reads one NUL-delimited file list per commit. An empty
+// token before each SHA separates commits, even when a commit has no changes.
+func commitStatRecords(batch []Commit, flag string) ([]string, error) {
+	args := []string{"log", "--no-walk=unsorted", "--no-color", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--find-renames", "--diff-merges=first-parent", "--root", "-z", "--format=%x00%H", flag}
+	for _, c := range batch {
+		args = append(args, c.ID)
+	}
+	out, err := gitCommand(append(args, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	records := strings.Split(strings.TrimPrefix(out, "\x00"), "\x00\x00")
+	if len(records) != len(batch) {
+		return nil, fmt.Errorf("unexpected number of commit records for %s", flag)
+	}
+	for i, record := range records {
+		id, data, _ := strings.Cut(record, "\x00")
+		if id != batch[i].ID {
+			return nil, fmt.Errorf("missing %s for %s", flag, batch[i].ID)
+		}
+		records[i] = strings.TrimPrefix(data, "\n")
+	}
+	return records, nil
+}
+
+// ReadCommitDetails preserves picker order, including across merge branches.
+func ReadCommitDetails(commits []Commit) ([]CommitDetails, error) {
+	details := make([]CommitDetails, 0, len(commits))
+	for len(commits) > 0 {
+		batch := commits[:min(128, len(commits))]
+		args := []string{"log", "--no-walk=unsorted", "--no-color", "--no-show-signature", "-z", "--format=%H%x00%an <%ae>%x00%aI%x00%B"}
+		for _, c := range batch {
+			args = append(args, c.ID)
+		}
+		out, err := gitCommand(append(args, "--")...)
+		if err != nil {
+			return nil, err
+		}
+		names, err := commitStatRecords(batch, "--name-status")
+		if err != nil {
+			return nil, err
+		}
+		nums, err := commitStatRecords(batch, "--numstat")
+		if err != nil {
+			return nil, err
+		}
+		for i, c := range batch {
+			id, rest, _ := strings.Cut(out, "\x00")
+			author, rest, _ := strings.Cut(rest, "\x00")
+			date, rest, _ := strings.Cut(rest, "\x00")
+			message, next, ok := strings.Cut(rest, "\x00")
+			if id != c.ID || !ok {
+				return nil, fmt.Errorf("missing commit details for %s", c.ID)
+			}
+			detail := CommitDetails{Author: author, Date: date, Message: message}
+			counts := parseNumstatZ(nums[i])
+			for _, file := range parseNameStatusZ(names[i]) {
+				n, ok := counts[file.Path]
+				if !ok {
+					return nil, fmt.Errorf("missing line counts for %s in %s", file.Path, id)
+				}
+				file.Binary = n.Binary
+				detail.Files = append(detail.Files, CommitFileStat{FileChange: file, Added: n.Added, Deleted: n.Deleted})
+			}
+			details = append(details, detail)
+			out = next
+		}
+		commits = commits[len(batch):]
+	}
+	return details, nil
+}
+
 // Fingerprint detects source changes without loading file contents or running
 // text conversions.  Working files contribute their size, mode, and mtime;
 // committed and index contents contribute Git object IDs.
@@ -158,11 +270,9 @@ func (s ReviewSource) Files() ([]FileChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	binary := parseNumstatZ(out)
+	counts := parseNumstatZ(out)
 	for i := range files {
-		if binary[files[i].Path] {
-			files[i].Binary = true
-		}
+		files[i].Binary = counts[files[i].Path].Binary
 	}
 	if s.Scope == "all" || s.Scope == "unstaged" {
 		paths, err := untrackedFiles()

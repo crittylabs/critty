@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
@@ -167,21 +166,4 @@ func (m *AppModel) appendRoundNotice(b *strings.Builder, layout *renderedContent
 	} else if t.roundDiff != nil && len(t.changeChunks) == 0 {
 		layout.appendBlock(b, "No changes since the last submission.", contentMouseTarget{})
 	}
-}
-
-func (m AppModel) roundScopeSegments() (all, round string) {
-	if m.roundTarget() < 0 {
-		return "", ""
-	}
-	base := reviewBarStyle
-	active := modalBtnFocusedLabel.Padding(0)
-	left, right := " ", " "
-	if m.icons {
-		left, right = "", ""
-	}
-	edge := base.Foreground(active.GetBackground())
-	if m.showRound {
-		return base.Render(left + "all"), edge.Render("▐") + active.Render("round") + edge.Render(m.icons.Edge(icons.PillRight))
-	}
-	return edge.Render(m.icons.Edge(icons.PillLeft)) + active.Render("all") + edge.Render("▌"), base.Render("round" + right)
 }

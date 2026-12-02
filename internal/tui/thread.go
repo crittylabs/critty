@@ -90,6 +90,8 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 	c, drifted := m.driftedComment(key.id)
 	if drifted {
 		body = driftedContext(c) + "\n\n" + body
+	} else if c.CommitSHA != "" && !m.tab().matchesCommit(c) {
+		body = "Comment on commit " + headerLabel(c.CommitRef()) + ".\n\n" + body
 	}
 	layout := m.layoutThread(author, body, replies, "", width)
 	height := min(m.threadHeight(key.sidebar), len(layout.lines))

@@ -75,7 +75,7 @@ func (s *Session) BeginRound(files map[string]SnapshotFile, rawDiff string) erro
 			}
 			if previous.Diff != "" && previous.Diff != rawDiff {
 				for i := range file.Comments {
-					if file.Comments[i].Side == "old" {
+					if file.Comments[i].Side == "old" && file.Comments[i].CommitSHA == "" {
 						file.Comments[i].Drifted = true
 					}
 				}

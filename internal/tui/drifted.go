@@ -12,7 +12,7 @@ import (
 
 // commentLocation is a display location only; saved coordinates and scope stay intact.
 func commentLocation(t *FileTab, c review.Comment) lineRef {
-	if isGeneralCommentScope(c.Scope) || t.doc == nil || t.isBinary {
+	if !t.matchesCommit(c) || isGeneralCommentScope(c.Scope) || t.doc == nil || t.isBinary {
 		return lineRef{}
 	}
 	if c.Side == "old" {
@@ -48,6 +48,9 @@ func driftedContext(c review.Comment) string {
 		quote = c.Anchor
 	}
 	context := "Position could not be tracked."
+	if c.CommitSHA != "" {
+		context = "Comment on commit " + headerLabel(c.CommitRef()) + "."
+	}
 	if quote != "" {
 		context += "\nOriginal text:\n> " + strings.ReplaceAll(quote, "\n", "\n> ")
 	}

@@ -102,6 +102,7 @@ func (m *AppModel) hasFinishFeedback(path string, c review.Comment) bool {
 }
 
 func (m *AppModel) openFinishModal() {
+	m.leaveCommit()
 	if m.readOnly {
 		return
 	}

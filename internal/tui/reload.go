@@ -43,6 +43,9 @@ func (m AppModel) frozenDocument() bool {
 }
 
 func (m AppModel) canReload() bool {
+	if m.comparison.active() {
+		return false
+	}
 	if m.patch == nil && !m.frozenDocument() {
 		return true
 	}
@@ -339,25 +342,8 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 			next.tabs = append(next.tabs, tab)
 		}
 	}
-	if m.session != nil {
-		present := map[string]bool{}
-		for _, tab := range next.tabs {
-			present[tab.path] = true
-		}
-		for path, file := range m.session.CJ.Files {
-			if present[path] || len(file.Comments) == 0 {
-				continue
-			}
-			tab := newFileTab(path, nil)
-			tab.syntax = m.syntax
-			tab.symbols = m.icons
-			tab.outsideChanges = true
-			if snapshot, ok := m.session.CJ.RoundState.Files[path]; ok {
-				tab.doc = document.FromContent(path, []byte(snapshot.Content))
-			}
-			next.tabs = append(next.tabs, tab)
-		}
-	}
+	next.session, next.syntax, next.icons = m.session, m.syntax, m.icons
+	next.addHistoryTabs(false)
 	oldTabs := m.tabs
 	defer func() { cmd = tea.Batch(cmd, m.releaseRetiredMarkdownImages(oldTabs)) }()
 	m.tabs, m.source, m.baseRef = next.tabs, next.source, next.baseRef
@@ -492,5 +478,34 @@ func (m *AppModel) loadBinaryRevisions() {
 		if err != nil && tab.loadErr == nil {
 			tab.loadErr = err
 		}
+	}
+}
+
+// addHistoryTabs keeps threads in the full review even when a file is absent
+// from both range endpoints or has left the scope since the last round.
+func (m *AppModel) addHistoryTabs(keepSnapshots bool) {
+	if m.session == nil {
+		return
+	}
+	present := make(map[string]bool, len(m.tabs))
+	for _, tab := range m.tabs {
+		present[tab.path] = true
+	}
+	for path, file := range m.session.CJ.Files {
+		if present[path] || m.roundAttachmentPaths[path] {
+			continue
+		}
+		snapshot, ok := m.session.CJ.RoundState.Files[path]
+		if len(file.Comments) == 0 && !(keepSnapshots && ok && !snapshot.Partial) {
+			continue
+		}
+		tab := newFileTab(path, nil)
+		tab.syntax, tab.symbols, tab.outsideChanges = m.syntax, m.icons, true
+		tab.state = &fileReview{Comments: file.Comments}
+		if ok && !snapshot.Partial {
+			tab.doc = document.FromContent(path, []byte(snapshot.Content))
+			tab.ensureHighlightCache()
+		}
+		m.tabs = append(m.tabs, tab)
 	}
 }

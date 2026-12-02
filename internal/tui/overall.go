@@ -9,7 +9,7 @@ func isGeneralCommentScope(scope string) bool {
 }
 
 func (m *AppModel) ensureOverallCommentsTab() {
-	if m.session == nil || len(m.session.CJ.ReviewComments) == 0 {
+	if m.comparison.active() || m.session == nil || len(m.session.CJ.ReviewComments) == 0 {
 		return
 	}
 	for _, tab := range m.tabs {

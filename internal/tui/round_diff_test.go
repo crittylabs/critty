@@ -35,17 +35,34 @@ func TestDocumentRoundScope(t *testing.T) {
 	app = load("# Plan\n\nIntermediate text\n")
 	app = load("# Plan\n\nUpdated text\n")
 	_, layout := app.renderReviewScreen()
-	if bar := ansi.Strip(app.renderReviewBar()); !strings.Contains(bar, "Diff:all▌round") {
+	if bar := ansi.Strip(app.renderReviewBar()); !strings.Contains(bar, "Diff: all ▾") {
 		t.Fatalf("all scope in review bar: %s", bar)
 	}
-	assertRegionContainsRenderedText(t, app, layout.roundScope, "round")
+	assertRegionContainsRenderedText(t, app, layout.scopeButton, "all ▾")
 	revision, err := app.viewedRevision(app.tab())
 	if err != nil {
 		t.Fatal(err)
 	}
-	app = clickMouse(app, layout.roundScope.left, layout.roundScope.top)
-	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "all▐round") || !strings.Contains(screen, "Initial text") || !strings.Contains(screen, "Updated text") || strings.Contains(screen, "Intermediate text") {
+	app = clickMouse(app, layout.scopeButton.left, layout.scopeButton.top)
+	r, first := app.pickerBounds()
+	app = clickMouse(app, r.left, r.top+1-first)
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, " round ▾") || !strings.Contains(screen, "Initial text") || !strings.Contains(screen, "Updated text") || strings.Contains(screen, "Intermediate text") {
 		t.Fatalf("round view:\n%s", screen)
+	}
+	rangeApp := app
+	rangeApp.comparison.commits = []gitpkg.Commit{{ShortID: "abc1234", Subject: "First change"}}
+	rangeApp = pressKey(pressKey(rangeApp, 'D'), 'a')
+	rangeApp = pressKey(pressKey(rangeApp, 'D'), 'r')
+	if rangeApp.scopeName() != "round" || rangeApp.modal != noModal {
+		t.Fatal("r did not confirm round scope")
+	}
+	rangeApp = pressKey(rangeApp, 'C')
+	if rangeApp.modal != commitPickerModal {
+		t.Fatal("C did not open the list from round scope")
+	}
+	rangeApp = pressKey(rangeApp, tea.KeyEsc)
+	if rangeApp.scopeName() != "round" || !strings.Contains(ansi.Strip(rangeApp.View().Content), "Initial text") {
+		t.Fatal("cancelling commit selection lost the round diff")
 	}
 	if got, err := app.viewedRevision(app.tab()); err != nil || got != revision {
 		t.Fatalf("round scope changed viewed revision: %q, %v", got, err)
@@ -62,11 +79,11 @@ func TestDocumentRoundScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, layout = app.renderReviewScreen()
-	if layout.splitButton.right != layout.whitespaceMarker.left || layout.whitespaceMarker.right != layout.allScope.left {
+	if layout.splitButton.right != layout.whitespaceMarker.left || layout.whitespaceMarker.right != layout.scopeButton.left {
 		t.Fatal("expected layout, whitespace, then scope")
 	}
 	app = clickMouse(app, layout.whitespaceMarker.right-1, layout.whitespaceMarker.top)
-	if !app.ignoreWhitespace || !strings.Contains(ansi.Strip(app.renderReviewBar()), "↹all▐round") {
+	if !app.ignoreWhitespace || !strings.Contains(ansi.Strip(app.renderReviewBar()), "↹ round ▾") {
 		t.Fatal("whitespace marker did not toggle before the scope")
 	}
 	app = clickMouse(app, layout.splitButton.left, layout.splitButton.top)
@@ -81,18 +98,18 @@ func TestDocumentRoundScope(t *testing.T) {
 	if app.modal == commentModal {
 		t.Fatal("comment anchored to a previous submission")
 	}
-	app = pressKey(app, 'D')
+	app = pressKey(pressKey(pressKey(app, 'D'), tea.KeyUp), tea.KeyEnter)
 	if screen := ansi.Strip(app.View().Content); app.showRound || app.tab().cursorSide != "" || strings.Contains(screen, "Initial text") || !strings.Contains(screen, "Updated text") {
 		t.Fatalf("all view:\n%s", screen)
 	}
 	app.icons = false
 	_, layout = app.renderReviewScreen()
-	assertRegionContainsRenderedText(t, app, layout.allScope, "▐all▌")
+	assertRegionContainsRenderedText(t, app, layout.scopeButton, "all ▾")
 	if err := app.session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
 		t.Fatal(err)
 	}
 	app = load("")
-	app = pressKey(app, 'D')
+	app = pressKey(pressKey(pressKey(app, 'D'), tea.KeyDown), tea.KeyEnter)
 	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "Updated text") || strings.Contains(screen, "Initial text") {
 		t.Fatalf("third round:\n%s", screen)
 	}
@@ -155,8 +172,10 @@ func TestStagedRoundComparison(t *testing.T) {
 		}
 	}
 	_, layout := app.renderReviewScreen()
-	assertRegionContainsRenderedText(t, app, layout.roundScope, "round")
-	app = clickMouse(app, layout.roundScope.left, layout.roundScope.top)
+	assertRegionContainsRenderedText(t, app, layout.scopeButton, "all ▾")
+	app = clickMouse(app, layout.scopeButton.left, layout.scopeButton.top)
+	r, first := app.pickerBounds()
+	app = clickMouse(app, r.left, r.top+1-first)
 	if app.tab().attachment != nil || !strings.Contains(ansi.Strip(app.renderReviewBar()), "staged") {
 		t.Fatal("scope switch did not focus staged code")
 	}
@@ -178,7 +197,7 @@ func TestStagedRoundComparison(t *testing.T) {
 			}
 		}
 	}
-	app = pressKey(app, 'D')
+	app = pressKey(pressKey(pressKey(app, 'D'), tea.KeyUp), tea.KeyEnter)
 	for i := range app.tabs {
 		if tab := &app.tabs[i]; tab.path == "code.txt" {
 			app.selectTab(i)

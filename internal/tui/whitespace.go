@@ -86,7 +86,7 @@ func keepCommentedDeletions(t *FileTab, info *gitpkg.DiffInfo) {
 				continue
 			}
 			for _, c := range t.state.Comments {
-				if c.Scope != "file" && c.Side == "old" && c.StartLine <= line.OldLineNum && c.EndAt() >= line.OldLineNum {
+				if t.matchesCommit(c) && c.Scope != "file" && c.Side == "old" && c.StartLine <= line.OldLineNum && c.EndAt() >= line.OldLineNum {
 					line.Inline = nil
 					info.DeletedAfter[anchor] = append(info.DeletedAfter[anchor], line)
 					break

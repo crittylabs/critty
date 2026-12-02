@@ -62,6 +62,8 @@ Critty stores comments in Crit-compatible `review.json`:
 Field rules:
 
 - `resolved` is either `true` or absent.  Absent means unresolved.
+- A comment with only `commit_sha` refers to that commit in the reviewed range.  Read its first-parent diff with `git show --first-parent --find-renames <commit_sha> --`.  New-side lines belong to the commit, and old-side lines belong to its first parent.  Follow any rename and use the returned `textconv` for converted sources.
+- If the comment also includes `commit_base`, reproduce its combined diff with `git diff --find-renames <commit_base> <commit_sha> --`.  Old-side lines belong to the base and new-side lines belong to the head.  Use the supplied base even if another review comment has the same head.
 - `anchor` is the text of the commented lines when the comment was written.  Locate content by it rather than trusting `start_line` and `end_line` after edits.
 - `drifted: true` means the anchored text could not be found again; the line numbers are only approximate.
 - `quote`, when present, is the source text the reviewer selected inside the range.  Critty links that text and its thread.  `quote_offset` can disambiguate repeated text in the original anchor.  It is a zero-based UTF-16 offset from the start of the anchor after collapsing whitespace runs to one space.

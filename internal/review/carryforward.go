@@ -34,7 +34,7 @@ func CarryForwardFile(comments []Comment, prevContent, newContent, now string) [
 
 		// File-scoped comments have no line references; old-side comments
 		// reference the diff base, which does not move between rounds.
-		if c.Scope == "file" || c.Side == "old" {
+		if c.CommitSHA != "" || c.Scope == "file" || c.Side == "old" {
 			out = append(out, carried)
 			continue
 		}
@@ -65,7 +65,7 @@ func CarryForwardPartial(comments []Comment, changed bool, now string) []Comment
 	out := make([]Comment, 0, len(comments))
 	for _, c := range comments {
 		carried := carryForwardComment(c, now)
-		if changed && c.Scope != "file" {
+		if changed && c.Scope != "file" && c.CommitSHA == "" {
 			carried.Drifted = true
 		}
 		out = append(out, carried)
@@ -103,6 +103,9 @@ func carryForwardComment(old Comment, now string) Comment {
 		GitLabDiscussionID: old.GitLabDiscussionID,
 		GitLabResolved:     old.GitLabResolved,
 		LastPushedBodyHash: old.LastPushedBodyHash,
+		CommitSHA:          old.CommitSHA,
+		CommitBase:         old.CommitBase,
+		Textconv:           old.Textconv,
 		HeadSHA:            old.HeadSHA,
 		DiffScope:          old.DiffScope,
 		FocusKey:           old.FocusKey,

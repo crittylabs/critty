@@ -64,11 +64,26 @@ type Comment struct {
 	GitLabResolved     *bool  `json:"gitlab_resolved,omitempty"`
 	LastPushedBodyHash string `json:"last_pushed_body_hash,omitempty"`
 
+	// CommitSHA identifies the newer tree of a selected commit comparison.
+	CommitSHA string `json:"commit_sha,omitempty"`
+	// CommitBase is the old tree of a multi-commit diff (possibly the empty tree).
+	CommitBase string `json:"commit_base,omitempty"`
+	// Textconv records the representation of a commit-pinned line.
+	Textconv git.Textconv `json:"textconv,omitzero"`
+
 	HeadSHA string `json:"head_sha,omitempty"`
 	// DiffScope is "layer" or "full_stack" for Crit range-focus comments.
 	// Working-tree filters such as staged and unstaged intentionally leave it empty.
 	DiffScope string `json:"diff_scope,omitempty"`
 	FocusKey  string `json:"focus_key,omitempty"`
+}
+
+// CommitRef identifies the Git comparison used for this comment.
+func (c Comment) CommitRef() string {
+	if c.CommitBase != "" {
+		return c.CommitBase + ".." + c.CommitSHA
+	}
+	return c.CommitSHA
 }
 
 // EndAt returns the effective last line of the comment's range.

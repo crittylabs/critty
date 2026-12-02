@@ -62,14 +62,12 @@ func (cj *CritJSON) ListComments(unresolvedOnly bool) []ListedComment {
 		sort.Slice(lineLevel, func(i, j int) bool {
 			return lineLevel[i].StartLine < lineLevel[j].StartLine
 		})
-		for _, c := range fileLevel {
-			entry := toListedComment("file", path, c)
-			entry.Textconv = cj.Files[path].Textconv
-			out = append(out, entry)
-		}
-		for _, c := range lineLevel {
-			entry := toListedComment("line", path, c)
-			entry.Textconv = cj.Files[path].Textconv
+		for _, c := range append(fileLevel, lineLevel...) {
+			entry := toListedComment(commentScope(c), path, c)
+			entry.Textconv = c.Textconv
+			if c.CommitSHA == "" {
+				entry.Textconv = cj.Files[path].Textconv
+			}
 			out = append(out, entry)
 		}
 	}
@@ -137,6 +135,9 @@ func formatCommentHeader(e ListedComment) string {
 		if e.Scope == "line" {
 			header += formatLineLoc(e.StartLine, e.EndLine)
 		}
+	}
+	if e.CommitSHA != "" {
+		header += " (commit " + e.CommitRef() + ")"
 	}
 	if e.Drifted {
 		header += " (drifted)"

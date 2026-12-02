@@ -101,6 +101,14 @@ func TestResolveCommit(t *testing.T) {
 			if err != nil || len(files) != 1 || files[0].Path != tc.path || files[0].Status != tc.status {
 				t.Fatalf("files=%+v err=%v", files, err)
 			}
+			details, err := ReadCommitDetails([]Commit{{ID: s.Head}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stats := details[0].Files
+			if len(stats) != 1 || stats[0].FileChange != files[0] || stats[0].Added != 1 || stats[0].Deleted != strings.Count(tc.before, "\n") {
+				t.Fatalf("unexpected commit stats: %+v", stats)
+			}
 			content, err := s.Content(tc.path)
 			if err != nil || string(content) != tc.after {
 				t.Fatalf("content=%q err=%v", content, err)

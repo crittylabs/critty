@@ -65,8 +65,8 @@ func TestEmptyReviewCanFinishByMouse(t *testing.T) {
 	app.openFinishModal()
 	click := func(match func(modalMouseRegion) bool) tea.Cmd {
 		t.Helper()
-		_, regions := app.renderEmptyReview()
-		for _, region := range regions {
+		_, layout := app.renderReviewScreen()
+		for _, region := range layout.modalRegions {
 			if match(region) {
 				var cmd tea.Cmd
 				app, cmd = clickMouseCmd(app, region.rect.left, region.rect.top)

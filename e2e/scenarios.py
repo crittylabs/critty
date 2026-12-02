@@ -334,6 +334,67 @@ def finish_prompt_errors() -> None:
     report("finish prompt diagnostics and BEL preserve the review until a corrected prompt is submitted")
 
 
+def commit_range_comments() -> None:
+    project = WORK / "commit-range"
+    project.mkdir()
+    run(["git", "init", "-q"], cwd=project)
+    run(["git", "config", "user.name", "Reviewer"], cwd=project)
+    run(["git", "config", "user.email", "reviewer@example.com"], cwd=project)
+    run(["git", "commit", "--allow-empty", "-qm", "Base"], cwd=project)
+    path = project / "note.txt"
+    for subject, line in [("Introduce note", "Historical content"), ("Revise note", "Final content")]:
+        path.write_text(line + "\n")
+        run(["git", "add", "note.txt"], cwd=project)
+        run(["git", "commit", "-qm", subject], cwd=project)
+    sha = run(["git", "rev-parse", "HEAD~1"], cwd=project).stdout.strip()
+    review = Round("commit-range", ["review", "--scope=HEAD~2..HEAD"], cwd=project)
+    review.keys("C")
+    review.wait_screen("Introduce note", "commit picker opens from the full range")
+    review.keys("Home", "Enter")
+    review.wait_screen("author:", "newest commit loaded")
+    review.keys("c", "Tab")
+    review.wait_screen("commit " + sha, "Tab selects older commit")
+    review.keys("End", "M-o")
+    review.keys("Enter")
+    review.text("Keep the original wording.")
+    review.keys("C-s")
+    wait_until(lambda: bool(review.comments()), "commit comment saved")
+    head = run(["git", "rev-parse", "HEAD"], cwd=project).stdout.strip()
+    base = run(["git", "rev-parse", "HEAD~2"], cwd=project).stdout.strip()
+    short = run(["git", "rev-parse", "--short", "HEAD"], cwd=project).stdout.strip()
+    older = run(["git", "rev-parse", "--short", "HEAD~1"], cwd=project).stdout.strip()
+    review.keys("C", "Home", "Space", "C-s")
+    review.wait_screen(short + "-" + older, "inclusive commit range saved")
+    review.keys("c", "n")
+    review.wait_screen("commit " + sha, "next entry in the saved range")
+    review.keys("Home", "/")
+    review.text("Introduce note")
+    review.wait_screen("I-search", "incremental search in the commit log")
+    review.keys("Enter", "Escape")
+    review.keys("Enter")
+    review.text("Keep the combined change.")
+    review.keys("C-s")
+    wait_until(lambda: len(review.comments()) == 2, "range comment saved")
+    review.keys("C", "End", "Space", "Enter")
+    review.wait_screen("Historical content", "single commit restores old-side text")
+    review.keys("Enter")
+    review.text("Review this commit on its own.")
+    review.keys("C-s")
+    wait_until(lambda: len(review.comments()) == 3, "same-head comparisons retain separate comments")
+    review.keys("C", "Space", "C-s")
+    review.wait_screen("all ▾", "saving an empty range returns to all")
+    review.finish(False)
+    comments = json.loads(review.summary.read_text())["comments"]
+    historical, = [c for c in comments if c["commit_sha"] == sha]
+    assert historical["start_line"] == 1 and historical["anchor"] == "Historical content"
+    same_head = [c for c in comments if c["commit_sha"] == head]
+    assert len(same_head) == 2
+    combined, = [c for c in same_head if "commit_base" in c]
+    assert combined["commit_base"] == base and combined["anchor"] == "Final content"
+    assert base in review.out.read_text()
+    report("single and combined commit diffs submit comments with the original revisions and lines")
+
+
 def project_sessions() -> None:
     project, worktree = WORK / "project", WORK / "project-worktree"
     project.mkdir()
@@ -464,9 +525,9 @@ def project_sessions() -> None:
     tmux("resize-pane", "-t", updated.pane, "-x", "100")
     updated.wait_screen("Caller revision content", "plan revision read from caller")
     assert updated.session == first.session
-    updated.keys("D")
+    updated.keys("D", "Down", "Enter")
     updated.wait_screen("Saved worktree content", "round diff shows the submitted plan")
-    updated.keys("D")
+    updated.keys("D", "Up", "Enter")
     wait_until(lambda: "Saved worktree content" not in updated.screen(), "all shows the current plan")
     updated.keys("q", "c", "Enter")
     updated.completed(False)
@@ -768,6 +829,7 @@ def scenarios() -> None:
         transient_views()
         finish_prompt_errors()
         project_sessions()
+        commit_range_comments()
         image_source = WORK / "attached-image.png"
         shutil.copyfile(
             Path(__file__).resolve().parent.parent / "assets" / "critty-icon.png",

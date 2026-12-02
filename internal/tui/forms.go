@@ -584,7 +584,7 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	} else if checkbox.Required && !form.Satisfied(*checkbox, answer) {
 		tint, tagColor = formChip.requiredBadge, formChip.red
 	}
-	symbol := m.icons.Glyph(icons.Unchecked, "☐")
+	symbol := m.icons.Checkbox(selected)
 	if form.IsTextField(*checkbox) {
 		symbol = m.icons.Glyph(icons.Edit, "✎")
 	} else if checkbox.Choice {
@@ -592,8 +592,6 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 		if selected {
 			symbol = m.icons.Glyph(icons.RadioChecked, "●")
 		}
-	} else if selected {
-		symbol = m.icons.Glyph(icons.Checked, "✓")
 	}
 	tag := lipgloss.NewStyle().Foreground(tagColor).Bold(true)
 	if checkbox.Required {

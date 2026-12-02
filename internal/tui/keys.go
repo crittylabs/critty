@@ -66,6 +66,7 @@ type keyMap struct {
 	Watch            key.Binding
 	IgnoreWhitespace key.Binding
 	RoundScope       key.Binding
+	CommitPicker     key.Binding
 	Split            key.Binding
 	MarkdownSource   key.Binding
 	Images           key.Binding
@@ -112,7 +113,8 @@ var keys = keyMap{
 	Reload:           key.NewBinding(key.WithKeys("f5", "alt+r"), key.WithHelp("F5/M-r", "reload")),
 	Watch:            key.NewBinding(key.WithKeys("W", "shift+w", "shift+W", "shift+f5", "alt+R", "alt+shift+r", "alt+shift+R"), key.WithHelp("W/S-F5/M-R", "watch")),
 	IgnoreWhitespace: key.NewBinding(key.WithKeys("w"), key.WithHelp("w", "ignore whitespace")),
-	RoundScope:       key.NewBinding(key.WithKeys("D", "shift+d", "shift+D"), key.WithHelp("D", "toggle round comparison")),
+	CommitPicker:     key.NewBinding(key.WithKeys("C", "shift+c", "shift+C"), key.WithHelp("C", "choose commit")),
+	RoundScope:       key.NewBinding(key.WithKeys("D", "shift+d", "shift+D"), key.WithHelp("D", "choose diff scope")),
 	Split:            key.NewBinding(key.WithKeys("S"), key.WithHelp("S", "toggle split diff")),
 	MarkdownSource:   key.NewBinding(key.WithKeys("alt+u"), key.WithHelp("M-u", "toggle Markdown source")),
 	Images:           key.NewBinding(key.WithKeys("I", "alt+i"), key.WithHelp("I/M-i", "show/hide image, math, and Mermaid previews")),

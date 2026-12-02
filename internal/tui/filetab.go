@@ -26,6 +26,8 @@ type fileReview struct {
 
 // FileTab holds per-file state for a single tab in the code review TUI.
 type FileTab struct {
+	commitSHA             string // selected commit, empty in the full review
+	commitBase            string // explicit old tree for a range selection
 	patchDocument         *patchDocumentCache
 	preview               imagePreview
 	markdownImages        []markdownImage
@@ -405,42 +407,47 @@ func (t *FileTab) changeCounts(compact bool, symbols icons.Set) string {
 	if t.attachment != nil {
 		return ""
 	}
+	deleted := 0
+	for _, lines := range t.deletedAfter {
+		deleted += len(lines)
+	}
+	status := t.status
+	if t.isBinary && status == "" {
+		status = "modified"
+	}
+	if t.outsideChanges {
+		status = ""
+	}
+	return renderChangeCounts(status, len(t.changedLines), deleted, t.isBinary, compact, symbols)
+}
+
+func renderChangeCounts(status string, added, deleted int, binary, compact bool, symbols icons.Set) string {
 	var counts []string
-	if !t.outsideChanges {
-		switch t.status {
-		case "added", "untracked":
-			counts = append(counts, tabAddedCount.Render(symbols.Glyph(icons.Added, "A")))
-		case "deleted":
-			counts = append(counts, tabDeletedCount.Render(symbols.Glyph(icons.Removed, "D")))
-		default:
-			if t.isBinary || t.status == "modified" || t.status == "renamed" {
-				marker := "M"
-				kind := icons.Modified
-				if t.status == "renamed" {
-					marker = "R"
-					kind = icons.Renamed
-				}
-				counts = append(counts, tabCountDelimiter.Foreground(warning).Render(symbols.Glyph(kind, marker)))
-			}
+	switch status {
+	case "added", "untracked":
+		counts = append(counts, tabAddedCount.Render(symbols.Glyph(icons.Added, "A")))
+	case "deleted":
+		counts = append(counts, tabDeletedCount.Render(symbols.Glyph(icons.Removed, "D")))
+	case "renamed":
+		counts = append(counts, tabCountDelimiter.Foreground(warning).Render(symbols.Glyph(icons.Renamed, "R")))
+	default:
+		if status == "modified" || (binary && status != "") {
+			counts = append(counts, tabCountDelimiter.Foreground(warning).Render(symbols.Glyph(icons.Modified, "M")))
 		}
 	}
 	hasStatusIcon := symbols && len(counts) > 0
-	if t.isBinary {
+	if binary {
 		if compact {
 			return strings.Join(counts, "")
 		}
 		return strings.Join(counts, " ")
 	}
-	if n := len(t.changedLines); n > 0 {
+	if added > 0 {
 		text := "+"
 		if !compact {
-			text = fmt.Sprintf("+%d", n)
+			text = fmt.Sprintf("+%d", added)
 		}
 		counts = append(counts, tabAddedCount.Render(text))
-	}
-	deleted := 0
-	for _, lines := range t.deletedAfter {
-		deleted += len(lines)
 	}
 	if deleted > 0 {
 		text := "-"
@@ -495,4 +502,8 @@ func (t *FileTab) beforeSourceLines() map[int]string {
 		old++
 	}
 	return lines
+}
+
+func (t *FileTab) matchesCommit(c review.Comment) bool {
+	return c.CommitSHA == t.commitSHA && c.CommitBase == t.commitBase
 }

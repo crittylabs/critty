@@ -127,7 +127,7 @@ type isearchMouseRegion struct {
 }
 
 func (m AppModel) searchHint() string {
-	if len(m.tabs) == 0 || m.tab().doc == nil {
+	if m.focused != commitPane && (len(m.tabs) == 0 || m.tab().doc == nil) {
 		return ""
 	}
 	return footerKeyStyle.Render("/") + " " + footerDescStyle.Render("search")
@@ -162,6 +162,9 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 		controls = append([]isearchControl{{"Copy", "M-w", isearchCopy}}, controls...)
 	}
 	for _, spec := range controls {
+		if m.isearch.commitLog && spec.action == isearchFiles {
+			continue
+		}
 		hint := spec.hint
 		if m.width < 60 {
 			hint = ""
@@ -185,8 +188,23 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 	return b.String(), regions
 }
 
+func (m AppModel) layoutISearch(footer string, footerTop int, layout *renderedScreenLayout) {
+	if rect, ok := buttonRect(footer, footerTop, m.searchHint()); ok && m.searchHint() != "" && !m.isearch.active {
+		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{rect: rect, action: isearchStart})
+	}
+	if m.isearch.active && m.modal == noModal {
+		_, x := m.isearchPrompt()
+		layout.isearchCursor = tea.NewCursor(x, footerTop)
+		_, regions := m.isearchControls(footerTop + 1)
+		layout.isearchRegions = append(layout.isearchRegions, regions...)
+		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{
+			rect: mouseRect{left: 0, right: m.width, top: footerTop, bottom: footerTop + 1}, action: isearchInput,
+		})
+	}
+}
+
 func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
-	if m.modal != noModal || len(m.tabs) == 0 || mouse.Button != tea.MouseLeft {
+	if m.modal != noModal || (len(m.tabs) == 0 && m.focused != commitPane) || mouse.Button != tea.MouseLeft {
 		return false, nil
 	}
 	_, layout := m.renderReviewScreen()
@@ -261,23 +279,24 @@ func parseISearchMode(name string) isearchMode {
 // current match.
 type isearchState struct {
 	isearchOptions
-	active   bool
-	forward  bool
-	prefix   bool // M-s was pressed and awaits a toggle key
-	query    string
-	history  []string      // queries before each typed or captured unit
-	ring     int           // 1-based position from the newest recalled history entry, or 0
-	editing  bool          // the query is being edited in a line editor
-	re       *searchRegexp // nil while the query is empty or invalid
-	invalid  bool
-	failing  bool
-	wrapped  bool
-	found    bool
-	match    isearchMatch
-	count    int // matches in the searched tabs
-	position int // 1-based position of the current match, or 0
-	files    int // tabs with matches
-	file     int // 1-based position of the current match's tab among them
+	active    bool
+	commitLog bool
+	forward   bool
+	prefix    bool // M-s was pressed and awaits a toggle key
+	query     string
+	history   []string      // queries before each typed or captured unit
+	ring      int           // 1-based position from the newest recalled history entry, or 0
+	editing   bool          // the query is being edited in a line editor
+	re        *searchRegexp // nil while the query is empty or invalid
+	invalid   bool
+	failing   bool
+	wrapped   bool
+	found     bool
+	match     isearchMatch
+	count     int // matches in the searched tabs
+	position  int // 1-based position of the current match, or 0
+	files     int // tabs with matches
+	file      int // 1-based position of the current match's tab among them
 
 	originTab          int
 	origin             lineRef
@@ -379,7 +398,7 @@ func (s isearchState) findMatches(text string) [][]int {
 // cannot leave its file, so selecting confines the search to the origin.
 func (m *AppModel) isearchAllFiles() bool {
 	s := &m.isearch
-	return s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
+	return !s.commitLog && s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
 }
 
 // isearchMatches lists every match in display order: in the origin tab, or
@@ -388,6 +407,18 @@ func (m *AppModel) isearchAllFiles() bool {
 func (m *AppModel) isearchMatches() []isearchMatch {
 	if m.isearch.re == nil {
 		return nil
+	}
+	if m.isearch.commitLog {
+		var matches []isearchMatch
+		for i, span := range m.comparison.log.layout.textSpans {
+			for ordinal, loc := range m.isearch.findMatches(span.text) {
+				matches = append(matches, isearchMatch{tab: -1, index: i, ref: lineRef{line: i + 1}, start: loc[0], end: loc[1], ordinal: ordinal})
+			}
+		}
+		if m.isearch.re.timedOut.Load() {
+			return nil
+		}
+		return matches
 	}
 	tabs := []int{m.isearch.originTab}
 	if m.isearchAllFiles() {
@@ -445,6 +476,9 @@ func (a isearchMatch) before(b isearchMatch) bool {
 // originIndex returns the visual position of the search origin in its tab,
 // or -1 before the first line.
 func (m *AppModel) originIndex() int {
+	if m.isearch.commitLog {
+		return m.isearch.origin.line - 1
+	}
 	for i, ref := range m.visualLines(&m.tabs[m.isearch.originTab]) {
 		if ref == m.isearch.origin {
 			return i
@@ -455,6 +489,11 @@ func (m *AppModel) originIndex() int {
 
 // startISearch enters search mode at the content cursor.
 func (m *AppModel) startISearch(forward bool) {
+	if m.focused == commitPane && m.comparison.active() {
+		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, commitLog: true, forward: forward, originTab: -1, origin: lineRef{line: m.comparison.cursor + 1}, originOffset: m.comparison.offset}
+		m.recalculateLayout()
+		return
+	}
 	t := m.tab()
 	m.isearch = isearchState{
 		isearchOptions:     m.isearch.isearchOptions,
@@ -669,6 +708,9 @@ func (m *AppModel) toggleISearch(key string) {
 	case "r":
 		s.mode = toggledMode(s.mode, isearchRegexp)
 	case "m":
+		if s.commitLog {
+			return
+		}
 		s.allFiles = !s.allFiles
 	default:
 		return
@@ -723,7 +765,13 @@ func (m *AppModel) isearchCapture(word bool) {
 	if !s.found || s.re == nil {
 		return
 	}
-	rest := isearchLineText(&m.tabs[s.match.tab])(s.match.ref)[s.match.end:]
+	var line string
+	if s.commitLog {
+		line = m.comparison.log.layout.textSpans[s.match.index].text
+	} else {
+		line = isearchLineText(&m.tabs[s.match.tab])(s.match.ref)
+	}
+	rest := line[s.match.end:]
 	if rest == "" {
 		return
 	}
@@ -890,6 +938,12 @@ func (m *AppModel) isearchLand(match isearchMatch, ok bool) {
 		s.match = match
 	}
 	m.countISearch()
+	if s.commitLog {
+		if ok {
+			m.moveCommitCursor(match.index - m.comparison.cursor)
+		}
+		return
+	}
 	if !ok {
 		if m.activeTab != s.originTab && !m.isearchAllFiles() {
 			// The search no longer covers this file; fail at the origin.
@@ -935,6 +989,12 @@ func (m *AppModel) countISearch() {
 
 func (m *AppModel) restoreISearchOrigin() {
 	s := &m.isearch
+	if s.commitLog {
+		m.comparison.offset = s.originOffset
+		m.comparison.cursor = s.origin.line - 1
+		m.moveCommitCursor(0)
+		return
+	}
 	m.selectTab(s.originTab)
 	t := m.tab()
 	t.cursorLine, t.cursorSide = s.origin.line, s.origin.side
@@ -962,7 +1022,9 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 		return cmd
 	}
 	m.rebuildContent()
-	m.scrollToCursor()
+	if !s.commitLog {
+		m.scrollToCursor()
+	}
 	return cmd
 }
 
@@ -970,7 +1032,7 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 // rendered line, or nil when no search is highlighting.
 func (m *AppModel) isearchDecorator(ref lineRef) func(string) (string, bool) {
 	s := &m.isearch
-	if !s.active || s.re == nil {
+	if !s.active || s.re == nil || s.commitLog {
 		return nil
 	}
 	if decorate := m.markdownISearchDecorator(ref); decorate != nil {

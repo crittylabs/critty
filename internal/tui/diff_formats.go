@@ -149,18 +149,19 @@ func diffControlStyle() lipgloss.Style {
 }
 
 type diffHeaderControls struct {
-	prefix, split, whitespaceMarker, all, round string
-	whitespace                                  bool
+	prefix, split, whitespaceMarker, scope, commit string
+	whitespace                                     bool
 }
 
 func (c diffHeaderControls) text() string {
-	return c.prefix + c.split + c.whitespaceMarker + c.all + c.round
+	return c.prefix + c.split + c.whitespaceMarker + c.scope + c.commit
 }
 
 func (m AppModel) diffControls() diffHeaderControls {
 	c := diffHeaderControls{split: m.splitButton(), whitespace: m.whitespaceButton() != ""}
-	c.all, c.round = m.roundScopeSegments()
-	if !c.whitespace && c.split == "" && c.all == "" {
+	c.scope = m.scopeButton()
+	c.commit = m.commitButton()
+	if !c.whitespace && c.split == "" && c.scope == "" {
 		return c
 	}
 	style := diffControlStyle()
@@ -201,8 +202,8 @@ func (m AppModel) layoutDiffControls(header string, layout *renderedScreenLayout
 		layout.splitButton = region(c.split)
 		layout.hasSplitButton = c.split != ""
 		layout.whitespaceMarker = region(c.whitespaceMarker)
-		layout.allScope = region(c.all)
-		layout.roundScope = region(c.round)
+		layout.scopeButton = region(c.scope)
+		layout.commitButton = region(c.commit)
 		return
 	}
 }

@@ -94,7 +94,7 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 		return strings.Join(rows, "\n")
 	}
 	width := m.contentViewport.Width()
-	divider := lipgloss.NewStyle().Foreground(commentFocusedBorderColor).Render("┃")
+	divider := sourceSelectionDivider()
 	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int) string {
 		hasButton := button != nil && button.Y == y && button.X == x+gutterWidth-1
 		if selected && !m.hideLineNumbers && !hasButton {
@@ -119,6 +119,10 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 		}
 	}
 	return strings.Join(rows, "\n")
+}
+
+func sourceSelectionDivider() string {
+	return lipgloss.NewStyle().Foreground(commentFocusedBorderColor).Render("┃")
 }
 
 func replaceSourceCell(row string, column int, replacement string) string {

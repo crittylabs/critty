@@ -18,7 +18,7 @@ import (
 )
 
 func (m *AppModel) canMarkViewed(tab *FileTab) bool {
-	if m.session == nil || m.readOnly || tab.outsideChanges || tab.path == overallCommentsPath {
+	if m.session == nil || m.readOnly || m.comparison.active() || tab.outsideChanges || tab.path == overallCommentsPath {
 		return false
 	}
 	if tab.attachment != nil {
@@ -115,7 +115,7 @@ func (m *AppModel) pruneViewed() error {
 }
 
 func (m *AppModel) isViewed(path string) bool {
-	return m.session != nil && m.session.CJ.RoundState.Viewed[path] != ""
+	return !m.comparison.active() && m.session != nil && m.session.CJ.RoundState.Viewed[path] != ""
 }
 
 func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {

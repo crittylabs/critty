@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -346,12 +347,17 @@ func FileContentFromIndex(path string) ([]byte, error) {
 	return []byte(out), nil
 }
 
+type lineCounts struct {
+	Added, Deleted int
+	Binary         bool
+}
+
 // parseNumstatZ parses NUL-separated `git diff --numstat -z` output.
 // Each entry is "added\tdeleted\tpath"; binary files show "-" for both
 // counts. For renames and copies the path field is empty and the old and
 // new paths follow as two separate NUL-terminated tokens.
-func parseNumstatZ(out string) map[string]bool {
-	binaries := make(map[string]bool)
+func parseNumstatZ(out string) map[string]lineCounts {
+	counts := make(map[string]lineCounts)
 	tokens := strings.Split(out, "\x00")
 	for i := 0; i < len(tokens); i++ {
 		parts := strings.SplitN(tokens[i], "\t", 3)
@@ -365,12 +371,22 @@ func parseNumstatZ(out string) map[string]bool {
 			path = tokens[i+2]
 			i += 2
 		}
-		if binary && path != "" {
-			binaries[path] = true
+		if path != "" {
+			n := lineCounts{Binary: binary}
+			if !binary {
+				var err error
+				if n.Added, err = strconv.Atoi(parts[0]); err != nil {
+					continue
+				}
+				if n.Deleted, err = strconv.Atoi(parts[1]); err != nil {
+					continue
+				}
+			}
+			counts[path] = n
 		}
 	}
 
-	return binaries
+	return counts
 }
 
 // untrackedFiles returns untracked file paths.

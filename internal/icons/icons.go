@@ -103,6 +103,7 @@ const (
 	DividerRight
 	PillLeft
 	PillRight
+	Commit
 	Line
 	CloudOutline
 	CloudOffOutline
@@ -142,7 +143,7 @@ var glyphs = [...]string{
 	LinkExternal: "\uf465", AddComment: "\uf0fe",
 	Host: "\uebc8", Exit: "\U000f0206",
 	UnifiedDiff: "\U000f0bcb", SplitDiff: "\ueb56",
-	Diff: "\uf440", Staged: "\uebd4", Unstaged: "\uebd2", Topic: "\uf412",
+	Commit: "\uf172", Diff: "\uf440", Staged: "\uebd4", Unstaged: "\uebd2", Topic: "\uf412",
 	DividerLeft: "\ue0b3", DividerRight: "\ue0b1",
 	PillLeft: "\ue0b6", PillRight: "\ue0b4",
 	Line: "\ue0a1",
@@ -169,6 +170,14 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "
+}
+
+// Checkbox uses the same checked and unchecked marks in forms and menus.
+func (s Set) Checkbox(checked bool) string {
+	if checked {
+		return s.Glyph(Checked, "✓")
+	}
+	return s.Glyph(Unchecked, "☐")
 }
 
 // Edge returns a single cell with its fill on the side facing the label.

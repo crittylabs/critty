@@ -41,6 +41,7 @@ type pane int
 const (
 	contentPane pane = iota
 	commentPane
+	commitPane
 )
 
 type modalType int
@@ -66,6 +67,8 @@ const (
 	formTextModal
 	formListModal
 	referenceMenuModal
+	diffScopeModal
+	commitPickerModal
 )
 
 // FinishEvent is emitted on the finish channel when the reviewer finishes a
@@ -181,6 +184,10 @@ type AppModel struct {
 	threadScrolls    map[threadViewKey]threadScroll
 	viewMode         bool
 	openAll          bool
+	comparison       commitComparison
+	commitRequest    *commitLoad
+	pickerCursor     int
+	pickerRange      *commitSpan
 	showRound        bool
 	roundDepartures  string
 	ignoreWhitespace bool
@@ -337,7 +344,8 @@ type renderedScreenLayout struct {
 	whitespaceButton      mouseRect
 	whitespaceMarker      mouseRect
 	hasWhitespaceButton   bool
-	allScope, roundScope  mouseRect
+	scopeButton           mouseRect
+	commitButton          mouseRect
 	splitButton           mouseRect
 	hasSplitButton        bool
 	finishButton          mouseRect
@@ -485,6 +493,14 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 
 // NewCodeReviewApp creates a multi-file code review TUI.
 func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppModel {
+	m := newCodeReviewApp(files, ref, cfg)
+	if cfg.Source != nil && cfg.Source.IsCommitRange() {
+		m.comparison.commits, m.err = cfg.Source.Commits()
+	}
+	return m
+}
+
+func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppModel {
 	if cfg.ReadOnly {
 		cfg.Session = nil
 	}
@@ -528,30 +544,6 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 			ft.isDeleted = true
 		}
 		tabs = append(tabs, ft)
-	}
-
-	if cfg.Session != nil {
-		present := make(map[string]bool, len(tabs))
-		for _, tab := range tabs {
-			present[tab.path] = true
-		}
-		for _, doc := range cfg.Documents {
-			present[doc.Path()] = true
-		}
-		for path, file := range cfg.Session.CJ.Files {
-			snapshot, hasSnapshot := cfg.Session.CJ.RoundState.Files[path]
-			if !present[path] && (len(file.Comments) > 0 || len(files) == 0 && hasSnapshot && !snapshot.Partial) {
-				tab := newFileTab(path, nil)
-				tab.syntax = cfg.Syntax
-				tab.symbols = icons.Set(cfg.NerdFonts)
-				tab.outsideChanges = true
-				if hasSnapshot && !snapshot.Partial {
-					tab.doc = document.FromContent(path, []byte(snapshot.Content))
-					tab.ensureHighlightCache()
-				}
-				tabs = append(tabs, tab)
-			}
-		}
 	}
 
 	m := AppModel{
@@ -601,6 +593,7 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		finishPromptWarning: cfg.FinishPromptWarning,
 	}
 	m.addDocuments(cfg.Documents)
+	m.addHistoryTabs(len(files) == 0)
 	m.ensureOverallCommentsTab()
 	m.orderTabsByTree()
 	m.selectStoryStartFile()
@@ -826,6 +819,35 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.commitRequest != nil {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.PasteMsg:
+			m.commitRequest = nil
+		}
+	}
+	if m.comparison.active() {
+		switch msg.(type) {
+		case reloadMsg:
+			// Keep the range's session snapshot stable during commit edits.
+			parent := m.comparison.review
+			result := msg.(reloadMsg)
+			if result.request == parent.reload.request {
+				parent.reload.busy = false
+				parent.reload.pending = parent.reload.pending || !result.automatic
+				parent.reload.dirty = parent.reload.dirty || result.automatic
+			}
+			return m, nil
+		case watchReadyMsg, watchChangedMsg, documentsLoadedMsg:
+			updated, cmd := m.comparison.review.updateMessage(msg)
+			parent := updated.(AppModel)
+			m.comparison.review = &parent
+			return m, cmd
+		}
+	}
+	if result, ok := msg.(commitLoadedMsg); ok {
+		cmd := m.finishCommitLoad(result)
+		return m, cmd
+	}
 	if m.clipboardPending {
 		switch input := msg.(type) {
 		case tea.KeyPressMsg:
@@ -1050,8 +1072,15 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.restoreDiffAttention(attention)
 			m.focusStartupLocation()
 			m.focusNewReply()
-			if m.isearch.active && m.isearch.found {
+			if m.isearch.active && m.isearch.found && !m.isearch.commitLog {
 				m.revealTableMatch()
+			}
+		}
+		if m.comparison.active() {
+			m.clearCommitSelection()
+			m.moveCommitCursor(0)
+			if m.isearch.active && m.isearch.commitLog {
+				m.isearchFromOrigin()
 			}
 		}
 		return m, nil
@@ -1235,6 +1264,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.modal == diffScopeModal || m.modal == commitPickerModal {
+		return m, m.pickerKey(msg)
+	}
 	if m.modal == gotoLineModal || m.modal == openSourceModal || m.modal == openExternalModal {
 		return m.handleLocationModal(msg)
 	}
@@ -1296,7 +1328,27 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleFinishFormsKey(msg)
 	}
 
+	if m.isearch.active && m.isearch.commitLog {
+		handled, cmd := m.handleISearchKey(msg)
+		if handled {
+			return m, cmd
+		}
+		model, next := m.handleKeyPress(msg)
+		return model, tea.Batch(cmd, next)
+	}
 	if m.modal == noModal && !m.isearch.active {
+		if key.Matches(msg, keys.CommitPicker) && len(m.comparison.commits) > 0 {
+			m.openCommitPicker()
+			return m, nil
+		}
+		if key.Matches(msg, keys.RoundScope) {
+			return m, m.openDiffScope()
+		}
+		if m.comparison.active() {
+			if handled, cmd := m.commitPanelKey(msg); handled {
+				return m, cmd
+			}
+		}
 		switch {
 		case key.Matches(msg, keys.Reload):
 			return m, m.requestReload(true)
@@ -1306,6 +1358,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if len(m.tabs) == 0 {
 		if key.Matches(msg, keys.Quit) {
+			m.leaveCommit()
 			if m.readOnly {
 				return m, tea.Quit
 			}
@@ -1461,6 +1514,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case key.Matches(msg, keys.Quit):
+		m.leaveCommit()
 		if m.readOnly {
 			return m, tea.Quit
 		}
@@ -1494,8 +1548,6 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case msg.String() == "#":
 		m.toggleLineNumbers()
 		return m, nil
-	case key.Matches(msg, keys.RoundScope):
-		return m, m.setRoundScope(!m.showRound)
 	case key.Matches(msg, keys.Split):
 		m.toggleSplit()
 		return m, nil
@@ -2015,6 +2067,9 @@ func (m *AppModel) modalSubmit() {
 			CreatedAt: now,
 			UpdatedAt: now,
 		}
+		if t.commitSHA != "" {
+			c.CommitSHA, c.CommitBase, c.Textconv = t.commitSHA, t.commitBase, t.textconv
+		}
 		if quote.quote != "" {
 			c.Quote, c.QuoteOffset = quote.quote, &quote.offset
 		}
@@ -2038,6 +2093,9 @@ func (m *AppModel) modalSubmit() {
 		}
 		if m.session != nil {
 			c.ReviewRound = m.session.CJ.ReviewRound
+		}
+		if t.commitSHA != "" {
+			c.CommitSHA, c.CommitBase, c.Textconv = t.commitSHA, t.commitBase, t.textconv
 		}
 		if t.path == overallCommentsPath {
 			c.Scope = "review"
@@ -2274,6 +2332,16 @@ func (m *AppModel) sessionComments(path string) []review.Comment {
 	if path == overallCommentsPath {
 		comments = m.session.CJ.ReviewComments
 	}
+	if m.comparison.active() {
+		sha, base := m.source.Head, m.comparisonBase()
+		var selected []review.Comment
+		for _, c := range comments {
+			if c.CommitSHA == sha && c.CommitBase == base {
+				selected = append(selected, c)
+			}
+		}
+		return selected
+	}
 	if comments == nil {
 		comments = []review.Comment{}
 	}
@@ -2368,7 +2436,7 @@ func (m *AppModel) suggestionRange() (int, int, bool) {
 		return 0, 0, false
 	}
 	for _, c := range t.state.Comments {
-		if c.ID == m.editingID && !isGeneralCommentScope(c.Scope) && c.Side != "old" && c.StartLine > 0 {
+		if c.ID == m.editingID && t.matchesCommit(c) && !isGeneralCommentScope(c.Scope) && c.Side != "old" && c.StartLine > 0 {
 			return c.StartLine, c.EndAt(), true
 		}
 	}
@@ -2412,7 +2480,16 @@ func (m *AppModel) persist() {
 		if m.tabs[i].path == overallCommentsPath {
 			m.session.CJ.ReviewComments = m.tabs[i].state.Comments
 		} else {
-			m.session.SetFileComments(m.tabs[i].path, "", m.tabs[i].state.Comments)
+			tab := &m.tabs[i]
+			comments := tab.state.Comments
+			if tab.commitSHA != "" {
+				stored := m.session.FileComments(tab.path)
+				if len(stored) == 0 && len(comments) == 0 {
+					continue
+				}
+				comments = mergeCommitThreads(stored, comments, tab)
+			}
+			m.session.SetFileComments(tab.path, "", comments)
 		}
 	}
 	m.session.CJ.RoundState.NewFeedback = m.newFeedback
@@ -2421,6 +2498,11 @@ func (m *AppModel) persist() {
 		return
 	}
 	m.refreshSavedComments()
+	if parent := m.comparison.review; parent != nil {
+		parent.newFeedback = m.newFeedback
+		parent.addHistoryTabs(false)
+		parent.refreshSavedComments()
+	}
 }
 
 func (m *AppModel) refreshSavedComments() {
@@ -3062,6 +3144,14 @@ func (m AppModel) renderHeader() string {
 }
 
 func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
+	header, layout := m.renderFileHeader()
+	if panel := m.commitPanel(); panel != "" {
+		header += "\n" + panel
+	}
+	return header, layout
+}
+
+func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	if len(m.tabs) == 0 {
 		return m.renderReviewBar(), renderedHeaderLayout{}
 	}
@@ -3460,7 +3550,7 @@ func headerLabel(value string) string {
 
 // submitButton renders the button that opens the finish dialog.
 func (m AppModel) submitButton() string {
-	if m.readOnly {
+	if m.reviewModel().readOnly {
 		return renderBarButton(m.icons.Label(icons.Exit, "Close"), "q")
 	}
 	return renderBarButton(m.icons.Label(icons.Send, "Submit"), "q")
@@ -3522,16 +3612,7 @@ func (m AppModel) renderView() tea.View {
 		return v
 	}
 
-	if m.multiFile && len(m.tabs) == 0 && m.width > 0 {
-		body, regions := m.renderEmptyReview()
-		v := tea.NewView(body)
-		v.AltScreen = true
-		v.ReportFocus = true
-		v.MouseMode = tea.MouseModeAllMotion
-		m.placeModalCursor(&v, regions)
-		return v
-	}
-	if m.width == 0 || len(m.tabs) == 0 || m.tab().state == nil {
+	if m.width == 0 || (len(m.tabs) == 0 && !m.multiFile) || (len(m.tabs) > 0 && m.tab().state == nil) {
 		v := tea.NewView("Loading...")
 		v.AltScreen = true
 		v.ReportFocus = true
@@ -3575,6 +3656,9 @@ func (m AppModel) placeModalCursor(v *tea.View, regions []modalMouseRegion) {
 }
 
 func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
+	if len(m.tabs) == 0 {
+		return m.renderEmptyReview()
+	}
 	t := m.tab()
 
 	header, headerLayout := m.renderHeaderLayout()
@@ -3590,7 +3674,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		Width(paneWidth).
 		Height(m.contentViewport.Height()).
 		Render(content)
-	contentPane := renderPane(m.renderTabBar(), contentBox, lipgloss.RoundedBorder(), lipgloss.NewStyle().Foreground(accent))
+	contentPane := renderPane(m.renderTabBar(), contentBox, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
 
 	mainRow := contentPane
 	if m.sidebarVisible() {
@@ -3609,18 +3693,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		layout.watchIndicator, layout.hasWatchIndicator = buttonRect(header, 0, button)
 	}
 	m.layoutDiffControls(header, &layout)
-	if rect, ok := buttonRect(footer, footerTop, m.searchHint()); ok && m.searchHint() != "" && !m.isearch.active {
-		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{rect: rect, action: isearchStart})
-	}
-	if m.isearch.active && m.modal == noModal {
-		_, x := m.isearchPrompt()
-		layout.isearchCursor = tea.NewCursor(x, footerTop)
-		_, regions := m.isearchControls(footerTop + 1)
-		layout.isearchRegions = append(layout.isearchRegions, regions...)
-		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{
-			rect: mouseRect{left: 0, right: m.width, top: footerTop, bottom: footerTop + 1}, action: isearchInput,
-		})
-	}
+	m.layoutISearch(footer, footerTop, &layout)
 	if !t.selecting {
 		layout.finishButton, layout.hasFinishButton = buttonRect(header, 0, m.submitButton())
 	}
@@ -3844,6 +3917,27 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			m.modalOpeningClick = mouse
 		}
 	}()
+	if m.modal == diffScopeModal || m.modal == commitPickerModal {
+		return m, m.pickerClick(mouse)
+	}
+	if m.modal == noModal && m.comparison.active() {
+		if m.comparison.selection.hasText() {
+			_, layout := m.renderReviewScreen()
+			if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+				return m, m.copyCommitText()
+			}
+		}
+		if hit, cmd := m.clickCommitPanel(mouse); hit {
+			return m, cmd
+		}
+		if m.focused == commitPane {
+			var controls renderedScreenLayout
+			m.layoutDiffControls(m.renderReviewBar(), &controls)
+			if !controls.scopeButton.contains(mouse) && !controls.commitButton.contains(mouse) {
+				m.leaveCommitPanel()
+			}
+		}
+	}
 	if len(m.tabs) == 0 {
 		return m.handleEmptyReviewClick(msg)
 	}
@@ -4012,6 +4106,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		}
 	}
 	if rect, ok := m.finishButtonRect(); ok && rect.contains(mouse) {
+		m.leaveCommit()
 		if m.readOnly {
 			return m, tea.Quit
 		}
@@ -4031,8 +4126,12 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.toggleWhitespace()
 		return m, nil
 	}
-	if imageLayout.allScope.contains(mouse) || imageLayout.roundScope.contains(mouse) {
-		return m, m.setRoundScope(imageLayout.roundScope.contains(mouse))
+	if imageLayout.commitButton.contains(mouse) {
+		m.openCommitPicker()
+		return m, nil
+	}
+	if imageLayout.scopeButton.contains(mouse) {
+		return m, m.openDiffScope()
 	}
 	if imageLayout.hasSplitButton && imageLayout.splitButton.contains(mouse) {
 		m.toggleSplit()
@@ -4360,6 +4459,9 @@ func (m *AppModel) handleDeleteConfirmModalMouse(mouse tea.Mouse) (tea.Model, te
 }
 
 func (m *AppModel) handleMouseMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd) {
+	if m.modal == noModal && m.dragCommitSelection(msg.Mouse(), false) {
+		return m, nil
+	}
 	if m.editorDragging {
 		if m.isTextModal() {
 			m.dragTextarea(msg.Mouse())
@@ -4457,6 +4559,19 @@ func (m *AppModel) openCommentFromGutter(ref lineRef) tea.Cmd {
 }
 
 func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.Cmd) {
+	pressedFile := m.comparison.pressedFile
+	if m.modal == noModal && m.dragCommitSelection(msg.Mouse(), true) {
+		m.comparison.pressedFile = ""
+		if pressedFile != "" && !m.comparison.selection.hasText() {
+			link := m.comparison.log.files[m.comparison.cursor]
+			x := msg.X - 1
+			if pressedFile == link.path && x >= link.left && x < link.right {
+				cmd := m.openCommitFile(link)
+				return m, cmd
+			}
+		}
+		return m, nil
+	}
 	if m.editorDragging {
 		m.editorDragging = false
 		if m.isTextModal() {
@@ -4795,7 +4910,7 @@ func (m *AppModel) selectSidebarItem(i int) {
 	t := m.tab()
 	item := t.sidebarItems[i]
 	t.sidebarCursor = i
-	if !isGeneralCommentScope(item.scope) {
+	if !isGeneralCommentScope(item.scope) && !item.drifted {
 		t.cursorLine, t.cursorSide = item.line, item.side
 		t.cursorOnAnnotation = false
 		t.cursorOnForm = false
@@ -4808,7 +4923,7 @@ func (m *AppModel) headerHeight() int {
 	if m.wheelFrame != nil && m.wheelFrame.headerHeight > 0 {
 		return m.wheelFrame.headerHeight
 	}
-	if m.width > 0 && len(m.tabs) > 0 {
+	if m.width > 0 && (len(m.tabs) > 0 || m.comparison.active()) {
 		return lipgloss.Height(m.renderHeader())
 	}
 	return 1
@@ -4846,6 +4961,9 @@ func (m *AppModel) footerHelpRect() (mouseRect, bool) {
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	m.checkboxFollowup = nil
+	if m.scrollCommitControl(msg.Mouse()) {
+		return m, nil
+	}
 	if len(m.tabs) == 0 {
 		return m, nil
 	}
@@ -4996,6 +5114,13 @@ func (m *AppModel) handleTextModalWheel(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m AppModel) filePaneBorderStyle() lipgloss.Style {
+	if m.focused == contentPane {
+		return lipgloss.NewStyle().Foreground(accent)
+	}
+	return lipgloss.NewStyle().Foreground(commentBorderColor)
+}
+
 // renderTabBar renders the tab bar for multi-file mode.
 func (m *AppModel) renderTabBar() string {
 	items := m.tabBarItems()
@@ -5003,7 +5128,7 @@ func (m *AppModel) renderTabBar() string {
 	for i, item := range items {
 		parts[i] = item.text
 	}
-	return fillTabRow(strings.Join(parts, " "), m.contentPaneWidth(), lipgloss.RoundedBorder(), lipgloss.NewStyle().Foreground(accent))
+	return fillTabRow(strings.Join(parts, " "), m.contentPaneWidth(), lipgloss.RoundedBorder(), m.filePaneBorderStyle())
 }
 
 // footerMinHeight is the terminal height above which the footer's key hints
@@ -5025,6 +5150,13 @@ func (m AppModel) renderFooter() string {
 func (m AppModel) renderFooterHints() string {
 	k := func(key, desc string) string {
 		return footerKeyStyle.Render(keyHintNames.Replace(key)) + " " + footerDescStyle.Render(desc)
+	}
+	if m.modal == commitPickerModal {
+		hints := []string{k("Enter", "one commit"), k("Space", "select range"), k("Esc", "cancel")}
+		if m.editingCommitRange() {
+			hints[0] = k("Enter/C-s", "save range")
+		}
+		return ansi.Truncate(strings.Join(hints, " · "), m.width, "…")
 	}
 	if m.reload.err != nil && !m.isearch.active {
 		return footerStyle.Width(m.width).Render("Reload failed: " + headerLabel(m.reload.err.Error()))
@@ -5051,6 +5183,12 @@ func (m AppModel) renderFooterHints() string {
 	}
 	if m.height < footerMinHeight {
 		return ""
+	}
+	if m.focused == commitPane {
+		if m.comparison.selection.hasText() {
+			return m.copyTextButton() + " " + k("esc", "clear selection")
+		}
+		return ansi.Truncate(strings.Join([]string{m.footerHelpButton(), k("n/N", "jump commit"), k("o/M-o", "open file"), k("v", "select"), k("M-w/Y", "copy"), k("/", "search"), k("Tab/S-Tab", "switch diff"), k("esc", "return")}, " · "), m.width, "…")
 	}
 	t := m.tabs[m.activeTab]
 	var items []string
@@ -5326,6 +5464,9 @@ func (m AppModel) renderHelp(innerWidth int) string {
 				helpItem{keys: "C-↑/↓ · C-S-↑/↓", desc: "Files: ⇅ focus tree/outline · grow/shrink outline"},
 				helpItem{keys: "enter/esc", desc: "outline: return to source"})
 		}
+		if len(m.comparison.commits) > 0 {
+			items = append(items, helpItem{keys: "C · Space · C-s", desc: "open commit list / edit range / save"})
+		}
 		return renderHelpGroup("View (read-only)", items, innerWidth) + storyHelp + renderHostHelp(reviewHost(), innerWidth)
 	}
 	columnWidth := (innerWidth - 4) / 3
@@ -5376,7 +5517,15 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "@", desc: "copy file/line reference or comment ID"},
 		{keys: "M-p", desc: "open file"},
 		{keys: "S · ←/→", desc: "split diff · diff side"},
-		{keys: "D · click all/round", desc: "compare with the last submission"},
+		{keys: "D · a/r/c", desc: "open diff menu · select all/round/commit"},
+		{keys: "C", desc: "open commit list"},
+		{keys: "Space · C-s", desc: "edit range · save selection"},
+		{keys: "M-↑/↓", desc: "scroll commit log"},
+		{keys: "v · drag gutter", desc: "select whole rows in the commit log"},
+		{keys: "o/M-o · click", desc: "open a file from commit statistics"},
+		{keys: "c", desc: "focus/leave commit message"},
+		{keys: "Tab/S-Tab · M-→/←", desc: "next/previous commit in focused message"},
+		{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
 		{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
 		{keys: "↑/↓", desc: "⇅ choose file"},
 		{keys: "enter/esc", desc: "open/cancel"},
@@ -5563,14 +5712,8 @@ func (m AppModel) helpHeader(innerWidth int) (string, modalMouseRegion) {
 // modalMouseRegions returns the clickable regions inside the open dialog,
 // excluding the dialog frame itself.
 func (m AppModel) modalMouseRegions() []modalMouseRegion {
-	var regions []modalMouseRegion
-	if len(m.tabs) == 0 {
-		_, regions = m.renderEmptyReview()
-	} else {
-		_, layout := m.renderReviewScreen()
-		regions = layout.modalRegions
-	}
-	return slices.DeleteFunc(slices.Clone(regions), func(r modalMouseRegion) bool { return r.action.dialog })
+	_, layout := m.renderReviewScreen()
+	return slices.DeleteFunc(slices.Clone(layout.modalRegions), func(r modalMouseRegion) bool { return r.action.dialog })
 }
 
 // clickedModalDismiss reports whether mouse hit the dialog's close button or
@@ -5641,6 +5784,9 @@ func (m AppModel) renderWithModal(background string) string {
 }
 
 func (m AppModel) renderWithModalLayout(background string) (string, []modalMouseRegion) {
+	if m.modal == diffScopeModal || m.modal == commitPickerModal {
+		return m.renderPicker(background), nil
+	}
 	frameStyle := modalStyle
 	switch m.modal {
 	case commentModal, fileCommentModal, replyModal, editModal, formTextModal:

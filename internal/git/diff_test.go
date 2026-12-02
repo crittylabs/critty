@@ -1,6 +1,7 @@
 package git
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -81,17 +82,13 @@ func TestParseNumstatZ(t *testing.T) {
 		"2\t2\t\x00old name.txt\x00new name.txt\x00"
 
 	got := parseNumstatZ(out)
-	want := map[string]bool{
-		"bin file.dat": true,
-		"new bin.dat":  true,
+	want := map[string]lineCounts{
+		"text file.txt": {Added: 3, Deleted: 1},
+		"bin file.dat":  {Binary: true}, "new bin.dat": {Binary: true},
+		"new name.txt": {Added: 2, Deleted: 2},
 	}
-	if len(got) != len(want) {
+	if !maps.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
-	}
-	for path := range want {
-		if !got[path] {
-			t.Errorf("missing binary path %q in %v", path, got)
-		}
 	}
 }
 

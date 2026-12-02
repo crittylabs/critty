@@ -5,7 +5,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-func (m AppModel) renderEmptyReview() (string, []modalMouseRegion) {
+func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 	status := m.renderReloadStatus()
 	if status == "" && m.notice.text != "" {
 		status = footerStyle.Foreground(warning).Render(m.notice.text)
@@ -13,12 +13,26 @@ func (m AppModel) renderEmptyReview() (string, []modalMouseRegion) {
 	if m.roundDepartures != "" {
 		status = m.roundDepartures + "\n" + status
 	}
-	body := m.renderReviewBar() + "\n\nNo changes remain in this review.\n\n" + status
+	empty := "No changes remain in this review."
+	if m.comparison.active() {
+		empty = "This commit has no file changes."
+		if m.comparison.index != m.comparison.last {
+			empty = "The selected commits have no net file changes."
+		}
+	}
+	if (m.focused == commitPane || m.modal == commitPickerModal) && (status == "" || m.isearch.active) {
+		status = m.renderFooterHints()
+	}
+	prefix := m.renderHeader() + "\n\n" + empty + "\n\n"
+	body := prefix + status
+	var layout renderedScreenLayout
+	m.layoutISearch(status, lipgloss.Height(prefix)-1, &layout)
+	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(status, lipgloss.Height(prefix)-1, m.copyTextButton())
 	body = lipgloss.NewStyle().Width(m.width).Height(m.height).Render(body)
 	if m.modal != noModal {
-		return m.renderWithModalLayout(body)
+		body, layout.modalRegions = m.renderWithModalLayout(body)
 	}
-	return body, nil
+	return body, layout
 }
 
 func (m *AppModel) handleEmptyReviewClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
@@ -30,12 +44,22 @@ func (m *AppModel) handleEmptyReviewClick(msg tea.MouseClickMsg) (tea.Model, tea
 	}
 	if m.modal == noModal {
 		bar := m.renderReviewBar()
+		var layout renderedScreenLayout
+		m.layoutDiffControls(bar, &layout)
+		if layout.commitButton.contains(msg.Mouse()) {
+			m.openCommitPicker()
+			return m, nil
+		}
+		if layout.scopeButton.contains(msg.Mouse()) {
+			return m, m.openDiffScope()
+		}
 		if indicator := m.watchIndicator(); indicator != "" {
 			if rect, ok := buttonRect(bar, 0, indicator); ok && rect.contains(msg.Mouse()) {
 				return m, m.toggleWatch()
 			}
 		}
 		if rect, ok := buttonRect(bar, 0, m.submitButton()); ok && rect.contains(msg.Mouse()) {
+			m.leaveCommit()
 			if m.readOnly {
 				return m, tea.Quit
 			}

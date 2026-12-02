@@ -1,0 +1,174 @@
+package tui
+
+import (
+	"fmt"
+
+	tea "charm.land/bubbletea/v2"
+
+	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/review"
+)
+
+type commitLoad struct {
+	commitSpan
+	filePath string
+}
+
+type commitLoadedMsg struct {
+	request *commitLoad
+	commits []gitpkg.Commit
+	model   AppModel
+	docs    documentsLoadedMsg
+	details []gitpkg.CommitDetails
+	err     error
+}
+
+func (m *AppModel) stepCommit(step int) tea.Cmd {
+	index := m.comparison.index
+	if m.commitRequest != nil {
+		index = m.commitRequest.index
+	}
+	index += step
+	if index < 0 || index >= len(m.comparison.commits) {
+		return nil
+	}
+	return m.selectCommit(index)
+}
+
+func (m *AppModel) selectCommit(index int) tea.Cmd {
+	return m.selectCommitSpan(singleCommit(index))
+}
+
+func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
+	source := *m.reviewModel().source
+	commits := m.comparison.commits
+	if m.comparison.active() && m.comparison.commitSpan == span {
+		m.commitRequest = nil
+		return nil
+	}
+	request := &commitLoad{commitSpan: span}
+	m.commitRequest = request
+	showLines := !m.hideLineNumbers
+	cfg := AppConfig{ReadOnly: true, Syntax: m.syntax, NerdFonts: bool(m.icons),
+		LineNumbers: &showLines, Project: m.project, GitProject: m.gitProject, Branch: m.branch,
+		Topic: m.topic, Version: m.version, MaxWrapWidth: m.maxWrapWidth, Split: m.split}
+	return func() tea.Msg {
+		result := commitLoadedMsg{request: request, commits: commits}
+		if span.index < 0 || span.index > span.last || span.last >= len(commits) {
+			result.err = fmt.Errorf("no commits on the head side of this range")
+			return result
+		}
+		c := commits[span.index]
+		selected, err := gitpkg.ResolveCommit(commits[span.last].ID)
+		if err != nil {
+			result.err = err
+			return result
+		}
+		// Include the oldest checked commit by using its first parent as the base.
+		if span.index != span.last {
+			selected.Head = c.ID
+			selected.Range = selected.Base + ".." + selected.Head
+		}
+		selected.TextconvDrivers = source.TextconvDrivers
+		files, err := selected.Files()
+		if err != nil {
+			result.err = err
+			return result
+		}
+		result.details, result.err = gitpkg.ReadCommitDetails(commits[span.index : span.last+1])
+		if result.err != nil {
+			return result
+		}
+		cfg.Source = &selected
+		result.model = newCodeReviewApp(files, selected.Base, cfg)
+		switch loaded := result.model.loadDocuments()().(type) {
+		case documentsLoadedMsg:
+			result.docs = loaded
+		case errMsg:
+			result.err = loaded.err
+		}
+		return result
+	}
+}
+
+func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
+	if m.commitRequest != msg.request {
+		return nil
+	}
+	m.commitRequest = nil
+	if msg.err != nil {
+		return m.flashNotice(headerLabel(msg.err.Error()))
+	}
+	parent := m.comparison.review
+	if parent == nil {
+		saved := *m
+		parent = &saved
+	}
+	next := msg.model
+	next.width, next.height = m.width, m.height
+	next.remoteImages, next.math, next.mermaid, next.svg = m.remoteImages, m.math, m.mermaid, m.svg
+	next.images = m.images
+	next.searchHistory = m.searchHistory
+	next.hideLineNumbers, next.split, next.ignoreWhitespace = m.hideLineNumbers, m.split, m.ignoreWhitespace
+	comparison := commitComparison{review: parent, commits: msg.commits, commitSpan: msg.request.commitSpan, log: &commitLog{details: msg.details}}
+	model, _ := next.updateMessage(msg.docs)
+	loaded := model.(AppModel)
+	if m.focused == commitPane {
+		loaded.focused = commitPane
+		comparison.previousFocus = m.comparison.previousFocus
+	}
+	*m = loaded
+	m.comparison = comparison
+	m.readOnly, m.session, m.author = parent.readOnly, parent.session, parent.author
+	m.newFeedback = parent.newFeedback
+	for i := range m.tabs {
+		m.tabs[i].commitSHA = m.source.Head
+		m.tabs[i].commitBase = m.comparisonBase()
+	}
+	m.refreshSavedComments()
+	m.recalculateLayout()
+	m.rebuildContent()
+	m.updateCommentSidebar()
+	if m.ignoreWhitespace {
+		m.ignoreWhitespace = false
+		m.toggleWhitespace()
+	}
+	if msg.request.filePath != "" {
+		m.focusCommitFile(msg.request.filePath)
+	}
+	return nil
+}
+
+func (m *AppModel) leaveCommit() {
+	m.commitRequest = nil
+	parent := m.comparison.review
+	if parent == nil {
+		return
+	}
+	width, height := m.width, m.height
+	parent.comparison = commitComparison{commits: m.comparison.commits, commitSpan: singleCommit(m.comparison.index)}
+	*m = *parent
+	m.width, m.height = width, height
+	m.recalculateLayout()
+	m.rebuildContent()
+	m.updateCommentSidebar()
+}
+
+func (m *AppModel) comparisonBase() string {
+	if m.comparison.index != m.comparison.last {
+		return m.source.Base
+	}
+	return ""
+}
+
+// A commit tab only edits threads authored on its comparison. Preserve other threads,
+// including concurrent replies merged by Session.Save.
+func mergeCommitThreads(stored, selected []review.Comment, tab *FileTab) []review.Comment {
+	var result []review.Comment
+	for _, c := range stored {
+		if !tab.matchesCommit(c) {
+			result = append(result, c)
+		}
+	}
+	return append(result, selected...)
+}

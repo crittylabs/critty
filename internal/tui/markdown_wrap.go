@@ -235,15 +235,7 @@ func (t *FileTab) markdownWrapRows(line int, before bool, content string, width 
 		content, _ = decorate(content)
 	}
 	if t.markdownSourceView {
-		if ansi.StringWidth(content) <= width {
-			return []string{content}
-		}
-		lines := uv.NewStyledString(ansi.Hardwrap(content, width, true)).Lines(ansi.GraphemeWidth)
-		rows := make([]string, len(lines))
-		for i, line := range lines {
-			rows[i] = line.Render()
-		}
-		return rows
+		return hardwrapStyledRows(content, width)
 	}
 	return t.markdownParsedLine(line, before).wrapRows(content, t.markdownCodeWrapWidth(line, before, width), 0)
 }
@@ -253,4 +245,16 @@ func (t *FileTab) markdownHanging(line int, before bool, row, width int) int {
 		return 0
 	}
 	return t.markdownParsedLine(line, before).continuationWidth(t.markdownCodeWrapWidth(line, before, width))
+}
+
+func hardwrapStyledRows(content string, width int) []string {
+	if ansi.StringWidth(content) <= width {
+		return []string{content}
+	}
+	lines := uv.NewStyledString(ansi.Hardwrap(content, width, true)).Lines(ansi.GraphemeWidth)
+	rows := make([]string, len(lines))
+	for i, line := range lines {
+		rows[i] = line.Render()
+	}
+	return rows
 }
