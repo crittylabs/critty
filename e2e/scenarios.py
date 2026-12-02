@@ -598,6 +598,29 @@ def project_sessions() -> None:
     )
 
 
+def verify_terminal_caret(pane: str, screen: Callable[[], str]) -> None:
+    def cursor() -> str:
+        return tmux(
+            "display-message",
+            "-p",
+            "-t",
+            pane,
+            "#{cursor_flag} #{cursor_x} #{cursor_y}",
+        )
+
+    tmux("send-keys", "-t", pane, "g", "F7")
+    wait_until(lambda: cursor().startswith("1 "), "terminal caret visible")
+    _, x, y = map(int, cursor().split())
+    tmux("send-keys", "-t", pane, "v", "Right", "C-Space")
+    wait_until(
+        lambda: cursor() == f"1 {x + 1} {y}" and "Copy text" in screen(),
+        "one character selected at the terminal caret",
+    )
+    # CSI u encoding for Shift+Enter on terminals with extended key reporting.
+    tmux("send-keys", "-l", "-t", pane, "\x1b[13;2u")
+    wait_until(lambda: cursor().startswith("0 "), "Shift+Enter hides the terminal caret")
+
+
 def transient_views() -> None:
     root = ROOT / "dry-view"
     work, state, config = root / "work", root / "state", root / "config"
@@ -786,6 +809,7 @@ def transient_views() -> None:
             assert "Type your" not in screen(), screen()
             assert snapshot() == before, "view wrote files after edit keys"
             if name == "view-doc":
+                verify_terminal_caret(pane, screen)
                 tmux(
                     "send-keys",
                     "-t",

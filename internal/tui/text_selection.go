@@ -32,6 +32,8 @@ type textPoint struct{ span, offset int }
 
 type contentTextSelection struct {
 	active, dragging bool
+	marking, hasGoal bool
+	goalX            int
 	tab              int
 	anchor, cursor   textPoint
 	spans            []contentTextSpan
@@ -346,7 +348,12 @@ func (m *AppModel) copySelectedText() tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	m.textSelection = contentTextSelection{}
+	if m.caretMode && m.hasTextSelection() {
+		m.textSelection.anchor = m.textSelection.cursor
+		m.textSelection.marking = false
+	} else {
+		m.textSelection = contentTextSelection{}
+	}
 	m.story.selection = contentTextSelection{}
 	m.recalculateLayout()
 	m.rebuildContent()

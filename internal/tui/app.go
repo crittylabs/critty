@@ -131,6 +131,7 @@ type AppModel struct {
 	hideLineNumbers bool
 	maxWrapWidth    int
 	icons           icons.Set
+	caretMode       bool
 	textSelection   contentTextSelection
 	commentQuote    quotedSelection
 	linkChoices     referenceMenu
@@ -367,6 +368,8 @@ type renderedScreenLayout struct {
 	hasRedoButton         bool
 	imagesButton          mouseRect
 	hasImagesButton       bool
+	caretButton           mouseRect
+	hasCaretButton        bool
 	lineNumbersButton     mouseRect
 	hasLineNumbersButton  bool
 	modalRegions          []modalMouseRegion
@@ -1380,6 +1383,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.handleCaretKey(msg) {
+		return m, nil
+	}
 	if m.story.selection.hasText() {
 		switch {
 		case !m.readOnly && (key.Matches(msg, keys.Confirm) || msg.String() == "c"):
@@ -3645,6 +3651,7 @@ func (m AppModel) renderView() tea.View {
 	v.AltScreen = true
 	v.ReportFocus = true
 	v.MouseMode = tea.MouseModeAllMotion
+	v.Cursor = m.contentCaret()
 	if c := layout.isearchCursor; c != nil && c.X >= 0 && c.X < m.width && c.Y >= 0 && c.Y < m.height {
 		v.Cursor = c
 	}
@@ -3727,6 +3734,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	}
 	layout.footerHelp, layout.hasFooterHelp = buttonRect(footer, footerTop, m.footerHelpButton())
 	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
+	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
 	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
 	if button := m.formListButton(); button != "" {
 		layout.formListButton, layout.hasFormListButton = buttonRect(footer, footerTop, button)
@@ -4136,6 +4144,10 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	redo := imageLayout.hasRedoButton && imageLayout.redoButton.contains(mouse)
 	if undo || redo {
 		m.restoreAtCursor(redo)
+		return m, nil
+	}
+	if imageLayout.hasCaretButton && imageLayout.caretButton.contains(mouse) {
+		m.toggleCaretMode()
 		return m, nil
 	}
 	if imageLayout.hasLineNumbersButton && imageLayout.lineNumbersButton.contains(mouse) {
@@ -5151,6 +5163,9 @@ func (m AppModel) renderFooterHints() string {
 		if !m.readOnly {
 			buttons += " " + m.quoteCommentButton()
 		}
+		if m.caretMode && m.textSelection.marking {
+			buttons += " · " + k("v/C-SPC", "finish selection")
+		}
 		return ansi.Truncate(buttons+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
 	}
 	if m.isearch.active {
@@ -5174,6 +5189,13 @@ func (m AppModel) renderFooterHints() string {
 			return m.copyTextButton() + " " + k("esc", "clear selection")
 		}
 		return ansi.Truncate(strings.Join([]string{m.footerHelpButton(), k("n/N", "jump commit"), k("o/M-o", "open file"), k("v", "select"), k("M-w/Y", "copy"), k("/", "search"), k("Tab/S-Tab", "switch diff"), k("esc", "return")}, " · "), m.width, "…")
+	}
+	if m.caretMode && m.focused == contentPane && m.modal == noModal {
+		action := "start selection"
+		if m.textSelection.marking {
+			action = "finish selection"
+		}
+		return m.renderFooterItems([]string{m.caretButton(), k("←/→", "character"), k("↑/↓", "row"), k("v/C-SPC", action), m.footerHelpButton()})
 	}
 	t := m.tabs[m.activeTab]
 	var items []string
@@ -5250,7 +5272,7 @@ func (m AppModel) renderFooterHints() string {
 			items = append([]string{k("M-←/→", "depth"), k("M-↑/↓", "move")}, items...)
 		}
 	}
-	controls := []string{m.footerHelpButton(), m.imagesButton(), m.lineNumbersButton()}
+	controls := []string{m.footerHelpButton(), m.imagesButton(), m.lineNumbersButton(), m.caretButton()}
 	for _, redo := range []bool{false, true} {
 		if button := m.historyButton(redo); button != "" {
 			controls = append(controls, button)
@@ -5423,7 +5445,8 @@ func (m AppModel) renderHelp(innerWidth int) string {
 			{keys: "o/M-o · click", desc: "follow a link or open an image; local files stay in the viewer"},
 			{keys: "M-←/M-→ · M-b/M-f · Back/Forward", desc: "restore previous/next document and reading position (up to 64 visits)"},
 			{keys: "/ ? · C-s/C-r", desc: "search forward / backward"},
-			{keys: "v/C-SPC/C-@ · M-h · esc", desc: "select lines / select paragraph or block / cancel"},
+			{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; arrows or h/j/k/l move the terminal cursor"},
+			{keys: "v/C-SPC/C-@ · M-h · esc", desc: "select characters or lines / select paragraph or block / cancel"},
 			{keys: "M-w/Y", desc: "copy selected text, current line, or selected lines"},
 			{keys: "@", desc: "copy file/line reference"},
 			{keys: "#", desc: "toggle line numbers (all files)"},
@@ -5480,6 +5503,8 @@ func (m AppModel) renderHelp(innerWidth int) string {
 	}, columnWidth)
 
 	navigation := renderHelpGroup("Navigation", []helpItem{
+		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
+		{keys: "v/C-SPC (caret)", desc: "start/finish text selection"},
 		{keys: "M-←/M-→ · M-b/M-f · Back/Forward", desc: "restore previous/next reference position (up to 64 visits)"},
 		{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
 		{keys: "←/→,h/l · C-b/C-f", desc: "scroll table/formula"},

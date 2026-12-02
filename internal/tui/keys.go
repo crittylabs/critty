@@ -46,6 +46,7 @@ type keyMap struct {
 	PrevComment      key.Binding
 	Cancel           key.Binding
 	Confirm          key.Binding
+	CaretMode        key.Binding
 	VisualMode       key.Binding
 	Copy             key.Binding
 	HorizontalLeft   key.Binding
@@ -96,6 +97,7 @@ var keys = keyMap{
 	PrevComment:      key.NewBinding(key.WithKeys("["), key.WithHelp("[", "prev thread/form item")),
 	Cancel:           key.NewBinding(key.WithKeys("esc"), key.WithHelp("ESC", "cancel")),
 	Confirm:          key.NewBinding(key.WithKeys("enter"), key.WithHelp("RET", "confirm")),
+	CaretMode:        key.NewBinding(key.WithKeys("f7", "shift+enter"), key.WithHelp("F7/S-RET", "toggle caret browsing")),
 	VisualMode:       key.NewBinding(key.WithKeys("v", "ctrl+space", "ctrl+@", "ctrl+shift+@", "ctrl+shift+2"), key.WithHelp("v/C-SPC/C-@", "select lines")),
 	Copy:             key.NewBinding(key.WithKeys("alt+w", "Y"), key.WithHelp("M-w/Y", "copy content")),
 	HorizontalLeft:   key.NewBinding(key.WithKeys("left", "h", "ctrl+b"), key.WithHelp("h/C-b", "scroll left")),
