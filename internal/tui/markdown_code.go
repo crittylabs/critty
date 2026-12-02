@@ -9,6 +9,8 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
+
+	"github.com/crittylabs/critty/v2/internal/syntax"
 )
 
 type codeFenceInfo struct {
@@ -157,7 +159,7 @@ func (m *markdownSource) highlightCodeBlock(block *ast.CodeBlock, data []byte, b
 		m.highlightMarkdownSuggestion(projection, base)
 		return
 	}
-	iterator, err := info.lexer.Tokenise(projection.text, chroma.WithEnsureLF(false))
+	iterator, err := syntax.Tokenise(info.lexer, projection.text)
 	if err != nil {
 		return
 	}

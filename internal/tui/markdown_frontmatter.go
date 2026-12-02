@@ -5,6 +5,8 @@ import (
 
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/lexers"
+
+	"github.com/crittylabs/critty/v2/internal/syntax"
 )
 
 // Only a complete block at the document start is frontmatter.  Patch gaps
@@ -43,7 +45,7 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	}
 	m.lines[0].fenceEdge.label = "frontmatter"
 	stop := m.offsets[end-1] + len(m.lines[end-1].source)
-	iterator, err := lexers.Get("yaml").Tokenise(m.source[:stop], chroma.WithEnsureLF(false))
+	iterator, err := syntax.Tokenise(lexers.Get("yaml"), m.source[:stop])
 	if err != nil {
 		return end
 	}

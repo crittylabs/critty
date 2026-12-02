@@ -71,3 +71,22 @@ func TestHighlighterObserversAndFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestYAMLTimestampStyles(t *testing.T) {
+	for _, value := range []string{"2026-01-02T03:04:05.123-04:30", "2026-01-02T03:04:05Z", "2026-01-02T03:04:05+00:00"} {
+		source := "at: " + value
+		var plain strings.Builder
+		var kinds []chroma.TokenType
+		NewHighlighter(lexers.Get("yaml"), styles.Fallback, func(t chroma.Token) {
+			plain.WriteString(t.Value)
+			for range t.Value {
+				kinds = append(kinds, t.Type)
+			}
+		})(source)
+		offset := len("at: ")
+		zone := strings.LastIndexAny(value, "Z+-")
+		if plain.String() != source || kinds[offset+10] != chroma.Literal || kinds[offset+zone] != kinds[offset+10] || kinds[offset+11] != chroma.LiteralDate {
+			t.Errorf("unexpected timestamp styling for %q: %v", plain.String(), kinds)
+		}
+	}
+}
