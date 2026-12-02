@@ -268,10 +268,3 @@ func linkedMarkdownTokens(tokens []markdownToken, links []linkSpan) []markdownTo
 	}
 	return result
 }
-
-func markdownDisplayRows(content string, width int, decorate func(string) (string, bool)) []string {
-	if decorate != nil {
-		content, _ = decorate(content)
-	}
-	return wrapProseRows(content, width)
-}

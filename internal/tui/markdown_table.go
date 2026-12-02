@@ -157,61 +157,47 @@ type tableCellFragment struct {
 
 func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableCellFragment {
 	columns := make([][]tableCellFragment, len(widths))
+	spans := line.inlineCodeSpans()
 	for i, width := range widths {
 		cell := ""
 		if i < len(cells) {
 			cell = cells[i]
 		}
-		plain := ansi.Strip(cell)
-		wrapText := plain
-		if line != nil && i < len(line.cells) {
-			wrapText = line.tableCellWrapText(i, plain)
+		var layout proseLayout
+		if len(spans) > 0 && i < len(line.cells) {
+			layout.offset = line.displayOffset(line.cells[i][0])
+			end := layout.offset + len(ansi.Strip(cell))
+			for _, span := range spans {
+				if span.start >= layout.offset && span.end <= end {
+					layout.spans = append(layout.spans, span)
+				}
+			}
 		}
 		plainOffset := 0
 		for styledLine := range strings.SplitSeq(cell, "\n") {
-			var wrapLine string
-			wrapLine, wrapText, _ = strings.Cut(wrapText, "\n")
-			plainLine := ansi.Strip(styledLine)
+			plain := ansi.Strip(styledLine)
 			offset := 0
-			for _, fragment := range strings.Split(lipgloss.Wrap(wrapLine, width, ""), "\n") {
-				if start := strings.Index(wrapLine[offset:], fragment); start >= 0 {
+			var fragments []string
+			if len(layout.spans) > 0 {
+				fragments = layout.rows(styledLine, width)
+			} else {
+				fragments = strings.Split(lipgloss.Wrap(plain, width, ""), "\n")
+			}
+			for _, fragment := range fragments {
+				fragment = ansi.Strip(fragment)
+				if start := strings.Index(plain[offset:], fragment); start >= 0 {
 					offset += start
 				}
-				start := ansi.StringWidth(wrapLine[:offset])
+				start := ansi.StringWidth(plain[:offset])
 				row := ansi.Cut(styledLine, start, start+ansi.StringWidth(fragment))
-				columns[i] = append(columns[i], tableCellFragment{row, plainOffset + len(ansi.Truncate(plainLine, start, ""))})
+				columns[i] = append(columns[i], tableCellFragment{row, plainOffset + offset})
 				offset += len(fragment)
 			}
-			plainOffset += len(plainLine) + 1
+			plainOffset += len(plain) + 1
+			layout.offset += len(plain) + 1
 		}
 	}
 	return columns
-}
-
-// Keep synthetic code padding attached while wrapping, then cut the original
-// styled cell so text, hyperlinks, and source offsets stay unchanged.
-func (line *markdownLine) tableCellWrapText(column int, plain string) string {
-	base := 0
-	end := line.cells[column][1]
-	var b strings.Builder
-	start := 0
-	for _, token := range line.displayTokens() {
-		if token.start < line.cells[column][0] || token.end > end || token.style&markdownCodePadding == 0 {
-			continue
-		}
-		if start == 0 {
-			base = line.displayOffset(line.cells[column][0])
-		}
-		offset := line.displayOffset(token.start) - base
-		b.WriteString(plain[start:offset])
-		b.WriteRune('\u00a0')
-		start = offset + 1
-	}
-	if start == 0 {
-		return plain
-	}
-	b.WriteString(plain[start:])
-	return b.String()
 }
 
 func tableRowHeight(columns [][]tableCellFragment) int {

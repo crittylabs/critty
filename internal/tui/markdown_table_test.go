@@ -51,6 +51,17 @@ func TestTableCodePaddingWrap(t *testing.T) {
 	}
 }
 
+func TestTableWrapCommandWithSpaces(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| File | Command |\n| --- | --- |\n| A | Run `ls -a` now |")
+	cells := app.tab().markdownTableCells(3, nil, nil)
+	columns := wrapTableCells(cells, []int{4, 7}, &app.tab().markdown.after.lines[2])
+	command := columns[1]
+	if len(command) != 3 || ansi.Strip(command[1].text) != " ls -a " || command[1].offset != len("Run ") {
+		t.Errorf("wrapped command = %+v", command)
+	}
+}
+
 func TestMarkdownTableHTMLBreaks(t *testing.T) {
 	t.Parallel()
 	const link = "[Beta](https://example.org)"

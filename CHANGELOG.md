@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Markdown keeps an inline code span and its padding together when they fit on the next row.
 - Clicking empty space below the file tree focuses Files and keeps the current file selected.
 - Markdown code blocks now shade the left border, including both corners.
 - Removed attachments no longer appear among files that left a Git review.  If no files can be compared with the previous submission, pressing <kbd>D</kbd> explains why the view stays unchanged.

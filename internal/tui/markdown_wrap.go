@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"iter"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -107,9 +109,82 @@ func (line *markdownLine) continuationWidth(width int) int {
 	return line.wrapIndent
 }
 
-// wrapProseRows fits Unicode line break opportunities to terminal cells.
-// Styles and links are restored on each row independently.
-func wrapProseRows(content string, width int) []string {
+// Byte ranges in the rendered line, including the padding around inline code.
+type codeSpan struct{ start, end int }
+
+func (line *markdownLine) inlineCodeSpans() []codeSpan {
+	if line == nil || !slices.ContainsFunc(line.displayTokens(), func(t markdownToken) bool { return t.style&markdownCodePadding != 0 }) {
+		return nil
+	}
+	var spans []codeSpan
+	var offset int
+	inside := false
+	for i, token := range line.displayTokens() {
+		end := offset + len(line.displayTokenText(i))
+		if offset == end {
+			continue
+		}
+		if token.style&markdownCode == 0 {
+			inside = false
+		} else if inside {
+			spans[len(spans)-1].end = end
+			inside = token.style&markdownCodePadding == 0
+		} else {
+			spans = append(spans, codeSpan{offset, end})
+			inside = true
+		}
+		offset = end
+	}
+	return spans
+}
+
+// offset locates the first rendered byte within the parsed Markdown line.
+type proseLayout struct {
+	spans  []codeSpan
+	offset int
+}
+
+// Yield each breakable segment and the number of trailing spaces it can drop.
+func (layout proseLayout) segments(plain string, width int) iter.Seq2[string, int] {
+	return func(yield func(string, int) bool) {
+		pos := 0
+		prose := func(end int) bool {
+			state := -1
+			for pos < end {
+				segment, _, _, next := uniseg.FirstLineSegmentInString(plain[pos:end], state)
+				if !yield(segment, len(segment)-len(strings.TrimRight(segment, " "))) {
+					return false
+				}
+				pos += len(segment)
+				state = next
+			}
+			return true
+		}
+		for i, span := range layout.spans {
+			start, end := span.start-layout.offset, span.end-layout.offset
+			if start < pos || end > len(plain) || ansi.StringWidth(plain[start:end]) > width {
+				continue
+			}
+			if !prose(start) {
+				return
+			}
+			pos = end
+			limit := len(plain)
+			if i+1 < len(layout.spans) {
+				limit = min(limit, layout.spans[i+1].start-layout.offset)
+			}
+			for pos < limit && plain[pos] == ' ' {
+				pos++
+			}
+			if !yield(plain[start:pos], pos-end) {
+				return
+			}
+		}
+		prose(len(plain))
+	}
+}
+
+func (layout proseLayout) rows(content string, width int) []string {
 	if !strings.ContainsRune(content, '\n') && ansi.StringWidth(content) <= width {
 		return []string{content}
 	}
@@ -118,7 +193,12 @@ func wrapProseRows(content string, width int) []string {
 	}
 	var rows []string
 	for _, cells := range uv.NewStyledString(content).Lines(ansi.GraphemeWidth) {
-		rows = append(rows, wrapUnicodeLine(cells, width)...)
+		var plain strings.Builder
+		for _, cell := range cells {
+			plain.WriteString(cell.Content)
+		}
+		rows = append(rows, layout.wrapUnicodeLine(cells, plain.String(), width)...)
+		layout.offset += plain.Len() + 1
 	}
 	if strings.HasSuffix(content, "\n") || len(rows) == 0 {
 		rows = append(rows, "")
@@ -126,22 +206,15 @@ func wrapProseRows(content string, width int) []string {
 	return rows
 }
 
-func wrapUnicodeLine(cells uv.Line, width int) []string {
+func (layout proseLayout) wrapUnicodeLine(cells uv.Line, plain string, width int) []string {
 	// Match Unicode break opportunities (byte offsets) to whole styled cells.
-	var plain strings.Builder
-	for _, cell := range cells {
-		plain.WriteString(cell.Content)
-	}
 	var rows []string
 	var rowStart, used, pos, bytePos, boundary int
 	emit := func(end int) {
 		rows = append(rows, cells[rowStart:end].Render())
 		rowStart, used = end, 0
 	}
-	rest, state := plain.String(), -1
-	for len(rest) > 0 {
-		var segment string
-		segment, rest, _, state = uniseg.FirstLineSegmentInString(rest, state)
+	for segment, trailingSpaces := range layout.segments(plain, width) {
 		boundary += len(segment)
 		start, segmentWidth := pos, 0
 		for bytePos < boundary {
@@ -154,7 +227,6 @@ func wrapUnicodeLine(cells uv.Line, width int) []string {
 			continue
 		}
 		// A word fits at the right edge even when its following spaces do not.
-		trailingSpaces := len(segment) - len(strings.TrimRight(segment, " "))
 		wordWidth := segmentWidth - trailingSpaces
 		if used > 0 && used+wordWidth > width && (wordWidth <= width || !hasOversizedWord(segment, width)) {
 			emit(start)
@@ -199,21 +271,29 @@ func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []s
 	if indent > 0 {
 		indent += initialPrefix
 	}
-	return wrapIndentedRows(content, width, indent, func(prefix string) string {
+	if !strings.ContainsRune(content, '\n') && ansi.StringWidth(content) <= width {
+		return []string{content}
+	}
+	layout := proseLayout{spans: line.inlineCodeSpans()}
+	if len(layout.spans) > 0 && initialPrefix > 0 {
+		layout.offset = -len(ansi.Strip(ansi.Cut(content, 0, initialPrefix)))
+	}
+	return layout.indentedRows(content, width, indent, func(prefix string) string {
 		return strings.Repeat(" ", initialPrefix) + markdownContinuationPrefix(ansi.Cut(prefix, initialPrefix, indent))
 	})
 }
 
-func wrapIndentedRows(content string, width, indent int, continuationPrefix func(string) string) []string {
+func (layout proseLayout) indentedRows(content string, width, indent int, continuationPrefix func(string) string) []string {
 	if indent == 0 || width-indent < 2 {
-		return wrapProseRows(content, width)
+		return layout.rows(content, width)
 	}
 	if !strings.ContainsRune(content, '\n') && ansi.StringWidth(content) <= width {
 		return []string{content}
 	}
 	prefix := ansi.Cut(content, 0, indent)
 	body := ansi.Cut(content, indent, ansi.StringWidth(content))
-	rows := wrapProseRows(body, width-indent)
+	layout.offset += len(ansi.Strip(prefix))
+	rows := layout.rows(body, width-indent)
 	rows[0] = prefix + rows[0]
 	continuation := continuationPrefix(prefix)
 	for row := 1; row < len(rows); row++ {

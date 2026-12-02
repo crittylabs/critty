@@ -32,6 +32,26 @@ func TestMixedJapaneseWrap(t *testing.T) {
 	}
 }
 
+func TestInlineCodeWrap(t *testing.T) {
+	for _, tc := range []struct {
+		source        string
+		width         int
+		first, second string
+	}{
+		{"Read `a/b` next", 8, "Read ", " a/b  "},
+		{"Run `ls -a` now", 7, "Run ", " ls -a "},
+		{"Read `a/b` next", 10, "Read  a/b ", "next"},
+		{"> use `界/e\u0301` now", 8, "▎ use ", "▎  界/e\u0301 "},
+		{"Use `abcdefgh` now", 5, "Use  ", "abcde"},
+	} {
+		line := &parseMarkdownSource([]string{tc.source}, nil).lines[0]
+		rows := line.wrapRows(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil), tc.width, 0)
+		if len(rows) < 2 || ansi.Strip(rows[0]) != tc.first || ansi.Strip(rows[1]) != tc.second {
+			t.Errorf("%q at width %d: rows = %q", tc.source, tc.width, ansi.Strip(strings.Join(rows, "\n")))
+		}
+	}
+}
+
 func TestWrapAtBreaksWithoutSpaces(t *testing.T) {
 	for _, tc := range []struct {
 		source, first string
@@ -42,7 +62,7 @@ func TestWrapAtBreaksWithoutSpaces(t *testing.T) {
 		{"Read 安装指南并选择显示设置", "Read 安装", 9},
 		{"See alpha\u200bbeta\u200bgamma", "See alpha\u200b", 10},
 	} {
-		rows := wrapProseRows(tc.source, tc.width)
+		rows := (proseLayout{}).rows(tc.source, tc.width)
 		if rows[0] != tc.first {
 			t.Errorf("wrap %q: first row = %q, want %q", tc.source, rows[0], tc.first)
 		}
@@ -57,7 +77,7 @@ func TestWrapLongEnglishWord(t *testing.T) {
 		{"Try encyclopedia", []string{"Try", "encyclopedia"}},
 		{"Try antidisestablishmentarianism", []string{"Try antidise", "stablishment", "arianism"}},
 	} {
-		got := wrapProseRows(tc.source, 12)
+		got := (proseLayout{}).rows(tc.source, 12)
 		for i := range got {
 			got[i] = strings.TrimRight(got[i], " ")
 		}
@@ -71,7 +91,7 @@ func TestJapaneseWrapPreservesLinkedGraphemes(t *testing.T) {
 	const url = "https://example.org/"
 	const text = "か\u3099👩‍💻「設定」を確認"
 	styled := ansi.SetHyperlink(url) + "\x1b[1m" + text + "\x1b[m" + ansi.ResetHyperlink()
-	rows := wrapProseRows(styled, 6)
+	rows := (proseLayout{}).rows(styled, 6)
 	if got := ansi.Strip(strings.Join(rows, "")); got != text {
 		t.Fatalf("wrapped text = %q", got)
 	}

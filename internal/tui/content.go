@@ -446,7 +446,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				}
 				layout.appendBlock(&b, prefix+row, lineTarget)
 			}
-			rows := wrapIndentedRows(highlight(formLine.content), width, formLine.labelX, func(string) string {
+			rows := (proseLayout{}).indentedRows(highlight(formLine.content), width, formLine.labelX, func(string) string {
 				return firstFormLine.labelIndent(formLine.labelX, formBackground)
 			})
 			for wi, row := range rows {
@@ -965,7 +965,12 @@ func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, isMarkdown bool, wi
 		}
 		parsed := parseMarkdownSource([]string{source.String()}, nil)
 		parsed.lines[0].previewWidth = width
-		return markdownDisplayRows(parsed.lines[0].render(segments, base, changed, nil), width, decorate)
+		line := &parsed.lines[0]
+		content := line.render(segments, base, changed, nil)
+		if decorate != nil {
+			content, _ = decorate(content)
+		}
+		return line.wrapRows(content, width, 0)
 	}
 	var b strings.Builder
 	for _, segment := range segments {
