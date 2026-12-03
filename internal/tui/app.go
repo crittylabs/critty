@@ -3716,7 +3716,8 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		Width(paneWidth).
 		Height(m.contentViewport.Height()).
 		Render(content)
-	contentPane := renderPane(m.renderTabBar(), contentBox, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
+	contentPane := renderPane(m.renderTabBar(), contentBox, lipgloss.RoundedBorder(), m.filePaneBorderStyle(),
+		viewportScrollThumb(0, m.contentViewport))
 
 	mainRow := contentPane
 	if m.sidebarVisible() {
@@ -4816,13 +4817,20 @@ func (m AppModel) contentPaneWidth() int {
 }
 
 // renderPane frames body under a single tab row with side and bottom borders.
-func renderPane(tabRow, body string, border lipgloss.Border, style lipgloss.Style) string {
-	left, right := style.Render(border.Left), style.Render(border.Right)
+func renderPane(tabRow, body string, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
+	left, right, thumb := style.Render(border.Left), style.Render(border.Right), style.Render(scrollThumbGlyph)
 	var b strings.Builder
 	b.WriteString(tabRow)
 	b.WriteByte('\n')
-	for _, line := range strings.Split(body, "\n") {
-		b.WriteString(left + line + right + "\n")
+	for row, line := range strings.Split(body, "\n") {
+		edge := right
+		for _, span := range thumbs {
+			if span.contains(row) {
+				edge = thumb
+				break
+			}
+		}
+		b.WriteString(left + line + edge + "\n")
 	}
 	width := lipgloss.Width(tabRow)
 	b.WriteString(style.Render(border.BottomLeft + strings.Repeat(border.Bottom, max(0, width-2)) + border.BottomRight))
@@ -4900,20 +4908,29 @@ func (m AppModel) renderSidebarPane() string {
 	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), " "), width, border, line)
 	var view string
+	var thumbs []scrollThumb
 	switch m.sidebarView {
 	case storyView:
 		view = m.story.view(m.focused == commentPane, !m.readOnly)
+		thumbs = append(thumbs, viewportScrollThumb(0, m.story.viewport))
 	case filesView:
 		view = m.renderFilesSidebar()
+		if m.singleFileView() {
+			thumbs = append(thumbs, viewportScrollThumb(0, m.outline.viewport))
+		} else {
+			thumbs = append(thumbs, viewportScrollThumb(0, m.fileTree.viewport),
+				viewportScrollThumb(m.fileTree.viewport.Height()+1, m.outline.viewport))
+		}
 	default:
 		view = m.commentViewport.View()
+		thumbs = append(thumbs, viewportScrollThumb(0, m.commentViewport))
 	}
 	body := lipgloss.NewStyle().
 		Width(width-2).
 		Height(m.commentViewport.Height()).
 		Padding(0, paneHorizontalPadding).
 		Render(view)
-	return renderPane(tabRow, body, border, line)
+	return renderPane(tabRow, body, border, line, thumbs...)
 }
 
 // fillTabRow embeds a single tab row in the pane's top border.
@@ -5920,6 +5937,7 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 	var modalContent string
 	var modalNoticeHeight int
 	var regions []modalMouseRegion
+	var thumbs []scrollThumb
 	bgW := lipgloss.Width(background)
 	bgH := lipgloss.Height(background)
 	modalWidth := m.modalWidth()
@@ -5932,19 +5950,22 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case referenceMenuModal:
-		content, listRegions := m.referenceMenuContent(innerWidth, max(1, bgH-8))
+		content, listRegions, thumb := m.referenceMenuContent(innerWidth, max(1, bgH-8))
 		regions = append(regions, listRegions...)
+		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case formListModal:
-		content, listRegions := m.formListModalContent(innerWidth, max(3, bgH-14))
+		content, listRegions, thumb := m.formListModalContent(innerWidth, max(3, bgH-14))
 		regions = append(regions, listRegions...)
+		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case fileSelectModal:
 		// Size the list for the whole tab set, which is fixed while it is open.
-		content, fileRegions := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-12)))
+		content, fileRegions, thumb := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-12)))
 		regions = append(regions, fileRegions...)
+		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case helpModal:
@@ -5961,9 +5982,7 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		pageSize := 0
 		if len(lines) > available {
 			pageSize = pageScrollRows(available, false)
-			// Use the dialog's right padding so the guide never rewraps the text.
-			frameStyle = frameStyle.PaddingRight(0)
-			body = lipgloss.JoinHorizontal(lipgloss.Top, lipgloss.PlaceHorizontal(innerWidth+1, lipgloss.Left, body), renderHelpScrollGuide(len(lines), available, offset))
+			thumbs = append(thumbs, newScrollThumb(lipgloss.Height(header), len(lines), available, offset))
 		}
 		prefix := header + "\n" + body + "\n"
 		footer, scrollRegions := m.helpFooter(innerWidth, pageSize, strings.Count(prefix, "\n"))
@@ -6234,6 +6253,15 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		modalContent = frameStyle.Width(width).Render(content)
 	}
 
+	for _, region := range regions {
+		if region.action.textarea {
+			ends := textareaLineEnds(m.modalTextarea)
+			thumbs = append(thumbs, newScrollThumb(region.rect.top, ends[len(ends)-1]+1,
+				m.modalTextarea.Height(), m.modalTextarea.ScrollYOffset()))
+			break
+		}
+	}
+	modalContent = paintScrollThumbs(modalContent, frameStyle, thumbs...)
 	modalW := lipgloss.Width(modalContent)
 	modalH := lipgloss.Height(modalContent)
 

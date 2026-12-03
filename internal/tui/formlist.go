@@ -156,7 +156,7 @@ func (m *AppModel) handleFormListMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 
 // formListModalContent shows headings between rows, keeping the selected
 // row visible within maxLines.
-func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMouseRegion) {
+func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMouseRegion, scrollThumb) {
 	title, closeRegion := m.modalTitle("Answers", width)
 	content := title + "\n"
 	filter, filterRegions := layoutModalButtonRow([]modalButtonSpec{{
@@ -208,6 +208,7 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 	}
 	available := max(1, maxLines)
 	start, end := fileSelectWindow(len(lines), selectedLine, available)
+	thumb := newScrollThumb(strings.Count(content, "\n"), len(lines), available, start)
 	for _, l := range lines[start:end] {
 		if l.row >= 0 {
 			top := strings.Count(content, "\n")
@@ -231,5 +232,5 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 	if len(lines) > available {
 		status += fmt.Sprintf(" · %d-%d of %d lines", start+1, end, len(lines))
 	}
-	return content + "\n" + footerStyle.Render(status) + "\n" + footerStyle.Render("↑/↓ choose · RET go to · u filter · ESC close"), regions
+	return content + "\n" + footerStyle.Render(status) + "\n" + footerStyle.Render("↑/↓ choose · RET go to · u filter · ESC close"), regions, thumb
 }

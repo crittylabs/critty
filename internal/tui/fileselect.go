@@ -247,7 +247,7 @@ func renderFileRow(path string, positions []int, suffix string, selected bool) s
 	return out.String()
 }
 
-func (m AppModel) fileSelectModalContent(width, maxRows int) (string, []modalMouseRegion) {
+func (m AppModel) fileSelectModalContent(width, maxRows int) (string, []modalMouseRegion, scrollThumb) {
 	s := m.fileSelect
 	title, closeRegion := m.modalTitle("Open file", width)
 	prefix := title + "\n"
@@ -259,6 +259,7 @@ func (m AppModel) fileSelectModalContent(width, maxRows int) (string, []modalMou
 	}}
 	rows := max(1, maxRows)
 	start, end := fileSelectWindow(len(s.matches), s.selected, rows)
+	thumb := newScrollThumb(strings.Count(content, "\n"), len(s.matches), rows, start)
 	for row := start; row < end; row++ {
 		match := s.matches[row]
 		t := &m.tabs[match.index]
@@ -279,5 +280,5 @@ func (m AppModel) fileSelectModalContent(width, maxRows int) (string, []modalMou
 	case len(s.matches) > 0:
 		status = fmt.Sprintf("%d of %s", len(s.matches), countNoun(len(m.tabs), "file", "files"))
 	}
-	return content + footerStyle.Render(status) + "\n" + footerStyle.Render("↑/↓ choose · RET open · ESC cancel"), append(regions, closeRegion)
+	return content + footerStyle.Render(status) + "\n" + footerStyle.Render("↑/↓ choose · RET open · ESC cancel"), append(regions, closeRegion), thumb
 }

@@ -120,7 +120,7 @@ func TestSourceBacklinksOpenStoryAndCommentOrigins(t *testing.T) {
 	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 2 {
 		t.Fatalf("source backlink choices = %+v", app.linkChoices.rows)
 	}
-	menu, _ := app.referenceMenuContent(100, 10)
+	menu, _, _ := app.referenceMenuContent(100, 10)
 	if got := ansi.Strip(menu); !strings.Contains(got, "eco (C2-4)\n ↳ story.md L3") || !strings.Contains(got, "L2\n ↳ ") {
 		t.Fatalf("backlink label = %q", got)
 	}

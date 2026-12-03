@@ -257,7 +257,7 @@ func (m AppModel) commitPanel() string {
 	if !c.lineSelecting {
 		body = paintTextSelection(body, c.selection, start)
 	}
-	return renderPane(top, body, border, line)
+	return renderPane(top, body, border, line, newScrollThumb(0, len(rows), h, start))
 }
 
 func (m *AppModel) scrollMessage(n int) {

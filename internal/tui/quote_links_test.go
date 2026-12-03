@@ -173,17 +173,17 @@ func TestStoryQuoteBacklinkOpensAttachmentThread(t *testing.T) {
 	if len(app.linkChoices.rows) != len(want) {
 		t.Fatalf("links on Story line = %+v", app.linkChoices.rows)
 	}
-	menu, _ := app.referenceMenuContent(100, 10)
+	menu, _, _ := app.referenceMenuContent(100, 10)
 	for _, label := range want {
 		if !strings.Contains(ansi.Strip(menu), label) {
 			t.Fatalf("menu = %q, missing %q", ansi.Strip(menu), label)
 		}
 	}
 	app = pressKey(app, tea.KeyDown)
-	menu, _ = app.referenceMenuContent(100, 10)
+	menu, _, _ = app.referenceMenuContent(100, 10)
 	assertReferenceMenuReverse(t, menu, "target.md L1:1-4", "")
 	app = pressKey(app, tea.KeyDown)
-	menu, _ = app.referenceMenuContent(100, 10)
+	menu, _, _ = app.referenceMenuContent(100, 10)
 	assertReferenceMenuReverse(t, menu, "https://example.org/guide", " ↗")
 	app, cmd := updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if status := openStatus(cmd); status != "Opened https://example.org/guide" || len(*opened) != 1 {
@@ -293,11 +293,15 @@ func TestReferenceMenuGroupsDestinationsAndSkipsHeadings(t *testing.T) {
 		{uri: "https://example.org/3", label: "L2", destination: "Other"},
 		{uri: "https://example.org/2", label: `Guide (C1-5)`, destination: "Second"},
 	}})
-	menu, regions := app.referenceMenuContent(60, 10)
+	menu, regions, _ := app.referenceMenuContent(60, 10)
 	if got := ansi.Strip(menu); !strings.Contains(got, "▎ Guide (C1-5)\n ↳ First ↗\n ↳ Second ↗\nL2\n ↳ Other ↗") {
 		t.Fatalf("grouped menu = %q", got)
 	}
-	if len(regions) != 4 || regions[1].rect.top != 3 || regions[2].rect.top != 4 || regions[3].rect.top != 6 {
+	lines := strings.Split(ansi.Strip(menu), "\n")
+	if len(regions) != 4 ||
+		!strings.Contains(lines[regions[1].rect.top], "First") ||
+		!strings.Contains(lines[regions[2].rect.top], "Second") ||
+		!strings.Contains(lines[regions[3].rect.top], "Other") {
 		t.Fatalf("mouse regions should cover only destinations: %+v", regions)
 	}
 	app.linkChoices.move(1)

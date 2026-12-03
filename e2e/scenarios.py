@@ -756,7 +756,11 @@ def transient_views() -> None:
                 "demo indication beside the version in Help",
             )
             tmux("send-keys", "-t", pane, "C-v")
-            wait_until(lambda: "▐" in screen() and "General" not in screen(), "page down in Help")
+            wait_until(
+                lambda: re.search(r"^.{0,2}│.*  ▌", screen(), re.MULTILINE)
+                and "General" not in screen(),
+                "page down in Help with a thumb on the right border",
+            )
             tmux("send-keys", "-t", pane, "M-<")
             wait_until(lambda: "General" in screen(), "jump to the top of Help")
             tmux("send-keys", "-t", pane, "/")

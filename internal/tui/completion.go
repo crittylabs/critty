@@ -326,6 +326,7 @@ func renderCompletionMenu(items []completionItem, selected, offset, maxWidth int
 	}
 	width = max(1, min(width, maxWidth-4))
 	border := lipgloss.RoundedBorder()
+	thumb := newScrollThumb(0, len(items), completionMenuRows, offset)
 	horizontal := strings.Repeat(border.Top, width+2)
 	lines := []string{completionMenuStyle.Render(border.TopLeft + horizontal + border.TopRight)}
 	for i, item := range rows {
@@ -340,8 +341,12 @@ func renderCompletionMenu(items []completionItem, selected, offset, maxWidth int
 		case index == 0:
 			style = completionFirstStyle
 		}
+		right := border.Right
+		if thumb.contains(i) {
+			right = scrollThumbGlyph
+		}
 		lines = append(lines,
-			completionMenuStyle.Render(border.Left+" ")+style.Render(label)+completionMenuStyle.Render(" "+border.Right))
+			completionMenuStyle.Render(border.Left+" ")+style.Render(label)+completionMenuStyle.Render(" "+right))
 	}
 	lines = append(lines, completionMenuStyle.Render(border.BottomLeft+horizontal+border.BottomRight))
 	return strings.Join(lines, "\n")

@@ -394,13 +394,24 @@ func TestReviewFrameFitsTerminalWithSidebar(t *testing.T) {
 				rows := strings.Split(ansi.Strip(app.View().Content), "\n")
 				_, top, contentRight, bottom := app.contentBounds()
 				paneRight := app.contentPaneWidth() - 1
+				thumbRows := 0
 				for y := top; y < bottom; y++ {
-					if lipgloss.Width(rows[y]) != width || ansi.Cut(rows[y], width-1, width) != "│" {
+					if lipgloss.Width(rows[y]) != width {
 						t.Fatalf("row %d: width=%d, want %d with right border at last column; %q", y, lipgloss.Width(rows[y]), width, rows[y])
 					}
-					if ansi.Cut(rows[y], paneRight, paneRight+1) != "│" {
+					switch ansi.Cut(rows[y], paneRight, paneRight+1) {
+					case scrollThumbGlyph:
+						thumbRows++
+					case "│":
+					default:
 						t.Fatalf("row %d: want content pane border at column %d; %q", y, paneRight, rows[y])
 					}
+					if !mode.hidden && ansi.Cut(rows[y], width-1, width) != "│" {
+						t.Fatalf("row %d: sidebar content fits and should use the normal border; %q", y, rows[y])
+					}
+				}
+				if thumbRows == 0 || thumbRows >= bottom-top {
+					t.Fatalf("file scrollbar covers %d of %d rows", thumbRows, bottom-top)
 				}
 				left, _, right, _ := app.commentBounds()
 				if mode.hidden {

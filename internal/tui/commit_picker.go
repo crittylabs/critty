@@ -269,8 +269,14 @@ func (m AppModel) pickerBounds() (mouseRect, int) {
 func (m AppModel) renderPicker(background string) string {
 	r, first := m.pickerBounds()
 	width := r.right - r.left
+	page := m.pickerPageSize()
+	thumb := newScrollThumb(0, m.pickerCount(), page, first)
+	bodyWidth := width
+	if thumb.bottom > thumb.top && width > 1 {
+		bodyWidth--
+	}
 	var rows []string
-	for i := first; i < first+m.pickerPageSize(); i++ {
+	for i := first; i < first+page; i++ {
 		normal := headerPathStyle
 		focused := selectedLineBg.Bold(true).Foreground(mdHeadingStyles[0].GetForeground())
 		if m.modal == commitPickerModal {
@@ -296,7 +302,16 @@ func (m AppModel) renderPicker(background string) string {
 			label = box + style.Render(label)
 		}
 		row := style.Render(marker) + label
-		rows = append(rows, ansi.Truncate(row+style.Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(row)))), width, "…"))
+		row = ansi.Truncate(row, bodyWidth, "…")
+		row += style.Render(strings.Repeat(" ", bodyWidth-ansi.StringWidth(row)))
+		if bodyWidth < width {
+			edge := "│"
+			if thumb.contains(i - first) {
+				edge = scrollThumbGlyph
+			}
+			row += normal.Render(edge)
+		}
+		rows = append(rows, row)
 	}
 	if m.editingCommitRange() {
 		cancel, save := m.pickerButtons(width)

@@ -590,9 +590,15 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	}
 	header, button := renderCommentHeader(header, ann.resolved, m.canDeleteComment(ann.id), focused && !m.readOnly, max(1, maxWidth-4), m.icons)
 	boxContent.WriteString(header)
+	var thumb scrollThumb
 	if !collapsed {
 		boxContent.WriteString("\n")
-		boxContent.WriteString(m.renderThread(threadViewKey{id: ann.id}, ann.author, ann.body, ann.replies, max(1, maxWidth-4), focused))
+		key := threadViewKey{path: m.tab().path, id: ann.id}
+		boxContent.WriteString(m.renderThread(key, ann.author, ann.body, ann.replies, max(1, maxWidth-4), focused))
+		if focused {
+			scroll := m.threadScrolls[key]
+			thumb = newScrollThumb(lipgloss.Height(header), scroll.maxOffset+scroll.height, scroll.height, scroll.offset)
+		}
 	}
 	boxStyle := inlineCommentBox
 
@@ -600,6 +606,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		boxStyle = boxStyle.BorderForeground(commentFocusedBorderColor)
 	}
 	box := boxStyle.Width(maxWidth).Render(boxContent.String())
+	box = paintScrollThumbs(box, boxStyle, thumb)
 
 	var prefix string
 	if focused {

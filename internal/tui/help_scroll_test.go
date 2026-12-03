@@ -97,9 +97,9 @@ func helpThumbRow(app AppModel) int {
 		if !region.action.dialog {
 			continue
 		}
-		x := region.rect.right - 2 // the padding cell beside the right border
+		x := region.rect.right - 1
 		for y := region.rect.top + 1; y < min(region.rect.bottom-1, len(rows)); y++ {
-			if ansi.Cut(rows[y], x, x+1) == "▐" {
+			if ansi.Cut(rows[y], x, x+1) == scrollThumbGlyph {
 				return y
 			}
 		}

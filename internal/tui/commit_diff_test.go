@@ -219,8 +219,16 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	}
 	for _, tc := range []struct{ height, cap int }{{25, 15}, {80, 20}} {
 		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: tc.height})
-		if got := strings.Count(app.commitPanel(), "\n") + 1; got != tc.cap {
+		panel := ansi.Strip(app.commitPanel())
+		if got := strings.Count(panel, "\n") + 1; got != tc.cap {
 			t.Fatalf("height %d: got %d want %d", tc.height, got, tc.cap)
+		}
+		hasThumb := false
+		for row := range strings.SplitSeq(panel, "\n") {
+			hasThumb = hasThumb || strings.HasSuffix(row, scrollThumbGlyph)
+		}
+		if !hasThumb {
+			t.Fatalf("height %d: missing commit scrollbar", tc.height)
 		}
 	}
 	// Even when the entire log fits, jumping pins the SHA row to the top.
@@ -231,6 +239,11 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	}{{'n', 1}, {'n', 2}, {'N', 1}, {'N', 0}} {
 		app = pressKey(app, jump.key)
 		rows := strings.Split(ansi.Strip(app.commitPanel()), "\n")
+		for _, row := range rows {
+			if strings.HasSuffix(row, scrollThumbGlyph) {
+				t.Fatal("commit scrollbar remains after resizing to fit the log")
+			}
+		}
 		if !strings.Contains(rows[1], "commit "+app.comparison.commits[jump.entry].ID) {
 			t.Fatalf("%c did not pin entry %d: %s", jump.key, jump.entry, rows[1])
 		}

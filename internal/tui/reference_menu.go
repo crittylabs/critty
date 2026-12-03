@@ -330,9 +330,9 @@ func (m *AppModel) handleReferenceMenuMouse(mouse tea.Mouse) (tea.Model, tea.Cmd
 	return m, nil
 }
 
-func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitle(m.linkChoices.title, width)
-	rows := []string{title, ""}
+func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseRegion, scrollThumb) {
+	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(m.linkChoices.title), width)
+	rows := []string{title, "", ""}
 	regions := []modalMouseRegion{closeRegion}
 	menu := m.linkChoices
 	type entry struct {
@@ -374,6 +374,7 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 		entries = append(entries, entry{text: indent + style.Reverse(i == menu.selected).Styled(target) + style.Styled(suffix), pick: i})
 	}
 	start, end := fileSelectWindow(len(entries), selected, height)
+	thumb := newScrollThumb(len(rows), len(entries), height, start)
 	for _, entry := range entries[start:end] {
 		if entry.pick >= 0 {
 			top := len(rows)
@@ -389,5 +390,5 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 		rows = append(rows, entry.text)
 	}
 	rows = append(rows, "", footerStyle.Render("↑/↓ choose · RET open · ESC close"))
-	return strings.Join(rows, "\n"), regions
+	return strings.Join(rows, "\n"), regions, thumb
 }

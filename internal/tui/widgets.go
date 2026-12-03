@@ -101,29 +101,18 @@ func renderModalBoxAt(content string, width, maxHeight, offset, initialOffset in
 		offset = initialOffset
 	}
 	offset = min(offset, maxOffset)
-	moreBelow := offset+maxContentHeight < len(lines)
+	thumb := newScrollThumb(0, len(lines), maxContentHeight, offset)
 	lines = lines[offset:min(len(lines), offset+maxContentHeight)]
 
 	borderStyle := lipgloss.NewStyle().Foreground(subtle)
-	topBorder, bottomBorder := strings.Repeat("─", contentWidth), strings.Repeat("─", contentWidth)
-	if offset > 0 {
-		topBorder = "↑" + strings.Repeat("─", contentWidth-1)
+	border := lipgloss.RoundedBorder()
+	top := borderStyle.Render(border.TopLeft + strings.Repeat(border.Top, contentWidth) + border.TopRight)
+	bodyStyle := lipgloss.NewStyle().Width(contentWidth)
+	for i, line := range lines {
+		lines[i] = bodyStyle.Render(ansi.Truncate(line, contentWidth, ""))
 	}
-	if moreBelow {
-		bottomBorder = "↓" + strings.Repeat("─", contentWidth-1)
-	}
-	top := borderStyle.Render("╭" + topBorder + "╮")
-	bottom := borderStyle.Render("╰" + bottomBorder + "╯")
-	rows := make([]string, 0, len(lines)+2)
-	rows = append(rows, top)
-	for _, line := range lines {
-		line = ansi.Truncate(line, contentWidth, "")
-		rows = append(rows, borderStyle.Render("│")+
-			lipgloss.NewStyle().Width(contentWidth).Render(line)+borderStyle.Render("│"))
-	}
-	rows = append(rows, bottom)
 
-	return strings.Join(rows, "\n"), offset, maxOffset
+	return renderPane(top, strings.Join(lines, "\n"), border, borderStyle, thumb), offset, maxOffset
 }
 
 func (m AppModel) modalCloseButton() string {
