@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
@@ -6371,32 +6372,67 @@ func dimRendered(s string, w, h int) string {
 	canvas := lipgloss.NewCanvas(w, h)
 	canvas.Compose(lipgloss.NewLayer(s))
 
-	// Backgrounds are dimmed too, so text on a gray background stays
-	// distinguishable from the dimmed foreground.  Light terminals dim
-	// toward white so the dialog still stands out from a pale page.
 	ld := lipgloss.LightDark(terminalIsDark)
 	dim := ld(lipgloss.Color("#aaaaaa"), lipgloss.Color("#555555"))
-	dimBg := ld(lipgloss.Color("#dddddd"), lipgloss.Color("#2a2a2a"))
+	reverseBg := ld(lipgloss.Color("#dddddd"), lipgloss.Color("#2a2a2a"))
+	surfaces := make(map[color.Color]color.Color)
+	dimSurface := func(original color.Color) color.Color {
+		if original == nil {
+			return nil
+		}
+		if shaded, ok := surfaces[original]; ok {
+			return shaded
+		}
+		shaded := dimSurfaceColor(original, terminalBackground)
+		surfaces[original] = shaded
+		return shaded
+	}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			cell := canvas.CellAt(x, y)
 			if cell == nil {
 				continue
 			}
+			if len(cell.Content) > 1 {
+				r, _ := utf8.DecodeRuneInString(cell.Content)
+				if r >= '─' && r <= '▟' || icons.IsTabEdge(cell.Content) {
+					// A graphic's ink can be the continuation of a neighboring
+					// background. Fade both through the same palette and retain
+					// reverse video so complementary blocks keep their shape.
+					if cell.Style.Fg == nil {
+						cell.Style.Fg = dim
+					} else {
+						cell.Style.Fg = dimSurface(cell.Style.Fg)
+					}
+					cell.Style.Bg = dimSurface(cell.Style.Bg)
+					continue
+				}
+			}
 			if cell.Style.Attrs&uv.AttrReverse != 0 {
 				cell.Style.Attrs &^= uv.AttrReverse
-				cell.Style.Bg = dimBg
+				cell.Style.Bg = dimSurface(cell.Style.Fg)
+				if cell.Style.Bg == nil {
+					cell.Style.Bg = reverseBg
+				}
+			} else {
+				cell.Style.Bg = dimSurface(cell.Style.Bg)
 			}
 			cell.Style.Fg = dim
-			if icons.IsTabEdge(cell.Content) {
-				cell.Style.Fg = dimBg
-			}
-			if cell.Style.Bg != nil {
-				cell.Style.Bg = dimBg
-			}
 		}
 	}
 	return canvas.Render()
+}
+
+func dimSurfaceColor(original, backdrop color.Color) color.Color {
+	// Retain one fifth of the original brightness difference, without its hue.
+	brightness := func(c color.Color) int {
+		r, g, b, _ := c.RGBA()
+		return (299*int(r>>8) + 587*int(g>>8) + 114*int(b>>8)) / 1000
+	}
+	delta := (brightness(original) - brightness(backdrop)) / 5
+	r, g, b, _ := backdrop.RGBA()
+	channel := func(v uint32) uint8 { return uint8(min(255, max(0, int(v>>8)+delta))) }
+	return color.RGBA{R: channel(r), G: channel(g), B: channel(b), A: 255}
 }
 
 // countNoun formats n with the noun in the matching number.

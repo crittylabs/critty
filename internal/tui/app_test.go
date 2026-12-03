@@ -1196,6 +1196,43 @@ func TestDimRenderedDimsBackgrounds(t *testing.T) {
 	}
 }
 
+func TestDimRenderedKeepsGraphicFillsConnected(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, dark := range []bool{true, false} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			initAdaptiveStyles(dark)
+			surround := lipgloss.NewStyle().Background(lipgloss.LightDark(dark)(
+				lipgloss.Color("#cccccc"), lipgloss.Color("#252525")))
+			code := highlightInline("Run `a`.")
+			code = inlineBackground(surround, code)
+			runes, cells := renderedCells(dimRendered(code, 8, 1))
+			if string(runes) != "Run ▍a▋." {
+				t.Fatalf("dimming changed the rendered code: %q", string(runes))
+			}
+			open, body, close := cells[4], cells[5], cells[6]
+			if open.Attrs&uv.AttrReverse == 0 || close.Attrs&uv.AttrReverse != 0 ||
+				!sameColor(open.Fg, body.Bg) || !sameColor(close.Fg, body.Bg) ||
+				!sameColor(open.Bg, cells[3].Bg) || !sameColor(close.Bg, cells[7].Bg) ||
+				sameColor(body.Bg, cells[7].Bg) {
+				t.Fatalf("code edges do not meet their backgrounds: %v %v %v", open, body, close)
+			}
+
+			line := &parseMarkdownSource([]string{"# Heading"}, nil).lines[0]
+			heading := line.headingRow(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil), 12, 0, false)
+			runes, cells = renderedCells(dimRendered(heading+"\n"+line.renderHeadingEdge(12, false), 12, 2))
+			if string(runes) != "█ Heading   ▂▂▂▂▂▂▂▂▂▂▂▂" {
+				t.Fatalf("dimming changed the rendered heading: %q", string(runes))
+			}
+			if !sameColor(cells[0].Fg, cells[12].Bg) || !sameColor(cells[1].Bg, cells[13].Bg) ||
+				!sameColor(cells[12].Fg, terminalBackground) {
+				t.Fatalf("heading block and band do not meet their lower edge: %v %v %v %v",
+					cells[0], cells[1], cells[12], cells[13])
+			}
+		})
+	}
+}
+
 func TestDimRenderedSidebarSelection(t *testing.T) {
 	previous := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(previous) })
