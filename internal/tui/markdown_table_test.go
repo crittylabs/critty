@@ -39,7 +39,7 @@ func TestTableCodePaddingWrap(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, "| Terminal |\n| --- |\n| `xdg-terminal`, `ghostty-window`, `iterm-window` |")
 	cells := app.tab().markdownTableCells(3, nil, nil)
 	columns := wrapTableCells(cells, []int{40}, &app.tab().markdown.after.lines[2])
-	if got := ansi.Strip(columns[0][1].text); got != " iterm-window " {
+	if got := ansi.Strip(columns[0][1].text); got != "▍iterm-window▋" {
 		t.Fatalf("continuation = %q, want code padding to stay with its text", got)
 	}
 	for _, fragment := range columns[0] {
@@ -57,7 +57,7 @@ func TestTableWrapCommandWithSpaces(t *testing.T) {
 	cells := app.tab().markdownTableCells(3, nil, nil)
 	columns := wrapTableCells(cells, []int{4, 7}, &app.tab().markdown.after.lines[2])
 	command := columns[1]
-	if len(command) != 3 || ansi.Strip(command[1].text) != " ls -a " || command[1].offset != len("Run ") {
+	if len(command) != 3 || ansi.Strip(command[1].text) != "▍ls -a▋" || command[1].offset != len("Run ") {
 		t.Errorf("wrapped command = %+v", command)
 	}
 }

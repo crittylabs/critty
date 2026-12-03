@@ -241,7 +241,8 @@ var (
 			Foreground(textPrimary)
 
 	mdCodeStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.BrightYellow)
+			Foreground(lipgloss.BrightYellow).
+			Background(lipgloss.Color("#3a3a3a"))
 
 	mdListMarkerStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Magenta).

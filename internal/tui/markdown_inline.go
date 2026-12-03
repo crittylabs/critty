@@ -14,6 +14,16 @@ import (
 
 var inlineHighlightParser = parser.New(parser.WithExtensions(extension.LinkifyParser), parser.WithInlineParsers(util.Prioritized[parser.InlineParser](mathParser{}, 50)))
 
+const (
+	inlineCodeOpenBlock  = "▍"
+	inlineCodeCloseBlock = "▋"
+)
+
+func inlineCodeEdgeStyle(style lipgloss.Style, opening bool) lipgloss.Style {
+	// Reverse the opening block to color the right 5/8 with the code background.
+	return style.Foreground(style.GetBackground()).UnsetBackground().Reverse(opening)
+}
+
 func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style, symbols icons.Set, references func(string) string) string {
 	if strings.TrimSpace(line) == "" {
 		return line
@@ -69,7 +79,10 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			}
 			return style.Render(decorate(text))
 		case *ast.CodeSpan:
-			return codeStyle.Inherit(style).Render(" " + decorate(n.Value.Value(source)) + " ")
+			code := codeStyle.Inherit(style)
+			return inlineCodeEdgeStyle(code, true).Render(inlineCodeOpenBlock) +
+				code.Render(decorate(n.Value.Value(source))) +
+				inlineCodeEdgeStyle(code, false).Render(inlineCodeCloseBlock)
 		case *ast.Strong:
 			return children(n, mdBoldStyle.Inherit(style))
 		case *ast.Emphasis:

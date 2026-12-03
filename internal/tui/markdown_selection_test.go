@@ -14,9 +14,9 @@ func TestCopyMarkdownSource(t *testing.T) {
 		startLine, start, endLine, end int
 	}{
 		{"list prefix", "- item", "- item", 1, 0, 1, 6},
-		{"code", "before `word` after", "`word`", 1, 8, 1, 12},
-		{"code prefix", "`long word`", "`long`", 1, 1, 1, 5},
-		{"multiple ticks", "`` `word` ``", "`` `word` ``", 1, 1, 1, 7},
+		{"code", "before `word` after", "`word`", 1, len("before ▍"), 1, len("before ▍word")},
+		{"code prefix", "`long word`", "`long`", 1, len("▍"), 1, len("▍long")},
+		{"multiple ticks", "`` `word` ``", "`` `word` ``", 1, len("▍"), 1, len("▍`word`")},
 		{"strong", "before **bold** after", "**bold**", 1, 7, 1, 11},
 		{"strong prefix", "**bold text**", "**bold**", 1, 0, 1, 4},
 		{"nested prefix", "***bold text***", "***bold***", 1, 0, 1, 4},
@@ -33,7 +33,7 @@ func TestCopyMarkdownSource(t *testing.T) {
 		{"link middle", "[long label](<https://example.org/a> 'title')", "[ong](<https://example.org/a> 'title')", 1, 1, 1, 4},
 		{"multiline emphasis", "**first\nsecond**", "**first\nsecond**", 1, 0, 2, 6},
 		{"multiline prefix", "**first\nsecond**", "**first\nsec**", 1, 0, 2, 3},
-		{"multiline code", "`first\nsecond`", "`first\nsecond`", 1, 1, 2, 6},
+		{"multiline code", "`first\nsecond`", "`first\nsecond`", 1, len("▍"), 2, 6},
 		{"entity", "a &amp; b", "&amp;", 1, 2, 1, 7},
 		{"escape", "a \\* b", "\\*", 1, 2, 1, 4},
 		{"tab", "a\tb", "\t", 1, 1, 1, 5},

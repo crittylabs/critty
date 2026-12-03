@@ -965,13 +965,12 @@ def scenarios() -> None:
         )
         copying = Round("copy-text", ["review", "copy-text.md"])
         tmux("resize-pane", "-t", copying.pane, "-x", "100")
-        copying.wait_screen(
-            "Before  sample  after.", "inline code rendered for copying"
-        )
+        inline_code = "Before ▍sample▋ after."
+        copying.wait_screen(inline_code, "inline code rendered for copying")
         y, row = next(
             (y, row)
             for y, row in enumerate(copying.screen().splitlines(), 1)
-            if "Before  sample  after." in row
+            if inline_code in row
         )
         x = row.index("sample") + 1
         copying.text(f"\x1b[<0;{x};{y}M\x1b[<32;{x + 6};{y}M\x1b[<0;{x + 6};{y}m")

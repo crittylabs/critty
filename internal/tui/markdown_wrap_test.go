@@ -38,11 +38,11 @@ func TestInlineCodeWrap(t *testing.T) {
 		width         int
 		first, second string
 	}{
-		{"Read `a/b` next", 8, "Read ", " a/b  "},
-		{"Run `ls -a` now", 7, "Run ", " ls -a "},
-		{"Read `a/b` next", 10, "Read  a/b ", "next"},
-		{"> use `界/e\u0301` now", 8, "▎ use ", "▎  界/e\u0301 "},
-		{"Use `abcdefgh` now", 5, "Use  ", "abcde"},
+		{"Read `a/b` next", 8, "Read ", "▍a/b▋ "},
+		{"Run `ls -a` now", 7, "Run ", "▍ls -a▋"},
+		{"Read `a/b` next", 10, "Read ▍a/b▋", "next"},
+		{"> use `界/e\u0301` now", 8, "▎ use ", "▎ ▍界/e\u0301▋"},
+		{"Use `abcdefgh` now", 5, "Use ▍", "abcde"},
 	} {
 		line := &parseMarkdownSource([]string{tc.source}, nil).lines[0]
 		rows := line.wrapRows(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil), tc.width, 0)

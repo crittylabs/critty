@@ -25,9 +25,9 @@ func TestMarkdownParagraphSourceLines(t *testing.T) {
 	}{
 		{"**日本語 é\ncontinued**", []string{"日本語 é", "continued"}, uv.AttrBold, ""},
 		{"*first\nsecond*", []string{"first", "second"}, uv.AttrItalic, ""},
-		{"`first\nsecond`", []string{" first", "second "}, 0, ""},
-		{"` foo `", []string{" foo "}, 0, ""},
-		{"`` `tick` ``", []string{" `tick` "}, 0, ""},
+		{"`first\nsecond`", []string{"▍first", "second▋"}, 0, ""},
+		{"` foo `", []string{"▍foo▋"}, 0, ""},
+		{"`` `tick` ``", []string{"▍`tick`▋"}, 0, ""},
 		{"[first\nsecond](https://example.org/a_(b))", []string{"first", "second ↗"}, 0, "https://example.org/a_(b)"},
 		{"- **first\n  second**", []string{"- first", "  second"}, 0, ""},
 		{"> *first\n> second*", []string{"▎ first", "▎ second"}, 0, ""},
@@ -197,7 +197,7 @@ func TestMarkdownExternalLinkMarks(t *testing.T) {
 		{"![Local](chart.png)", "!Local"},
 		{"[![Image](https://example.org/chart.png)](https://example.org/page)", "!Image {cloud} ↗"},
 		{"[![Image](chart.png)](https://example.org/page)", "!Image ↗"},
-		{"`https://example.org`", " https://example.org "},
+		{"`https://example.org`", "▍https://example.org▋"},
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			for _, mode := range []struct {
@@ -228,6 +228,35 @@ func TestNerdMarkdownImageMarkerCopiesSource(t *testing.T) {
 	}
 	if got := line.sourceOffset(len(""), true); got != 1 {
 		t.Fatalf("image marker ends at source byte %d, want 1", got)
+	}
+}
+
+func TestInlineCodeEdgesShareSurroundingBackground(t *testing.T) {
+	const source = "Read `` `tick` ``."
+	parsed := parseMarkdownSource([]string{source}, nil)
+	line := &parsed.lines[0]
+	base := lipgloss.NewStyle()
+	background := lipgloss.NewStyle().Background(lipgloss.Color("#424242"))
+	rendered := inlineBackground(background, line.render(nil, base, base, nil))
+	runes, styles := renderedCells(rendered)
+	if got := string(runes); got != "Read ▍`tick`▋." {
+		t.Fatalf("rendered inline code = %q", got)
+	}
+	for _, index := range []int{5, 12} {
+		style := styles[index]
+		if !sameColor(style.Fg, mdCodeStyle.GetBackground()) ||
+			!sameColor(style.Bg, background.GetBackground()) ||
+			(style.Attrs&uv.AttrReverse != 0) != (index == 5) {
+			t.Errorf("edge %q has style %+v", runes[index], style)
+		}
+	}
+	start := line.sourceOffset(len("Read "), false)
+	end := line.sourceOffset(len("Read ▍`tick`▋"), true)
+	if got := parsed.copySourceRange(start, end); got != "`` `tick` ``" {
+		t.Errorf("copied inline code = %q", got)
+	}
+	if got := ansi.Strip(line.renderTokens(nil, base, base, nil, true)); got != source {
+		t.Errorf("source view = %q, want %q", got, source)
 	}
 }
 

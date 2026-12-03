@@ -429,6 +429,14 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	emit := func(from, to int, value string, style markdownStyle, uri string) {
 		emitSyntax(from, to, value, style, uri, 0)
 	}
+	emitCodeEdge := func(offset int, glyph string, style markdownStyle, uri string) {
+		global := projection.sourceOffset(offset)
+		row := lineAt(global)
+		column := global - offsets[row]
+		output[row] = append(output[row], markdownToken{
+			start: column, end: column + 1, text: glyph, style: style | markdownCodePadding | markdownAtomic, uri: uri,
+		})
+	}
 	ranges := make(map[ast.Node]markdownMarkup)
 	var render func(ast.Node, markdownStyle, string)
 	decorate := func(offset int, value string, style markdownStyle, uri string, kind markdownDecoration) {
@@ -467,7 +475,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			}
 			style |= markdownCode
 			first, last := indices[0], indices[len(indices)-1]
-			emit(first.Start-1, first.Start, " ", style|markdownCodePadding, uri)
+			emitCodeEdge(first.Start-1, inlineCodeOpenBlock, style, uri)
 			if first.Start < last.Stop && input[first.Start] == ' ' && input[last.Stop-1] == ' ' && strings.Trim(string(input[first.Start:last.Stop]), " \n") != "" {
 				indices = slices.Clone(indices)
 				indices[0].Start++
@@ -476,7 +484,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			for _, index := range indices {
 				emit(index.Start, index.Stop, "", style, uri)
 			}
-			emit(last.Stop, last.Stop+1, " ", style|markdownCodePadding, uri)
+			emitCodeEdge(last.Stop, inlineCodeCloseBlock, style, uri)
 			return
 		case *ast.Strong:
 			style |= markdownBold

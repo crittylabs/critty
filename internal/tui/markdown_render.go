@@ -172,6 +172,9 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 					tokenStyle = tokenStyle.Foreground(readableDiffForeground(fg, bg))
 				}
 			}
+			if !source && token.style&markdownCodePadding != 0 {
+				tokenStyle = inlineCodeEdgeStyle(tokenStyle, value == inlineCodeOpenBlock)
+			}
 			value = tokenStyle.Render(displaySourceText(value))
 			if len(inline) > 0 {
 				value = inlineBackground(background, value)
