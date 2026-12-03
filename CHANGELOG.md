@@ -4,7 +4,7 @@
 
 ### Added
 
-- Search Keyboard Help for a shortcut or action and jump between matching entries.
+- Search Keyboard Help for a shortcut or action, or scroll with the same navigation keys as the file pane.  A scrollbar shows your position in the list.
 - Press <kbd>F7</kbd> or <kbd>Shift+Enter</kbd> to move a terminal cursor through file text by character or word, including individual words in Japanese sentences.  Select part of a line or several lines with the keyboard to copy the source or quote it in a comment.  In the comment editor, <kbd>Ctrl+Space</kbd> or <kbd>Ctrl+@</kbd> starts or finishes a selection.
 - Resume the same review after a crash or closed terminal to continue writing your comment or reply in its original editor.  Critty saves changes to the draft every two seconds.
 - Review one commit or the combined changes from a continuous range within a Git review.  Search commit messages, copy text or a SHA, and open changed files from each commit's diff statistics.  Comments retain their original Git comparison and line coordinates.  See [Selecting commits in a Git range](https://github.com/crittylabs/critty/blob/main/docs/commit-selection.md).

@@ -90,6 +90,23 @@ func TestHelpSearchAcrossWrappedColumn(t *testing.T) {
 	}
 }
 
+func helpThumbRow(app AppModel) int {
+	screen, layout := app.renderReviewScreen()
+	rows := strings.Split(ansi.Strip(screen), "\n")
+	for _, region := range layout.modalRegions {
+		if !region.action.dialog {
+			continue
+		}
+		x := region.rect.right - 2 // the padding cell beside the right border
+		for y := region.rect.top + 1; y < min(region.rect.bottom-1, len(rows)); y++ {
+			if ansi.Cut(rows[y], x, x+1) == "▐" {
+				return y
+			}
+		}
+	}
+	return -1
+}
+
 func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -108,6 +125,9 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
 			app = pressAltKey(app, '?')
 			app = pressKey(app, tea.KeyEnd)
+			if got := helpThumbRow(app) >= 0; got != tc.scrollable {
+				t.Fatalf("scroll thumb visible=%t, want %t", got, tc.scrollable)
+			}
 			controls := 0
 			for _, region := range app.modalMouseRegions() {
 				if region.action.scrollable {
@@ -134,4 +154,44 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHelpNavigationAndPosition(t *testing.T) {
+	app := newISearchApp(t, 3)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	app = pressAltKey(app, '?')
+	page, last := app.helpScrollBounds()
+	top := helpThumbRow(app)
+	if top < 0 {
+		t.Fatal("missing scroll thumb")
+	}
+	app = ctrlKey(app, 'v')
+	if app.helpOffset != page-2 {
+		t.Fatalf("page down reached %d for a %d-row page", app.helpOffset, page)
+	}
+	app = pressAltKey(app, 'v')
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	app = ctrlKey(app, 'n')
+	if app.helpOffset != page/2+1 {
+		t.Fatalf("half page and one line reached %d", app.helpOffset)
+	}
+	app = ctrlKey(app, 'p')
+	app = ctrlKey(app, 'u')
+	if app.helpOffset != 0 {
+		t.Fatal("reverse movements did not return to the top")
+	}
+	for _, key := range []tea.KeyPressMsg{{Code: 'G'}, {Code: '>', Text: ">"}, {Code: '.', Mod: tea.ModAlt | tea.ModShift}} {
+		app, _ = updateApp(app, key)
+		if app.helpOffset != last {
+			t.Fatalf("%s reached %d, want last offset %d", key.String(), app.helpOffset, last)
+		}
+		if helpThumbRow(app) <= top {
+			t.Fatal("scroll thumb did not move down")
+		}
+		app = pressAltKey(app, '<')
+		if app.helpOffset != 0 {
+			t.Fatal("Meta+< did not return to the top")
+		}
+	}
+	assertCursor(t, app, 3)
 }

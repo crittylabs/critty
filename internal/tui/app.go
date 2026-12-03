@@ -1323,24 +1323,14 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			model, next := m.handleKeyPress(msg)
 			return model, tea.Batch(cmd, next)
 		}
-		if key.Matches(msg, keys.Help) || key.Matches(msg, keys.Cancel) {
-			m.modal = noModal
-		} else {
-			switch msg.String() {
-			case "/", "ctrl+s", "?", "ctrl+r":
-				m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
-			case "up", "k":
-				m.scrollHelp(-1)
-			case "down", "j":
-				m.scrollHelp(1)
-			case "pgup", "ctrl+u":
-				m.scrollHelp(-max(1, m.height/2))
-			case "pgdown", "ctrl+d":
-				m.scrollHelp(max(1, m.height/2))
-			case "home", "g":
-				m.helpOffset = 0
-			case "end", "G":
-				m.scrollHelp(len(m.helpRows()))
+		switch msg.String() {
+		case "/", "ctrl+s", "?", "ctrl+r":
+			m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
+		default:
+			if key.Matches(msg, keys.Help, keys.Cancel) {
+				m.modal = noModal
+			} else {
+				m.navigateHelp(msg)
 			}
 		}
 		return m, nil
@@ -5471,7 +5461,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			{keys: "q/C-c", desc: "close without saving"},
 			{keys: "@path#L30:20-21", desc: "highlight columns 20 through 21 until you leave the line"},
 			{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
-			{keys: "PgUp/PgDn · M-v/C-v", desc: "next/previous page (2-row overlap)"},
+			{keys: "PgUp/PgDn · M-v/C-v", desc: "page up/down in the file or Help (2-row overlap)"},
 			{keys: "Home/End,g/G,</> · M-</M->", desc: "file top/bottom"},
 			{keys: "C-a/^ · C-e/$", desc: "table/formula left/right edge"},
 			{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll a table or block formula horizontally when it exceeds the pane width"},
@@ -5543,7 +5533,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
 		{keys: "←/→,h/l · C-b/C-f", desc: "scroll table/formula"},
 		{keys: "C-a/^ · C-e/$", desc: "table/formula left/right edge"},
-		{keys: "PgUp/PgDn · M-v/C-v", desc: "⇅ page (2-row overlap, cursor follows)"},
+		{keys: "PgUp/PgDn · M-v/C-v", desc: "⇅ page in file or Help (2-row overlap)"},
 		{keys: "shift+↑/↓,C-u/d", desc: "⇅ half page (cursor follows)"},
 		{keys: "Home/End,g/G,</> · M-</M->", desc: "top/bottom"},
 		{keys: "{/}", desc: "⇅ pending items"},
@@ -5742,11 +5732,39 @@ func (m *AppModel) handleHelpClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m AppModel) helpScrollBounds() (page, last int) {
+	rows := len(m.helpRows())
+	page = m.helpPageSize(m.modalInnerWidth(), m.height, rows)
+	return page, max(0, rows-page)
+}
+
+func (m *AppModel) navigateHelp(msg tea.KeyPressMsg) {
+	page, last := m.helpScrollBounds()
+	offset := min(m.helpOffset, last)
+	switch {
+	case key.Matches(msg, keys.Up):
+		offset--
+	case key.Matches(msg, keys.Down):
+		offset++
+	case key.Matches(msg, keys.PageUp):
+		offset -= pageScrollRows(page, false)
+	case key.Matches(msg, keys.PageDown):
+		offset += pageScrollRows(page, false)
+	case key.Matches(msg, keys.HalfPageUp):
+		offset -= pageScrollRows(page, true)
+	case key.Matches(msg, keys.HalfPageDown):
+		offset += pageScrollRows(page, true)
+	case key.Matches(msg, keys.Top):
+		offset = 0
+	case key.Matches(msg, keys.Bottom):
+		offset = last
+	}
+	m.helpOffset = max(0, min(offset, last))
+}
+
 func (m *AppModel) scrollHelp(delta int) {
-	lines := m.helpRows()
-	available := m.helpPageSize(m.modalInnerWidth(), m.height, len(lines))
-	maxOffset := max(0, len(lines)-available)
-	m.helpOffset = max(0, min(min(m.helpOffset, maxOffset)+delta, maxOffset))
+	_, last := m.helpScrollBounds()
+	m.helpOffset = max(0, min(min(m.helpOffset, last)+delta, last))
 }
 
 func (m AppModel) helpPageSize(width, height, lineCount int) int {
@@ -5940,11 +5958,14 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 			visible = m.isearch.highlightHelpRows(visible, offset)
 		}
 		body := strings.Join(visible, "\n")
-		prefix := header + "\n" + body + "\n"
 		pageSize := 0
 		if len(lines) > available {
-			pageSize = available
+			pageSize = pageScrollRows(available, false)
+			// Use the dialog's right padding so the guide never rewraps the text.
+			frameStyle = frameStyle.PaddingRight(0)
+			body = lipgloss.JoinHorizontal(lipgloss.Top, lipgloss.PlaceHorizontal(innerWidth+1, lipgloss.Left, body), renderHelpScrollGuide(len(lines), available, offset))
 		}
+		prefix := header + "\n" + body + "\n"
 		footer, scrollRegions := m.helpFooter(innerWidth, pageSize, strings.Count(prefix, "\n"))
 		regions = append(regions, scrollRegions...)
 		content := prefix + footer

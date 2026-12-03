@@ -177,3 +177,23 @@ func (s *isearchState) highlightHelpRows(rows []string, offset int) []string {
 	}
 	return rows
 }
+
+// The thumb covers the visible fraction of Help and reaches both ends of
+// the track at the first and last scroll positions.
+func renderHelpScrollGuide(total, page, offset int) string {
+	length := max(1, min(page-1, (page*page+total/2)/total))
+	travel := page - length
+	last := total - page
+	start := (offset*travel + last/2) / last
+	thumb := helpLegendStyle.Render("▐")
+	track := helpLegendStyle.Render("│")
+	rows := make([]string, page)
+	for i := range rows {
+		if i >= start && i < start+length {
+			rows[i] = thumb
+		} else {
+			rows[i] = track
+		}
+	}
+	return strings.Join(rows, "\n")
+}

@@ -755,6 +755,10 @@ def transient_views() -> None:
                 lambda: "Keyboard Help" in screen() and "Demo · not saved" in screen(),
                 "demo indication beside the version in Help",
             )
+            tmux("send-keys", "-t", pane, "C-v")
+            wait_until(lambda: "▐" in screen() and "General" not in screen(), "page down in Help")
+            tmux("send-keys", "-t", pane, "M-<")
+            wait_until(lambda: "General" in screen(), "jump to the top of Help")
             tmux("send-keys", "-t", pane, "/")
             tmux("send-keys", "-l", "-t", pane, "scroll table/formula")
             wait_until(

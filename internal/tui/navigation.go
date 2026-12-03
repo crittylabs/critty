@@ -749,15 +749,19 @@ func (m *AppModel) selectChange(tabIndex int, chunk changeChunk, step int) {
 	}
 }
 
+func pageScrollRows(height int, halfPage bool) int {
+	if halfPage {
+		return max(1, height/2)
+	}
+	return max(1, height-2)
+}
+
 // scrollFilePage keeps the cursor visible, using the second rendered row from
 // the edge where the cursor scrolled out.  At a scroll limit, a half page
 // moves the cursor by lines and a full page moves it to the edge.
 func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
 	height := m.contentViewport.Height()
-	rows := max(1, height-2)
-	if halfPage {
-		rows = max(1, height/2)
-	}
+	rows := pageScrollRows(height, halfPage)
 	previousTop := m.contentViewport.YOffset()
 	// The viewport may count the trailing newline as an extra blank row.
 	if direction < 0 || previousTop+height < len(m.contentLayout.rows) {
