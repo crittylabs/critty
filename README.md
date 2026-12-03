@@ -408,11 +408,11 @@ https://github.com/user-attachments/assets/b8e7e9a4-7912-4d56-b8e1-fb5f933a2427
 
 ### Review round trips with Claude Code
 
-https://github.com/user-attachments/assets/b25871b4-7799-486f-a41d-d09df8ea4e82
+https://github.com/user-attachments/assets/179eeba4-0813-4c24-8bdc-f8ea36c0379f
 
 ### Review round trips with Codex
 
-https://github.com/user-attachments/assets/9ca9e0ad-1f6c-4563-ae78-453c444dcfd6
+https://github.com/user-attachments/assets/da5ac52a-55e3-4bc2-90e0-5f9620775b56
 
 ### Side-by-side code review
 
@@ -422,7 +422,7 @@ https://github.com/user-attachments/assets/9ca9e0ad-1f6c-4563-ae78-453c444dcfd6
 
 A comment in a Claude Code review requests a second opinion from Codex Astra.  Claude starts the reviewer, and Astra's inline findings and overall report return to the same Critty session.
 
-https://github.com/user-attachments/assets/b6d1738b-9795-435e-a938-5e001ae43d3f
+https://github.com/user-attachments/assets/6581670c-ce44-4d08-a337-82803021b239
 
 ### Following live review updates
 
