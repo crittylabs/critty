@@ -742,21 +742,39 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if frame, ok := msg.(wheelFrameMsg); ok {
-		if m.wheelFrame == frame.frame {
-			m.wheelFrame = nil
+		if m.wheelFrame != nil && m.wheelFrame == frame.frame {
+			if m.wheelFrame.stoppedWheel.Button == tea.MouseNone {
+				m.wheelFrame = nil
+			} else {
+				// Show the final position even if reaching the limit ended the burst.
+				m.wheelFrame.ready = false
+			}
 		}
 		return m, nil
 	}
 	var frameCmd tea.Cmd
-	if wheel, ok := msg.(tea.MouseWheelMsg); ok && m.modal == noModal && (wheel.Button == tea.MouseWheelUp || wheel.Button == tea.MouseWheelDown) {
+	if wheel, ok := msg.(tea.MouseWheelMsg); ok && (m.modal == noModal || m.modal == helpModal) &&
+		(wheel.Button == tea.MouseWheelUp || wheel.Button == tea.MouseWheelDown) {
+		if frame := m.wheelFrame; frame != nil && frame.stoppedWheel.Button != tea.MouseNone {
+			if wheel.Mouse() == frame.stoppedWheel && !m.images.input.confirmed {
+				return m, nil
+			}
+			m.wheelFrame = nil
+		}
 		if m.wheelFrame == nil {
 			frame := &wheelFrame{}
-			// Scrolling a read-only document without threads only moves its viewport.
-			if m.readOnly && len(m.tabs) == 1 && m.tab().state != nil && len(m.tab().state.Comments) == 0 {
+			if m.modal == helpModal {
+				// Help refreshes this frame only when its offset changes.
+				_, frame.helpScrollLimit = m.helpScrollBounds()
 				frame.headerHeight = m.headerHeight()
+			} else {
+				// Scrolling a read-only document without threads only moves its viewport.
+				if m.readOnly && len(m.tabs) == 1 && m.tab().state != nil && len(m.tab().state.Comments) == 0 {
+					frame.headerHeight = m.headerHeight()
+				}
+				frameCmd = tea.Tick(time.Second/60, func(time.Time) tea.Msg { return wheelFrameMsg{frame} })
 			}
 			m.wheelFrame = frame
-			frameCmd = tea.Tick(time.Second/60, func(time.Time) tea.Msg { return wheelFrameMsg{frame} })
 		}
 	} else {
 		m.wheelFrame = nil
@@ -3620,9 +3638,11 @@ func (m AppModel) reviewScopeLabel() string {
 
 // Bubble Tea requests a view for each input, even between terminal frames.
 type wheelFrame struct {
-	headerHeight int
-	view         tea.View
-	ready        bool
+	headerHeight    int
+	helpScrollLimit int
+	stoppedWheel    tea.Mouse
+	view            tea.View
+	ready           bool
 }
 
 type wheelFrameMsg struct{ frame *wheelFrame }
@@ -5120,7 +5140,10 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 	if mouse.X < left || (m.sidebarVisible() && mouse.X >= right) || mouse.Y < top || mouse.Y >= bottom {
 		return m, nil
 	}
-	if target, ok := m.contentMouseTargetAt(mouse.X-left, mouse.Y-top+m.contentViewport.YOffset()); ok && target.annotation && mouse.X >= left+m.sourceGutterWidth() {
+	before := m.contentViewport.YOffset()
+	target, ok := m.contentMouseTargetAt(mouse.X-left, mouse.Y-top+before)
+	overAnnotation := ok && target.annotation && mouse.X >= left+m.sourceGutterWidth()
+	if overAnnotation {
 		annotations := m.annotationsAfterLine(target.line, target.side)
 		if target.annotationIndex < len(annotations) {
 			m.focused = contentPane
@@ -5141,7 +5164,12 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 	case tea.MouseWheelDown:
 		m.contentViewport.ScrollDown(m.contentViewport.MouseWheelDelta)
 	}
+	hover := m.hoveredCommentAdd
 	m.updateCommentAddHover(mouse)
+	if !overAnnotation && before == m.contentViewport.YOffset() && hover == m.hoveredCommentAdd && m.wheelFrame != nil {
+		// A repeated wheel event here cannot move the viewport or affect its hover target.
+		m.wheelFrame.stoppedWheel = mouse
+	}
 	return m, nil
 }
 
@@ -5780,8 +5808,19 @@ func (m *AppModel) navigateHelp(msg tea.KeyPressMsg) {
 }
 
 func (m *AppModel) scrollHelp(delta int) {
-	_, last := m.helpScrollBounds()
-	m.helpOffset = max(0, min(min(m.helpOffset, last)+delta, last))
+	var last int
+	if m.wheelFrame != nil {
+		last = m.wheelFrame.helpScrollLimit
+	} else {
+		_, last = m.helpScrollBounds()
+	}
+	offset := max(0, min(min(m.helpOffset, last)+delta, last))
+	if offset != m.helpOffset {
+		m.helpOffset = offset
+		if m.wheelFrame != nil {
+			m.wheelFrame.ready = false
+		}
+	}
 }
 
 func (m AppModel) helpPageSize(width, height, lineCount int) int {

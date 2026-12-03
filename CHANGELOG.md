@@ -6,6 +6,10 @@
 
 - See your scroll position on the right border of Help, file and commit panes, sidebar sections, and other scrollable views.  The indicator appears when the content extends beyond the visible area.
 
+### Fixed
+
+- Inertial scrolling past the end of a file or Help no longer delays the next action.
+
 ## 2.5.0
 
 ### Added

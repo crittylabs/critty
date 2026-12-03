@@ -74,6 +74,41 @@ func TestWheelBurstRendersLatestPosition(t *testing.T) {
 	}
 }
 
+func TestFileWheelAtLimitRetainsFrameUntilInputChanges(t *testing.T) {
+	t.Parallel()
+	var doc strings.Builder
+	for i := range 80 {
+		fmt.Fprintf(&doc, "Line %d\n", i)
+	}
+	app := setupPrivateAppWithDoc(t, doc.String())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	app.contentViewport.GotoBottom()
+	bottom := app.contentViewport.YOffset()
+	step := app.contentViewport.MouseWheelDelta
+	app.contentViewport.SetYOffset(bottom - step - 1)
+	x, y := contentScreenPoint(app, 10, app.contentViewport.YOffset()+1)
+
+	app = wheelMouse(app, x, y, tea.MouseWheelDown)
+	first := app.View().Content
+	frame := app.wheelFrame
+	app = wheelMouse(app, x, y, tea.MouseWheelDown)
+	app = wheelMouse(app, x, y, tea.MouseWheelDown)
+	app, _ = updateApp(app, wheelFrameMsg{frame})
+	view := app.View().Content
+	if view == first || view != app.renderView().Content {
+		t.Fatal("the last movement was lost when wheel input reached the limit")
+	}
+	app = wheelMouse(app, x, y, tea.MouseWheelDown)
+	if app.wheelFrame != frame || app.contentViewport.YOffset() != bottom || app.View().Content != view {
+		t.Fatal("unchanged input at the file limit should reuse the last frame across ticks")
+	}
+
+	app = wheelMouse(app, x, y, tea.MouseWheelUp)
+	if app.contentViewport.YOffset() != bottom-step || app.View().Content == view {
+		t.Fatal("reversing direction should scroll and redraw the file")
+	}
+}
+
 func TestMouseClickFocusesCodeLine(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

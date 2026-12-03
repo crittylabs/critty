@@ -195,3 +195,34 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 	}
 	assertCursor(t, app, 3)
 }
+
+func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
+	app := newISearchApp(t, 3)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	app = pressAltKey(app, '?')
+	app = pressKey(app, tea.KeyEnd)
+	_, last := app.helpScrollBounds()
+	if last == 0 {
+		t.Fatal("test requires scrollable Help")
+	}
+
+	app = wheelMouse(app, 20, 10, tea.MouseWheelDown)
+	bottom := app.View().Content
+	frame := app.wheelFrame
+	if frame == nil || !frame.ready {
+		t.Fatal("Help did not cache the rendered wheel frame")
+	}
+	app = wheelMouse(app, 20, 10, tea.MouseWheelDown)
+	if app.helpOffset != last || app.wheelFrame != frame || !frame.ready {
+		t.Fatal("wheel input at the limit invalidated the frame")
+	}
+
+	app = wheelMouse(app, 20, 10, tea.MouseWheelUp)
+	if app.helpOffset != last-3 || app.View().Content == bottom {
+		t.Fatal("reversing direction did not scroll and redraw Help")
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 120})
+	if app.wheelFrame != nil || helpThumbRow(app) >= 0 {
+		t.Fatal("Help resize retained the old wheel frame or scrollbar")
+	}
+}
