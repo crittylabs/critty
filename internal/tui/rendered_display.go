@@ -53,9 +53,13 @@ func decorateEndOfFile(content string, row, gutter, width int, marker string) st
 	return strings.Join(rows, "\n")
 }
 
+func (m *AppModel) sourceCursorVisible() bool {
+	return m.focused == contentPane && !m.viewedFocused && !m.tab().cursorOnAnnotation
+}
+
 func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Style, bool) {
 	t := m.tab()
-	showCursor := m.focused == contentPane && !m.viewedFocused && !t.cursorOnAnnotation
+	showCursor := m.sourceCursorVisible()
 	if !showCursor && !t.selecting {
 		return nil
 	}

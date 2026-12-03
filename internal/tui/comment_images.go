@@ -158,10 +158,10 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 			}
 			if heading {
 				for row := range rows {
-					rows[row] = parsed.headingRow(rows[row], width, 0)
+					rows[row] = parsed.headingRow(rows[row], width, 0, false)
 				}
 			}
-			if tail := parsed.headingTailRow(width); tail != "" {
+			if tail := parsed.headingTailRow(width, false); tail != "" {
 				rows = append(rows, tail)
 			}
 		}

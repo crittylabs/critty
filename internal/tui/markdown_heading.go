@@ -53,21 +53,30 @@ func (line *markdownLine) headingMarkerColumn() int {
 	return -1
 }
 
-func (line *markdownLine) renderHeadingEdge(width int) string {
+func (line *markdownLine) renderHeadingEdge(width int, current bool) string {
 	if width <= 0 {
 		return ""
 	}
 	level := line.headingLevel
 	block := headingTailBlocks[level-1]
+	tint, clear := headingBandColor(level), terminalBackground
+	if current {
+		tint = sourceLineBackground(true, false).GetBackground()
+		if line.headingTail {
+			block.glyph, block.inverse = "▂", true // Upper 6/8
+			clear = tint
+		}
+	}
 	paint := func(columns int, ink color.Color) string {
 		style := lipgloss.NewStyle().Foreground(ink)
 		if block.inverse {
 			// Swapping colors fills the space above the lower block.
-			style = style.Foreground(terminalBackground).Background(ink)
+			style = style.Foreground(clear).Background(ink)
+		} else if current {
+			style = style.Background(clear)
 		}
 		return style.Render(strings.Repeat(block.glyph, columns))
 	}
-	tint := headingBandColor(level)
 	column := line.headingMarkerColumn()
 	if column < 0 || column >= width {
 		return paint(width, tint)
@@ -77,21 +86,30 @@ func (line *markdownLine) renderHeadingEdge(width int) string {
 		paint(width-column-markerWidth, tint)
 }
 
-func (line *markdownLine) headingRow(content string, width, prefix int) string {
+func (line *markdownLine) headingRow(content string, width, prefix int, current bool) string {
 	gutter := ansi.Cut(content, 0, prefix)
 	if line.headingEdge != nil {
-		return gutter + line.headingEdge.renderHeadingEdge(width-prefix)
+		return gutter + line.headingEdge.renderHeadingEdge(width-prefix, current)
 	}
 	style := lipgloss.NewStyle().Background(headingBandColor(line.headingLevel))
 	body := ansi.Cut(content, prefix, ansi.StringWidth(content))
 	return gutter + fillSourceBackground(body, width-prefix, &style)
 }
 
-func (line *markdownLine) headingTailRow(width int) string {
+func (line *markdownLine) headingTailRow(width int, current bool) string {
 	if line == nil || !line.headingTail {
 		return ""
 	}
-	return line.renderHeadingEdge(width)
+	return line.renderHeadingEdge(width, current)
+}
+
+func (m *AppModel) markdownHeadingCursorAt(line int, before bool) bool {
+	tab := m.tab()
+	return m.sourceCursorVisible() && tab.cursorLine == line && (tab.cursorSide == "old") == before
+}
+
+func (m *AppModel) markdownHeadingTail(line int, before bool, width int) string {
+	return m.tab().markdownParsedLine(line, before).headingTailRow(width, m.markdownHeadingCursorAt(line, before))
 }
 
 func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContentLayout, width int) string {
@@ -102,10 +120,12 @@ func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContent
 	}
 	rows := strings.Split(content, "\n")
 	for _, span := range layout.textSpans {
-		line := tab.markdownParsedLine(span.ref.line, span.ref.side == "old")
+		before := span.ref.side == "old"
+		line := tab.markdownParsedLine(span.ref.line, before)
 		if line == nil || line.headingLevel == 0 && line.headingEdge == nil {
 			continue
 		}
+		current := line.headingEdge != nil && m.markdownHeadingCursorAt(span.ref.line-1, before)
 		i := span.row
 		row := rows[i]
 		rowWidth := ansi.StringWidth(row)
@@ -113,15 +133,15 @@ func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContent
 			leftWidth := layout.columns[i].split
 			rightStart := leftWidth + 3
 			if span.column == 0 {
-				rows[i] = line.headingRow(ansi.Cut(row, 0, leftWidth), leftWidth, layout.gutter) +
+				rows[i] = line.headingRow(ansi.Cut(row, 0, leftWidth), leftWidth, layout.gutter, current) +
 					ansi.Cut(row, leftWidth, rowWidth)
 			} else {
 				rows[i] = ansi.Cut(row, 0, rightStart) +
-					line.headingRow(ansi.Cut(row, rightStart, width), width-rightStart, layout.gutter) +
+					line.headingRow(ansi.Cut(row, rightStart, width), width-rightStart, layout.gutter, current) +
 					ansi.Cut(row, width, rowWidth)
 			}
 		} else {
-			rows[i] = line.headingRow(ansi.Cut(row, 0, width), width, layout.gutter) +
+			rows[i] = line.headingRow(ansi.Cut(row, 0, width), width, layout.gutter, current) +
 				ansi.Cut(row, width, rowWidth)
 		}
 	}

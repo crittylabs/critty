@@ -753,7 +753,7 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 			cells[i].plain, cells[i].width = plain, m.sourceGutterWidth()+plainWidth
 		}
 	}
-	if tail := t.markdownParsedLine(sourceLine, oldSide).headingTailRow(width - m.sourceGutterWidth()); tail != "" {
+	if tail := m.markdownHeadingTail(sourceLine, oldSide, width-m.sourceGutterWidth()); tail != "" {
 		cells = append(cells, diffCellRow{text: strings.Repeat(" ", m.sourceGutterWidth()) + tail, decoration: true})
 	}
 	return cells, target

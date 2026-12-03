@@ -348,7 +348,7 @@ func TestMarkdownHeadingEdgeAlignsWithQuotedMarker(t *testing.T) {
 	if edge == nil {
 		t.Fatal("the blank line after the heading has no lower edge")
 	}
-	_, styles := renderedCells(edge.renderHeadingEdge(8))
+	_, styles := renderedCells(edge.renderHeadingEdge(8, false))
 	if len(styles) != 8 {
 		t.Fatalf("edge has %d cells, want 8", len(styles))
 	}
@@ -359,6 +359,52 @@ func TestMarkdownHeadingEdgeAlignsWithQuotedMarker(t *testing.T) {
 		}
 		if !sameColor(style.Fg, want) {
 			t.Errorf("edge column %d has color %v, want %v", column, style.Fg, want)
+		}
+	}
+}
+
+func TestMarkdownHeadingCursorCoversLowerEdge(t *testing.T) {
+	app := outlineTestApp(t, "# First\n\n## Second\nParagraph.\n")
+	app.focused = contentPane
+	for _, test := range []struct {
+		line, level int
+		synthetic   bool
+	}{
+		{1, 1, false}, {3, 2, true},
+	} {
+		app.tab().cursorLine = test.line
+		app.rebuildContent()
+		layout := app.contentLayout
+		rows := strings.Split(app.contentViewport.GetContent(), "\n")
+		for _, line := range []int{1, 3} {
+			row := rows[layout.lineRanges[line].start+1]
+			body := ansi.Cut(row, layout.gutter, app.contentViewport.Width())
+			_, styles := renderedCells(body)
+			if len(styles) != app.contentViewport.Width()-layout.gutter {
+				t.Fatalf("line %d: lower edge has %d cells", line, len(styles))
+			}
+			if line != test.line {
+				if sameColor(styles[0].Fg, buttonBackground) || sameColor(styles[0].Bg, buttonBackground) {
+					t.Errorf("cursor on line %d also highlighted the edge below line %d", test.line, line)
+				}
+				continue
+			}
+			clear := terminalBackground
+			if test.synthetic {
+				clear = buttonBackground
+			}
+			for column, style := range styles {
+				filled := buttonBackground
+				if column < test.level {
+					filled = headingMarkerColor(test.level)
+				}
+				// Both cases use inverse lower blocks to paint the top 6/8.
+				if !sameColor(style.Bg, filled) || !sameColor(style.Fg, clear) {
+					t.Errorf("line %d column %d: edge colors %v/%v, want cursor/background %v/%v",
+						line, column, style.Bg, style.Fg, filled, clear)
+					break
+				}
+			}
 		}
 	}
 }

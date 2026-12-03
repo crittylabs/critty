@@ -6,7 +6,7 @@
 
 - See your scroll position on the right border of Help, file and commit panes, sidebar sections, and other scrollable views.  The indicator appears when the content extends beyond the visible area.
 - Binary diffs show the full size of each version, using compact labels such as `+9.8KB -2.0KB`.
-- Formatted Markdown shows heading levels with block markers and full-width tinted bands.  Setext underlines match the displayed title's width and color.
+- Formatted Markdown shows heading levels with block markers and full-width tinted bands.  The current-line highlight follows an ATX heading's band onto the row below.  Setext underlines match the displayed title's width and color.
 
 ### Fixed
 
