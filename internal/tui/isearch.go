@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -104,7 +105,7 @@ const (
 type isearchMouseAction int
 
 const (
-	isearchStart isearchMouseAction = iota
+	isearchStart isearchMouseAction = iota + 1
 	isearchPrevious
 	isearchNext
 	isearchKeep
@@ -133,7 +134,15 @@ func (m AppModel) searchHint() string {
 	return footerKeyStyle.Render("/") + " " + footerDescStyle.Render("search")
 }
 
+func (m AppModel) isearchWidth() int {
+	if m.isearch.target == searchHelp {
+		return m.modalInnerWidth()
+	}
+	return m.width
+}
+
 func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
+	widthLimit := m.isearchWidth()
 	var b strings.Builder
 	var regions []isearchMouseRegion
 	x, y := 0, top
@@ -162,16 +171,16 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 		controls = append([]isearchControl{{"Copy", "M-w", isearchCopy}}, controls...)
 	}
 	for _, spec := range controls {
-		if m.isearch.commitLog && spec.action == isearchFiles {
+		if m.isearch.target != searchFiles && spec.action == isearchFiles {
 			continue
 		}
 		hint := spec.hint
-		if m.width < 60 {
+		if widthLimit < 60 {
 			hint = ""
 		}
 		button := renderBarButton(spec.label, hint)
 		width := lipgloss.Width(button)
-		if x > 0 && x+1+width > m.width {
+		if x > 0 && x+1+width > widthLimit {
 			b.WriteByte('\n')
 			x, y = 0, y+1
 		}
@@ -212,45 +221,49 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		if !region.rect.contains(mouse) {
 			continue
 		}
-		var cmd tea.Cmd
-		if m.isearch.editing && region.action != isearchInput && region.action != isearchCopy {
-			m.finishISearchEdit(false)
-			if region.action == isearchEdit {
-				return true, nil
-			}
-		}
-		switch region.action {
-		case isearchStart:
-			if !m.isearch.active {
-				m.startISearch(true)
-			}
-		case isearchInput:
-			if m.isearch.editing {
-				left, width := m.isearchEditColumns()
-				m.isearchInput.click(mouse.X-left, width)
-			}
-		case isearchCopy:
-			cmd = m.copyLineEditorSelection(&m.isearchInput)
-		case isearchEdit:
-			cmd = m.startISearchEdit()
-		case isearchPrevious:
-			m.isearchRepeat(false)
-		case isearchNext:
-			m.isearchRepeat(true)
-		case isearchKeep:
-			cmd = m.exitISearch(false)
-		case isearchCancel:
-			cmd = m.exitISearch(true)
-		case isearchCaseFold:
-			m.isearch.prefix = false
-			m.toggleISearch("i")
-		case isearchFiles:
-			m.isearch.prefix = false
-			m.toggleISearch("m")
-		}
-		return true, cmd
+		return true, m.applyISearchMouse(region.action, mouse.X)
 	}
 	return false, nil
+}
+
+func (m *AppModel) applyISearchMouse(action isearchMouseAction, x int) tea.Cmd {
+	var cmd tea.Cmd
+	if m.isearch.editing && action != isearchInput && action != isearchCopy {
+		m.finishISearchEdit(false)
+		if action == isearchEdit {
+			return nil
+		}
+	}
+	switch action {
+	case isearchStart:
+		if !m.isearch.active {
+			m.startISearch(true)
+		}
+	case isearchInput:
+		if m.isearch.editing {
+			left, width := m.isearchEditColumns()
+			m.isearchInput.click(x-left, width)
+		}
+	case isearchCopy:
+		cmd = m.copyLineEditorSelection(&m.isearchInput)
+	case isearchEdit:
+		cmd = m.startISearchEdit()
+	case isearchPrevious:
+		m.isearchRepeat(false)
+	case isearchNext:
+		m.isearchRepeat(true)
+	case isearchKeep:
+		cmd = m.exitISearch(false)
+	case isearchCancel:
+		cmd = m.exitISearch(true)
+	case isearchCaseFold:
+		m.isearch.prefix = false
+		m.toggleISearch("i")
+	case isearchFiles:
+		m.isearch.prefix = false
+		m.toggleISearch("m")
+	}
+	return cmd
 }
 
 // isearchOptions persist from one search to the next during a run.
@@ -274,29 +287,38 @@ func parseISearchMode(name string) isearchMode {
 	return isearchRegexp
 }
 
+type isearchTarget int
+
+const (
+	searchFiles isearchTarget = iota
+	searchCommitLog
+	searchHelp
+)
+
 // isearchState holds an incremental search modeled on Emacs isearch: each
 // edit searches again from the origin, and ctrl+s/ctrl+r step from the
 // current match.
 type isearchState struct {
 	isearchOptions
-	active    bool
-	commitLog bool
-	forward   bool
-	prefix    bool // M-s was pressed and awaits a toggle key
-	query     string
-	history   []string      // queries before each typed or captured unit
-	ring      int           // 1-based position from the newest recalled history entry, or 0
-	editing   bool          // the query is being edited in a line editor
-	re        *searchRegexp // nil while the query is empty or invalid
-	invalid   bool
-	failing   bool
-	wrapped   bool
-	found     bool
-	match     isearchMatch
-	count     int // matches in the searched tabs
-	position  int // 1-based position of the current match, or 0
-	files     int // tabs with matches
-	file      int // 1-based position of the current match's tab among them
+	active   bool
+	target   isearchTarget
+	help     *helpLayout
+	forward  bool
+	prefix   bool // M-s was pressed and awaits a toggle key
+	query    string
+	history  []string      // queries before each typed or captured unit
+	ring     int           // 1-based position from the newest recalled history entry, or 0
+	editing  bool          // the query is being edited in a line editor
+	re       *searchRegexp // nil while the query is empty or invalid
+	invalid  bool
+	failing  bool
+	wrapped  bool
+	found    bool
+	match    isearchMatch
+	count    int // matches in the searched tabs
+	position int // 1-based position of the current match, or 0
+	files    int // tabs with matches
+	file     int // 1-based position of the current match's tab among them
 
 	originTab          int
 	origin             lineRef
@@ -398,7 +420,7 @@ func (s isearchState) findMatches(text string) [][]int {
 // cannot leave its file, so selecting confines the search to the origin.
 func (m *AppModel) isearchAllFiles() bool {
 	s := &m.isearch
-	return !s.commitLog && s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
+	return s.target == searchFiles && s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
 }
 
 // isearchMatches lists every match in display order: in the origin tab, or
@@ -408,7 +430,10 @@ func (m *AppModel) isearchMatches() []isearchMatch {
 	if m.isearch.re == nil {
 		return nil
 	}
-	if m.isearch.commitLog {
+	if m.isearch.target == searchHelp {
+		return m.isearch.helpMatches()
+	}
+	if m.isearch.target == searchCommitLog {
 		var matches []isearchMatch
 		for i, span := range m.comparison.log.layout.textSpans {
 			for ordinal, loc := range m.isearch.findMatches(span.text) {
@@ -467,16 +492,18 @@ func isearchLineText(t *FileTab) func(lineRef) string {
 }
 
 func (a isearchMatch) before(b isearchMatch) bool {
-	if a.tab != b.tab {
-		return a.tab < b.tab
-	}
-	return a.index < b.index || a.index == b.index && a.start < b.start
+	return a.compare(b) < 0
+}
+
+func (a isearchMatch) compare(b isearchMatch) int {
+	return cmp.Or(cmp.Compare(a.tab, b.tab), cmp.Compare(a.index, b.index),
+		cmp.Compare(a.ref.line, b.ref.line), cmp.Compare(a.start, b.start))
 }
 
 // originIndex returns the visual position of the search origin in its tab,
 // or -1 before the first line.
 func (m *AppModel) originIndex() int {
-	if m.isearch.commitLog {
+	if m.isearch.target != searchFiles {
 		return m.isearch.origin.line - 1
 	}
 	for i, ref := range m.visualLines(&m.tabs[m.isearch.originTab]) {
@@ -489,8 +516,22 @@ func (m *AppModel) originIndex() int {
 
 // startISearch enters search mode at the content cursor.
 func (m *AppModel) startISearch(forward bool) {
+	if m.modal == helpModal {
+		help := m.layoutHelp(m.modalInnerWidth(), true)
+		lines := help.rows
+		page := m.helpPageSize(m.modalInnerWidth(), m.height, len(lines))
+		offset := max(0, min(m.helpOffset, len(lines)-page))
+		row := offset + 1
+		if !forward {
+			row = min(len(lines), offset+page)
+		}
+		m.helpOffset = offset
+		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchHelp, forward: forward,
+			originTab: -1, origin: lineRef{line: row}, originOffset: offset, help: help}
+		return
+	}
 	if m.focused == commitPane && m.comparison.active() {
-		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, commitLog: true, forward: forward, originTab: -1, origin: lineRef{line: m.comparison.cursor + 1}, originOffset: m.comparison.offset}
+		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchCommitLog, forward: forward, originTab: -1, origin: lineRef{line: m.comparison.cursor + 1}, originOffset: m.comparison.offset}
 		m.recalculateLayout()
 		return
 	}
@@ -583,12 +624,24 @@ func (m *AppModel) isearchRingStep(older bool) (searchhistory.Entry, bool) {
 	return m.searchRing[n-s.ring], true
 }
 
+func (m *AppModel) refreshISearchLayout() {
+	if m.isearch.target != searchHelp {
+		m.recalculateLayout()
+	}
+}
+
+func (m *AppModel) refreshISearchContent() {
+	if m.isearch.target != searchHelp {
+		m.rebuildContent()
+	}
+}
+
 // startISearchEdit opens the query in a line editor, as Emacs does for
 // `M-e`, so the user can move within it instead of deleting back to a point.
 func (m *AppModel) startISearchEdit() tea.Cmd {
 	m.isearchInput = newLineEditor(m.isearch.query, 0)
 	m.isearch.editing, m.isearch.prefix = true, false
-	m.recalculateLayout()
+	m.refreshISearchLayout()
 	return m.isearchInput.Focus()
 }
 
@@ -610,13 +663,13 @@ func (m *AppModel) handleISearchEditKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			s.editing = false
 			m.isearchInput.Blur()
 		}
-		m.recalculateLayout()
-		m.rebuildContent()
+		m.refreshISearchLayout()
+		m.refreshISearchContent()
 	case "alt+p", "alt+n":
 		if entry, ok := m.isearchRingStep(msg.String() == "alt+p"); ok {
 			s.mode, s.caseFold = parseISearchMode(entry.Mode), entry.CaseFold
 			m.isearchInput.replace(entry.Query)
-			m.recalculateLayout()
+			m.refreshISearchLayout()
 		}
 	default:
 		return true, m.editLineEditor(&m.isearchInput, msg)
@@ -632,7 +685,7 @@ func (m *AppModel) finishISearchEdit(repeat bool) {
 	s.editing = false
 	m.isearchInput.Blur()
 	text := m.isearchInput.Value()
-	m.recalculateLayout()
+	m.refreshISearchLayout()
 	switch {
 	case text != s.query:
 		s.history = append(s.history, s.query)
@@ -641,16 +694,17 @@ func (m *AppModel) finishISearchEdit(repeat bool) {
 	case repeat:
 		m.isearchRepeat(s.forward)
 	default:
-		m.rebuildContent()
+		m.refreshISearchContent()
 	}
 }
 
 // isearchEditLayout returns the rendered prefix and the width left for the
 // edited query.
 func (m AppModel) isearchEditLayout(label string) (prefix string, available int) {
-	inputWidth := min(ansi.StringWidth(m.isearchInput.Value()), max(2, m.width/2))
-	prefix = ansi.Truncate(label, max(0, m.width-inputWidth-1), "…")
-	return prefix, max(0, m.width-ansi.StringWidth(prefix)-1)
+	widthLimit := m.isearchWidth()
+	inputWidth := min(ansi.StringWidth(m.isearchInput.Value()), max(2, widthLimit/2))
+	prefix = ansi.Truncate(label, max(0, widthLimit-inputWidth-1), "…")
+	return prefix, max(0, widthLimit-ansi.StringWidth(prefix)-1)
 }
 
 // isearchEditColumns returns the footer column where the edited query
@@ -663,7 +717,7 @@ func (m AppModel) isearchEditColumns() (left, width int) {
 func (m *AppModel) applyISearchEntry(entry searchhistory.Entry) {
 	s := &m.isearch
 	s.query, s.mode, s.caseFold = entry.Query, parseISearchMode(entry.Mode), entry.CaseFold
-	m.recalculateLayout()
+	m.refreshISearchLayout()
 	m.isearchFromOrigin()
 }
 
@@ -708,14 +762,14 @@ func (m *AppModel) toggleISearch(key string) {
 	case "r":
 		s.mode = toggledMode(s.mode, isearchRegexp)
 	case "m":
-		if s.commitLog {
+		if s.target != searchFiles {
 			return
 		}
 		s.allFiles = !s.allFiles
 	default:
 		return
 	}
-	m.recalculateLayout()
+	m.refreshISearchLayout()
 	m.isearchFromOrigin()
 }
 
@@ -766,9 +820,12 @@ func (m *AppModel) isearchCapture(word bool) {
 		return
 	}
 	var line string
-	if s.commitLog {
+	switch s.target {
+	case searchHelp:
+		line = s.help.entries[s.match.ref.line-1].text
+	case searchCommitLog:
 		line = m.comparison.log.layout.textSpans[s.match.index].text
-	} else {
+	default:
 		line = isearchLineText(&m.tabs[s.match.tab])(s.match.ref)
 	}
 	rest := line[s.match.end:]
@@ -796,7 +853,7 @@ func (m *AppModel) isearchCapture(word bool) {
 	}
 	s.re, s.invalid, s.failing = re, false, false
 	for _, match := range m.isearchMatches() {
-		if match.tab == s.match.tab && match.index == s.match.index && match.start == s.match.start {
+		if match.tab == s.match.tab && match.ref == s.match.ref && match.start == s.match.start {
 			m.isearchLand(match, true)
 			return
 		}
@@ -842,7 +899,7 @@ func (m *AppModel) isearchFromOrigin() {
 	re, err := s.compile(s.query)
 	if err != nil {
 		s.invalid = true
-		m.rebuildContent()
+		m.refreshISearchContent()
 		return
 	}
 	s.re = re
@@ -922,7 +979,7 @@ func (m *AppModel) isearchRepeat(forward bool) {
 	if !ok {
 		s.failing = true
 		m.countISearch()
-		m.rebuildContent()
+		m.refreshISearchContent()
 		return
 	}
 	s.wrapped = s.wrapped || wrap
@@ -938,7 +995,13 @@ func (m *AppModel) isearchLand(match isearchMatch, ok bool) {
 		s.match = match
 	}
 	m.countISearch()
-	if s.commitLog {
+	if s.target == searchHelp {
+		if ok {
+			m.revealHelpMatch()
+		}
+		return
+	}
+	if s.target == searchCommitLog {
 		if ok {
 			m.moveCommitCursor(match.index - m.comparison.cursor)
 		}
@@ -950,7 +1013,7 @@ func (m *AppModel) isearchLand(match isearchMatch, ok bool) {
 			m.restoreISearchOrigin()
 			return
 		}
-		m.rebuildContent()
+		m.refreshISearchContent()
 		return
 	}
 	changed := m.activateTab(match.tab)
@@ -989,7 +1052,11 @@ func (m *AppModel) countISearch() {
 
 func (m *AppModel) restoreISearchOrigin() {
 	s := &m.isearch
-	if s.commitLog {
+	if s.target == searchHelp {
+		m.helpOffset = s.originOffset
+		return
+	}
+	if s.target == searchCommitLog {
 		m.comparison.offset = s.originOffset
 		m.comparison.cursor = s.origin.line - 1
 		m.moveCommitCursor(0)
@@ -1016,13 +1083,27 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 		cmd = m.recordISearch()
 	}
 	s.active, s.re = false, nil
+	if s.target == searchHelp {
+		row, n := s.match.index, len(s.help.rows)
+		keep := s.found && !cancel
+		if cancel {
+			m.helpOffset = s.originOffset
+		}
+		*s = isearchState{isearchOptions: s.isearchOptions}
+		page := m.helpPageSize(m.modalInnerWidth(), m.height, n)
+		if keep {
+			m.helpOffset = max(row-page+1, min(row, m.helpOffset))
+		}
+		m.helpOffset = max(0, min(m.helpOffset, n-page))
+		return cmd
+	}
 	m.recalculateLayout()
 	if cancel {
 		m.restoreISearchOrigin()
 		return cmd
 	}
 	m.rebuildContent()
-	if !s.commitLog {
+	if s.target == searchFiles {
 		m.scrollToCursor()
 	}
 	return cmd
@@ -1032,7 +1113,7 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 // rendered line, or nil when no search is highlighting.
 func (m *AppModel) isearchDecorator(ref lineRef) func(string) (string, bool) {
 	s := &m.isearch
-	if !s.active || s.re == nil || s.commitLog {
+	if !s.active || s.re == nil || s.target != searchFiles {
 		return nil
 	}
 	if decorate := m.markdownISearchDecorator(ref); decorate != nil {
@@ -1196,7 +1277,8 @@ func (m AppModel) isearchPromptLabel() string {
 }
 
 func (m AppModel) isearchPrompt() (string, int) {
-	if m.width <= 0 {
+	widthLimit := m.isearchWidth()
+	if widthLimit <= 0 {
 		return "", 0
 	}
 	s := m.isearch
@@ -1219,13 +1301,17 @@ func (m AppModel) isearchPrompt() (string, int) {
 		status = fmt.Sprintf(" (%d/%d)", s.position, s.count)
 	}
 	if s.prefix {
-		status += " [M-s: i/c case-fold/smart-case, w word, r regexp, m multi-file]"
+		status += " [M-s: i/c case-fold/smart-case, w word, r regexp"
+		if s.target == searchFiles {
+			status += ", m multi-file"
+		}
+		status += "]"
 	}
 	// Keep the input end visible and reserve a cell for the real terminal cursor.
 	queryWidth := ansi.StringWidth(s.query)
-	inputWidth := min(queryWidth, max(2, m.width/2))
-	prefix := ansi.Truncate(rendered, max(0, m.width-inputWidth-1), "…")
-	available := max(0, m.width-ansi.StringWidth(prefix)-1)
+	inputWidth := min(queryWidth, max(2, widthLimit/2))
+	prefix := ansi.Truncate(rendered, max(0, widthLimit-inputWidth-1), "…")
+	available := max(0, widthLimit-ansi.StringWidth(prefix)-1)
 	query := s.query
 	for queryWidth > available && query != "" {
 		cluster, width := ansi.FirstGraphemeCluster(query, ansi.GraphemeWidth)
@@ -1233,6 +1319,6 @@ func (m AppModel) isearchPrompt() (string, int) {
 		queryWidth -= width
 	}
 	x := ansi.StringWidth(prefix + query)
-	status = ansi.Truncate(footerStyle.Render(status), max(0, m.width-x-1), "…")
+	status = ansi.Truncate(footerStyle.Render(status), max(0, widthLimit-x-1), "…")
 	return prefix + query + " " + status, x
 }

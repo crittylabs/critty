@@ -226,7 +226,7 @@ func (m AppModel) commitPanel() string {
 		row := ""
 		if start+i < len(rows) {
 			row = rows[start+i]
-			if m.isearch.active && m.isearch.commitLog && m.isearch.re != nil {
+			if m.isearch.active && m.isearch.target == searchCommitLog && m.isearch.re != nil {
 				span := c.log.layout.textSpans[start+i]
 				locs := m.isearch.findMatches(span.text)
 				prefix := len(ansi.Strip(ansi.Cut(row, 0, span.left)))

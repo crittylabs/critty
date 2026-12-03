@@ -1078,6 +1078,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.WindowSizeMsg:
+		oldWidth := m.width
 		attention := m.captureDiffAttention()
 		m.width = msg.Width
 		m.height = msg.Height
@@ -1089,15 +1090,22 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.restoreDiffAttention(attention)
 			m.focusStartupLocation()
 			m.focusNewReply()
-			if m.isearch.active && m.isearch.found && !m.isearch.commitLog {
+			if m.isearch.active && m.isearch.found && m.isearch.target == searchFiles {
 				m.revealTableMatch()
 			}
 		}
 		if m.comparison.active() {
 			m.clearCommitSelection()
 			m.moveCommitCursor(0)
-			if m.isearch.active && m.isearch.commitLog {
+			if m.isearch.active && m.isearch.target == searchCommitLog {
 				m.isearchFromOrigin()
+			}
+		}
+		if m.isearch.target == searchHelp {
+			if m.width != oldWidth {
+				m.resizeHelpSearch()
+			} else if m.isearch.found {
+				m.revealHelpMatch()
 			}
 		}
 		return m, nil
@@ -1222,7 +1230,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.handleKeyPress(msg)
 	case tea.PasteMsg:
-		if m.isearch.active && m.modal == noModal {
+		if m.isearch.active && (m.modal == noModal || m.modal == helpModal) {
 			m.killRing.interrupt()
 			if m.isearch.editing {
 				m.isearchInput.paste(msg.Content)
@@ -1307,10 +1315,20 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	m.setFileTreeHover("")
 	if m.modal == helpModal {
+		if m.isearch.active {
+			handled, cmd := m.handleISearchKey(msg)
+			if handled {
+				return m, cmd
+			}
+			model, next := m.handleKeyPress(msg)
+			return model, tea.Batch(cmd, next)
+		}
 		if key.Matches(msg, keys.Help) || key.Matches(msg, keys.Cancel) {
 			m.modal = noModal
 		} else {
 			switch msg.String() {
+			case "/", "ctrl+s", "?", "ctrl+r":
+				m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
 			case "up", "k":
 				m.scrollHelp(-1)
 			case "down", "j":
@@ -1322,7 +1340,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			case "home", "g":
 				m.helpOffset = 0
 			case "end", "G":
-				m.scrollHelp(len(strings.Split(m.renderHelp(m.modalInnerWidth()), "\n")))
+				m.scrollHelp(len(m.helpRows()))
 			}
 		}
 		return m, nil
@@ -1346,7 +1364,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleFinishFormsKey(msg)
 	}
 
-	if m.isearch.active && m.isearch.commitLog {
+	if m.isearch.active && m.isearch.target == searchCommitLog {
 		handled, cmd := m.handleISearchKey(msg)
 		if handled {
 			return m, cmd
@@ -3667,11 +3685,14 @@ func (m AppModel) renderView() tea.View {
 
 func (m AppModel) placeModalCursor(v *tea.View, regions []modalMouseRegion) {
 	for _, region := range regions {
-		if !region.action.textarea && !region.action.lineInput {
+		if !region.action.textarea && !region.action.lineInput && region.action.search != isearchInput {
 			continue
 		}
 		c := m.editorCursor()
 		switch m.modal {
+		case helpModal:
+			_, x := m.isearchPrompt()
+			c = tea.NewCursor(x, 0)
 		case gotoLineModal:
 			c = lineEditorCursor(m.lineInput, gotoLinePrompt, region.rect)
 		case fileSelectModal:
@@ -3937,6 +3958,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 		}
 	}
+	if m.modal == helpModal {
+		return m.handleHelpClick(mouse)
+	}
 	if len(m.tabs) == 0 {
 		return m.handleEmptyReviewClick(msg)
 	}
@@ -3990,15 +4014,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal == referenceMenuModal {
 		return m.handleReferenceMenuMouse(mouse)
 	}
-	if m.modal == helpModal {
-		for _, region := range m.modalMouseRegions() {
-			if region.action.scrollable && region.rect.contains(mouse) {
-				m.scrollHelp(region.action.scrollOffset)
-				break
-			}
-		}
-		return m, nil
-	}
+
 	if m.modal == finishResolveModal || m.modal == finishAbortModal {
 		return m.handleFinishConfirmationMouse(mouse)
 	}
@@ -5000,6 +5016,15 @@ func (m *AppModel) footerHelpRect() (mouseRect, bool) {
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	m.checkboxFollowup = nil
+	if m.modal == helpModal {
+		switch msg.Mouse().Button {
+		case tea.MouseWheelUp:
+			m.scrollHelp(-3)
+		case tea.MouseWheelDown:
+			m.scrollHelp(3)
+		}
+		return m, nil
+	}
 	if m.scrollCommitControl(msg.Mouse()) {
 		return m, nil
 	}
@@ -5013,15 +5038,7 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 		m.handleLightboxWheel(msg.Mouse())
 		return m, nil
 	}
-	if m.modal == helpModal {
-		switch msg.Mouse().Button {
-		case tea.MouseWheelUp:
-			m.scrollHelp(-3)
-		case tea.MouseWheelDown:
-			m.scrollHelp(3)
-		}
-		return m, nil
-	}
+
 	if m.modal == referenceMenuModal {
 		switch msg.Mouse().Button {
 		case tea.MouseWheelUp:
@@ -5182,7 +5199,7 @@ func (m AppModel) renderFooter() string {
 	if m.editorMark && m.isTextModal() && m.modalTextarea.Focused() && !m.modalTextarea.HasSelection() {
 		return footerStyle.Render(ansi.Truncate("Mark set · move to select · C-SPC/ESC to finish", m.width, "")) + strings.Repeat("\n", strings.Count(hints, "\n"))
 	}
-	if m.modal != noModal && m.modalSelectedText() != "" {
+	if m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "" {
 		footer := ansi.Truncate(m.copyTextButton()+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
 		return footer + strings.Repeat("\n", strings.Count(hints, "\n"))
 	}
@@ -5213,7 +5230,7 @@ func (m AppModel) renderFooterHints() string {
 		}
 		return ansi.Truncate(buttons+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
 	}
-	if m.isearch.active {
+	if m.isearch.active && m.modal == noModal {
 		controls, _ := m.isearchControls(0)
 		return m.renderISearchPrompt() + "\n" + controls
 	}
@@ -5435,36 +5452,8 @@ type helpItem struct {
 	desc string
 }
 
-func renderHelpGroup(title string, items []helpItem, width int) string {
-	if width < 6 {
-		width = 6
-	}
-	keyWidth := 0
-	for _, item := range items {
-		if w := lipgloss.Width(keyHintNames.Replace(item.keys)); w > keyWidth {
-			keyWidth = w
-		}
-	}
-	keyWidth++
-	if keyWidth > width-5 {
-		keyWidth = width - 5
-	}
-
-	var b strings.Builder
-	b.WriteString(helpHeadingStyle.Render(title))
-	b.WriteString("\n")
-	for i, item := range items {
-		key := helpKeyStyle.Width(keyWidth).Render(keyHintNames.Replace(item.keys))
-		b.WriteString(key + helpDescriptionStyle.Render(item.desc))
-		if i < len(items)-1 {
-			b.WriteString("\n")
-		}
-	}
-	return lipgloss.NewStyle().Width(width).Render(b.String())
-}
-
-func (m AppModel) renderHelp(innerWidth int) string {
-	storyHelp := ""
+func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
+	var storyHelp, filesHelp helpGroup
 	if m.story.document != nil {
 		items := []helpItem{
 			{keys: "s/t · click Story", desc: "focus the sidebar / switch views"},
@@ -5475,7 +5464,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		if !m.readOnly {
 			items = append(items, helpItem{keys: "c / click + · f", desc: "comment on a Story line / the whole walkthrough"})
 		}
-		storyHelp = "\n\n" + renderHelpGroup("Story", items, innerWidth)
+		storyHelp = helpGroup{"Story", items, innerWidth}
 	}
 	if m.readOnly {
 		items := []helpItem{
@@ -5489,7 +5478,7 @@ func (m AppModel) renderHelp(innerWidth int) string {
 			{keys: "tab/shift+tab · 1-9", desc: "switch file"},
 			{keys: "o/M-o · click", desc: "follow a link or open an image; local files stay in the viewer"},
 			{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f also work outside caret browsing"},
-			{keys: "/ ? · C-s/C-r", desc: "search forward / backward"},
+			{keys: "/ ? · C-s/C-r", desc: "search forward / backward in the file or Help"},
 			{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; arrows or h/j/k/l move the cursor, M-b/f move by word"},
 			{keys: "v/C-SPC/C-@ · M-h · esc", desc: "select characters or lines / select paragraph or block / cancel"},
 			{keys: "M-w/Y", desc: "copy selected text, current line, or selected lines"},
@@ -5520,10 +5509,10 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		if len(m.comparison.commits) > 0 {
 			items = append(items, helpItem{keys: "C · Space · C-s", desc: "open commit list / edit range / save"})
 		}
-		return renderHelpGroup("View (read-only)", items, innerWidth) + storyHelp + renderHostHelp(reviewHost(), innerWidth)
+		return [][]helpGroup{{{"View (read-only)", items, innerWidth}}, {storyHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
 	}
 	columnWidth := (innerWidth - 4) / 3
-	general := renderHelpGroup("General", []helpItem{
+	general := helpGroup{"General", []helpItem{
 		{keys: "enter", desc: "comment/open"},
 		{keys: "f", desc: "file comment"},
 		{keys: "F", desc: "answer list"},
@@ -5545,9 +5534,9 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "SPC/BS·M-o·RET·esc", desc: "zoom·next·open·close"},
 		{keys: "d", desc: "delete comment"},
 		{keys: "q/C-c", desc: "submit review"},
-	}, columnWidth)
+	}, columnWidth}
 
-	navigation := renderHelpGroup("Navigation", []helpItem{
+	navigation := helpGroup{"Navigation", []helpItem{
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; M-b/f move by word"},
 		{keys: "v/C-SPC (caret)", desc: "start/finish text selection"},
 		{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f in line mode"},
@@ -5564,9 +5553,9 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "tab/shift+tab", desc: "⇵ file"},
 		{keys: "alt+{/alt+}", desc: "⇅ file"},
 		{keys: "1-9", desc: "file tab"},
-	}, columnWidth)
-	codeReview := renderHelpGroup("Code review / search", []helpItem{
-		{keys: "/ ?", desc: "search text"},
+	}, columnWidth}
+	codeReview := helpGroup{"Code review / search", []helpItem{
+		{keys: "/ ? · C-s/C-r", desc: "search text or Help"},
 		{keys: "M-e/g", desc: "editor/line"},
 		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
 		{keys: "@", desc: "copy file/line reference or comment ID"},
@@ -5584,18 +5573,16 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
 		{keys: "↑/↓", desc: "⇅ choose file"},
 		{keys: "enter/esc", desc: "open/cancel"},
-	}, columnWidth)
+	}, columnWidth}
 
-	columns := lipgloss.JoinHorizontal(lipgloss.Top, general, "  ", navigation, "  ", codeReview)
-	filesHelp := ""
 	if m.session != nil && m.sidebarView == filesView {
-		filesHelp = "\n\n" + renderHelpGroup("Files", []helpItem{
+		filesHelp = helpGroup{"Files", []helpItem{
 			{keys: "Space / click ☐ or ☑", desc: "toggle Viewed in Files without switching tabs"},
 			{keys: "↓ at end · Enter", desc: "focus / toggle Viewed and advance when checked"},
 			{keys: "n/N · [/] · {/}", desc: "review navigation with Files focused"},
-		}, innerWidth)
+		}, innerWidth}
 	}
-	contexts := renderHelpGroup("Selection and dialogs", []helpItem{
+	contexts := helpGroup{"Selection and dialogs", []helpItem{
 		{keys: "enter (comment)", desc: "unfold a folded thread; otherwise open its comment window"},
 		{keys: "←/→,h/l (comment)", desc: "fold/unfold first; otherwise scroll the table or switch diff sides with arrow keys"},
 		{keys: "drag text · RET · M-w/Y · esc", desc: "select text · comment on quote · copy · cancel"},
@@ -5626,9 +5613,9 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "space (form checkbox)", desc: "unchecked: check and edit input; checked: uncheck, keep input draft"},
 		{keys: "r/esc (forms)", desc: "review/cancel"},
 		{keys: "tab · enter (dialog counters)", desc: "focus count · jump to first pending/completed item"},
-	}, innerWidth)
+	}, innerWidth}
 
-	search := renderHelpGroup("Incremental search", []helpItem{
+	search := helpGroup{"Incremental search", []helpItem{
 		{keys: "C-s / C-r", desc: "⇵ match; repeat to wrap"},
 		{keys: "enter / esc,C-g/c", desc: "keep match / cancel and return"},
 		{keys: "backspace / C-y", desc: "undo input piece / paste kill ring"},
@@ -5637,12 +5624,11 @@ func (m AppModel) renderHelp(innerWidth int) string {
 		{keys: "M-p / M-n", desc: "older / newer query from project search history"},
 		{keys: "M-e", desc: "edit the query (line editing, kill ring); enter/C-s/C-r resume, esc keeps the previous query; drag to select, M-w copies"},
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste text into the query; C-v/M-v read the clipboard while editing"},
-	}, innerWidth)
-	help := columns + "\n\n" + search + "\n\n" + contexts
-	return help + storyHelp + filesHelp + renderHostHelp(reviewHost(), innerWidth)
+	}, innerWidth}
+	return [][]helpGroup{{general, navigation, codeReview}, {search}, {contexts}, {storyHelp}, {filesHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
 }
 
-func renderHostHelp(host string, width int) string {
+func hostHelpGroup(host string, width int) helpGroup {
 	var title string
 	var items []helpItem
 	switch host {
@@ -5700,13 +5686,64 @@ func renderHostHelp(host string, width int) string {
 			{keys: "cmd+shift+[ / ]", desc: "⇅ tab in pane"},
 		}
 	default:
-		return ""
+		return helpGroup{}
 	}
-	return "\n\n" + renderHelpGroup(title, items, width)
+	return helpGroup{title, items, width}
+}
+
+func (m AppModel) helpRows() []string {
+	if m.isearch.target == searchHelp {
+		return m.isearch.help.rows
+	}
+	return m.layoutHelp(m.modalInnerWidth(), false).rows
+}
+
+func (m *AppModel) resizeHelpSearch() {
+	s := &m.isearch
+	s.help = m.layoutHelp(m.modalInnerWidth(), true)
+	s.origin.line = min(s.origin.line, len(s.help.rows))
+	if s.found {
+		for _, match := range m.isearchMatches() {
+			if match.ref == s.match.ref && match.start == s.match.start {
+				m.isearchLand(match, true)
+				return
+			}
+		}
+	}
+	m.isearchFromOrigin()
+}
+
+func (m *AppModel) revealHelpMatch() {
+	row := m.isearch.match.index
+	page := m.helpPageSize(m.modalInnerWidth(), m.height, len(m.isearch.help.rows))
+	m.helpOffset = max(row-page+1, min(row, m.helpOffset))
+}
+
+func (m *AppModel) handleHelpClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
+	_, layout := m.renderReviewScreen()
+	if dismissesModal(layout.modalRegions, mouse) {
+		var cmd tea.Cmd
+		if m.isearch.active {
+			cmd = m.exitISearch(false)
+		}
+		m.modal = noModal
+		return m, cmd
+	}
+	for _, region := range layout.modalRegions {
+		if region.rect.contains(mouse) {
+			if region.action.search != 0 {
+				return m, m.applyISearchMouse(region.action.search, mouse.X-region.rect.left)
+			}
+			if region.action.scrollable {
+				m.scrollHelp(region.action.scrollOffset)
+			}
+		}
+	}
+	return m, nil
 }
 
 func (m *AppModel) scrollHelp(delta int) {
-	lines := strings.Split(m.renderHelp(m.modalInnerWidth()), "\n")
+	lines := m.helpRows()
 	available := m.helpPageSize(m.modalInnerWidth(), m.height, len(lines))
 	maxOffset := max(0, len(lines)-available)
 	m.helpOffset = max(0, min(min(m.helpOffset, maxOffset)+delta, maxOffset))
@@ -5724,6 +5761,14 @@ func (m AppModel) helpPageSize(width, height, lineCount int) int {
 }
 
 func (m AppModel) helpFooter(width, pageSize, top int) (string, []modalMouseRegion) {
+	if m.isearch.target == searchHelp {
+		controls, hits := m.isearchControls(top + 1)
+		regions := []modalMouseRegion{{rect: mouseRect{left: 0, right: width, top: top, bottom: top + 1}, action: modalMouseAction{search: isearchInput}}}
+		for _, hit := range hits {
+			regions = append(regions, modalMouseRegion{rect: hit.rect, action: modalMouseAction{search: hit.action}})
+		}
+		return m.renderISearchPrompt() + "\n" + controls, regions
+	}
 	brand := BrandVersion(m.version, terminalIsDark)
 	if !m.readOnly && m.session != nil && m.session.InMemory() {
 		brand = m.helpDemoBrand(brand, width)
@@ -5758,10 +5803,17 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 	return brand + " " + demo
 }
 
-func (m AppModel) helpHeader(innerWidth int) (string, modalMouseRegion) {
+func (m AppModel) helpHeader(innerWidth int) (string, []modalMouseRegion) {
 	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help  (M-? / ESC to close)"), innerWidth)
 	legend := helpLegendStyle.Render("C-: ctrl+, M-: meta/alt+, S-: shift+, RET: enter, DEL: backspace")
-	return title + "\n" + lipgloss.Wrap(legend, innerWidth, ""), closeRegion
+	regions := []modalMouseRegion{closeRegion}
+	if m.isearch.target != searchHelp {
+		search := m.renderModalButton("Search", "/", false)
+		y := lipgloss.Height(title)
+		regions = append(regions, modalMouseRegion{rect: mouseRect{left: 0, right: lipgloss.Width(search), top: y, bottom: y + 1}, action: modalMouseAction{search: isearchStart}})
+		legend = search + "  " + legend
+	}
+	return title + "\n" + lipgloss.Wrap(legend, innerWidth, ""), regions
 }
 
 // modalMouseRegions returns the clickable regions inside the open dialog,
@@ -5878,12 +5930,16 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case helpModal:
-		header, closeRegion := m.helpHeader(innerWidth)
-		regions = append(regions, closeRegion)
-		lines := strings.Split(m.renderHelp(innerWidth), "\n")
+		header, headerRegions := m.helpHeader(innerWidth)
+		regions = append(regions, headerRegions...)
+		lines := m.helpRows()
 		available := m.helpPageSize(innerWidth, bgH, len(lines))
 		offset := max(0, min(m.helpOffset, len(lines)-available))
-		body := strings.Join(lines[offset:min(len(lines), offset+available)], "\n")
+		visible := lines[offset:min(len(lines), offset+available)]
+		if m.isearch.target == searchHelp && m.isearch.re != nil {
+			visible = m.isearch.highlightHelpRows(visible, offset)
+		}
+		body := strings.Join(visible, "\n")
 		prefix := header + "\n" + body + "\n"
 		pageSize := 0
 		if len(lines) > available {

@@ -50,7 +50,7 @@ func TestSingleFileViewSidebar(t *testing.T) {
 					}
 				}
 			}
-			if help := ansi.Strip(app.renderHelp(80)); strings.Contains(help, "files/comments") || strings.Contains(help, "tree/outline") || strings.Contains(help, "open all comments") {
+			if help := ansi.Strip(strings.Join(app.layoutHelp(80, false).rows, "\n")); strings.Contains(help, "files/comments") || strings.Contains(help, "tree/outline") || strings.Contains(help, "open all comments") {
 				t.Fatal("single-file Help advertises unavailable comment or tree controls")
 			}
 			if screen := ansi.Strip(app.View().Content); strings.Contains(screen, "Comments (") || strings.Contains(screen, "files/comments") {

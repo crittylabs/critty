@@ -19,6 +19,7 @@ type modalMouseAction struct {
 	focus           int
 	deleteIndex     int
 	textarea        bool
+	search          isearchMouseAction
 	scrollable      bool
 	scrollOffset    int
 	scrollMaxOffset int

@@ -755,6 +755,14 @@ def transient_views() -> None:
                 lambda: "Keyboard Help" in screen() and "Demo · not saved" in screen(),
                 "demo indication beside the version in Help",
             )
+            tmux("send-keys", "-t", pane, "/")
+            tmux("send-keys", "-l", "-t", pane, "scroll table/formula")
+            wait_until(
+                lambda: "(1/1)" in screen() and "scroll table/formula" in screen(),
+                "search Help for a wrapped shortcut description",
+            )
+            tmux("send-keys", "-t", pane, "Enter")
+            wait_until(lambda: "Keyboard Help" in screen() and "(1/1)" not in screen(), "keep help match")
             tmux("send-keys", "-t", pane, "Escape")
             wait_until(lambda: "Keyboard Help" not in screen(), "Help closed")
             tmux("send-keys", "-t", pane, "n", "Space")
