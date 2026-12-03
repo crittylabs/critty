@@ -110,6 +110,7 @@ func ReadCommitDetails(commits []Commit) ([]CommitDetails, error) {
 		if err != nil {
 			return nil, err
 		}
+		batchStart := len(details)
 		for i, c := range batch {
 			id, rest, _ := strings.Cut(out, "\x00")
 			author, rest, _ := strings.Cut(rest, "\x00")
@@ -130,6 +131,19 @@ func ReadCommitDetails(commits []Commit) ([]CommitDetails, error) {
 			}
 			details = append(details, detail)
 			out = next
+		}
+		var sizes []binarySizeRequest
+		for i, commit := range batch {
+			source := ReviewSource{Scope: "range", Base: commit.ID + "^", Head: commit.ID}
+			for j := range details[batchStart+i].Files {
+				file := &details[batchStart+i].Files[j].FileChange
+				if file.IsBinary() {
+					sizes = append(sizes, source.binarySizeRequest(file))
+				}
+			}
+		}
+		if err := loadBinarySizes(sizes); err != nil {
+			return nil, err
 		}
 		commits = commits[len(batch):]
 	}
@@ -291,12 +305,19 @@ func (s ReviewSource) Files() ([]FileChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	var sizes []binarySizeRequest
 	for i := range files {
 		conversion := conversions[files[i].Path]
 		files[i].Textconv = conversion
 		if conversion.Command != "" {
 			files[i].Binary = false
 		}
+		if files[i].IsBinary() {
+			sizes = append(sizes, s.binarySizeRequest(&files[i]))
+		}
+	}
+	if err := loadBinarySizes(sizes); err != nil {
+		return nil, err
 	}
 	return files, nil
 }

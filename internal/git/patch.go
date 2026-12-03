@@ -1,11 +1,14 @@
 package git
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +69,7 @@ func ParsePatch(r io.Reader) (*Patch, error) {
 		seen[path] = true
 		pf := PatchFile{Change: FileChange{Path: path, Binary: f.IsBinary}, Diff: diffInfo([]*gitdiff.File{f})}
 		pf.BinaryRevision = patchBinaryRevision(f)
+		pf.Change.BinarySizes = patchBinarySizes(f)
 		switch {
 		case f.IsDelete:
 			pf.Change.Status = StatusDeleted
@@ -84,6 +88,45 @@ func ParsePatch(r io.Reader) (*Patch, error) {
 		p.Files = append(p.Files, pf)
 	}
 	return p, nil
+}
+
+func patchBinarySizes(file *gitdiff.File) *BinarySizes {
+	forward, reverse := file.BinaryFragment, file.ReverseBinaryFragment
+	if sizes := binaryFragmentSizes(forward); sizes != nil {
+		return sizes
+	}
+	if sizes := binaryFragmentSizes(reverse); sizes != nil {
+		return &BinarySizes{Before: sizes.After, After: sizes.Before}
+	}
+	forwardLiteral := forward != nil && forward.Method == gitdiff.BinaryPatchLiteral
+	reverseLiteral := reverse != nil && reverse.Method == gitdiff.BinaryPatchLiteral
+	switch {
+	case file.IsNew && forwardLiteral:
+		return &BinarySizes{After: forward.Size}
+	case file.IsDelete && reverseLiteral:
+		return &BinarySizes{Before: reverse.Size}
+	case forwardLiteral && reverseLiteral:
+		return &BinarySizes{Before: reverse.Size, After: forward.Size}
+	}
+	return nil
+}
+
+func binaryFragmentSizes(fragment *gitdiff.BinaryFragment) *BinarySizes {
+	if fragment == nil || fragment.Method != gitdiff.BinaryPatchDelta {
+		return nil
+	}
+	// Git deltas begin with the source and result sizes. Read just the
+	// header, without expanding or applying the patch.
+	header := bufio.NewReaderSize(fragment.Data(), 2*binary.MaxVarintLen64)
+	before, err := binary.ReadUvarint(header)
+	if err != nil || before > math.MaxInt64 {
+		return nil
+	}
+	after, err := binary.ReadUvarint(header)
+	if err != nil || after > math.MaxInt64 {
+		return nil
+	}
+	return &BinarySizes{Before: int64(before), After: int64(after)}
 }
 
 func patchBinaryRevision(f *gitdiff.File) string {
@@ -182,10 +225,11 @@ func LoadPatch(path string) (*Patch, error) {
 	}
 	// Recover display coordinates and binary revisions from older snapshots,
 	// without reading files or applying the patch again.
+	hasBinaryData := strings.Contains(p.Raw, "\nGIT binary patch")
 	missing := false
 	for _, file := range p.Files {
 		missing = missing || file.Diff != nil && file.Diff.CommonLines == nil ||
-			file.Change.IsBinary() && file.BinaryRevision == ""
+			file.Change.IsBinary() && (file.BinaryRevision == "" || hasBinaryData && file.Change.BinarySizes == nil)
 	}
 	if missing && p.Raw != "" {
 		files, _, err := gitdiff.Parse(strings.NewReader(p.Raw))
@@ -206,6 +250,9 @@ func LoadPatch(path string) (*Patch, error) {
 			}
 			if saved.BinaryRevision == "" {
 				saved.BinaryRevision = patchBinaryRevision(file)
+			}
+			if saved.Change.BinarySizes == nil {
+				saved.Change.BinarySizes = patchBinarySizes(file)
 			}
 		}
 	}

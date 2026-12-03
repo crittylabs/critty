@@ -5,6 +5,7 @@
 ### Changed
 
 - See your scroll position on the right border of Help, file and commit panes, sidebar sections, and other scrollable views.  The indicator appears when the content extends beyond the visible area.
+- Binary diffs show the full size of each version, using compact labels such as `+9.8KB -2.0KB`.
 
 ### Fixed
 

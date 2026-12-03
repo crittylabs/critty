@@ -240,23 +240,26 @@ func TestReviewSources(t *testing.T) {
 
 func TestBinaryChangeStatuses(t *testing.T) {
 	dir := newRepo(t)
+	added := "added.bin\r"
+	modified := "modified \tline\n.bin"
 	writeFile(t, dir, "deleted.bin", []byte("\x00deleted"))
-	writeFile(t, dir, "modified.bin", []byte("\x00before"))
+	writeFile(t, dir, modified, []byte("\x00before"))
 	writeFile(t, dir, "old.bin", []byte("\x00renamed"))
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-qm", "base")
 	runGit(t, dir, "tag", "base")
 	runGit(t, dir, "rm", "deleted.bin")
 	runGit(t, dir, "mv", "old.bin", "renamed.bin")
-	writeFile(t, dir, "added.bin", []byte("\x00added"))
-	writeFile(t, dir, "modified.bin", []byte("\x00after"))
+	writeFile(t, dir, added, []byte("\x00added"))
+	writeFile(t, dir, modified, []byte("\x00after"))
 	runGit(t, dir, "add", ".")
 	check := func(files []FileChange, err error) {
 		t.Helper()
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]ChangeStatus{"added.bin": StatusAdded, "deleted.bin": StatusDeleted, "modified.bin": StatusModified, "renamed.bin": StatusRenamed}
+		want := map[string]ChangeStatus{added: StatusAdded, "deleted.bin": StatusDeleted, modified: StatusModified, "renamed.bin": StatusRenamed}
+		sizes := map[string]BinarySizes{added: {After: 6}, "deleted.bin": {Before: 8}, modified: {Before: 7, After: 6}}
 		if len(files) != len(want) {
 			t.Fatalf("files = %+v", files)
 		}
@@ -269,6 +272,9 @@ func TestBinaryChangeStatuses(t *testing.T) {
 			if f.IsBinary() && f.ReviewStatus() != "binary" {
 				t.Errorf("binary review status = %q", f.ReviewStatus())
 			}
+			if size, known := sizes[f.Path]; known && (f.BinarySizes == nil || *f.BinarySizes != size) {
+				t.Errorf("%q has wrong binary sizes, want %+v", f.Path, size)
+			}
 		}
 	}
 	check((ReviewSource{Scope: "all"}).Files())
@@ -279,8 +285,17 @@ func TestBinaryChangeStatuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(s.Files())
-	writeFile(t, dir, "modified.bin", []byte("\x00unstaged"))
-	if err := os.Remove("added.bin"); err != nil {
+	details, err := ReadCommitDetails([]Commit{{ID: s.Head}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var commitFiles []FileChange
+	for _, f := range details[0].Files {
+		commitFiles = append(commitFiles, f.FileChange)
+	}
+	check(commitFiles, nil)
+	writeFile(t, dir, modified, []byte("\x00unstaged"))
+	if err := os.Remove(added); err != nil {
 		t.Fatal(err)
 	}
 	files, err := (ReviewSource{Scope: "unstaged"}).Files()
@@ -289,6 +304,10 @@ func TestBinaryChangeStatuses(t *testing.T) {
 	}
 	if len(files) != 2 || files[0].Status != StatusDeleted || files[1].Status != StatusModified || !files[0].IsBinary() || !files[1].IsBinary() {
 		t.Fatalf("unstaged files = %+v", files)
+	}
+	if files[0].BinarySizes == nil || *files[0].BinarySizes != (BinarySizes{Before: 6}) ||
+		files[1].BinarySizes == nil || *files[1].BinarySizes != (BinarySizes{Before: 6, After: 9}) {
+		t.Fatal("unstaged sizes must use the index and worktree")
 	}
 }
 

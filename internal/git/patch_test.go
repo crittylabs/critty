@@ -3,11 +3,65 @@ package git
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 )
+
+func TestBinaryPatchSizes(t *testing.T) {
+	dir := newRepo(t)
+	before := make([]byte, 4096)
+	source := rand.New(rand.NewPCG(11, 23))
+	for i := range before {
+		before[i] = byte(source.Uint32())
+	}
+	before[0] = 0
+	writeFile(t, dir, "modified.bin", before)
+	writeFile(t, dir, "deleted.bin", []byte("\x00old"))
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-qm", "base")
+	writeFile(t, dir, "modified.bin", append(before, 0, 1, 2))
+	writeFile(t, dir, "added.bin", []byte("\x00new data"))
+	runGit(t, dir, "rm", "deleted.bin")
+	runGit(t, dir, "add", ".")
+	raw, err := gitCommand("diff", "--cached", "--binary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, "\ndelta ") {
+		t.Fatal("test patch has no binary delta")
+	}
+	patch, err := ParsePatch(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]BinarySizes{"added.bin": {After: 9}, "deleted.bin": {Before: 4}, "modified.bin": {Before: 4096, After: 4099}}
+	check := func(p *Patch) {
+		t.Helper()
+		for path, sizes := range want {
+			file := p.File(path)
+			if file == nil || file.Change.BinarySizes == nil || *file.Change.BinarySizes != sizes {
+				t.Errorf("%s has the wrong binary sizes, want %+v", path, sizes)
+			}
+		}
+	}
+	check(patch)
+	for i := range patch.Files {
+		patch.Files[i].Change.BinarySizes = nil
+	}
+	data, err := json.Marshal(patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "patch.json", data)
+	loaded, err := LoadPatch("patch.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(loaded)
+}
 
 func TestLoadPatchRecoversDisplayCoordinates(t *testing.T) {
 	t.Chdir(t.TempDir())

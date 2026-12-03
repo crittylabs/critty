@@ -44,11 +44,18 @@ func (s ChangeStatus) String() string {
 
 // FileChange describes a single changed file.
 type FileChange struct {
-	Textconv Textconv
-	Path     string
-	Status   ChangeStatus
-	OldPath  string // for renames
-	Binary   bool
+	Textconv    Textconv
+	Path        string
+	Status      ChangeStatus
+	OldPath     string // for renames
+	Binary      bool
+	BinarySizes *BinarySizes `json:",omitempty"`
+}
+
+// BinarySizes holds the total size of each side of a binary change in bytes.
+// An absent side of an addition or deletion has size zero.
+type BinarySizes struct {
+	Before, After int64
 }
 
 // IsBinary also recognizes snapshots saved before binary detection was

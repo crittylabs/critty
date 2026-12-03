@@ -77,8 +77,9 @@ type FileTab struct {
 	foldedComments     map[string]bool
 
 	// Placeholder tabs
-	isBinary  bool
-	isDeleted bool
+	isBinary    bool
+	isDeleted   bool
+	binarySizes *gitpkg.BinarySizes
 	// outsideChanges marks a tab kept only for its comments after the
 	// file left the change set in a later round.
 	outsideChanges bool
@@ -418,10 +419,10 @@ func (t *FileTab) changeCounts(compact bool, symbols icons.Set) string {
 	if t.outsideChanges {
 		status = ""
 	}
-	return renderChangeCounts(status, len(t.changedLines), deleted, t.isBinary, compact, symbols)
+	return renderChangeCounts(status, len(t.changedLines), deleted, t.isBinary, t.binarySizes, compact, symbols)
 }
 
-func renderChangeCounts(status string, added, deleted int, binary, compact bool, symbols icons.Set) string {
+func renderChangeCounts(status string, added, deleted int, binary bool, binarySizes *gitpkg.BinarySizes, compact bool, symbols icons.Set) string {
 	var counts []string
 	switch status {
 	case "added", "untracked":
@@ -437,8 +438,13 @@ func renderChangeCounts(status string, added, deleted int, binary, compact bool,
 	}
 	hasStatusIcon := symbols && len(counts) > 0
 	if binary {
-		if compact {
-			return strings.Join(counts, "")
+		if binarySizes != nil {
+			if status != "deleted" {
+				counts = append(counts, tabAddedCount.Render("+"+formatByteCount(binarySizes.After)))
+			}
+			if status != "added" && status != "untracked" {
+				counts = append(counts, tabDeletedCount.Render("-"+formatByteCount(binarySizes.Before)))
+			}
 		}
 		return strings.Join(counts, " ")
 	}
@@ -467,6 +473,20 @@ func renderChangeCounts(status string, added, deleted int, binary, compact bool,
 		text = symbols.Join(counts[0], strings.Join(counts[1:], " "))
 	}
 	return text
+}
+
+func formatByteCount(count int64) string {
+	units := [...]string{"B", "KB", "MB", "GB"}
+	value := float64(count)
+	unit := 0
+	for unit < len(units)-1 && value >= 999.5 {
+		value /= 1000
+		unit++
+	}
+	if unit > 0 && value < 9.95 {
+		return fmt.Sprintf("%.1f%s", value, units[unit])
+	}
+	return fmt.Sprintf("%.0f%s", value, units[unit])
 }
 
 // beforeSourceLines reconstructs only known original text, independent of

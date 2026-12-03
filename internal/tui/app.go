@@ -545,6 +545,12 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		ft.loadErr = diffErr
 		ft.status = f.Status.String()
 		ft.isBinary = f.IsBinary() || cfg.Patch == nil && imagePath(f.Path) && !imageinfo.SVGPath(f.Path) && f.Textconv.Command == ""
+		ft.binarySizes = f.BinarySizes
+		if ft.isBinary && ft.binarySizes == nil && f.Status == gitpkg.StatusUntracked && cfg.Patch == nil {
+			if info, err := os.Lstat(f.Path); err == nil && info.Mode().IsRegular() {
+				ft.binarySizes = &gitpkg.BinarySizes{After: info.Size()}
+			}
+		}
 		if f.Status == gitpkg.StatusBinary {
 			ft.status = "modified"
 		}

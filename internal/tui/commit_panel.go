@@ -127,7 +127,7 @@ func (m AppModel) appendCommitMessage(log *commitLog, commit gitpkg.Commit, d gi
 func (m AppModel) appendCommitFile(log *commitLog, file gitpkg.CommitFileStat, border lipgloss.Style) {
 	path := headerLabel(file.Path)
 	icon := m.renderFileTypeIcon(fileIcon(file.Path, file.Binary), lipgloss.NewStyle())
-	stats := renderChangeCounts(file.Status.String(), file.Added, file.Deleted, file.Binary, false, m.icons)
+	stats := renderChangeCounts(file.Status.String(), file.Added, file.Deleted, file.IsBinary(), file.BinarySizes, false, m.icons)
 	line := icon + mdLinkStyle.Render(path) + " " + tabCountDelimiter.Render("(") + stats + tabCountDelimiter.Render(")")
 	// Only the path is clickable. Each wrapped fragment uses terminal cell coordinates.
 	pathStart := ansi.StringWidth(icon)
