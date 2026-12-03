@@ -261,7 +261,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				// The closing line carries this expression's image.
 			} else if isMarkdown {
 				content := t.markdownDisplayLine(del.OldLineNum, true, del.Content, del.Inline, m.imageSpans(del.OldLineNum, true))
-				if len(del.Inline) == 0 {
+				if len(del.Inline) == 0 && !t.markdownParsedLine(del.OldLineNum, true).hasOwnBackground() {
 					content = inlineDiffBackground(diffDeletedLineBg, content)
 				}
 				rows = t.markdownWrapRows(del.OldLineNum, true, content, textWidth, decorate)
@@ -500,7 +500,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			displayLine = highlight(displayLine)
 			if isSidebarHighlight {
 				displayLine = inlineBackground(sidebarHighlightBg, displayLine)
-			} else if isChanged {
+			} else if isChanged && !t.markdownParsedLine(lineNum, false).hasOwnBackground() {
 				displayLine = inlineDiffBackground(diffChangedLineBg, displayLine)
 			}
 

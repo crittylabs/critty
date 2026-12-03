@@ -342,6 +342,51 @@ func TestRenderedMarkdownHeadingBands(t *testing.T) {
 	}
 }
 
+func TestChangedMarkdownHeadingBands(t *testing.T) {
+	const patch = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,5 +1,5 @@\n Intro\n \n-# Removed\n+## Added\n \n After\n"
+	for _, test := range []struct {
+		name  string
+		split bool
+	}{
+		{name: "unified"},
+		{name: "split", split: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app := patchApp(t, patch)
+			app.width, app.height, app.split = 160, 35, test.split
+			app.recalculateLayout()
+			app.rebuildContent()
+			layout := &app.contentLayout
+			rows := strings.Split(app.contentViewport.GetContent(), "\n")
+			checked := 0
+			for _, span := range layout.textSpans {
+				if span.ref.line != 3 {
+					continue
+				}
+				level, marker := 2, "+"
+				if span.ref.side == "old" {
+					level, marker = 1, "-"
+				}
+				start := span.left - layout.gutter
+				row := rows[span.row]
+				if gutter := ansi.Strip(ansi.Cut(row, start, span.left)); !strings.Contains(gutter, marker) {
+					t.Errorf("heading gutter = %q, want %q", gutter, marker)
+				}
+				_, cells := renderedCells(ansi.Cut(row, span.left, app.sourceColumnRight(span, app.contentViewport.Width())))
+				for column, style := range cells {
+					if !sameColor(style.Bg, headingBandColor(level)) {
+						t.Fatalf("%s heading at column %d has background %v, want heading tint", marker, column, style.Bg)
+					}
+				}
+				checked++
+			}
+			if checked != 2 {
+				t.Fatalf("checked %d heading rows, want 2", checked)
+			}
+		})
+	}
+}
+
 func TestMarkdownHeadingEdgeAlignsWithQuotedMarker(t *testing.T) {
 	parsed := parseMarkdownSource([]string{"> ## Quoted", "", "Next paragraph."}, nil)
 	edge := parsed.lines[1].headingEdge

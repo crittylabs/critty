@@ -29,10 +29,10 @@ func TestCodeBlockBackgroundAndCopy(t *testing.T) {
 			}
 			last = span
 			glyphs, cells := renderedCells(rows[span.row])
-			if len(cells) != app.contentViewport.Width() || !sameColor(cells[len(cells)-1].Bg, codeBlockBackground()) {
+			if len(cells) != app.contentViewport.Width() || !sameColor(fenceCellBackground(cells[len(cells)-1]), codeBlockBackground()) {
 				t.Fatalf("dark=%t: code row %d lacks full background: %q", dark, span.row, rows[span.row])
 			}
-			if rail := app.contentLayout.gutter - 1; strings.ContainsRune("╭│╰", glyphs[rail]) && !sameColor(cells[rail].Bg, codeBlockBackground()) {
+			if rail := app.contentLayout.gutter - 1; strings.ContainsRune("╭│╰", glyphs[rail]) && !sameColor(fenceCellBackground(cells[rail]), codeBlockBackground()) {
 				t.Errorf("dark=%t: left border %c on row %d lacks code background", dark, glyphs[rail], span.row)
 			}
 			if strings.HasSuffix(span.text, " ") {

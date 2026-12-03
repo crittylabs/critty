@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"charm.land/lipgloss/v2"
+
 	"github.com/crittylabs/critty/v2/internal/document"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 )
@@ -64,7 +66,15 @@ func (t *FileTab) markdownDisplayLine(line int, before bool, fallback string, in
 	if t.markdownSourceView {
 		return parsed.renderTokens(inline, base, changed, images, true)
 	}
+	if parsed.hasOwnBackground() {
+		base = lipgloss.Style{}
+	}
 	return parsed.render(inline, base, changed, images)
+}
+
+func (line *markdownLine) hasOwnBackground() bool {
+	return line != nil && (line.headingLevel != 0 || line.headingEdge != nil ||
+		line.fenceEdge.width > 0 && line.previewTokens == nil)
 }
 
 // markdownDisplayLineInfo renders a document line and also returns its plain

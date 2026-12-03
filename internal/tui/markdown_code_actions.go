@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -23,9 +24,16 @@ func renderCodeCopyButton(label, underlay string) string {
 	cells := fenceRowCells(underlay, width)
 	style = style.Foreground(readableDiffForeground(mdHrStyle.GetForeground(), style.GetBackground()))
 	edge := lipgloss.NewStyle().Foreground(style.GetForeground())
-	return edge.Background(cells[0].Style.Bg).Render(ansi.Cut(label, 0, 1)) +
+	return edge.Background(fenceCellBackground(cells[0].Style)).Render(ansi.Cut(label, 0, 1)) +
 		style.Reverse(true).Render(ansi.Cut(label, 1, width-1)) +
-		edge.Background(cells[width-1].Style.Bg).Render(ansi.Cut(label, width-1, width))
+		edge.Background(fenceCellBackground(cells[width-1].Style)).Render(ansi.Cut(label, width-1, width))
+}
+
+func fenceCellBackground(style uv.Style) color.Color {
+	if style.Attrs&uv.AttrReverse != 0 {
+		return style.Fg
+	}
+	return style.Bg
 }
 
 type codeCopyButton struct {
@@ -113,8 +121,8 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 			start := t.markdownParsedLine(line.fenceOpening, span.ref.side == "old")
 			if start != nil && textRight < right {
 				cells := fenceRowCells(row, right)
-				line.paintFence(cells, left+start.fenceInset(), "│", false)
-				line.paintFence(cells, right-1, "│", false)
+				line.paintFence(cells, left+start.fenceInset(), "│", false, codeFenceBackground(cells, right))
+				line.paintFence(cells, right-1, "│", false, nil)
 				row = cells.Render()
 			}
 		}
@@ -153,14 +161,25 @@ func fenceRowCells(row string, width int) uv.Line {
 	return uv.NewStyledString(row).Lines(ansi.GraphemeWidth)[0]
 }
 
+func codeFenceBackground(cells uv.Line, right int) color.Color {
+	if cell := cells.At(right - 1); cell != nil && cell.Style.Bg != nil {
+		return cell.Style.Bg
+	}
+	return codeBlockBackground()
+}
+
 // Fence borders yield to marks and real source text already in a cell.
-func (line *markdownLine) paintFence(cells uv.Line, column int, text string, replace bool) {
+func (line *markdownLine) paintFence(cells uv.Line, column int, text string, replace bool, reverseBackground color.Color) {
 	for _, glyph := range text {
 		if cell := cells.At(column); cell != nil && (replace || cell.Content == " ") {
 			cell.Content = string(glyph)
 			cell.Style.Fg = mdHrStyle.GetForeground()
 			if line.codeBlock && cell.Style.Bg == nil {
 				cell.Style.Bg = codeBlockBackground()
+			}
+			if reverseBackground != nil {
+				cell.Style.Fg, cell.Style.Bg = reverseBackground, terminalBackground
+				cell.Style.Attrs |= uv.AttrReverse
 			}
 		}
 		column++
@@ -169,6 +188,7 @@ func (line *markdownLine) paintFence(cells uv.Line, column int, text string, rep
 
 func (m *AppModel) frameMarkdownFence(row string, line *markdownLine, left, markerWidth, textRight, railRight, right int) string {
 	cells := fenceRowCells(row, right)
+	background := codeFenceBackground(cells, right)
 	edge := line.fenceEdge
 	start, end := "╰", "╯"
 	markerEnd := left + markerWidth
@@ -189,21 +209,21 @@ func (m *AppModel) frameMarkdownFence(row string, line *markdownLine, left, mark
 			textRight = labelEnd
 		}
 	}
-	line.paintFence(cells, left-1, start, false)
+	line.paintFence(cells, left-1, start, false, background)
 	if edge.opening && textRight > markerEnd {
 		lead := m.icons.Glyph(icons.DividerLeft, "─")
 		tail := " " + m.icons.Glyph(icons.DividerRight, "")
-		line.paintFence(cells, left, strings.Repeat("─", markerWidth-1)+lead, true)
-		line.paintFence(cells, textRight, tail, false)
+		line.paintFence(cells, left, strings.Repeat("─", markerWidth-1)+lead, true, background)
+		line.paintFence(cells, textRight, tail, false, background)
 		textRight += ansi.StringWidth(tail)
 	} else {
-		line.paintFence(cells, left, strings.Repeat("─", markerWidth), true)
+		line.paintFence(cells, left, strings.Repeat("─", markerWidth), true, background)
 	}
 	if right == railRight {
-		line.paintFence(cells, textRight, strings.Repeat("─", right-textRight-1)+end, false)
+		line.paintFence(cells, textRight, strings.Repeat("─", right-textRight-1)+end, false, background)
 	} else {
-		line.paintFence(cells, textRight, strings.Repeat("─", railRight-textRight), false)
-		line.paintFence(cells, right-2, "─"+end, false)
+		line.paintFence(cells, textRight, strings.Repeat("─", railRight-textRight), false, background)
+		line.paintFence(cells, right-2, "─"+end, false, background)
 	}
 	return cells.Render()
 }

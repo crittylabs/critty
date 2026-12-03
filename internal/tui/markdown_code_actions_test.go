@@ -84,7 +84,7 @@ func TestMarkdownSplitCodeActions(t *testing.T) {
 		_, rowCells := renderedCells(row)
 		for capColumn, neighbor := range map[int]int{0: rect.left - 1, 2: rect.right} {
 			cap := cells[capColumn]
-			if cap.Attrs&uv.AttrReverse != 0 || !sameColor(cap.Fg, cells[1].Fg) || !sameColor(cap.Bg, rowCells[neighbor].Bg) {
+			if cap.Attrs&uv.AttrReverse != 0 || !sameColor(cap.Fg, cells[1].Fg) || !sameColor(cap.Bg, fenceCellBackground(rowCells[neighbor])) {
 				t.Fatalf("button cap does not blend into the fence: %+v", cap)
 			}
 		}
@@ -119,10 +119,9 @@ func TestMarkdownFenceFrame(t *testing.T) {
 			app.icons, app.tab().symbols = tc.symbols, tc.symbols
 			app.viewMode = true
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 56, Height: 24})
-			rows := strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")
-			open := rows[app.contentLayout.lineRanges[1].start]
-			body := rows[app.contentLayout.lineRanges[2].start]
-			close := rows[app.contentLayout.lineRanges[3].start]
+			rows := strings.Split(app.contentViewport.GetContent(), "\n")
+			openRow, bodyRow, closeRow := rows[app.contentLayout.lineRanges[1].start], rows[app.contentLayout.lineRanges[2].start], rows[app.contentLayout.lineRanges[3].start]
+			open, body, close := ansi.Strip(openRow), ansi.Strip(bodyRow), ansi.Strip(closeRow)
 			if !strings.Contains(open, "▎"+tc.label) || !strings.HasSuffix(open, "─╮") {
 				t.Fatalf("opening edge = %q, want label %q", open, tc.label)
 			}
@@ -131,6 +130,18 @@ func TestMarkdownFenceFrame(t *testing.T) {
 			}
 			if !strings.Contains(close, "▎╰") || !strings.HasSuffix(close, "─╯") {
 				t.Fatalf("closing edge = %q", close)
+			}
+			for _, row := range []string{openRow, bodyRow, closeRow} {
+				glyphs, cells := renderedCells(row)
+				for column, glyph := range glyphs {
+					if !strings.ContainsRune("╭╮╰╯─│", glyph) {
+						continue
+					}
+					wantReverse := glyph != '│' || column != len(glyphs)-1
+					if (cells[column].Attrs&uv.AttrReverse != 0) != wantReverse {
+						t.Errorf("fence glyph %q at column %d reverse = %v, want %v", glyph, column, !wantReverse, wantReverse)
+					}
+				}
 			}
 			app = pressAltKey(app, 'u')
 			raw := ansi.Strip(app.contentViewport.GetContent())

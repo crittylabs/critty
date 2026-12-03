@@ -710,7 +710,7 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 				plain, plainWidth = contentPlain, contentWidth
 			}
 		}
-		if line.changed && len(inline) == 0 {
+		if line.changed && len(inline) == 0 && !t.markdownParsedLine(sourceLine, oldSide).hasOwnBackground() {
 			background := diffChangedLineBg
 			if oldSide {
 				background = diffDeletedLineBg
