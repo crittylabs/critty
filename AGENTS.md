@@ -94,3 +94,5 @@ See the README for installing the binary and the agent skills, and `CHANGELOG.md
 When recording demos, verify that the recording runs the intended binary.  Login shells may reorder PATH, so setting PATH in the launcher alone does not establish which build runs in the recording pane.
 
 After a tag's CI passes, `release.yml` starts as a separate `workflow_run` run; find and watch it by workflow name.
+
+Include the Homebrew livecheck, formula PR approval, and queue submission in the release review.  Once the GitHub Release is public, run `gh workflow run livecheck.yml --repo knu/homebrew-knu`.  The workflow checks the whole tap.  Find the PR for the released Critty version and check that `Formula/critty.rb` points to the correct source archive and SHA-256 and that the formula checks pass.  If the update is correct, approve the PR and select the merge queue checkbox in Mergify's PR comment.  Confirm that Mergify reports the PR as queued or merged.
