@@ -274,6 +274,9 @@ func (m *AppModel) rebuildDocumentContent() {
 				}
 				layout.appendSourceBlock(&b, m.sourceRowGutter(del.OldLineNum, true, wi, marker, num)+content, target, t.markdownHanging(del.OldLineNum, true, wi, textWidth))
 			}
+			if tail := t.markdownParsedLine(del.OldLineNum, true).headingTailRow(contentWidth - layout.gutter); tail != "" {
+				layout.appendBlock(&b, strings.Repeat(" ", layout.gutter)+tail, target)
+			}
 			if images := m.renderMarkdownImages(del.OldLineNum, true); images != "" {
 				layout.appendBlock(&b, images, target)
 			}
@@ -524,6 +527,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		if lineNum == t.doc.LineCount() && t.doc.Known == nil && len(layout.rows) > firstSourceRow &&
 			(!lineTarget.endOfFile || showCursor && isCursor) {
 			endOfFileRow = len(layout.rows) - 1
+		}
+		if tail := t.markdownParsedLine(lineNum, false).headingTailRow(contentWidth - layout.gutter); tail != "" {
+			layout.appendBlock(&b, strings.Repeat(" ", layout.gutter)+tail, lineTarget)
 		}
 		// Render inline annotations after this line
 		if images := m.renderMarkdownImages(lineNum, false); images != "" {

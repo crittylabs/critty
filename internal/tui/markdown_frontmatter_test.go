@@ -126,7 +126,7 @@ func TestMarkdownFrontmatterOutlineView(t *testing.T) {
 		t.Fatalf("outline rows = %#v, want %#v", app.outline.rows, want)
 	}
 	view := ansi.Strip(app.contentViewport.GetContent())
-	for _, text := range []string{"title: Example", "# Metadata", "# Body"} {
+	for _, text := range []string{"title: Example", "# Metadata", "█ Body"} {
 		if !strings.Contains(view, text) {
 			t.Fatalf("document view lost %q: %q", text, view)
 		}

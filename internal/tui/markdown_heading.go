@@ -1,0 +1,192 @@
+package tui
+
+import (
+	"image/color"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/v2/ast"
+)
+
+const atxHeadingBlock = "█"
+
+var headingTailBlocks = [...]struct {
+	glyph   string
+	inverse bool
+}{
+	{"▂", true},  // Upper 6/8
+	{"▀", false}, // Upper 4/8
+	{"▅", true},  // Upper 3/8
+	{"▆", true},  // Upper 2/8
+	{"▔", false}, // Upper 1/8
+}
+
+func (m *markdownSource) markHeadingTail(last, level, end int) {
+	if level > len(headingTailBlocks) {
+		return
+	}
+	// Keep the terminal cursor row at EOF separate from the decoration.
+	if last+1 < end && last+1 < len(m.lines)-1 && strings.Trim(m.lines[last+1].source, " \t\r") == "" {
+		m.lines[last+1].headingEdge = &m.lines[last]
+	} else {
+		m.lines[last].headingTail = true
+	}
+}
+
+func headingBandColor(level int) color.Color {
+	return tintedBackground(markdownHeadingStyle(level).GetForeground(), 20)
+}
+
+func headingMarkerColor(level int) color.Color {
+	return tintedBackground(markdownHeadingStyle(level).GetForeground(), 60)
+}
+
+func (line *markdownLine) headingMarkerColumn() int {
+	column := 0
+	for i, token := range line.displayTokens() {
+		if token.style&markdownHeadingMarker != 0 {
+			return column
+		}
+		column += ansi.StringWidth(line.displayTokenText(i))
+	}
+	return -1
+}
+
+func (line *markdownLine) renderHeadingEdge(width int) string {
+	if width <= 0 {
+		return ""
+	}
+	level := line.headingLevel
+	block := headingTailBlocks[level-1]
+	paint := func(columns int, ink color.Color) string {
+		style := lipgloss.NewStyle().Foreground(ink)
+		if block.inverse {
+			// Swapping colors fills the space above the lower block.
+			style = style.Foreground(terminalBackground).Background(ink)
+		}
+		return style.Render(strings.Repeat(block.glyph, columns))
+	}
+	tint := headingBandColor(level)
+	column := line.headingMarkerColumn()
+	if column < 0 || column >= width {
+		return paint(width, tint)
+	}
+	markerWidth := min(level, width-column)
+	return paint(column, tint) + paint(markerWidth, headingMarkerColor(level)) +
+		paint(width-column-markerWidth, tint)
+}
+
+func (line *markdownLine) headingRow(content string, width, prefix int) string {
+	gutter := ansi.Cut(content, 0, prefix)
+	if line.headingEdge != nil {
+		return gutter + line.headingEdge.renderHeadingEdge(width-prefix)
+	}
+	style := lipgloss.NewStyle().Background(headingBandColor(line.headingLevel))
+	body := ansi.Cut(content, prefix, ansi.StringWidth(content))
+	return gutter + fillSourceBackground(body, width-prefix, &style)
+}
+
+func (line *markdownLine) headingTailRow(width int) string {
+	if line == nil || !line.headingTail {
+		return ""
+	}
+	return line.renderHeadingEdge(width)
+}
+
+func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContentLayout, width int) string {
+	tab := m.tab()
+	after, before := tab.formattedMarkdownSource(false), tab.formattedMarkdownSource(true)
+	if (after == nil || len(after.headings) == 0) && (before == nil || len(before.headings) == 0) {
+		return content
+	}
+	rows := strings.Split(content, "\n")
+	for _, span := range layout.textSpans {
+		line := tab.markdownParsedLine(span.ref.line, span.ref.side == "old")
+		if line == nil || line.headingLevel == 0 && line.headingEdge == nil {
+			continue
+		}
+		i := span.row
+		row := rows[i]
+		rowWidth := ansi.StringWidth(row)
+		if i < len(layout.columns) && layout.columns[i].split > 0 {
+			leftWidth := layout.columns[i].split
+			rightStart := leftWidth + 3
+			if span.column == 0 {
+				rows[i] = line.headingRow(ansi.Cut(row, 0, leftWidth), leftWidth, layout.gutter) +
+					ansi.Cut(row, leftWidth, rowWidth)
+			} else {
+				rows[i] = ansi.Cut(row, 0, rightStart) +
+					line.headingRow(ansi.Cut(row, rightStart, width), width-rightStart, layout.gutter) +
+					ansi.Cut(row, width, rowWidth)
+			}
+		} else {
+			rows[i] = line.headingRow(ansi.Cut(row, 0, width), width, layout.gutter) +
+				ansi.Cut(row, width, rowWidth)
+		}
+	}
+	return strings.Join(rows, "\n")
+}
+
+func addATXHeadingEdit(heading *ast.Heading, row int, offsets []int, edits [][]markdownEdit) {
+	start := heading.Pos() - offsets[row]
+	tokens := make([]markdownToken, heading.Level)
+	for i := range tokens {
+		column := start + i
+		tokens[i] = markdownToken{start: column, end: column + 1, text: atxHeadingBlock, style: markdownAtomic | markdownHeadingMarker}
+	}
+	edits[row] = append(edits[row], markdownEdit{start, start + heading.Level, tokens})
+}
+
+type markdownHeadingLine struct {
+	line       *markdownLine
+	start, end int
+}
+
+func (h markdownHeadingLine) width(available int) int {
+	content := h.line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
+	plain := ansi.Strip(content)
+	from := min(len(plain), h.line.displayOffset(h.start))
+	to := min(len(plain), max(from, h.line.displayOffset(h.end)))
+	prefix := ansi.StringWidth(plain[:from])
+	unwrapped := ansi.StringWidth(strings.TrimRight(plain[from:to], " "))
+	if available <= 0 || prefix+unwrapped <= available {
+		return unwrapped
+	}
+
+	content = ansi.Truncate(content, prefix+unwrapped, "")
+	widest := 0
+	for _, row := range h.line.wrapRows(content, available, 0) {
+		widest = max(widest, ansi.StringWidth(strings.TrimRight(ansi.Strip(row), " "))-prefix)
+		prefix = h.line.continuationWidth(available)
+	}
+	return widest
+}
+
+type markdownSetextRule struct {
+	line  *markdownLine
+	title []markdownHeadingLine
+	level int
+	start int
+}
+
+func (rule *markdownSetextRule) width(available int) int {
+	width := 0
+	for _, line := range rule.title {
+		width = max(width, line.width(available))
+	}
+	return width
+}
+
+func (rule *markdownSetextRule) apply() {
+	line := rule.line
+	marker, glyph := "-", "━"
+	if rule.level == 1 {
+		marker, glyph = "=", "═"
+	}
+	end := len(strings.TrimRight(line.source, " \t\r"))
+	rule.start = len(strings.TrimRight(line.source[:end], marker))
+	line.replaceTokenRange(rule.start, end, strings.Repeat(glyph, rule.width(0)), 0, 0)
+	line.headingLevel = rule.level
+	line.setextRule = rule
+}

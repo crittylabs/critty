@@ -117,11 +117,14 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 			}
 		}
 		var rows []string
-		if table, ok := tables[i+1]; ok {
-			if !prefixed && prefix != "" {
-				header := style.Bold(true).Render(strings.TrimRight(prefix, " "))
-				lines = append(lines, strings.Split(lipgloss.Wrap(header, width, ""), "\n")...)
-			}
+		table, inTable := tables[i+1]
+		heading := parsed.headingLevel > 0 || parsed.headingEdge != nil
+		if !prefixed && prefix != "" && (inTable || heading) {
+			header := style.Bold(true).Render(strings.TrimRight(prefix, " "))
+			lines = append(lines, strings.Split(lipgloss.Wrap(header, width, ""), "\n")...)
+			prefixed = true
+		}
+		if inTable {
 			rows = commentTableRows(parsed, table.colWidths, i+1 == table.startLine, style, links)
 		} else {
 			prefixWidth := 0
@@ -152,6 +155,14 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 				for row := 1; row < len(rows); row++ {
 					rows[row] = shadeCodeRow(rows[row], 0, width)
 				}
+			}
+			if heading {
+				for row := range rows {
+					rows[row] = parsed.headingRow(rows[row], width, 0)
+				}
+			}
+			if tail := parsed.headingTailRow(width); tail != "" {
+				rows = append(rows, tail)
 			}
 		}
 		prefixed = true

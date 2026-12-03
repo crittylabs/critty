@@ -570,6 +570,7 @@ type diffCellRow struct {
 	width       int
 	hanging     int
 	table       *diffTableRow
+	decoration  bool
 }
 
 type diffTableRow struct {
@@ -601,7 +602,7 @@ func (l *renderedContentLayout) addCellSpan(row, left, column int, cell diffCell
 }
 
 func (l *renderedContentLayout) addDiffCellSpans(row, rowInCell, left, column, width int, cell diffCellRow, target contentMouseTarget, line *diffLine) {
-	if line == nil || cell.text == "" {
+	if line == nil || cell.text == "" || cell.decoration {
 		return
 	}
 	if table := cell.table; table != nil {
@@ -751,6 +752,9 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 		if i == 0 {
 			cells[i].plain, cells[i].width = plain, m.sourceGutterWidth()+plainWidth
 		}
+	}
+	if tail := t.markdownParsedLine(sourceLine, oldSide).headingTailRow(width - m.sourceGutterWidth()); tail != "" {
+		cells = append(cells, diffCellRow{text: strings.Repeat(" ", m.sourceGutterWidth()) + tail, decoration: true})
 	}
 	return cells, target
 }

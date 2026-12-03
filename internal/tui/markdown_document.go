@@ -52,6 +52,7 @@ const (
 	markdownAtomic
 	markdownQuoteBar
 	markdownHTML
+	markdownHeadingMarker
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -70,6 +71,9 @@ type markdownToken struct {
 type markdownLine struct {
 	source        string
 	headingLevel  int
+	headingEdge   *markdownLine
+	headingTail   bool
+	setextRule    *markdownSetextRule
 	tokens        []markdownToken
 	cells         [][2]int
 	tableRow      bool
@@ -174,6 +178,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	context := parser.NewContext()
 	root := markdownBlockParser.Parse(data, parser.WithContext(context))
 	edits := make([][]markdownEdit, len(offsets))
+	var setextRules []markdownSetextRule
 	lineAt := func(offset int) int {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
@@ -206,6 +211,10 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				if isHeading {
 					row := lineAt(heading.Pos())
 					m.lines[start+row].headingLevel = heading.Level
+					if heading.HeadingKind == ast.HeadingKindATX {
+						addATXHeadingEdit(heading, row, offsets, edits)
+						m.markHeadingTail(start+row, heading.Level, end)
+					}
 					mark(row, row, true)
 				}
 				return
@@ -230,6 +239,19 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			if isHeading {
 				for i := first; i <= last; i++ {
 					m.lines[start+i].headingLevel = heading.Level
+				}
+				if heading.HeadingKind == ast.HeadingKindATX {
+					addATXHeadingEdit(heading, first, offsets, edits)
+					m.markHeadingTail(start+last, heading.Level, end)
+				} else if heading.HeadingKind == ast.HeadingKindSetext && last+1 < len(offsets) {
+					rule := markdownSetextRule{line: &m.lines[start+last+1], level: heading.Level}
+					for _, segment := range segments {
+						row := lineAt(segment.Start)
+						rule.title = append(rule.title, markdownHeadingLine{
+							line: &m.lines[start+row], start: segment.Start - offsets[row], end: segment.Stop - offsets[row],
+						})
+					}
+					setextRules = append(setextRules, rule)
 				}
 			}
 			if tableCell {
@@ -335,6 +357,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	}
 	m.applyQuotePrefixes(root, data, context, start, offsets, lineAt, incomplete)
 	m.applyCallouts(root, data, context, start, offsets, incomplete)
+	for i := range setextRules {
+		setextRules[i].apply()
+	}
 }
 
 // Heading anchors retain Unicode text and use numbered suffixes for duplicates.

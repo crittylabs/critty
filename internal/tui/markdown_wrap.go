@@ -264,6 +264,14 @@ func hasOversizedWord(segment string, width int) bool {
 }
 
 func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []string {
+	if line != nil && line.setextRule != nil {
+		rule := line.setextRule
+		body := ansi.Strip(ansi.Cut(content, initialPrefix, ansi.StringWidth(content)))
+		start := min(len(body), line.displayOffset(rule.start))
+		prefix := initialPrefix + ansi.StringWidth(body[:start])
+		columns := min(width, prefix+rule.width(max(1, width-initialPrefix)))
+		return []string{ansi.Truncate(content, columns, "")}
+	}
 	if line != nil && line.codeBlock {
 		return strings.Split(lipgloss.Wrap(content, width, ""), "\n")
 	}

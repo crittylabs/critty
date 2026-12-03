@@ -211,8 +211,9 @@ func TestPatchMarkdownSharesDocumentStyles(t *testing.T) {
 		}
 		for i, line := range []int{0, 2, 4, 6, 30, 32} {
 			rendered := parsed.lines[line].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
-			style := sourceWordStyle(t, rendered, "#")
-			if !sameColor(style.Fg, markdownHeadingStyle(i+1).GetForeground()) || style.Attrs&uv.AttrItalic != 0 {
+			style := sourceWordStyle(t, rendered, atxHeadingBlock)
+			markerColor := headingMarkerColor(i + 1)
+			if !sameColor(style.Fg, markerColor) || style.Attrs&uv.AttrItalic != 0 {
 				t.Fatalf("dark=%v, H%d: got style %+v, want its heading color without italics", dark, i+1, style)
 			}
 		}
@@ -227,6 +228,137 @@ func TestPatchMarkdownSharesDocumentStyles(t *testing.T) {
 			if sameColor(style.Fg, markdownHeadingStyle(1).GetForeground()) || style.Attrs&uv.AttrBold != 0 {
 				t.Fatalf("literal or escaped heading on line %d received heading styling", i+1)
 			}
+		}
+	}
+}
+
+func TestRenderedMarkdownHeadingMarkers(t *testing.T) {
+	lines := []string{
+		"# One", "## Two", "### Three", "#### Four", "##### Five", "###### Six",
+		"", "**Lake** 界é", "===", "", "> *North*", "> ---", "", "---",
+	}
+	want := []string{
+		"█ One", "██ Two", "███ Three", "████ Four", "█████ Five", "██████ Six",
+		"", "Lake 界é", "════════", "", "▎ North", "▎ ━━━━━", "", "─",
+	}
+	parsed := parseMarkdownSource(lines, nil)
+	for i := range lines {
+		line := &parsed.lines[i]
+		rendered := ansi.Strip(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil))
+		if rendered != want[i] {
+			t.Errorf("line %d: rendered %q, want %q", i+1, rendered, want[i])
+		}
+		raw := line.renderTokens(nil, lipgloss.Style{}, lipgloss.Style{}, nil, true)
+		if ansi.Strip(raw) != lines[i] {
+			t.Errorf("line %d: source view %q, want %q", i+1, ansi.Strip(raw), lines[i])
+		}
+	}
+
+	for i, level := range map[int]int{7: 1, 8: 1, 10: 2, 11: 2} {
+		rendered := parsed.lines[i].render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
+		runes, styles := renderedCells(rendered)
+		color := markdownHeadingStyle(level).GetForeground()
+		for j, r := range runes {
+			if r != ' ' && !sameColor(styles[j].Fg, color) {
+				t.Errorf("line %d: %q has foreground %v, want H%d color %v", i+1, r, styles[j].Fg, level, color)
+			}
+		}
+	}
+
+	rule := &parsed.lines[8]
+	content := rule.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
+	rows := rule.wrapRows(content, 6, 0)
+	if len(rows) != 1 || ansi.Strip(rows[0]) != "════" {
+		t.Errorf("wrapped Setext rule = %q, want one four-cell rule", rows)
+	}
+}
+
+func TestRenderedMarkdownHeadingBands(t *testing.T) {
+	app := outlineTestApp(t, "Intro.\n\n# First\n\n## Second\nBody.\n\nThird\n-----\n\nClosing text.\n")
+	layout := &app.contentLayout
+	lines := strings.Split(app.contentViewport.GetContent(), "\n")
+	width := app.contentViewport.Width() - layout.gutter
+	if first, second := layout.lineRanges[3], layout.lineRanges[5]; second.start-first.start != 2 {
+		t.Fatalf("shared blank line was expanded to %d rows", second.start-first.start-1)
+	}
+	cell := func(row int) string {
+		return ansi.Cut(lines[row], layout.gutter, app.contentViewport.Width())
+	}
+	for _, test := range []struct {
+		line, rowOffset int
+		glyph           string
+		level, marker   int
+	}{
+		{4, 0, "▂", 1, 1}, {5, 1, "▀", 2, 2},
+	} {
+		row := layout.lineRanges[test.line].start + test.rowOffset
+		band := cell(row)
+		if got := ansi.Strip(band); got != strings.Repeat(test.glyph, width) {
+			t.Errorf("line %d row %d = %q, want a full-width %q band", test.line, row, got, test.glyph)
+		}
+		_, styles := renderedCells(band)
+		for column, style := range styles {
+			want := headingBandColor(test.level)
+			if column < test.marker {
+				want = headingMarkerColor(test.level)
+			}
+			got := style.Fg
+			if test.glyph == "▂" {
+				got = style.Bg
+			}
+			if !sameColor(got, want) {
+				t.Errorf("line %d edge column %d has color %v, want %v", test.line, column, got, want)
+				break
+			}
+		}
+	}
+	if got := ansi.Strip(cell(layout.lineRanges[2].start)); strings.TrimSpace(got) != "" {
+		t.Errorf("blank line before the heading displays %q", got)
+	}
+	if got := ansi.Strip(cell(layout.lineRanges[10].start)); strings.TrimSpace(got) != "" {
+		t.Errorf("blank line after the Setext underline displays %q", got)
+	}
+	for _, n := range []int{3, 5, 8, 9} {
+		line := app.tab().markdownParsedLine(n, false)
+		row := layout.lineRanges[n].start
+		_, styles := renderedCells(cell(row))
+		for _, style := range styles {
+			if !sameColor(style.Bg, headingBandColor(line.headingLevel)) {
+				t.Errorf("line %d has background %v, want heading tint", n, style.Bg)
+				break
+			}
+		}
+	}
+	for _, span := range layout.textSpans {
+		if span.ref.line == 3 && span.text != "█ First" || span.ref.line == 5 && span.text != "██ Second" {
+			t.Errorf("heading decoration entered selectable text: %q", span.text)
+		}
+	}
+	app.tab().markdownSourceView = true
+	app.rebuildContent()
+	raw := ansi.Strip(app.contentViewport.GetContent())
+	if !strings.Contains(raw, "## Second") || strings.ContainsAny(raw, "▂▀▅▆▔█") {
+		t.Errorf("source view includes heading decorations:\n%s", raw)
+	}
+}
+
+func TestMarkdownHeadingEdgeAlignsWithQuotedMarker(t *testing.T) {
+	parsed := parseMarkdownSource([]string{"> ## Quoted", "", "Next paragraph."}, nil)
+	edge := parsed.lines[1].headingEdge
+	if edge == nil {
+		t.Fatal("the blank line after the heading has no lower edge")
+	}
+	_, styles := renderedCells(edge.renderHeadingEdge(8))
+	if len(styles) != 8 {
+		t.Fatalf("edge has %d cells, want 8", len(styles))
+	}
+	for column, style := range styles {
+		want := headingBandColor(2)
+		if column == 2 || column == 3 {
+			want = headingMarkerColor(2)
+		}
+		if !sameColor(style.Fg, want) {
+			t.Errorf("edge column %d has color %v, want %v", column, style.Fg, want)
 		}
 	}
 }

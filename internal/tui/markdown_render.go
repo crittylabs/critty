@@ -129,6 +129,7 @@ func (line *markdownLine) render(inline []gitpkg.InlineSegment, base, changed li
 
 func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan, source bool) string {
 	key := inlineKey(inline)
+	headingStyle := markdownHeadingStyle(line.headingLevel)
 	foreground := base.GetForeground()
 	if line.markdownSuggestion || line.headingLevel > 0 {
 		foreground = nil
@@ -154,6 +155,13 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 			continue
 		}
 		style := markdownTokenStyle(token, line.quoted && !line.calloutBody && !line.codeBlock, foreground)
+		if !source && line.headingLevel > 0 {
+			ink := headingStyle.GetForeground()
+			if token.style&markdownHeadingMarker != 0 {
+				ink = headingMarkerColor(line.headingLevel)
+			}
+			style = style.Foreground(ink).Bold(style.GetBold() || headingStyle.GetBold())
+		}
 		uri := token.uri
 		write := func(value string, background lipgloss.Style) {
 			tokenStyle := style
@@ -212,9 +220,9 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 		}
 	}
 	result := b.String()
-	if line.headingLevel > 0 {
-		result = markdownHeadingStyle(line.headingLevel).Render(result)
-	} else if !source && !line.literal {
+	if source && line.headingLevel > 0 {
+		result = headingStyle.Render(result)
+	} else if !source && !line.literal && line.headingLevel == 0 {
 		result = highlightMarkdownBlock(result)
 	}
 	if cacheable {

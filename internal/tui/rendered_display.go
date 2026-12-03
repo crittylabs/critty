@@ -29,6 +29,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	content = m.decorateCommentMarkers(content, layout, groups)
 	content = m.decorateTextSelection(content)
 	content = m.highlightSourceRows(content, layout)
+	content = m.shadeMarkdownHeadings(content, layout, width)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
 	content = m.decorateMarkdownFences(content, width)
 	content = m.decorateSourceJump(content)
@@ -365,7 +366,7 @@ func (line *markdownLine) renderPreview(inline []gitpkg.InlineSegment, base, cha
 			used += size
 			continue
 		}
-		part := markdownLine{source: line.source, literal: true, tokens: []markdownToken{token}}
+		part := markdownLine{source: line.source, literal: true, headingLevel: line.headingLevel, tokens: []markdownToken{token}}
 		content := part.render(inline, base, changed, links)
 		consumed := 0
 		for ansi.StringWidth(content) > 0 {
