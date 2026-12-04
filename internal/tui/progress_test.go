@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v2/internal/icons"
@@ -68,6 +69,23 @@ func TestSubmitProgressCountersFocusAndNavigate(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+func TestProgressCounterUsesSameFillOnLabelAndEdges(t *testing.T) {
+	app := AppModel{icons: icons.Nerd}
+	_, styles := renderedCells(app.renderProgressCount(progressCount{kind: progressThreads, total: 2}, true))
+	if len(styles) < 3 {
+		t.Fatalf("progress counter has %d cells", len(styles))
+	}
+	label := styles[1]
+	if label.Attrs&uv.AttrBold == 0 || label.Attrs&uv.AttrReverse == 0 {
+		t.Fatal("counter label should use bold reverse video")
+	}
+	for _, edge := range []uv.Style{styles[0], styles[len(styles)-1]} {
+		if !sameColor(edge.Fg, label.Fg) || edge.Attrs&(uv.AttrBold|uv.AttrReverse) != 0 {
+			t.Errorf("counter edge style %+v does not match the label's fill", edge)
 		}
 	}
 }
