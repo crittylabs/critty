@@ -212,18 +212,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	}
 	if t.isBinary || t.doc == nil {
 		if t.isBinary {
-			if preview := m.renderImagePreview(); preview != "" {
-				layout.appendBlock(&b, "\n  Image "+t.changeSummary(false, m.icons), contentMouseTarget{})
-				layout.appendBlock(&b, preview, contentMouseTarget{})
-			} else {
-				layout.appendBlock(&b, "\n  Binary file "+t.changeSummary(false, m.icons)+" — cannot display content.", contentMouseTarget{})
-				if dimensions := t.imageDescription(); dimensions != "" {
-					layout.appendBlock(&b, dimensions, contentMouseTarget{})
-				}
-				if t.preview.before.failed || t.preview.after.failed {
-					layout.appendBlock(&b, "  Image preview unavailable (unsupported, damaged, or too large).", contentMouseTarget{})
-				}
-			}
+			m.appendBinaryPreview(&b, &layout)
 		} else if t.outsideChanges {
 			layout.appendBlock(&b, "\n  Added file removed — no longer part of the changes.", contentMouseTarget{})
 		}

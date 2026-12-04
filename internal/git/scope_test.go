@@ -238,6 +238,21 @@ func TestReviewSources(t *testing.T) {
 	}
 }
 
+func TestPreviewPrefixPreservesBlobSize(t *testing.T) {
+	dir := newRepo(t)
+	const blob = "123456789"
+	writeFile(t, dir, "image.png", []byte(blob))
+	runGit(t, dir, "add", "image.png")
+	source := ReviewSource{Scope: "staged"}
+	data, size, err := source.PreviewPrefix("image.png", false, 4)
+	if err != nil || string(data) != blob[:4] || size != int64(len(blob)) {
+		t.Fatalf("preview prefix = %q, size = %d, err = %v", data, size, err)
+	}
+	if _, err := source.PreviewContent("image.png", false, 4); err == nil {
+		t.Fatal("full preview ignored the size limit")
+	}
+}
+
 func TestBinaryChangeStatuses(t *testing.T) {
 	dir := newRepo(t)
 	added := "added.bin\r"
@@ -245,11 +260,13 @@ func TestBinaryChangeStatuses(t *testing.T) {
 	writeFile(t, dir, "deleted.bin", []byte("\x00deleted"))
 	writeFile(t, dir, modified, []byte("\x00before"))
 	writeFile(t, dir, "old.bin", []byte("\x00renamed"))
+	writeFile(t, dir, "old.png", []byte("\x00image"))
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-qm", "base")
 	runGit(t, dir, "tag", "base")
 	runGit(t, dir, "rm", "deleted.bin")
 	runGit(t, dir, "mv", "old.bin", "renamed.bin")
+	runGit(t, dir, "mv", "old.png", "renamed.png")
 	writeFile(t, dir, added, []byte("\x00added"))
 	writeFile(t, dir, modified, []byte("\x00after"))
 	runGit(t, dir, "add", ".")
@@ -258,8 +275,8 @@ func TestBinaryChangeStatuses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]ChangeStatus{added: StatusAdded, "deleted.bin": StatusDeleted, modified: StatusModified, "renamed.bin": StatusRenamed}
-		sizes := map[string]BinarySizes{added: {After: 6}, "deleted.bin": {Before: 8}, modified: {Before: 7, After: 6}}
+		want := map[string]ChangeStatus{added: StatusAdded, "deleted.bin": StatusDeleted, modified: StatusModified, "renamed.bin": StatusRenamed, "renamed.png": StatusRenamed}
+		sizes := map[string]BinarySizes{added: {After: 6}, "deleted.bin": {Before: 8}, modified: {Before: 7, After: 6}, "renamed.png": {Before: 6, After: 6}}
 		if len(files) != len(want) {
 			t.Fatalf("files = %+v", files)
 		}

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
@@ -405,7 +406,7 @@ func (t *FileTab) changeSummary(compact bool, symbols icons.Set) string {
 }
 
 func (t *FileTab) changeCounts(compact bool, symbols icons.Set) string {
-	if t.attachment != nil {
+	if t.attachment != nil || t.isBinary && (t.status == "" || t.outsideChanges) {
 		return ""
 	}
 	deleted := 0
@@ -413,13 +414,17 @@ func (t *FileTab) changeCounts(compact bool, symbols icons.Set) string {
 		deleted += len(lines)
 	}
 	status := t.status
-	if t.isBinary && status == "" {
-		status = "modified"
-	}
 	if t.outsideChanges {
 		status = ""
 	}
-	return renderChangeCounts(status, len(t.changedLines), deleted, t.isBinary, t.binarySizes, compact, symbols)
+	sizes := t.binarySizes
+	if sizes == nil && t.isBinary {
+		before, after := t.preview.before.info.Bytes, t.preview.after.info.Bytes
+		if (before > 0 || status == "added" || status == "untracked") && (after > 0 || status == "deleted") {
+			sizes = &gitpkg.BinarySizes{Before: before, After: after}
+		}
+	}
+	return renderChangeCounts(status, len(t.changedLines), deleted, t.isBinary, sizes, compact, symbols)
 }
 
 func renderChangeCounts(status string, added, deleted int, binary bool, binarySizes *gitpkg.BinarySizes, compact bool, symbols icons.Set) string {
@@ -440,10 +445,10 @@ func renderChangeCounts(status string, added, deleted int, binary bool, binarySi
 	if binary {
 		if binarySizes != nil {
 			if status != "deleted" {
-				counts = append(counts, tabAddedCount.Render("+"+formatByteCount(binarySizes.After)))
+				counts = append(counts, renderByteCount("+", binarySizes.After, tabAddedCount))
 			}
 			if status != "added" && status != "untracked" {
-				counts = append(counts, tabDeletedCount.Render("-"+formatByteCount(binarySizes.Before)))
+				counts = append(counts, renderByteCount("-", binarySizes.Before, tabDeletedCount))
 			}
 		}
 		return strings.Join(counts, " ")
@@ -475,7 +480,7 @@ func renderChangeCounts(status string, added, deleted int, binary bool, binarySi
 	return text
 }
 
-func formatByteCount(count int64) string {
+func renderByteCount(sign string, count int64, valueStyle lipgloss.Style) string {
 	units := [...]string{"B", "KB", "MB", "GB"}
 	value := float64(count)
 	unit := 0
@@ -483,10 +488,11 @@ func formatByteCount(count int64) string {
 		value /= 1000
 		unit++
 	}
+	precision := 0
 	if unit > 0 && value < 9.95 {
-		return fmt.Sprintf("%.1f%s", value, units[unit])
+		precision = 1
 	}
-	return fmt.Sprintf("%.0f%s", value, units[unit])
+	return valueStyle.Render(fmt.Sprintf("%s%.*f", sign, precision, value)) + measurementAccentStyle.Render(units[unit])
 }
 
 // beforeSourceLines reconstructs only known original text, independent of

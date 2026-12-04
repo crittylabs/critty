@@ -19,12 +19,14 @@ func (m AppModel) encodeImage(data []byte, path string, msg imageLoadedMsg) imag
 
 func (m AppModel) encodePreview(data []byte, svg bool, msg imageLoadedMsg) imageLoadedMsg {
 	if msg.err == nil && svg {
+		size := int64(len(data))
 		ctx := m.reload.context
 		if ctx == nil {
 			ctx = context.Background()
 		}
 		data, msg.err = m.svg.Render(ctx, data)
 		msg = m.images.encode(data, msg)
+		msg.info.Bytes = size
 		if msg.err == nil {
 			msg.info.Format = "SVG"
 		}
@@ -96,7 +98,17 @@ func (m AppModel) appendTextFilePreview(b *strings.Builder, layout *renderedCont
 	if !m.textFilePreview() {
 		return
 	}
-	if preview := m.renderImagePreview(); preview != "" {
+	t := m.tab()
+	preview := m.renderImagePreview()
+	if imageinfo.SVGPath(t.path) && !t.compareImages() && !(m.alternateDiff(t) && preview != "") {
+		if caption := t.imageCaption("Image", t.isDeleted); caption != "Image" {
+			layout.appendBlock(b, "  "+caption, contentMouseTarget{})
+			if preview == "" {
+				layout.appendBlock(b, "", contentMouseTarget{})
+			}
+		}
+	}
+	if preview != "" {
 		layout.appendBlock(b, preview, contentMouseTarget{})
 		layout.appendBlock(b, "", contentMouseTarget{})
 	}

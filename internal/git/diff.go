@@ -10,6 +10,7 @@ import (
 
 	"github.com/aymanbagabas/go-udiff/lcs"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
+	"github.com/crittylabs/critty/v2/internal/imageinfo"
 )
 
 // ChangeStatus represents the type of change to a file.
@@ -62,6 +63,12 @@ type BinarySizes struct {
 // separated from the change status.
 func (f FileChange) IsBinary() bool {
 	return f.Binary || f.Status == StatusBinary
+}
+
+// IsRasterImage identifies files that the viewer displays as images even
+// when Git reports line counts, such as a rename with identical contents.
+func (f FileChange) IsRasterImage() bool {
+	return f.Textconv.Command == "" && imageinfo.SupportedPath(f.Path)
 }
 
 // ReviewStatus preserves the Crit-compatible status for binary files.

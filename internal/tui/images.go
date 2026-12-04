@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -395,33 +396,95 @@ func (m AppModel) loadImageInfo(before bool) tea.Cmd {
 		sourcePath = t.oldPath
 	}
 	return func() tea.Msg {
-		msg := imageInfoMsg{path: path, before: before}
-		data, err := m.imageContent(sourcePath, before)
-		if err == nil {
-			msg.info, _ = imageinfo.Read(data)
-		}
-		return msg
+		return imageInfoMsg{path: path, before: before, info: m.readImageInfo(sourcePath, before)}
 	}
 }
 
-func (t *FileTab) imageDescription() string {
-	var lines []string
-	for _, before := range t.previewSides() {
-		side := t.preview.side(before)
-		info := side.info
-		if info.Width <= 0 || info.Height <= 0 {
-			continue
+func (m AppModel) readImageInfo(path string, before bool) imageinfo.Info {
+	if _, attached := m.attachments[path]; attached || imageinfo.SVGPath(path) {
+		data, err := m.imageContent(path, before)
+		if err != nil {
+			return imageinfo.Info{}
 		}
-		label := ""
-		if t.compareImages() {
-			label = "After "
-			if before {
-				label = "Before "
+		if imageinfo.SVGPath(path) {
+			return imageinfo.Info{Format: "SVG", Bytes: int64(len(data))}
+		}
+		info, _ := imageinfo.Read(data)
+		return info
+	}
+	if m.patch != nil {
+		return imageinfo.Info{}
+	}
+	data, size, err := m.imageFileSource(path).PreviewPrefix(path, before, maxPreviewBytes)
+	if err != nil {
+		return imageinfo.Info{}
+	}
+	info, _ := imageinfo.Read(data)
+	info.Bytes = size
+	return info
+}
+
+func (t *FileTab) imageCaption(label string, before bool) string {
+	side := t.preview.side(before)
+	info := side.info
+	if info.Width == 0 && side.image != nil {
+		info.Width, info.Height = side.image.width, side.image.height
+	}
+	var parts []string
+	if info.Format != "" {
+		parts = append(parts, info.Format)
+	}
+	if info.Width > 0 && info.Height > 0 {
+		parts = append(parts, strconv.Itoa(info.Width)+measurementAccentStyle.Render("x")+strconv.Itoa(info.Height))
+	}
+	if t.binarySizes != nil {
+		info.Bytes = t.binarySizes.After
+		if before {
+			info.Bytes = t.binarySizes.Before
+		}
+	}
+	if info.Bytes > 0 {
+		parts = append(parts, renderByteCount("", info.Bytes, lipgloss.NewStyle()))
+	}
+	if info.Animated {
+		parts = append(parts, "animated")
+	}
+	if len(parts) == 0 {
+		return label
+	}
+	return label + " (" + strings.Join(parts, " ") + ")"
+}
+
+func (m AppModel) appendBinaryPreview(b *strings.Builder, layout *renderedContentLayout) {
+	t := m.tab()
+	preview := m.renderImagePreview()
+	counts := t.changeSummary(false, m.icons)
+	if counts != "" {
+		counts = " " + counts
+	}
+	if preview == "" && t.attachment == nil && !imagePath(t.path) {
+		layout.appendBlock(b, "\n  Binary file"+counts+" — cannot display content.", contentMouseTarget{})
+		return
+	}
+	label := "Image"
+	if !t.compareImages() {
+		label = t.imageCaption(label, t.isDeleted)
+	}
+	layout.appendBlock(b, "\n  "+label+counts, contentMouseTarget{})
+	if preview != "" {
+		layout.appendBlock(b, preview, contentMouseTarget{})
+		return
+	}
+	if t.compareImages() {
+		for i, label := range []string{"Before", "After"} {
+			if caption := t.imageCaption(label, i == 0); caption != label {
+				layout.appendBlock(b, "  "+caption, contentMouseTarget{})
 			}
 		}
-		lines = append(lines, "  "+label+info.String())
 	}
-	return strings.Join(lines, "\n")
+	if t.preview.before.failed || t.preview.after.failed || m.patch != nil && t.attachment == nil {
+		layout.appendBlock(b, "  Image preview unavailable (unsupported, damaged, or too large).", contentMouseTarget{})
+	}
 }
 
 func (m *AppModel) requestImageProbe() tea.Cmd {
@@ -453,6 +516,9 @@ func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) im
 	data, err := m.imageContent(path, msg.before)
 	msg.err = err
 	if !mermaidFilePath(path) {
+		if err != nil && imageinfo.SupportedPath(path) {
+			msg.info = m.readImageInfo(path, msg.before)
+		}
 		return m.encodeImage(data, path, msg)
 	}
 	msg.rendered, msg.renderDark, msg.renderKind = true, dark, renderedMermaid
@@ -499,11 +565,14 @@ func (m AppModel) imageContent(path string, before bool) ([]byte, error) {
 			return []byte(tab.doc.Content), nil
 		}
 	}
-	source := m.imageSource()
+	return m.imageFileSource(path).PreviewContent(path, before, limit)
+}
+
+func (m AppModel) imageFileSource(path string) gitpkg.ReviewSource {
 	if filepath.IsAbs(path) {
-		source = gitpkg.ReviewSource{}
+		return gitpkg.ReviewSource{}
 	}
-	return source.PreviewContent(path, before, limit)
+	return m.imageSource()
 }
 
 func (d imageDisplay) encode(data []byte, msg imageLoadedMsg) imageLoadedMsg {
@@ -556,6 +625,15 @@ func (t *FileTab) matchesImageLoad(msg imageLoadedMsg) bool {
 	return ref.url == msg.remoteURL && ref.before == msg.before && ref.attempted
 }
 
+func (m *AppModel) storeImageInfo(t *FileTab, before bool, info imageinfo.Info) {
+	side := t.preview.side(before)
+	sizeChanged := side.info.Bytes != info.Bytes
+	side.info, side.infoRead = info, true
+	if sizeChanged && t.isBinary && t.status != "" && t.binarySizes == nil {
+		m.renderFileTree()
+	}
+}
+
 func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.rendered && msg.renderDark != terminalIsDark {
 		return m, nil
@@ -575,8 +653,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.comment == nil && msg.markdown == 0 {
 		for i := range m.tabs {
 			if m.tabs[i].matchesImageLoad(msg) {
-				side := m.tabs[i].preview.side(msg.before)
-				side.info, side.infoRead = msg.info, true
+				m.storeImageInfo(&m.tabs[i], msg.before, msg.info)
 			}
 		}
 	}
@@ -646,10 +723,9 @@ func (m AppModel) renderImagePreview() string {
 		if side.failed {
 			content = "  Preview unavailable"
 		} else if ready(side) {
-			label += fmt.Sprintf(" (%d×%d)", side.image.width, side.image.height)
 			content = side.image.linkedPlaceholder(link(before))
 		}
-		return lipgloss.NewStyle().Width(width).Render("  " + label + "\n" + content)
+		return lipgloss.NewStyle().Width(width).Render("  " + t.imageCaption(label, before) + "\n" + content)
 	}
 	rightWidth := width
 	if split {

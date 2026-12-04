@@ -31,6 +31,7 @@ func SupportedPath(path string) bool {
 
 type Info struct {
 	Width, Height int
+	Bytes         int64
 	Format        string
 	Animated      bool
 }
@@ -40,7 +41,7 @@ func Read(data []byte) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	info := Info{Width: cfg.Width, Height: cfg.Height, Format: strings.ToUpper(format)}
+	info := Info{Width: cfg.Width, Height: cfg.Height, Bytes: int64(len(data)), Format: strings.ToUpper(format)}
 	if format == "gif" {
 		info.Animated = animatedGIF(data)
 	}

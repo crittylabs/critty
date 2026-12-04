@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -52,7 +53,8 @@ func TestTextReviewDoesNotProbeImages(t *testing.T) {
 func TestImageAttachmentPreviewAndLightbox(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/sample.png"
-	if err := os.WriteFile(path, previewPNG(t, 64, 32), 0o600); err != nil {
+	data := previewPNG(t, 64, 32)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	docs, err := review.ReadAttachedDocuments([]string{path})
@@ -81,7 +83,8 @@ func TestImageAttachmentPreviewAndLightbox(t *testing.T) {
 	msg := app.prepareImage()().(imageInfoMsg)
 	model, _ := app.Update(msg)
 	app = model.(AppModel)
-	if got := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(got, "PNG (64×32)") {
+	caption := fmt.Sprintf("Image (PNG 64x32 %dB)", len(data))
+	if got := ansi.Strip(app.contentViewport.GetContent()); strings.TrimSpace(got) != caption {
 		t.Fatalf("image attachment fallback: %s", got)
 	}
 	app.images.enabled = true
@@ -93,6 +96,9 @@ func TestImageAttachmentPreviewAndLightbox(t *testing.T) {
 	app.rebuildContent()
 	if !strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
 		t.Fatal("attachment image was not rendered inline")
+	}
+	if got := strings.TrimSpace(strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")[1]); got != caption {
+		t.Fatalf("inline image attachment caption: %q", got)
 	}
 	app.openImageAtCursor()
 	if app.modal != lightboxModal || app.lightbox.image.width != 64 {
@@ -809,9 +815,11 @@ func TestPreviewReadsReviewedImage(t *testing.T) {
 
 func TestImageDimensionsWithoutPreview(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.WriteFile("image.png", previewPNG(t, 320, 200), 0o600); err != nil {
+	data := previewPNG(t, 128, 128)
+	if err := os.WriteFile("image.png", data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	size := fmt.Sprintf("%dB", len(data))
 	for _, hidden := range []bool{false, true} {
 		t.Run(fmt.Sprintf("hidden=%t", hidden), func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "text\n")
@@ -824,8 +832,8 @@ func TestImageDimensionsWithoutPreview(t *testing.T) {
 			msg := cmd().(imageInfoMsg)
 			model, _ := app.Update(msg)
 			app = model.(AppModel)
-			if got := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(got, "(320×200)") {
-				t.Fatalf("missing image dimensions: %s", got)
+			if got := ansi.Strip(app.contentViewport.GetContent()); strings.TrimSpace(got) != "Image (PNG 128x128 "+size+")" {
+				t.Fatalf("incorrect standalone image caption: %s", got)
 			}
 			if app.tab().preview.after.attempted || app.tab().preview.after.image != nil {
 				t.Fatal("metadata read loaded an inline preview")
@@ -834,13 +842,29 @@ func TestImageDimensionsWithoutPreview(t *testing.T) {
 				t.Fatal("dimensions were not cached")
 			}
 			app.tab().status = "modified"
-			app.tab().preview.before.info = imageinfo.Info{Width: 160, Height: 100, Format: "PNG"}
+			app.tab().preview.before.info = imageinfo.Info{Width: 160, Height: 100, Format: "PNG", Bytes: 200000}
 			app.rebuildContent()
 			view := ansi.Strip(app.contentViewport.GetContent())
-			if !strings.Contains(view, "Before PNG (160×100)") || !strings.Contains(view, "After PNG (320×200)") {
-				t.Fatalf("missing comparison dimensions: %s", view)
+			if !strings.Contains(view, "Before (PNG 160x100 200KB)") || !strings.Contains(view, "After (PNG 128x128 "+size+")") ||
+				!strings.Contains(view, "+"+size+" -200KB") {
+				t.Fatalf("missing comparison metadata or byte changes: %s", view)
 			}
 		})
+	}
+}
+
+func TestLargeImageMetadataWithoutInlinePreview(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "large.png")
+	if err := os.WriteFile(path, previewPNG(t, 128, 128), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 6000000); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp(path, AppConfig{ReadOnly: true})
+	msg := app.loadImage(false)().(imageLoadedMsg)
+	if msg.err == nil || msg.info.Format != "PNG" || msg.info.Width != 128 || msg.info.Height != 128 || msg.info.Bytes != 6000000 {
+		t.Fatalf("expected metadata only for a large image: %+v", msg)
 	}
 }
 
@@ -850,8 +874,17 @@ func TestPreviewComparisonLayout(t *testing.T) {
 	app.images.enabled = true
 	app.tab().path, app.tab().status, app.tab().isBinary = "file.png", "modified", true
 	app.tab().preview = imagePreview{
-		before: previewSide{image: &inlineImage{id: 0x123456, width: 12, height: 12}},
-		after:  previewSide{image: &inlineImage{id: 0x654321, width: 12, height: 12}},
+		before: previewSide{image: &inlineImage{id: 0x123456, width: 12, height: 12}, info: imageinfo.Info{Format: "JPEG", Width: 12, Height: 12, Bytes: 760}},
+		after:  previewSide{image: &inlineImage{id: 0x654321, width: 12, height: 12}, info: imageinfo.Info{Format: "PNG", Width: 12, Height: 12, Bytes: 9800}},
+	}
+	caption := app.tab().imageCaption("After", false)
+	plain := ansi.Strip(caption)
+	_, cells := renderedCells(caption)
+	for _, separator := range []string{"x", "KB"} {
+		i := strings.Index(plain, separator)
+		if i <= 0 || !sameColor(cells[i].Fg, measurementAccentStyle.GetForeground()) || cells[i-1].Fg != nil {
+			t.Fatalf("caption does not distinguish the number from %q: %q", separator, caption)
+		}
 	}
 	for _, width := range []int{100, 40, 100} {
 		app.contentViewport.SetWidth(width)
@@ -866,7 +899,7 @@ func TestPreviewComparisonLayout(t *testing.T) {
 		}
 		labelsTogether := false
 		for _, line := range strings.Split(ansi.Strip(preview), "\n") {
-			if strings.Contains(line, "Before (12×12)") && strings.Contains(line, "After (12×12)") {
+			if strings.Contains(line, "Before (JPEG 12x12 760B)") && strings.Contains(line, "After (PNG 12x12 9.8KB)") {
 				labelsTogether = true
 			}
 		}

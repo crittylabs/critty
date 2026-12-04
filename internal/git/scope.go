@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -137,7 +138,7 @@ func ReadCommitDetails(commits []Commit) ([]CommitDetails, error) {
 			source := ReviewSource{Scope: "range", Base: commit.ID + "^", Head: commit.ID}
 			for j := range details[batchStart+i].Files {
 				file := &details[batchStart+i].Files[j].FileChange
-				if file.IsBinary() {
+				if file.IsBinary() || file.IsRasterImage() {
 					sizes = append(sizes, source.binarySizeRequest(file))
 				}
 			}
@@ -312,7 +313,7 @@ func (s ReviewSource) Files() ([]FileChange, error) {
 		if conversion.Command != "" {
 			files[i].Binary = false
 		}
-		if files[i].IsBinary() {
+		if files[i].IsBinary() || files[i].IsRasterImage() {
 			sizes = append(sizes, s.binarySizeRequest(&files[i]))
 		}
 	}
@@ -420,28 +421,62 @@ func (s ReviewSource) Content(path string) ([]byte, error) {
 
 // PreviewContent bounds reads before loading binary data into memory.
 func (s ReviewSource) PreviewContent(path string, before bool, limit int64) ([]byte, error) {
+	data, _, err := s.previewContent(path, before, limit, false)
+	return data, err
+}
+
+// PreviewPrefix reads enough of an image for metadata and reports the
+// original byte size even when a full preview would exceed the limit.
+func (s ReviewSource) PreviewPrefix(path string, before bool, limit int64) ([]byte, int64, error) {
+	return s.previewContent(path, before, limit, true)
+}
+
+func (s ReviewSource) previewContent(path string, before bool, limit int64, prefix bool) ([]byte, int64, error) {
 	ref := s.previewRef(path, before)
 	if ref == "" {
-		return readPreviewFile(path, limit)
+		return readPreviewFile(path, limit, prefix)
 	}
 	out, err := gitCommand("rev-parse", "--verify", "--end-of-options", ref)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	object := strings.TrimSpace(out)
 	out, err = gitCommand("cat-file", "-s", object)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	size, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if size > limit {
-		return nil, fmt.Errorf("image exceeds the size limit")
+		if !prefix {
+			return nil, size, fmt.Errorf("image exceeds the size limit")
+		}
+		data, err := readBlobPrefix(object, limit)
+		return data, size, err
 	}
 	out, err = gitCommand("cat-file", "blob", object)
-	return []byte(out), err
+	return []byte(out), size, err
+}
+
+func readBlobPrefix(object string, limit int64) ([]byte, error) {
+	cmd := exec.Command("git", "cat-file", "blob", object)
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, errors.Join(err, pipe.Close())
+	}
+	data, readErr := io.ReadAll(io.LimitReader(pipe, limit))
+	closeErr := pipe.Close()
+	waitErr := cmd.Wait()
+	if int64(len(data)) != limit {
+		return nil, errors.Join(io.ErrUnexpectedEOF, readErr, closeErr, waitErr)
+	}
+	// Git may exit on SIGPIPE when the remaining bytes are discarded.
+	return data, errors.Join(readErr, closeErr)
 }
 
 // PreviewObjectID identifies the same revision as PreviewContent without
@@ -472,31 +507,35 @@ func (s ReviewSource) previewRef(path string, before bool) string {
 	return ref
 }
 
-func readPreviewFile(path string, limit int64) (data []byte, err error) {
+func readPreviewFile(path string, limit int64, prefix bool) (data []byte, size int64, err error) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, fmt.Errorf("image is not a regular file within the size limit")
+	if !info.Mode().IsRegular() || !prefix && info.Size() > limit {
+		return nil, 0, fmt.Errorf("image is not a regular file within the size limit")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	info, err = f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, fmt.Errorf("image is not a regular file within the size limit")
+	if !info.Mode().IsRegular() || !prefix && info.Size() > limit {
+		return nil, 0, fmt.Errorf("image is not a regular file within the size limit")
+	}
+	if prefix {
+		data, err = io.ReadAll(io.LimitReader(f, limit))
+		return data, info.Size(), err
 	}
 	data, err = io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("image exceeds the size limit")
+		return nil, 0, fmt.Errorf("image exceeds the size limit")
 	}
-	return data, err
+	return data, int64(len(data)), err
 }
 
 // Snapshot records raw changes, including mode and binary changes, without

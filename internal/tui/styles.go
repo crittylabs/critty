@@ -361,6 +361,8 @@ var (
 			Foreground(lipgloss.Red)
 	tabCountDelimiter = lipgloss.NewStyle().
 				Foreground(muted)
+	measurementAccentStyle = lipgloss.NewStyle().
+				Foreground(lipgloss.Color("#9990B4"))
 
 	// Context box in comment/edit modals
 	contextBoxStyle = lipgloss.NewStyle().
@@ -419,6 +421,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	diffDeletedLineNum = diffDeletedLineNum.Foreground(textColors.red)
 	tabAddedCount = tabAddedCount.Foreground(textColors.green)
 	tabDeletedCount = tabDeletedCount.Foreground(textColors.red)
+	measurementAccentStyle = measurementAccentStyle.Foreground(ld(lipgloss.Color("#685D89"), lipgloss.Color("#9990B4")))
 	buttonBackground = ld(lipgloss.Color("#E8E8E8"), lipgloss.Color("#3a3a3a"))
 	closeButtonStyle = closeButtonStyle.Background(buttonBackground)
 	commentNavButtonStyle = commentNavButtonStyle.Foreground(textColors.cyan).Background(buttonBackground)

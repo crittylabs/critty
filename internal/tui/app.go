@@ -545,7 +545,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		ft.textconv = f.Textconv
 		ft.loadErr = diffErr
 		ft.status = f.Status.String()
-		ft.isBinary = f.IsBinary() || cfg.Patch == nil && imagePath(f.Path) && !imageinfo.SVGPath(f.Path) && f.Textconv.Command == ""
+		ft.isBinary = f.IsBinary() || cfg.Patch == nil && f.IsRasterImage()
 		ft.binarySizes = f.BinarySizes
 		if ft.isBinary && ft.binarySizes == nil && f.Status == gitpkg.StatusUntracked && cfg.Patch == nil {
 			if info, err := os.Lstat(f.Path); err == nil && info.Mode().IsRegular() {
@@ -935,7 +935,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case imageInfoMsg:
 		for i := range m.tabs {
 			if m.tabs[i].path == msg.path {
-				m.tabs[i].preview.side(msg.before).info = msg.info
+				m.storeImageInfo(&m.tabs[i], msg.before, msg.info)
 			}
 		}
 		if len(m.tabs) > 0 && m.tab().state != nil {

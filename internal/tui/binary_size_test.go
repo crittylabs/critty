@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -27,8 +28,19 @@ func TestBinaryChangeSummary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tab := FileTab{status: tc.status, isBinary: true, binarySizes: &tc.sizes}
 			for _, compact := range []bool{false, true} {
-				if got := ansi.Strip(tab.changeCounts(compact, icons.Plain)); got != tc.want {
+				counts := tab.changeCounts(compact, icons.Plain)
+				if got := ansi.Strip(counts); got != tc.want {
 					t.Fatalf("compact=%t: got %q, want %q", compact, got, tc.want)
+				}
+				for _, field := range strings.Fields(counts)[1:] {
+					runes, cells := renderedCells(field)
+					value := tabAddedCount
+					if runes[0] == '-' {
+						value = tabDeletedCount
+					}
+					if !sameColor(cells[1].Fg, value.GetForeground()) || !sameColor(cells[len(cells)-1].Fg, measurementAccentStyle.GetForeground()) {
+						t.Errorf("byte count does not distinguish the number from the unit: %q", field)
+					}
 				}
 			}
 		})
