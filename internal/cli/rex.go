@@ -25,7 +25,7 @@ func (c rexContext) command(args ...string) *exec.Cmd {
 type rexDetector struct{}
 
 func (rexDetector) environmentPresent() bool {
-	return os.Getenv("REX_SESSION") != "" || os.Getenv("REX_BLOCK") != ""
+	return os.Getenv("REX_BLOCK") != ""
 }
 
 func (rexDetector) environmentContext() reviewMultiplexerContext {
@@ -199,12 +199,12 @@ func (r *doctorReport) checkRex() {
 	}
 	c, ok := d.environmentContext().(rexContext)
 	if !ok {
-		r.add(check, "warn", "incomplete or unsupported Rex terminal identity", "Use a local Rex Unix endpoint with REX_SERVER, REX_SESSION, and REX_BLOCK.")
+		r.add(check, "warn", "incomplete or unsupported Rex terminal identity", "Run inside a Rex terminal with REX_BLOCK and a reachable local Unix endpoint in REX_SERVER.")
 		return
 	}
 	if err := checkRexLauncher(c); err != nil {
 		r.add(check, "warn", err.Error(), "Check the Rex server connection.")
 		return
 	}
-	r.add(check, "ok", "Rex terminal is available in the recorded session", "Preview marker binding requires a notifying terminal filter; capture includes scrollback.")
+	r.add(check, "ok", "Rex terminal is available in the recorded session", "Marker binding requires a notifying terminal filter because Rex capture includes scrollback.")
 }

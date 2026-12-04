@@ -30,7 +30,7 @@ func CaptureOrigin(pid int) Origin {
 }
 
 func terminalApplication(getenv func(string) string) string {
-	if getenv("REX_SESSION") != "" || getenv("REX_BLOCK") != "" {
+	if getenv("REX_BLOCK") != "" {
 		return "rex"
 	}
 	if getenv("ORCA_TERMINAL_HANDLE") != "" || getenv("ORCA_WORKTREE_ID") != "" || getenv("ORCA_WORKSPACE_ID") != "" {

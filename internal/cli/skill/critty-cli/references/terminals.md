@@ -85,13 +85,13 @@ The `zellij` launcher requires Zellij 0.45+ on PATH.  It opens a floating review
 
 ### Rex
 
-The `rex` launcher opens a review tab in the invoking session and closes only the created block when the review ends.  It requires a Unix host with a POSIX shell and access to the local Rex server.  The CLI is found on PATH or inside `Rex.app` / `Rex Beta.app` on macOS.  The tested preview is Rex Beta 0.1.0, build 1829.
+The `rex` launcher opens a review tab in the invoking session and closes only the created block when the review ends.  It requires a Unix host with a POSIX shell and access to the local Rex server.  The CLI is found on PATH or inside `Rex.app` on macOS.  Tested with Rex for macOS 1.0.0 (build 2275) and its bundled CLI 1.0.1.
 
-Automatic tab selection and return to the source tab require Remote Control in the Rex app's Settings under Rex Server.  Critty sends `session.select` to the app client that owns the invoking block, using full client and window IDs.  The preview's `run --focus` and `focus` can change server state without changing the app's displayed tab.  If the app refuses selection or the invoking block has no recorded owner, Critty prints a warning and keeps the review available for manual tab selection; Remote Control is not required to create or use a review.
+Automatic tab selection and return to the source tab require Remote Control in the Rex app's Settings under Rex Server.  Critty sends `session.select` to the app client that owns the invoking block, using full client and window IDs.  If Remote Control is off or the invoking block has no recorded owner, select the review tab manually.
 
-Detection uses inherited `REX_SESSION` and `REX_BLOCK`; process metadata selects the nearest supported multiplexer when nested.  `REX_SERVER` pins the connection.  If it is absent, Critty asks `rex whoami` for the default server endpoint without starting a server.  Only explicit local Unix endpoints and full session/block IDs are accepted.  Network endpoints are unsupported.  Requests use `--server` and disable autostart, so a missing server cannot silently redirect a review to the default server.  `critty env` returns `REX_SERVER`, `REX_SESSION`, and `REX_BLOCK`; `critty doctor` verifies that the invoking block belongs to the recorded session.
+Critty resolves the session from the full `REX_BLOCK` ID using the local Unix endpoint in `REX_SERVER`.  Requests pin that endpoint and disable autostart.  Process metadata selects the nearest supported multiplexer when nested.  `critty env` returns `REX_SERVER` and `REX_BLOCK`.  `critty doctor` verifies that the invoking block belongs to the session.
 
-For agents whose tools lack the terminal environment, use a notifying terminal filter such as `tfil --critty-notify` in the Rex terminal.  Preview capture includes scrollback and has no visible-screen-only option, so Critty does not use it for marker searches.  Wrapper registration alone cannot supply this missing screen check.  The existing OSC 7501 waiting-status reports also reach Rex.
+For agents whose tools lack the terminal environment, use a notifying terminal filter such as `tfil --critty-notify` in the Rex terminal.  Rex capture includes scrollback, so marker binding requires the filter.  Rex also receives OSC 7501 waiting-status reports.
 
 ## Terminal environment
 

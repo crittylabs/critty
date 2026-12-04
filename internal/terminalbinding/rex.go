@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// RexExecutable also finds the CLI bundled with the macOS preview app.
+// RexExecutable also finds the CLI bundled with the macOS app.
 func RexExecutable() (string, error) {
 	if bin, err := exec.LookPath("rex"); err == nil {
 		return bin, nil
@@ -24,11 +24,9 @@ func RexExecutable() (string, error) {
 			return "", err
 		}
 		for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
-			for _, app := range []string{"Rex.app", "Rex Beta.app"} {
-				bin := filepath.Join(dir, app, "Contents/Helpers/Rex Server.rex/Contents/MacOS/rex")
-				if info, err := os.Stat(bin); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
-					return bin, nil
-				}
+			bin := filepath.Join(dir, "Rex.app", "Contents/Helpers/Rex Server.rex/Contents/MacOS/rex")
+			if info, err := os.Stat(bin); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
+				return bin, nil
 			}
 		}
 	}
@@ -36,39 +34,39 @@ func RexExecutable() (string, error) {
 }
 
 func RexEnvironment() Target {
-	endpoint := os.Getenv("REX_SERVER")
-	if endpoint == "" && (os.Getenv("REX_SESSION") != "" || os.Getenv("REX_BLOCK") != "") {
-		endpoint = rexDefaultEndpoint()
+	t := Target{Kind: "rex", Socket: os.Getenv("REX_SERVER"), Pane: os.Getenv("REX_BLOCK")}
+	if filepath.IsAbs(t.Socket) {
+		t.Socket = (&url.URL{Scheme: "unix", Path: t.Socket}).String()
 	}
-	if filepath.IsAbs(endpoint) {
-		endpoint = (&url.URL{Scheme: "unix", Path: endpoint}).String()
+	if RexID(t.Pane, "block") && rexLocalEndpoint(t.Socket) {
+		t.Workspace = t.rexSession()
 	}
-	return Target{Kind: "rex", Socket: endpoint, Workspace: os.Getenv("REX_SESSION"), Pane: os.Getenv("REX_BLOCK")}
+	return t
 }
 
-func rexDefaultEndpoint() string {
-	bin, err := RexExecutable()
-	if err != nil {
-		return ""
-	}
+func (t Target) rexSession() string {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "--autostart=false", "--timeout", "1s", "whoami", "--json").Output()
+	out, err := t.rexCommand(ctx, "session", "inspect", t.Pane, "--json").Output()
 	if err != nil {
 		return ""
 	}
 	var result struct {
-		Endpoint string `json:"endpoint"`
+		Session string `json:"session_id"`
 	}
 	if json.Unmarshal(out, &result) != nil {
 		return ""
 	}
-	return result.Endpoint
+	return result.Session
+}
+
+func rexLocalEndpoint(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	return err == nil && u.Scheme == "unix" && u.Host == "" && filepath.IsAbs(u.Path) && u.RawQuery == "" && u.Fragment == "" && !strings.ContainsAny(endpoint, "\x00\r\n")
 }
 
 func validateRex(t Target) error {
-	u, err := url.Parse(t.Socket)
-	if err != nil || u.Scheme != "unix" || u.Host != "" || !filepath.IsAbs(u.Path) || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(t.Socket, "\x00\r\n") {
+	if !rexLocalEndpoint(t.Socket) {
 		return fmt.Errorf("Rex reviews require an explicit local Unix server endpoint")
 	}
 	if !RexID(t.Workspace, "session") || !RexID(t.Pane, "block") {

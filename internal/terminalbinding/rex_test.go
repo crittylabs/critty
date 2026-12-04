@@ -34,13 +34,7 @@ func TestRexTarget(t *testing.T) {
 			}
 		})
 	}
-	t.Setenv("REX_SERVER", "/tmp/rex.sock")
-	t.Setenv("REX_SESSION", session)
-	t.Setenv("REX_BLOCK", block)
-	target := RexEnvironment()
-	if target.Socket != "unix:///tmp/rex.sock" {
-		t.Fatal(target)
-	}
+	target := Target{Kind: "rex", Socket: "unix:///tmp/rex.sock", Workspace: session, Pane: block}
 	t.Setenv("REX_CLIENT", "unrelated-client")
 	t.Setenv("REX_SERVER", "wrong-server")
 	cmd := target.Command(context.Background(), "focus", "-s", session, block)
@@ -57,7 +51,7 @@ func TestRexTarget(t *testing.T) {
 	}
 }
 
-func TestRexDefaultEndpointAndOwners(t *testing.T) {
+func TestRexOwnersAndMarkerNotification(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix CLI")
 	}
@@ -65,7 +59,7 @@ func TestRexDefaultEndpointAndOwners(t *testing.T) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 case "$*" in
-  *whoami*) printf '%s' '{"endpoint":"unix:///tmp/rex.sock"}' ;;
+  *'session inspect'*) printf '%s' '{"session_id":"session:00000000-0000-0000-0000-000000000001"}' ;;
   *process*) printf '%s' '{"child":{"pid":123}}' ;;
   *) exit 1 ;;
 esac
@@ -74,8 +68,7 @@ esac
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("REX_SERVER", "")
-	t.Setenv("REX_SESSION", "session:00000000-0000-0000-0000-000000000001")
+	t.Setenv("REX_SERVER", "unix:///tmp/rex.sock")
 	t.Setenv("REX_BLOCK", "block:00000000-0000-0000-0000-000000000002")
 	target, err := FromEnvironment()
 	if err != nil || target.Socket != "unix:///tmp/rex.sock" {
@@ -100,5 +93,58 @@ esac
 	})
 	if err != nil || len(issues) != 0 || resolved != target {
 		t.Fatalf("resolved = %+v, issues = %+v, error = %v", resolved, issues, err)
+	}
+}
+
+func TestRexSessionDiscoveryFromBlock(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix CLI")
+	}
+	const block = "block:00000000-0000-0000-0000-000000000002"
+	const session = "session:00000000-0000-0000-0000-000000000001"
+	for _, tc := range []struct {
+		name, endpoint, pane, response string
+		valid, lookup                  bool
+	}{
+		{"stable", "/tmp/rex.sock", block, `{"session_id":"` + session + `"}`, true, true},
+		{"unknown pane", "unix:///tmp/rex.sock", block, "", false, true},
+		{"invalid discovered ID", "unix:///tmp/rex.sock", block, `{"session_id":"work"}`, false, true},
+		{"missing endpoint", "", block, "", false, false},
+		{"remote", "https://example.test", block, "", false, false},
+		{"invalid pane", "unix:///tmp/rex.sock", "latest", "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearTerminalEnv(t)
+			dir := t.TempDir()
+			calls := filepath.Join(dir, "calls")
+			script := `#!/bin/sh
+printf '%s\n' "$*" >> "$TEST_REX_CALLS"
+test -n "$TEST_REX_RESPONSE" || exit 1
+printf '%s' "$TEST_REX_RESPONSE"
+`
+			if err := os.WriteFile(filepath.Join(dir, "rex"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+			t.Setenv("REX_SERVER", tc.endpoint)
+			t.Setenv("REX_BLOCK", tc.pane)
+			t.Setenv("TEST_REX_CALLS", calls)
+			t.Setenv("TEST_REX_RESPONSE", tc.response)
+			target, err := FromEnvironment()
+			if (err == nil) != tc.valid || tc.valid && (target.Workspace != session || target.Pane != block) {
+				t.Errorf("target = %+v, error = %v", target, err)
+			}
+			got, err := os.ReadFile(calls)
+			if !tc.lookup {
+				if !os.IsNotExist(err) {
+					t.Errorf("unexpected Rex command: %q, %v", got, err)
+				}
+				return
+			}
+			want := "--server unix:///tmp/rex.sock --autostart=false --timeout 2s session inspect " + block + " --json\n"
+			if err != nil || string(got) != want {
+				t.Errorf("Rex command = %q, %v; want %q", got, err, want)
+			}
+		})
 	}
 }

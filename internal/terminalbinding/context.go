@@ -110,7 +110,7 @@ func (t Target) Command(ctx context.Context, args ...string) *exec.Cmd {
 // FromEnvironment is used in the real terminal, never to infer a daemon client's identity.
 func FromEnvironment() (Target, error) {
 	var targets []Target
-	if os.Getenv("REX_SESSION") != "" || os.Getenv("REX_BLOCK") != "" {
+	if os.Getenv("REX_BLOCK") != "" {
 		targets = append(targets, RexEnvironment())
 	}
 	if os.Getenv("ZELLIJ_SESSION_NAME") != "" || os.Getenv("ZELLIJ_PANE_ID") != "" {
@@ -246,7 +246,7 @@ func Snapshot(ctx context.Context, t Target) (string, error) {
 		return "", fmt.Errorf("terminal origin requires a filter notification")
 	}
 	if t.Kind == "rex" {
-		return "", fmt.Errorf("Rex preview requires a terminal filter notification; its capture API includes scrollback")
+		return "", fmt.Errorf("Rex marker binding requires a terminal filter notification because capture includes scrollback")
 	}
 	if t.Kind == "orca" {
 		return workspaceSnapshot(ctx, t)
