@@ -38,8 +38,10 @@ type Comment struct {
 	QuoteOffset *int   `json:"quote_offset,omitempty"`
 	// Anchor is the full text of lines StartLine..EndLine at authoring time,
 	// used to re-locate the comment when line numbers drift across rounds.
-	Anchor  string `json:"anchor,omitempty"`
-	Drifted bool   `json:"drifted,omitempty"`
+	Anchor string `json:"anchor,omitempty"`
+	// AnchorStartLine is the first line of Anchor before round-to-round remapping.
+	AnchorStartLine int  `json:"anchor_start_line,omitempty"`
+	Drifted         bool `json:"drifted,omitempty"`
 	// DriftedOnRound is the round that newly classified this comment as
 	// drifted; preserved for crit compatibility.
 	DriftedOnRound int    `json:"drifted_on_round,omitempty"`

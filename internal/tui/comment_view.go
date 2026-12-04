@@ -1,6 +1,19 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v2/internal/document"
+	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/review"
+)
 
 func (m *AppModel) threadCollapsed(id string, resolved, drifted, focused bool) bool {
 	if m.viewMode {
@@ -63,6 +76,102 @@ func (m *AppModel) handleCommentKey(msg tea.KeyPressMsg) bool {
 		return false
 	}
 	return true
+}
+
+type originalSourceKey struct {
+	doc          *document.Document
+	diff         *gitpkg.DiffInfo
+	start        int
+	anchor, side string
+	dark         bool
+}
+
+func (m *AppModel) originalSourceQuote(comment review.Comment, width int) []string {
+	t := m.tab()
+	if comment.Anchor == "" || comment.StartLine <= 0 || comment.ReviewRound <= 0 || comment.ReviewRound >= m.reviewRound() ||
+		!t.matchesCommit(comment) || anchorText(t, comment.Side, comment.StartLine, comment.EndAt()) == comment.Anchor {
+		return nil
+	}
+	key := originalSourceKey{t.doc, t.displayDiff(), comment.StartLine, comment.Anchor, comment.Side, terminalIsDark}
+	lines := t.originalSources[key]
+	if lines == nil {
+		lines = t.originalSourceLines(comment)
+		if t.originalSources == nil || len(t.originalSources) >= 64 {
+			t.originalSources = make(map[originalSourceKey][]string)
+		}
+		t.originalSources[key] = lines
+	}
+	start := comment.AnchorStartLine
+	if start <= 0 {
+		start = comment.StartLine
+	}
+	bar := strings.Repeat(" ", threadQuoteInset) + mdBlockquoteBar.Render("▎") + " "
+	numberWidth := min(max(4, len(strconv.Itoa(start+len(lines)-1))), max(0, width-ansi.StringWidth(bar)-2))
+	var rows []string
+	for i, line := range lines {
+		prefix, continuation := bar, bar
+		if numberWidth > 0 {
+			prefix += commentLineStyle.Render(ansi.Truncate(fmt.Sprintf("%*d", numberWidth, start+i), numberWidth, "")) + " "
+			continuation += strings.Repeat(" ", numberWidth+1)
+		}
+		for j, row := range hardwrapStyledRows(line, max(1, width-lipgloss.Width(prefix))) {
+			if j == 0 {
+				rows = append(rows, prefix+row)
+			} else {
+				rows = append(rows, continuation+row)
+			}
+		}
+	}
+	return rows
+}
+
+func (t *FileTab) originalSourceLines(comment review.Comment) []string {
+	var prefix []string
+	if t.doc != nil {
+		if comment.Side == "old" {
+			before := t.beforeSourceLines()
+			for n := comment.StartLine - 1; n > 0; n-- {
+				line, known := before[n]
+				if !known {
+					break
+				}
+				prefix = append(prefix, line)
+			}
+		} else {
+			for n := comment.StartLine - 1; t.doc.HasLine(n); n-- {
+				prefix = append(prefix, t.doc.LineAt(n))
+			}
+		}
+		slices.Reverse(prefix)
+	}
+	lines := append(prefix, strings.Split(comment.Anchor, "\n")...)
+	for i, line := range lines {
+		lines[i] = strings.ReplaceAll(line, "\x1b", "^[")
+	}
+	source := strings.Join(lines, "\n") + "\n"
+	lexer, markdown := t.codeLexer(source), t.markdownFile()
+	if comment.Side == "old" && t.oldPath != "" {
+		lexer = codeLexer(t.oldPath, source, t.syntax)
+		markdown = lexer != nil && lexer.Config().Name == "markdown"
+	}
+	var highlighted []string
+	if markdown {
+		highlighted = t.highlightMarkdownSource(lines)
+	} else if isCodeLexer(lexer) {
+		highlighted = newCodeHighlighter(lexer)(source)
+	}
+	// A lexer may normalize input. Keep the saved text and its line breaks.
+	result := lines[len(prefix):]
+	for i, line := range result {
+		line = displaySourceText(line)
+		if len(highlighted) == len(lines) {
+			if styled := displaySourceText(highlighted[len(prefix)+i]); ansi.Strip(styled) == line {
+				line = styled
+			}
+		}
+		result[i] = line
+	}
+	return slices.Clone(result)
 }
 
 // View temporarily overrides expansion without changing the saved preference.

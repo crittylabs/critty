@@ -60,6 +60,9 @@ func (s *Session) AppendLineComment(path string, startLine, endLine int, body, a
 		UpdatedAt:   now,
 		ReviewRound: s.CJ.ReviewRound,
 	}
+	if c.Anchor != "" {
+		c.AnchorStartLine = startLine
+	}
 	s.SetFileComments(path, "", append(s.FileComments(path), c))
 }
 

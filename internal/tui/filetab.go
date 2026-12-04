@@ -97,6 +97,7 @@ type FileTab struct {
 	lineNumbers       []string     // default gutter rendering of each line number
 	lineNumbersDark   bool
 	deletedLineCache  map[int][]string // pre-highlighted deleted line content, keyed by afterLine
+	originalSources   map[originalSourceKey][]string
 	isMarkdown        bool
 	isCode            bool
 	markdown          *markdownCache

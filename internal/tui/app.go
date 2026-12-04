@@ -2127,6 +2127,9 @@ func (m *AppModel) modalSubmit() {
 		if quote.quote != "" {
 			c.Quote, c.QuoteOffset = quote.quote, &quote.offset
 		}
+		if c.Anchor != "" {
+			c.AnchorStartLine = startLine
+		}
 		if m.session != nil {
 			c.ReviewRound = m.session.CJ.ReviewRound
 		}
@@ -2220,12 +2223,11 @@ func (m *AppModel) modalDeleteTargets() []modalDeleteTarget {
 			}
 			return nil
 		}
-		for i := range c.Replies {
-			reply := &c.Replies[i]
+		for _, reply := range c.Replies {
 			if reply.ID == m.editingReplyID && m.authoredThisRound(reply.Author, reply.ReviewRound) {
 				return []modalDeleteTarget{{
 					replyID: reply.ID,
-					label:   fmt.Sprintf("Delete reply %d", i+1),
+					label:   "Delete this reply",
 				}}
 			}
 		}
@@ -3011,6 +3013,7 @@ type commentTarget struct {
 // sidebarItem represents a comment in the sidebar list.
 type sidebarItem struct {
 	hasQuote bool
+	round    int
 	drifted  bool
 	id       string
 	scope    string
@@ -3026,6 +3029,7 @@ type sidebarItem struct {
 // annotation represents an inline comment to render.
 type annotation struct {
 	hasQuote bool
+	round    int
 	drifted  bool
 	id       string
 	scope    string
@@ -3041,7 +3045,8 @@ type annotation struct {
 func newAnnotation(c review.Comment) annotation {
 	return annotation{
 		id: c.ID, body: c.Body, scope: c.Scope, hasQuote: c.Quote != "",
-		line: c.StartLine, endLine: c.EndLine, side: c.Side,
+		round: c.ReviewRound,
+		line:  c.StartLine, endLine: c.EndLine, side: c.Side,
 		author: c.Author, resolved: c.Resolved, replies: c.Replies,
 	}
 }
@@ -3065,8 +3070,8 @@ func (m *AppModel) updateCommentSidebar() {
 	for _, c := range t.state.Comments {
 		t.sidebarItems = append(t.sidebarItems, sidebarItem{
 			id: c.ID, scope: c.Scope, line: c.StartLine, endLine: c.EndLine, drifted: commentDrifted(t, c),
-			hasQuote: c.Quote != "",
-			side:     c.Side, body: c.Body, author: c.Author, replies: c.Replies,
+			hasQuote: c.Quote != "", round: c.ReviewRound,
+			side: c.Side, body: c.Body, author: c.Author, replies: c.Replies,
 			resolved: c.Resolved,
 		})
 	}
@@ -3129,6 +3134,7 @@ func (m *AppModel) updateCommentSidebar() {
 			lineInfo += " (" + m.icons.Label(icons.Warning, "drifted") + ")"
 		}
 		lineInfo = quoteLineLabel(lineInfo, it.id, it.hasQuote && !it.drifted)
+		lineInfo += commentRoundLabel(it.round)
 		if len(it.replies) > 0 {
 			lineInfo += commentLineStyle.Render(" · ") + inlineLabelComment.Bold(false).Render(countNoun(len(it.replies), "reply", "replies"))
 		}
@@ -3590,6 +3596,13 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 	rightGap := reviewBarStyle.Render(" ") + rightLead
 	if diff := m.diffControls().text(); diff != "" {
 		right = append(right, headerItem{text: diff, leading: rightLead})
+	}
+	if round := m.reviewRound(); round > 0 {
+		label := fmt.Sprintf("Round %d", round)
+		if m.width > 0 && m.width <= 60 {
+			label = fmt.Sprintf("R%d", round)
+		}
+		right = append(right, headerItem{text: reviewBarStyle.Render(label), separator: rightGap, leading: rightLead})
 	}
 	if m.host != "" {
 		host := m.icons.Join(m.icons.Glyph(icons.Host, "◫"), headerLabel(m.host))
@@ -6159,7 +6172,11 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		var threadStart int
 		for _, c := range m.tabs[m.activeTab].state.Comments {
 			if c.ID == m.editingID {
+				original := m.originalSourceQuote(c, innerWidth-4)
 				if commentDrifted(m.tab(), c) {
+					if len(original) > 0 {
+						c.Anchor, c.Quote = "", ""
+					}
 					referenceContent = driftedContext(c)
 				} else if isGeneralCommentScope(c.Scope) {
 					referenceContent = m.tab().displayPath()
@@ -6169,7 +6186,7 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 					referenceContent = m.renderContextPreview(c.Side, start, end, innerWidth-4, 0)
 				}
 				if m.hasModalResolution() {
-					thread = m.layoutThreadWithImages(c.Author, c.Body, c.Replies, m.editingReplyID, innerWidth-4, !m.images.hidden)
+					thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, original)
 					if referenceContent != "" {
 						referenceContent = lipgloss.Wrap(referenceContent, max(1, innerWidth-4), "")
 						threadStart = strings.Count(referenceContent, "\n") + 2

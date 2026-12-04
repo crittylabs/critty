@@ -4,11 +4,93 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
+
+func TestCommentRoundsAndOriginalSource(t *testing.T) {
+	app := setupAppWithDoc(t, "current source\n")
+	app.session.CJ.ReviewRound = 3
+	posted := time.Date(2026, time.July, 1, 9, 5, 0, 0, time.UTC)
+	replied := posted.Add(time.Hour)
+	app.tab().state.Comments = []review.Comment{{
+		ID: "thread", StartLine: 1, EndLine: 1, Author: "Reviewer", Body: "First feedback",
+		Anchor: "\tsaved line", AnchorStartLine: 11,
+		CreatedAt: posted.Format(time.RFC3339), ReviewRound: 1,
+		Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: "Follow-up", CreatedAt: replied.Format(time.RFC3339), ReviewRound: 2}},
+	}}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 24})
+	app.selectComment(0, app.commentTargets(0)[0])
+
+	for label, content := range map[string]string{
+		"Round 3": app.renderReviewBar(),
+		"Reviewer on " + posted.Local().Format("2006-01-02 15:04") + " in Round 1": app.contentViewport.GetContent(),
+		"Agent on " + replied.Local().Format("2006-01-02 15:04") + " in Round 2":   app.contentViewport.GetContent(),
+	} {
+		if !strings.Contains(ansi.Strip(content), label) {
+			t.Errorf("missing %q", label)
+		}
+	}
+	for _, content := range []string{app.contentViewport.GetContent(), app.commentViewport.GetContent()} {
+		plain := ansi.Strip(content)
+		original := strings.Index(plain, "▎   11     saved line")
+		if original < 0 || strings.Index(plain, "First feedback") <= original {
+			t.Fatalf("the original line should precede the comment body: %q", plain)
+		}
+		column := func(label string) int {
+			for row := range strings.SplitSeq(plain, "\n") {
+				if index := strings.Index(row, label); index >= 0 {
+					return ansi.StringWidth(row[:index])
+				}
+			}
+			t.Fatalf("missing %q", label)
+			return 0
+		}
+		if want := column("▎") + 1; column("First feedback") != want || column("Follow-up") != want {
+			t.Fatalf("comment and reply bodies should start one column after the quote rail: %q", plain)
+		}
+		if !sameColor(sourceWordStyle(t, content, "Reviewer").Bg, threadHeaderStyle.GetBackground()) ||
+			!sameColor(sourceWordStyle(t, content, "Agent").Bg, threadHeaderStyle.GetBackground()) ||
+			sameColor(sourceWordStyle(t, content, "First feedback").Bg, threadHeaderStyle.GetBackground()) {
+			t.Fatal("the thread background should highlight only the author and round rows")
+		}
+	}
+	comment := app.tab().state.Comments[0]
+	comment.ReviewRound = 3
+	if got := app.originalSourceQuote(comment, 80); got != nil {
+		t.Fatalf("same-round comment showed an original quote: %q", got)
+	}
+	comment.ReviewRound, comment.Anchor = 1, "current source"
+	if got := app.originalSourceQuote(comment, 80); got != nil {
+		t.Fatalf("unchanged line showed an original quote: %q", got)
+	}
+}
+
+func TestOriginalSourceHighlightUsesMarkdownFenceAndMultilineContext(t *testing.T) {
+	app := setupAppWithDoc(t, "# Example\n\n```go\n/* message\n\tcurrent text\n\t*/\n\treturn 1\n```\n")
+	app.session.CJ.ReviewRound = 2
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 24})
+	comment := review.Comment{
+		ID: "thread", StartLine: 5, EndLine: 7, Body: "First feedback",
+		Anchor: "\treturn original\n\t*/\n\treturn 0", ReviewRound: 1,
+	}
+	app.tab().state.Comments = []review.Comment{comment}
+	app.selectComment(0, app.commentTargets(0)[0])
+	rows := app.originalSourceQuote(comment, 80)
+	want := " ▎    5     return original\n ▎    6     */\n ▎    7     return 0"
+	if len(rows) != 3 || ansi.Strip(strings.Join(rows, "\n")) != want {
+		t.Fatalf("the highlighted source differs from the saved snippet: %q", rows)
+	}
+	rendered := app.View().Content
+	inside := sourceWordStyle(t, rendered, "return original").Fg
+	outside := sourceWordStyle(t, rendered, "return 0").Fg
+	if inside == nil || outside == nil || sameColor(inside, outside) {
+		t.Fatalf("the lexer lost the surrounding Go block comment: %q", rows)
+	}
+}
 
 func TestCommentFoldKeys(t *testing.T) {
 	for _, drifted := range []bool{false, true} {

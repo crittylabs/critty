@@ -41,8 +41,9 @@ func TestCommentImagesPathsAndReplies(t *testing.T) {
 	}
 	body := "![outside](" + filepath.ToSlash(relative) + ")\nafter image"
 	replies := []review.Reply{{ID: "rp_1", Author: "Codex", Body: "![pasted](" + attachment + ")"}}
+	comment := review.Comment{Author: "Reviewer", Body: body, Replies: replies}
 	for _, width := range []int{60, 24} {
-		app.layoutThread("Reviewer", body, replies, "", width)
+		app.layoutThread(comment, width, nil)
 	}
 	if len(app.commentImages) != 4 {
 		t.Fatalf("image slots=%d want=4", len(app.commentImages))
@@ -64,7 +65,7 @@ func TestCommentImagesPathsAndReplies(t *testing.T) {
 		app = model.(AppModel)
 	}
 	for _, width := range []int{60, 24} {
-		layout := app.layoutThread("Reviewer", body, replies, "", width)
+		layout := app.layoutThread(comment, width, nil)
 		content := strings.Join(layout.lines, "\n")
 		if strings.Count(content, string(kitty.Placeholder)) == 0 {
 			t.Fatal("comment/reply preview missing")
@@ -170,7 +171,7 @@ func TestReplyDialogPreviewsThreadImages(t *testing.T) {
 		t.Fatal("reply editor did not open")
 	}
 	app.prepareCommentImages()
-	width := app.modalInnerWidth() - 4
+	width := threadBodyWidth(app.modalInnerWidth() - 4)
 	for i, path := range []string{"parent.png", "earlier.png"} {
 		target, ok := app.commentImageTarget(path)
 		if !ok {

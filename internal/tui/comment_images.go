@@ -272,7 +272,7 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 }
 
 func (m *AppModel) registerDialogThreadImages() {
-	width := max(1, m.modalInnerWidth()-4)
+	width := threadBodyWidth(m.modalInnerWidth() - 4)
 	register := func(body string) {
 		for _, ref := range m.commentImageRefs(body) {
 			if target, ok := m.commentImageTarget(ref.destination); ok && m.canPreviewImage(target) {

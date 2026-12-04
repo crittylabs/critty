@@ -102,7 +102,7 @@ func TestLatestCommentWrapsMarkdownTable(t *testing.T) {
 	const body = "| Check | Notes |\n| --- | --- |\n| **Build** | 日本語 and [details](https://example.org) |"
 	const width = 19
 	app := AppModel{}
-	view := app.renderLatestComment("Reviewer", "", []review.Reply{{Body: body}}, width, 10)
+	view := app.renderLatestComment(review.Comment{Author: "Reviewer", Replies: []review.Reply{{Body: body}}}, width, 10)
 	rows := strings.Split(ansi.Strip(view), "\n")
 	if len(rows) < 5 || rows[0] != "anonymous:" {
 		t.Fatalf("expected author followed by a wrapped table: %q", rows)
@@ -132,11 +132,11 @@ func TestThreadInitialOffset(t *testing.T) {
 		{name: "all three fit", body: "parent", replies: []review.Reply{{Body: "previous"}, {Body: "latest"}}, width: 40, height: 10},
 		{name: "long predecessor tail", body: strings.Repeat("parent\n", 20), replies: []review.Reply{{Body: "latest"}}, width: 40, height: 10, wantOffset: 15},
 		{name: "long latest starts at header", body: "parent", replies: []review.Reply{{Body: strings.Repeat("latest\n", 20)}}, width: 40, height: 10, wantOffset: 3},
-		{name: "wrapped Japanese", body: strings.Repeat("日本語", 20), replies: []review.Reply{{Body: "latest"}}, width: 20, height: 5, wantOffset: 5},
+		{name: "wrapped Japanese", body: strings.Repeat("日本語", 20), replies: []review.Reply{{Body: "latest"}}, width: 20, height: 5, wantOffset: 6},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			app := AppModel{}
-			layout := app.layoutThread("Reviewer", tt.body, tt.replies, "", tt.width)
+			layout := app.layoutThread(review.Comment{Author: "Reviewer", Body: tt.body, Replies: tt.replies}, tt.width, nil)
 			if got, want := layout.initialOffset(tt.height), tt.wantOffset; got != want {
 				t.Fatalf("offset = %d, want %d; lines = %q", got, want, layout.lines)
 			}
@@ -156,6 +156,11 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 	key := threadViewKey{path: app.tab().path, id: "thread"}
 	body := "old first\n" + strings.Repeat("past\n", 20) + "old last"
 	replies := []review.Reply{{ID: "r1", Author: "Codex", Body: "latest first\n" + strings.Repeat("new\n", 20) + "latest last"}}
+	app.session.CJ.ReviewRound = 2
+	app.tab().state.Comments = []review.Comment{{ID: key.id, StartLine: 1, ReviewRound: 1, Anchor: "original source"}}
+	if preview := app.renderThread(key, "Reviewer", body, replies, 40, false); !strings.Contains(preview, "latest first") {
+		t.Fatalf("unfocused thread did not show the latest reply: %q", preview)
+	}
 	render := func() string { return ansi.Strip(app.renderThread(key, "Reviewer", body, replies, 40, true)) }
 	first := render()
 	if !strings.Contains(first, "latest first") || strings.Contains(first, "latest last") || strings.Contains(first, "old first") {
@@ -165,7 +170,7 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 	scroll := app.threadScrolls[key]
 	scroll.manual, scroll.offset = true, 0
 	app.threadScrolls[key] = scroll
-	if got := render(); !strings.Contains(got, "old first") || lipgloss.Height(got) != height {
+	if got := render(); !strings.Contains(got, "old first") || !strings.Contains(got, "original source") || lipgloss.Height(got) != height {
 		t.Fatalf("history viewport = %q", got)
 	}
 	scroll.offset = scroll.maxOffset
@@ -178,7 +183,7 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 		t.Fatalf("new reply viewport = %q", got)
 	}
 	rows := strings.Split(render(), "\n")
-	if rows[len(rows)-2] != "newest short reply" {
+	if rows[len(rows)-2] != "  newest short reply" {
 		t.Fatalf("blank padding below the latest reply: %q", rows)
 	}
 }
@@ -203,6 +208,29 @@ func TestUnfocusedThreadShrinksToLatestComment(t *testing.T) {
 	replies[0].Body = strings.Repeat("long reply\n", 30)
 	if got := app.renderThread(key, "Reviewer", body, replies, 40, false); lipgloss.Height(got) > maxThreadLines+1 || !strings.Contains(got, "↓") {
 		t.Fatalf("long unfocused reply = %q", got)
+	}
+}
+
+func TestThreadScrollbarUsesBorderColorWithOrWithoutFocus(t *testing.T) {
+	app := setupAppWithDoc(t, "source\n")
+	app.width, app.height = 120, 40
+	app.recalculateLayout()
+	comment := review.Comment{ID: "thread", StartLine: 1, Body: strings.Repeat("history\n", 30),
+		Replies: []review.Reply{{Author: "Reviewer", Body: "Short reply"}}}
+	for _, focused := range []bool{false, true} {
+		box, _ := app.renderAnnotationBox(newAnnotation(comment), 60, focused)
+		want := commentBorderColor
+		if focused {
+			want = commentFocusedBorderColor
+		}
+		if got := sourceWordStyle(t, box, scrollThumbGlyph).Fg; !sameColor(got, want) {
+			t.Fatalf("focused=%t: scrollbar foreground = %v, want %v", focused, got, want)
+		}
+	}
+	comment.Body = "Short comment"
+	box, _ := app.renderAnnotationBox(newAnnotation(comment), 60, false)
+	if strings.Contains(box, scrollThumbGlyph) {
+		t.Fatal("a thread that fits has no scrollbar")
 	}
 }
 
@@ -506,7 +534,7 @@ func TestReplyModalStartsAtLatestHeaderAndKeepsFullLines(t *testing.T) {
 	background := lipgloss.NewStyle().Width(app.width).Height(app.height).Render("")
 	rendered, regions := app.renderWithModalLayout(background)
 	plain := ansi.Strip(rendered)
-	if !strings.Contains(plain, "Codex (#1)") || !strings.Contains(plain, "latest first") || strings.Contains(plain, "latest last") {
+	if !strings.Contains(plain, "Codex") || !strings.Contains(plain, "latest first") || strings.Contains(plain, "latest last") {
 		t.Fatalf("modal initial position = %q", plain)
 	}
 	for _, region := range regions {

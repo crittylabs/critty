@@ -30,8 +30,8 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
 | Comment count or indicator | `` | `💬` | `U+EA6B` |
-| Thread author | ` — Sam` | `Comment — Sam` | `U+EA6B` |
-| Reply author and number | ` Sam (#1)` | `↳ Sam (#1)` | `U+EA7D` |
+| Thread author | ` Sam` | `Comment Sam` | `U+EA6B` |
+| Reply author | ` Sam` | `↳ Sam` | `U+EA7D` |
 | Add a comment in the gutter | `` | `⊞` | `U+F0FE` |
 | Resolve an open thread | `󰄱 Resolve` | `☐ Resolve` | `U+F0131` |
 | Resolved thread | `󰄲 Resolved` | `☑︎ Resolved` | `U+F0132` |

@@ -172,7 +172,7 @@ func TestNerdFontHeaderControls(t *testing.T) {
 					runes, styles := renderedCells(app.renderReviewBar())
 					row := string(runes)
 					bar := strings.Join(strings.Fields(row), " ")
-					for _, label := range []string{"  sample", " Review   staged ", " Diff:󰯋   tmux", ""} {
+					for _, label := range []string{"  sample", " Review   staged ", " Diff:󰯋  Round 1   tmux", ""} {
 						if !strings.Contains(bar, label) {
 							t.Fatalf("header context missing: %q in %s", label, bar)
 						}

@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v3"
@@ -12,43 +13,81 @@ import (
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
-const maxThreadLines = 10
+const (
+	maxThreadLines   = 10
+	threadQuoteInset = 1
+	threadBodyInset  = threadQuoteInset + 1
+)
+
+func threadBodyWidth(width int) int {
+	return max(1, width-threadBodyInset)
+}
 
 type threadLayout struct {
 	lines  []string
 	starts []int
 }
 
-func (m *AppModel) layoutThread(author, body string, replies []review.Reply, editingID string, width int, suggestion ...chroma.Lexer) threadLayout {
-	return m.layoutThreadWithImages(author, body, replies, editingID, width, !m.images.hidden && m.modal == noModal, suggestion...)
+func (m *AppModel) layoutThread(comment review.Comment, width int, original []string) threadLayout {
+	return m.layoutThreadWithImages(comment, "", width, !m.images.hidden && m.modal == noModal, original)
 }
 
-func (m *AppModel) layoutThreadWithImages(author, body string, replies []review.Reply, editingID string, width int, showImages bool, suggestion ...chroma.Lexer) threadLayout {
+func commentRoundLabel(round int) string {
+	if round <= 0 {
+		return ""
+	}
+	return commentLineStyle.Bold(false).Render(fmt.Sprintf(" · Round %d", round))
+}
+
+func commentHeading(author, createdAt string, round int) string {
+	if author == "" {
+		author = "anonymous"
+	}
+	var meta string
+	if created, err := time.Parse(time.RFC3339, createdAt); err == nil {
+		meta = " on " + created.Local().Format("2006-01-02 15:04")
+	}
+	if round > 0 {
+		meta += fmt.Sprintf(" in Round %d", round)
+	}
+	return author + commentLineStyle.Bold(false).Render(meta)
+}
+
+func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID string, width int, showImages bool, original []string, suggestion ...chroma.Lexer) threadLayout {
 	var layout threadLayout
-	appendComment := func(author, header, body string) {
+	bodyWidth := threadBodyWidth(width)
+	bodyGutter := strings.Repeat(" ", max(0, width-bodyWidth))
+	appendComment := func(author, header, body string, original []string) {
 		if len(layout.lines) > 0 {
 			layout.lines = append(layout.lines, "")
 		}
 		layout.starts = append(layout.starts, len(layout.lines))
 		style := m.commentAuthorStyle(author)
-		content := lipgloss.Wrap(style.Bold(true).Render(header), max(1, width), "") + "\n" + m.renderMarkdownWithReferences(author, body, "", width, showImages, suggestion...)
-		layout.lines = append(layout.lines, strings.Split(content, "\n")...)
+		header = lipgloss.Wrap(style.Bold(true).Render(header), max(1, width), "")
+		for row := range strings.SplitSeq(header, "\n") {
+			padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(row)))
+			layout.lines = append(layout.lines, inlineColorsWithOverride(threadHeaderStyle, row+padding, false, false, true))
+		}
+		if len(original) > 0 {
+			layout.lines = append(layout.lines, original...)
+			layout.lines = append(layout.lines, "")
+		}
+		content := m.renderMarkdownWithReferences(author, body, "", bodyWidth, showImages, suggestion...)
+		for row := range strings.SplitSeq(content, "\n") {
+			if row != "" {
+				row = bodyGutter + row
+			}
+			layout.lines = append(layout.lines, row)
+		}
 	}
-	name := author
-	if name == "" {
-		name = "anonymous"
-	}
-	appendComment(author, m.icons.Join(m.icons.Glyph(icons.Comment, "Comment"), "— "+name), body)
-	for i, reply := range replies {
+	header := m.icons.Join(m.icons.Glyph(icons.Comment, "Comment"), commentHeading(comment.Author, comment.CreatedAt, comment.ReviewRound))
+	appendComment(comment.Author, header, comment.Body, original)
+	for _, reply := range comment.Replies {
 		if editingID != "" && reply.ID == editingID {
 			continue
 		}
-		name := reply.Author
-		if name == "" {
-			name = "anonymous"
-		}
-		header := m.icons.Join(m.icons.Glyph(icons.Reply, "↳"), name) + " " + commentLineStyle.Bold(false).Render(fmt.Sprintf("(#%d)", i+1))
-		appendComment(reply.Author, header, reply.Body)
+		header := m.icons.Join(m.icons.Glyph(icons.Reply, "↳"), commentHeading(reply.Author, reply.CreatedAt, reply.ReviewRound))
+		appendComment(reply.Author, header, reply.Body, nil)
 	}
 	return layout
 }
@@ -88,12 +127,17 @@ func (m *AppModel) threadHeight(sidebar bool) int {
 func (m *AppModel) renderThread(key threadViewKey, author, body string, replies []review.Reply, width int, focused bool) string {
 	key.path = m.tab().path
 	c, drifted := m.driftedComment(key.id)
+	original := m.originalSourceQuote(c, width)
 	if drifted {
+		if len(original) > 0 {
+			c.Anchor, c.Quote = "", ""
+		}
 		body = driftedContext(c) + "\n\n" + body
 	} else if c.CommitSHA != "" && !m.tab().matchesCommit(c) {
 		body = "Comment on commit " + headerLabel(c.CommitRef()) + ".\n\n" + body
 	}
-	layout := m.layoutThread(author, body, replies, "", width)
+	c.Author, c.Body, c.Replies = author, body, replies
+	layout := m.layoutThread(c, width, original)
 	height := min(m.threadHeight(key.sidebar), len(layout.lines))
 	initial := layout.initialOffset(height)
 	lastReply := ""
@@ -126,8 +170,8 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 		scroll.offset = initial
 	}
 	m.threadScrolls[key] = scroll
-	if !focused {
-		return m.renderLatestComment(author, body, replies, width, height)
+	if !focused && len(original) == 0 {
+		return m.renderLatestComment(c, width, height)
 	}
 	rows := append([]string(nil), layout.lines[scroll.offset:min(len(layout.lines), scroll.offset+height)]...)
 	if scroll.maxOffset > 0 {
@@ -145,16 +189,14 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 	return strings.Join(rows, "\n")
 }
 
-func (m *AppModel) renderLatestComment(author, body string, replies []review.Reply, width, height int) string {
-	if len(replies) > 0 {
-		latest := replies[len(replies)-1]
-		author, body = latest.Author, latest.Body
+func (m *AppModel) renderLatestComment(comment review.Comment, width, height int) string {
+	author, body, createdAt, round := comment.Author, comment.Body, comment.CreatedAt, comment.ReviewRound
+	if n := len(comment.Replies); n > 0 {
+		latest := comment.Replies[n-1]
+		author, body, createdAt, round = latest.Author, latest.Body, latest.CreatedAt, latest.ReviewRound
 	}
-	name := author
-	if name == "" {
-		name = "anonymous"
-	}
-	lines := strings.Split(m.renderCommentContent(author, body, name+": ", width), "\n")
+	prefix := ansi.Strip(commentHeading(author, createdAt, round)) + ": "
+	lines := strings.Split(m.renderCommentContent(author, body, prefix, width), "\n")
 	if len(lines) > height {
 		lines = append(lines[:height], footerStyle.Render("↓"))
 	}

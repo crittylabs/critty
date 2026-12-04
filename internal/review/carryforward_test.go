@@ -57,10 +57,13 @@ func TestCarryForwardRemapsAnchor(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			start := 1 + strings.Count(tt.prev[:strings.Index(tt.prev, tt.anchor)], "\n")
-			c := Comment{ID: "c_1", StartLine: start, EndLine: start + strings.Count(tt.anchor, "\n"), Anchor: tt.anchor}
+			c := Comment{ID: "c_1", StartLine: start, EndLine: start + strings.Count(tt.anchor, "\n"), Anchor: tt.anchor, AnchorStartLine: start}
 			got := carryOne(t, c, tt.prev, tt.next)
 			if got.StartLine != tt.start || got.EndLine != tt.end || got.Drifted != tt.drifted {
 				t.Errorf("range = %d-%d, drifted=%v; want %d-%d, drifted=%v", got.StartLine, got.EndLine, got.Drifted, tt.start, tt.end, tt.drifted)
+			}
+			if got.AnchorStartLine != start {
+				t.Errorf("original first line = %d, want %d", got.AnchorStartLine, start)
 			}
 		})
 	}

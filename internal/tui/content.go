@@ -579,7 +579,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	var boxContent strings.Builder
 	label := inlineLabelComment.Render("comment")
 	lineRef := quoteLineLabel(lineLabel, ann.id, ann.hasQuote && !ann.drifted)
-	header := fmt.Sprintf("%s %s", label, lineRef)
+	header := fmt.Sprintf("%s %s", label, lineRef) + commentRoundLabel(ann.round)
 	if len(ann.replies) > 0 {
 		header += commentLineStyle.Render(" · ") + inlineLabelComment.Bold(false).Render(countNoun(len(ann.replies), "reply", "replies"))
 	}
@@ -589,10 +589,12 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	if !collapsed {
 		boxContent.WriteString("\n")
 		key := threadViewKey{path: m.tab().path, id: ann.id}
-		boxContent.WriteString(m.renderThread(key, ann.author, ann.body, ann.replies, max(1, maxWidth-4), focused))
-		if focused {
-			scroll := m.threadScrolls[key]
-			thumb = newScrollThumb(lipgloss.Height(header), scroll.maxOffset+scroll.height, scroll.height, scroll.offset)
+		thread := m.renderThread(key, ann.author, ann.body, ann.replies, max(1, maxWidth-4), focused)
+		boxContent.WriteString(thread)
+		scroll := m.threadScrolls[key]
+		if scroll.maxOffset > 0 {
+			page := min(scroll.height, lipgloss.Height(thread))
+			thumb = newScrollThumb(lipgloss.Height(header), scroll.maxOffset+scroll.height, page, scroll.offset)
 		}
 	}
 	boxStyle := inlineCommentBox

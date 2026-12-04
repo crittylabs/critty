@@ -801,7 +801,7 @@ func TestEditReplyModalKeepsDeleteButtonVisibleWithLongThread(t *testing.T) {
 	const displayHeight = 24
 	background := lipgloss.NewStyle().Width(app.width).Height(displayHeight).Render("")
 	staleHeightRendered, _ := app.renderWithModalLayout(background)
-	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s", "Delete reply"} {
+	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s", "Delete this reply"} {
 		if !strings.Contains(ansi.Strip(staleHeightRendered), action) {
 			t.Fatalf("modal using display height does not show %q", action)
 		}
@@ -813,7 +813,7 @@ func TestEditReplyModalKeepsDeleteButtonVisibleWithLongThread(t *testing.T) {
 		t.Fatalf("modal height = %d, display height = %d", height, displayHeight)
 	}
 	plainRendered := ansi.Strip(rendered)
-	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s", "Delete reply"} {
+	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s", "Delete this reply"} {
 		if !strings.Contains(plainRendered, action) {
 			t.Fatalf("modal does not show %q", action)
 		}
@@ -864,7 +864,7 @@ func TestEditReplyModalKeepsDeleteButtonVisibleWithLongThread(t *testing.T) {
 	const shortDisplayHeight = 16
 	shortBackground := lipgloss.NewStyle().Width(app.width).Height(shortDisplayHeight).Render("")
 	shortRendered, shortRegions := app.renderWithModalLayout(shortBackground)
-	if !strings.Contains(ansi.Strip(shortRendered), "Delete reply") {
+	if !strings.Contains(ansi.Strip(shortRendered), "Delete this reply") {
 		t.Fatal("oversized modal is not initially scrolled to the delete action")
 	}
 	for _, region := range shortRegions {

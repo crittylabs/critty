@@ -1421,6 +1421,13 @@ func TestReviewLabelsWrap(t *testing.T) {
 			if topic < 0 || scope <= topic {
 				t.Fatalf("width %d: diff scope missing after the topic: %q", width, lines)
 			}
+			round := "Round 1"
+			if width <= 60 {
+				round = "R1"
+			}
+			if !strings.Contains(bar, round) {
+				t.Fatalf("width %d: missing %q: %q", width, round, lines)
+			}
 			if (width >= 60) != (len(lines) == 1) {
 				t.Fatalf("width %d: unexpected row count: %q", width, lines)
 			}
