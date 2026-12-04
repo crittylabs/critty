@@ -2,17 +2,20 @@
 
 ## Unreleased
 
+## 2.5.1
+
 ### Changed
 
 - See your scroll position on the right border of Help, file and commit panes, sidebar sections, and other scrollable views.  The indicator appears when the content extends beyond the visible area.
 - Binary diffs show the full size of each version, using compact labels such as `+9.8KB -2.0KB`.
-- Formatted Markdown shows heading levels with block markers and full-width tinted bands.  The current-line highlight follows an ATX heading's band onto the row below.  Setext underlines match the displayed title's width and color.
-- Inline code uses narrow edges that let the surrounding background show through.
-- When a dialog dims the screen, block graphics stay joined to the shading in tabs, headings, and inline code.
+- Formatted Markdown shows heading levels with block markers and full-width tinted bands in documents and diffs.  The current-line highlight follows an ATX heading's band onto the row below.  Setext underlines match the displayed title's width and color.
+- Inline code uses narrow edges that let the surrounding background show through.  Fenced code blocks use reversed top, bottom, and left borders.
+- When a menu or dialog dims the screen, the shading stays continuous across the block graphics in tabs, headings, and inline code.
 
 ### Fixed
 
 - Inertial scrolling past the end of a file or Help no longer delays the next action.
+- Progress counters and form badges keep the same color across the label and its edges in terminals that brighten bold foreground colors.
 
 ## 2.5.0
 
