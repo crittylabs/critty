@@ -143,8 +143,8 @@ func TestMarkdownFenceFrame(t *testing.T) {
 					if !strings.ContainsRune("╭╮╰╯─│", glyph) {
 						continue
 					}
-					if cells[column].Attrs&uv.AttrReverse == 0 {
-						t.Errorf("fence glyph %q at column %d is not reversed", glyph, column)
+					if cells[column].Attrs&uv.AttrReverse != 0 || !sameColor(cells[column].Fg, mdHrStyle.GetForeground()) {
+						t.Errorf("fence glyph %q at column %d does not use the gray rule foreground", glyph, column)
 					}
 				}
 			}
@@ -154,6 +154,38 @@ func TestMarkdownFenceFrame(t *testing.T) {
 				t.Fatalf("source view changed the original markers: %q", raw)
 			}
 		})
+	}
+}
+
+func TestMarkdownFenceContrastsWithCursorBackground(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		app := setupPrivateAppWithDoc(t, "```go\nvar name = \"界\"\n```")
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+		for current := 1; current <= 3; current++ {
+			app.tab().cursorLine = current
+			app.rebuildContent()
+			rows := strings.Split(app.contentViewport.GetContent(), "\n")
+			for n, corners := range []string{"╭╮", "│", "╰╯"} {
+				row := rows[app.contentLayout.lineRanges[n+1].start]
+				glyphs, cells := renderedCells(row)
+				for column, glyph := range glyphs {
+					if !strings.ContainsRune(corners, glyph) {
+						continue
+					}
+					cell := cells[column]
+					if n+1 == current {
+						if cell.Bg == nil || cell.Fg == nil || contrastRatio(relativeLuminance(cell.Fg), relativeLuminance(cell.Bg)) < diffTextContrast {
+							t.Errorf("dark=%t: cursor hides fence %q on line %d: %+v", dark, glyph, current, cell)
+						}
+					} else if !sameColor(cell.Fg, mdHrStyle.GetForeground()) {
+						t.Errorf("dark=%t: fence %q on line %d lost its gray foreground", dark, glyph, n+1)
+					}
+				}
+			}
+		}
 	}
 }
 
