@@ -114,13 +114,16 @@ func TestMarkdownFenceFrame(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opening, closing := "> "+tc.marker+tc.info, ">"+tc.marker
-			source := opening + "\n> var count = 2\n" + closing
+			source := opening + "\n> var count = 2\n> var label = \"界\"\n" + closing
 			app := setupPrivateAppWithDoc(t, source)
 			app.icons, app.tab().symbols = tc.symbols, tc.symbols
 			app.viewMode = true
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 56, Height: 24})
 			rows := strings.Split(app.contentViewport.GetContent(), "\n")
-			openRow, bodyRow, closeRow := rows[app.contentLayout.lineRanges[1].start], rows[app.contentLayout.lineRanges[2].start], rows[app.contentLayout.lineRanges[3].start]
+			openRow := rows[app.contentLayout.lineRanges[1].start]
+			bodyRow := rows[app.contentLayout.lineRanges[2].start]
+			wideRow := rows[app.contentLayout.lineRanges[3].start]
+			closeRow := rows[app.contentLayout.lineRanges[4].start]
 			open, body, close := ansi.Strip(openRow), ansi.Strip(bodyRow), ansi.Strip(closeRow)
 			if !strings.Contains(open, "▎"+tc.label) || !strings.HasSuffix(open, "─╮") {
 				t.Fatalf("opening edge = %q, want label %q", open, tc.label)
@@ -128,18 +131,20 @@ func TestMarkdownFenceFrame(t *testing.T) {
 			if !strings.Contains(body, "▎│var count = 2") || !strings.HasSuffix(body, "│") {
 				t.Fatalf("body rails = %q", body)
 			}
+			if wide := ansi.Strip(wideRow); !strings.Contains(wide, "▎│var label = \"界\"") || !strings.HasSuffix(wide, "│") {
+				t.Fatalf("body rails with a wide character = %q", wide)
+			}
 			if !strings.Contains(close, "▎╰") || !strings.HasSuffix(close, "─╯") {
 				t.Fatalf("closing edge = %q", close)
 			}
-			for _, row := range []string{openRow, bodyRow, closeRow} {
+			for _, row := range []string{openRow, bodyRow, wideRow, closeRow} {
 				glyphs, cells := renderedCells(row)
 				for column, glyph := range glyphs {
 					if !strings.ContainsRune("╭╮╰╯─│", glyph) {
 						continue
 					}
-					wantReverse := glyph != '│' || column != len(glyphs)-1
-					if (cells[column].Attrs&uv.AttrReverse != 0) != wantReverse {
-						t.Errorf("fence glyph %q at column %d reverse = %v, want %v", glyph, column, !wantReverse, wantReverse)
+					if cells[column].Attrs&uv.AttrReverse == 0 {
+						t.Errorf("fence glyph %q at column %d is not reversed", glyph, column)
 					}
 				}
 			}

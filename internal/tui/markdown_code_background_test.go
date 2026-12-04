@@ -96,7 +96,7 @@ func TestCodeBackgroundInSplitDiff(t *testing.T) {
 	}
 	_, cells := renderedCells(strings.Split(app.contentViewport.GetContent(), "\n")[row])
 	for _, column := range []int{split - 1, len(cells) - 1} {
-		if !sameColor(cells[column].Bg, codeBlockBackground()) {
+		if !sameColor(fenceCellBackground(cells[column]), codeBlockBackground()) {
 			t.Fatalf("code background did not fill diff column %d", column)
 		}
 	}

@@ -121,8 +121,9 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 			start := t.markdownParsedLine(line.fenceOpening, span.ref.side == "old")
 			if start != nil && textRight < right {
 				cells := fenceRowCells(row, right)
-				line.paintFence(cells, left+start.fenceInset(), "│", false, codeFenceBackground(cells, right))
-				line.paintFence(cells, right-1, "│", false, nil)
+				background := codeFenceBackground(cells, right)
+				line.paintFence(cells, left+start.fenceInset(), "│", false, background)
+				line.paintFence(cells, right-1, "│", false, background)
 				row = cells.Render()
 			}
 		}
@@ -157,8 +158,11 @@ func (line *markdownLine) fenceInset() int {
 }
 
 func fenceRowCells(row string, width int) uv.Line {
-	row += strings.Repeat(" ", max(0, width-ansi.StringWidth(row)))
-	return uv.NewStyledString(row).Lines(ansi.GraphemeWidth)[0]
+	// Draw into terminal columns so wide characters occupy more than one cell.
+	screen := uv.NewScreenBuffer(max(width, ansi.StringWidth(row)), 1)
+	screen.Method = ansi.GraphemeWidth
+	uv.NewStyledString(row).Draw(screen, screen.Bounds())
+	return screen.Line(0)
 }
 
 func codeFenceBackground(cells uv.Line, right int) color.Color {
