@@ -6292,7 +6292,7 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 			titleText = "Delete reply?"
 		}
 		title, closeRegion := m.modalTitle(titleText, innerWidth)
-		info := "This cannot be undone."
+		info := "You can undo the deletion with M-z."
 		prefix := lipgloss.Wrap(title+"\n"+info+"\n\n", innerWidth, "")
 		buttons, buttonRegions := layoutModalActions([]modalButtonSpec{
 			{rendered: m.renderDangerModalButton("Delete", "y", m.modalFocus == 0), action: modalMouseAction{focus: 0}},
