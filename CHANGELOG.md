@@ -8,6 +8,7 @@
   - Each comment and reply has a header with the author, local posting time, and posting round.  The app header shows the current round.
   - When the commented lines change in a later round, the thread quotes the source as it appeared when the comment was posted, with line numbers and syntax highlighting.
   - Scrollable inline threads show a scrollbar even when they lose focus.
+- Follow comment ranges in a single column at the right edge, with yellow for unresolved threads and green for resolved ones.  The left gutter marks the last line of each unresolved range with a yellow checkbox.
 - Image changes show byte sizes in file and commit lists.  Image captions show the format, dimensions, and file size when available, including for attachments and for each side of a diff.  Raster image metadata can still appear when the image is too large to preview.
 - The Rex launcher supports the stable macOS app and its bundled CLI.  It uses the pane ID and explicit local Unix server endpoint provided by Rex.  Enable Remote Control for automatic tab switching and return.  See the [Rex launcher requirements](https://github.com/crittylabs/critty/blob/main/internal/cli/skill/critty-cli/references/terminals.md#rex).
 

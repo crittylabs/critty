@@ -11,6 +11,39 @@ import (
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
+func TestCommentRangeGutters(t *testing.T) {
+	app := setupAppWithDoc(t, "one\ntwo\nthree\nfour\nfive\nsix\n")
+	app.tab().state.Comments = []review.Comment{
+		{ID: "open", StartLine: 1, EndLine: 3, Body: "Open"},
+		{ID: "overlap", StartLine: 2, EndLine: 4, Body: "Overlap"},
+		{ID: "done", StartLine: 4, EndLine: 6, Resolved: true, Body: "Done"},
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 32})
+	app.rebuildContent()
+	rows := strings.Split(app.contentViewport.GetContent(), "\n")
+	for i, left := range []string{" ", " ", "☐", "☐", " ", " "} {
+		row := rows[app.contentLayout.lineRanges[i+1].start]
+		if got := ansi.Strip(ansi.Cut(row, 0, 1)); got != left {
+			t.Errorf("line %d left gutter = %q, want %q", i+1, got, left)
+		}
+		right := []string{"┐", "┤", "◉", "◉", "│", "◉"}[i]
+		rail := app.contentViewport.Width() - 1
+		if got := ansi.Strip(ansi.Cut(row, rail, rail+1)); got != right {
+			t.Errorf("line %d right gutter = %q, want %q", i+1, got, right)
+		}
+		wantColor := textColors.green
+		if i < 4 {
+			wantColor = unreadDotStyle.GetForeground()
+		}
+		if got := sourceWordStyle(t, ansi.Cut(row, rail, rail+1), right).Fg; !sameColor(got, quoteForeground(wantColor, nil)) {
+			t.Errorf("line %d right gutter color = %v", i+1, got)
+		}
+	}
+	if len(app.contentLayout.markers) != 3 {
+		t.Fatalf("expected all three comment bubbles, got %+v", app.contentLayout.markers)
+	}
+}
+
 func TestCommentRoundsAndOriginalSource(t *testing.T) {
 	app := setupAppWithDoc(t, "current source\n")
 	app.session.CJ.ReviewRound = 3

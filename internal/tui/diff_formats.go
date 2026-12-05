@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -445,11 +444,7 @@ func alignDiffRows(before, after []*diffLine, pairs map[int]int) []diffRow {
 }
 
 func (m AppModel) diffContentWidth() int {
-	width := m.contentViewport.Width()
-	for _, ids := range m.commentMarkerGroups() {
-		width = min(width, m.contentViewport.Width()-lipgloss.Width(fmt.Sprintf("> ☑︎ 💬 %d", len(ids)))-1)
-	}
-	return width
+	return m.contentViewport.Width() - m.commentMarkerColumns(m.commentMarkerGroups())
 }
 
 func (m *AppModel) rebuildDiffContent() {
@@ -467,7 +462,7 @@ func (m *AppModel) rebuildDiffContent() {
 			if m.viewMode || ann.drifted && m.threadCollapsed(ann.id, ann.resolved, true, focused) {
 				continue
 			}
-			box, button := m.renderAnnotationBox(ann, max(1, width-m.sourceGutterWidth()), focused)
+			box, button := m.renderAnnotationBox(ann, max(1, m.contentViewport.Width()-m.sourceGutterWidth()), focused)
 			button.translate(0, len(layout.rows))
 			button.id = ann.id
 			layout.actions = append(layout.actions, button)
@@ -619,11 +614,11 @@ func (l *renderedContentLayout) addDiffCellSpans(row, rowInCell, left, column, w
 	}
 }
 
-// diffGutter holds the gutter renderings and annotation counts shared by every
+// diffGutter holds the gutter renderings and unresolved markers shared by every
 // cell of one diff rebuild.
 type diffGutter struct {
 	markers      gutterMarkers
-	comments     map[lineRef]commentGutterLine
+	comments     map[lineRef]bool
 	selectedLine func(int, string) bool
 	hlStart      int
 	hlEnd        int

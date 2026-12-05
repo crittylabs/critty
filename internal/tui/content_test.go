@@ -306,8 +306,8 @@ func TestFileCommentsRenderBeforeContent(t *testing.T) {
 	for _, kind := range []string{"source", "empty", "deleted", "binary", "removed"} {
 		t.Run(kind, func(t *testing.T) {
 			app := setupAppWithDoc(t, "source\n")
-			app.contentViewport.SetHeight(20)
-			app.contentViewport.SetWidth(80)
+			app.width, app.height = 100, 26
+			app.recalculateLayout()
 			switch kind {
 			case "empty", "deleted":
 				app.tab().doc.Lines = nil

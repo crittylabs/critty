@@ -60,12 +60,21 @@ func TestUnresolvedCommentGutter(t *testing.T) {
 					app.tab().state.Comments[i].Resolved = resolved
 				}
 				app.rebuildContent()
-				want := 3
+				want := 2
 				if resolved {
 					want = 0
 				}
-				if dots := strings.Count(ansi.Strip(app.contentViewport.GetContent()), "●"); dots != want {
-					t.Errorf("split=%t reading=%t resolved=%t: %d dots, want %d", split, reading, resolved, dots, want)
+				markers := 0
+				for _, row := range strings.Split(app.contentViewport.GetContent(), "\n") {
+					glyphs, cells := renderedCells(row)
+					for i, glyph := range glyphs {
+						if glyph == '☐' && sameColor(cells[i].Fg, unreadDotStyle.GetForeground()) {
+							markers++
+						}
+					}
+				}
+				if markers != want {
+					t.Errorf("split=%t reading=%t resolved=%t: %d unchecked markers, want %d", split, reading, resolved, markers, want)
 				}
 			}
 		}

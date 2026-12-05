@@ -161,8 +161,8 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 	layout := newRenderedContentLayout()
 	layout.gutter = m.sourceGutterWidth()
 	var b strings.Builder
-	width := m.contentViewport.Width()
 	groups := m.commentMarkerGroups()
+	width := m.contentViewport.Width() - m.commentMarkerColumns(groups)
 	for _, ids := range groups {
 		width = min(width, m.contentViewport.Width()-lipgloss.Width(fmt.Sprintf("> ☑︎ 💬 %d", len(ids)))-1)
 	}
@@ -183,7 +183,7 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 			if m.viewMode || ann.drifted && m.threadCollapsed(ann.id, ann.resolved, true, focused) {
 				continue
 			}
-			box, button := m.renderAnnotationBox(ann, max(1, width-m.sourceGutterWidth()), focused)
+			box, button := m.renderAnnotationBox(ann, max(1, m.contentViewport.Width()-m.sourceGutterWidth()), focused)
 			button.translate(0, len(layout.rows))
 			button.id = ann.id
 			layout.actions = append(layout.actions, button)

@@ -58,7 +58,7 @@ func TestQuotedCommentLinksToExactOccurrence(t *testing.T) {
 	screen, _ = app.renderReviewScreen()
 	points, _ = linkCells(screen, commentNavigationURI("comment", comment.ID))
 	x, y = contentScreenPoint(app, span.left+ansi.StringWidth(span.text[:start]), span.row)
-	gutterX, _ := contentScreenPoint(app, app.contentViewport.Width()-1, span.row)
+	gutterX, _ := contentScreenPoint(app, app.diffContentWidth()-1, span.row)
 	if len(points) != 1+len("repeat") || points[0].X != x || points[0].Y != y ||
 		points[len(points)-1].X != gutterX || points[len(points)-1].Y != y {
 		t.Fatalf("backlink cells = %v, want selection starting at (%d,%d)", points, x, y)
@@ -245,7 +245,7 @@ func TestOverlappingQuotesOfferOnlyThreadsAtPointer(t *testing.T) {
 	screen, _ := app.renderReviewScreen()
 	uri := quotedThreadsURI([]string{"c_aaaaaa", "c_bbbbbb"})
 	points, _ := linkCells(screen, uri)
-	gutterX, gutterY := contentScreenPoint(app, app.contentViewport.Width()-1, app.contentLayout.lineRanges[1].start)
+	gutterX, gutterY := contentScreenPoint(app, app.diffContentWidth()-1, app.contentLayout.lineRanges[1].start)
 	if len(points) > 0 && points[len(points)-1].X == gutterX {
 		points = points[:len(points)-1]
 	}
@@ -279,7 +279,7 @@ func TestOverlappingQuotesOfferOnlyThreadsAtPointer(t *testing.T) {
 		t.Fatalf("Back restored %q, want previous thread", got)
 	}
 	app = pressKey(app, 'o')
-	gutterX, gutterY = contentScreenPoint(app, app.contentViewport.Width()-1, app.contentLayout.lineRanges[1].start)
+	gutterX, gutterY = contentScreenPoint(app, app.diffContentWidth()-1, app.contentLayout.lineRanges[1].start)
 	app = clickMouse(app, gutterX, gutterY)
 	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 3 {
 		t.Fatalf("gutter candidates = %+v", app.linkChoices.rows)

@@ -115,7 +115,7 @@ func TestSourceBacklinksOpenStoryAndCommentOrigins(t *testing.T) {
 	app.rebuildContent()
 
 	row := app.contentLayout.lineRanges[2].start
-	x, y := contentScreenPoint(app, app.contentViewport.Width()-1, row)
+	x, y := contentScreenPoint(app, app.diffContentWidth()-1, row)
 	app = clickMouse(app, x, y)
 	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 2 {
 		t.Fatalf("source backlink choices = %+v", app.linkChoices.rows)
@@ -139,7 +139,7 @@ func TestSourceBacklinksOpenStoryAndCommentOrigins(t *testing.T) {
 		t.Fatal("Back did not return to the referenced source")
 	}
 	row = app.contentLayout.lineRanges[3].start
-	x, y = contentScreenPoint(app, app.contentViewport.Width()-1, row)
+	x, y = contentScreenPoint(app, app.diffContentWidth()-1, row)
 	app = clickMouse(app, x, y)
 	if app.selectedCommentID() != "c_abcdef" {
 		t.Fatal("link in a reply did not open its thread directly")

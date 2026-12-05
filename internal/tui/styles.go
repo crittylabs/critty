@@ -214,15 +214,6 @@ var (
 			Foreground(lipgloss.Green).
 			Bold(true)
 
-	// Annotation gutter marker
-	annotationGutter = lipgloss.NewStyle().
-				Foreground(lipgloss.BrightCyan).
-				Bold(true)
-
-	gutterOverlap = lipgloss.NewStyle().
-			Foreground(accent).
-			Bold(true)
-
 	// Continuation line gutter (for wrapped lines)
 	continuationGutter = lipgloss.NewStyle().
 				Foreground(subtle).
@@ -414,7 +405,6 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	mdLinkStyle = mdLinkStyle.Foreground(textColors.brightCyan)
 	helpHeadingStyle = helpHeadingStyle.Foreground(textColors.brightYellow)
 	helpKeyStyle = helpKeyStyle.Foreground(textColors.brightCyan)
-	annotationGutter = annotationGutter.Foreground(textColors.brightCyan)
 	isearchPromptStyle = isearchPromptStyle.Foreground(textColors.cyan)
 	resolvedBadge = resolvedBadge.Foreground(textColors.green)
 	diffAddedGutter = diffAddedGutter.Foreground(textColors.green)

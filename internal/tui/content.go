@@ -125,13 +125,8 @@ func (m *AppModel) rebuildDocumentContent() {
 	sidebarHighlightStart, sidebarHighlightEnd, sidebarHighlightSide := m.highlightedCommentLines()
 
 	groups := m.commentMarkerGroups()
-	contentWidth := m.contentViewport.Width()
-	for _, ids := range groups {
-		markers := m.icons.Join(m.icons.Glyph(icons.Checked, "☑︎"), m.icons.Join(m.icons.Glyph(icons.Comment, "💬"), strconv.Itoa(len(ids))))
-		width := lipgloss.Width(markers) + commentMarkerGutterWidth + 1
-		contentWidth = min(contentWidth, m.contentViewport.Width()-width)
-	}
-	boxWidth := contentWidth - m.sourceGutterWidth()
+	contentWidth := m.contentViewport.Width() - m.commentMarkerColumns(groups)
+	boxWidth := m.contentViewport.Width() - m.sourceGutterWidth()
 	if boxWidth < 20 {
 		boxWidth = 20
 	}
@@ -614,16 +609,8 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	}
 
 	var b strings.Builder
-	for row, line := range strings.Split(box, "\n") {
-		gutter := prefix
-		if row == 1 && !ann.resolved && isGeneralCommentScope(ann.scope) {
-			column := 0
-			if focused && m.sourceGutterWidth() > 1 {
-				column = 1
-			}
-			gutter = replaceSourceCell(gutter, column, unreadGutterDot())
-		}
-		b.WriteString(gutter + line + "\n")
+	for line := range strings.SplitSeq(box, "\n") {
+		b.WriteString(prefix + line + "\n")
 	}
 	button.translate(m.sourceGutterWidth()+2, 1)
 	return b.String(), button
@@ -799,46 +786,27 @@ func highlightMarkdownWith(line string, inline func(string) string) string {
 
 // gutterMarkers holds the one-column gutter markers rendered once per rebuild.
 type gutterMarkers struct {
-	overlap, annotated, added, deleted, pending string
+	added, deleted, pending string
 }
 
-type commentGutterLine struct {
-	count   int
-	pending bool
-}
-
-func commentGutterLines(t *FileTab) map[lineRef]commentGutterLine {
-	lines := make(map[lineRef]commentGutterLine)
-	if t.state == nil {
-		return lines
-	}
-	for _, c := range t.state.Comments {
-		if isGeneralCommentScope(c.Scope) || commentDrifted(t, c) {
-			continue
-		}
-		side := ""
-		if c.Side == "old" {
-			side = "old"
-		}
-		for line := c.StartLine; line <= c.EndAt(); line++ {
-			ref := lineRef{line: line, side: side}
-			entry := lines[ref]
-			entry.count++
-			entry.pending = entry.pending || line == c.StartLine && !c.Resolved
-			lines[ref] = entry
+func commentGutterLines(t *FileTab) map[lineRef]bool {
+	lines := make(map[lineRef]bool)
+	if t.state != nil {
+		for _, c := range t.state.Comments {
+			if !c.Resolved && !isGeneralCommentScope(c.Scope) && !commentDrifted(t, c) {
+				lines[commentLocation(t, c)] = true
+			}
 		}
 	}
 	return lines
 }
 
-func (m gutterMarkers) forLine(comments commentGutterLine, unanswered bool, fallback string) string {
-	switch {
-	case comments.pending || unanswered:
+func (m gutterMarkers) forLine(unresolved, unanswered bool, fallback string) string {
+	if unanswered {
 		return m.pending
-	case comments.count > 1:
-		return m.overlap
-	case comments.count == 1:
-		return m.annotated
+	}
+	if unresolved {
+		return unreadDotStyle.Render("☐")
 	}
 	return fallback
 }
@@ -849,8 +817,7 @@ func unreadGutterDot() string {
 
 func renderGutterMarkers() gutterMarkers {
 	return gutterMarkers{
-		overlap:   gutterOverlap.Render("◆"),
-		annotated: annotationGutter.Render("■"), added: diffAddedGutter.Render("+"),
+		added:   diffAddedGutter.Render("+"),
 		deleted: diffDeletedGutter.Render("-"),
 		pending: unreadGutterDot(),
 	}
