@@ -349,6 +349,7 @@ def commit_range_comments() -> None:
         run(["git", "commit", "-qm", subject], cwd=project)
     sha = run(["git", "rev-parse", "HEAD~1"], cwd=project).stdout.strip()
     review = Round("commit-range", ["review", "--scope=HEAD~2..HEAD"], cwd=project)
+    tmux("resize-pane", "-t", review.pane, "-x", "100", "-y", "38")
     review.keys("C")
     review.wait_screen("Introduce note", "commit picker opens from the full range")
     review.keys("Home", "Enter")
@@ -376,9 +377,13 @@ def commit_range_comments() -> None:
     )
     review.keys("Enter")
     wait_until(lambda: "I-search:" not in review.screen(), "commit log search closed")
-    # Toggle focus without an Escape that can combine with the next key.
-    review.keys("c", "Enter")
-    review.wait_screen("Add Comment (line 1)", "range comment editor opened")
+    try:
+        # Open the exact added line through its comment gutter.
+        review.click(r" (?=Final content)")
+        review.wait_screen("Add Comment (line 1)", "range comment editor opened")
+    except AssertionError:
+        print(review.screen(), flush=True)
+        raise
     review.text("Keep the combined change.")
     review.keys("C-s")
     wait_until(lambda: len(review.comments()) == 2, "range comment saved")
