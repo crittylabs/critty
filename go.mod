@@ -15,7 +15,7 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
 	github.com/charmbracelet/x/ansi v0.12.0
-	github.com/dlclark/regexp2/v2 v2.13.2
+	github.com/dlclark/regexp2/v2 v2.14.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gofrs/flock v0.13.2
 	github.com/ikawaha/tinysegmenter.go v0.0.0-20210402111501-e6ebb73eee83
