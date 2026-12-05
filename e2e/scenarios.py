@@ -936,8 +936,10 @@ def scenarios() -> None:
         image_review = Round(
             "image-attachment", ["--null", "--attachment", str(image_source)]
         )
+        image_caption = "Image (PNG 512x512 "
+        tmux("resize-pane", "-t", image_review.pane, "-x", "100")
         image_review.wait_screen(
-            "PNG (", "image attachment dimensions without graphics"
+            image_caption, "image attachment dimensions without graphics"
         )
         image_review.comment("Keep this image snapshot.")
         saved_images = json.loads(
@@ -950,7 +952,8 @@ def scenarios() -> None:
         resumed_image = Round(
             "image-attachment-resume", ["sessions", "resume", image_review.session]
         )
-        resumed_image.wait_screen("PNG (", "removed source uses the saved image")
+        tmux("resize-pane", "-t", resumed_image.pane, "-x", "100")
+        resumed_image.wait_screen(image_caption, "removed source uses the saved image")
         assert resumed_image.comments()[0]["body"] == "Keep this image snapshot."
         resumed_image.finish(True)
         summary = json.loads(resumed_image.summary.read_text())
