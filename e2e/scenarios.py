@@ -365,19 +365,24 @@ def commit_range_comments() -> None:
     base = run(["git", "rev-parse", "HEAD~2"], cwd=project).stdout.strip()
     short = run(["git", "rev-parse", "--short", "HEAD"], cwd=project).stdout.strip()
     older = run(["git", "rev-parse", "--short", "HEAD~1"], cwd=project).stdout.strip()
-    review.keys("C", "Home", "Space", "C-s")
-    review.wait_screen(short + "-" + older, "inclusive commit range saved")
-    review.keys("c", "n")
-    review.wait_screen("commit " + sha, "next entry in the saved range")
-    review.keys("Home", "/")
-    review.text("Introduce note")
-    wait_until(
-        lambda: re.search(r"I-search: Introduce note +\(1/1\)", review.screen()),
-        "commit log search match",
-    )
-    review.keys("Enter")
-    wait_until(lambda: "I-search:" not in review.screen(), "commit log search closed")
     try:
+        review.keys("C", "Home", "Space")
+        review.wait_screen(short + "-" + older, "inclusive commit range selected")
+        review.keys("C-s")
+        # The picker shows the range before its diff replaces the single commit.
+        review.wait_screen("Final content", "combined commit diff loaded")
+        review.click(r"(?<=^│ )Revise note(?=\s)")
+        review.wait_screen("n/N jump commit", "combined commit log focused")
+        review.keys("n")
+        review.wait_screen("commit " + sha, "next entry in the saved range")
+        review.keys("Home", "/")
+        review.text("Introduce note")
+        wait_until(
+            lambda: re.search(r"I-search: Introduce note +\(1/1\)", review.screen()),
+            "commit log search match",
+        )
+        review.keys("Enter")
+        wait_until(lambda: "I-search:" not in review.screen(), "commit log search closed")
         # Open the exact added line through its comment gutter.
         review.click(r" (?=Final content)")
         review.wait_screen("Add Comment (line 1)", "range comment editor opened")
