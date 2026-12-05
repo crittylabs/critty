@@ -394,7 +394,7 @@ func TestMarkdownHeadingEdgeAlignsWithQuotedMarker(t *testing.T) {
 	if edge == nil {
 		t.Fatal("the blank line after the heading has no lower edge")
 	}
-	_, styles := renderedCells(edge.renderHeadingEdge(8, false))
+	_, styles := renderedCells(edge.renderHeadingEdge(8, headingCursorNone))
 	if len(styles) != 8 {
 		t.Fatalf("edge has %d cells, want 8", len(styles))
 	}
@@ -452,6 +452,44 @@ func TestMarkdownHeadingCursorCoversLowerEdge(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestMarkdownHeadingEdgeKeepsHeadingTintOnCursorRow(t *testing.T) {
+	for _, tc := range []struct {
+		heading string
+		level   int
+		glyph   rune
+		inverse bool
+	}{
+		{"# Title", 1, '▂', true},
+		{"## Title", 2, '▀', false},
+	} {
+		t.Run(tc.heading, func(t *testing.T) {
+			app := outlineTestApp(t, tc.heading+"\n\nParagraph.\n")
+			app.focused = contentPane
+			app.tab().cursorLine = 2
+			app.rebuildContent()
+			row := strings.Split(app.contentViewport.GetContent(), "\n")[app.contentLayout.lineRanges[2].start]
+			glyphs, cells := renderedCells(ansi.Cut(row, app.contentLayout.gutter, app.contentViewport.Width()))
+			if len(cells) != app.contentViewport.Width()-app.contentLayout.gutter {
+				t.Fatalf("the heading edge has %d cells", len(cells))
+			}
+			for column, cell := range cells {
+				upper, lower := cell.Fg, cell.Bg
+				if tc.inverse {
+					upper, lower = cell.Bg, cell.Fg
+				}
+				level := tc.level
+				wantUpper := headingBandColor(level)
+				if column < level {
+					wantUpper = headingMarkerColor(level)
+				}
+				if glyphs[column] != tc.glyph || !sameColor(upper, wantUpper) || !sameColor(lower, buttonBackground) {
+					t.Fatalf("column %d has upper/lower colors %v/%v, want %v/%v", column, upper, lower, wantUpper, buttonBackground)
+				}
+			}
+		})
 	}
 }
 

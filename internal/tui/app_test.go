@@ -1220,8 +1220,8 @@ func TestDimRenderedKeepsGraphicFillsConnected(t *testing.T) {
 			}
 
 			line := &parseMarkdownSource([]string{"# Heading"}, nil).lines[0]
-			heading := line.headingRow(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil), 12, 0, false)
-			runes, cells = renderedCells(dimRendered(heading+"\n"+line.renderHeadingEdge(12, false), 12, 2))
+			heading := line.headingRow(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil), 12, 0, headingCursorNone)
+			runes, cells = renderedCells(dimRendered(heading+"\n"+line.renderHeadingEdge(12, headingCursorNone), 12, 2))
 			if string(runes) != "█ Heading   ▂▂▂▂▂▂▂▂▂▂▂▂" {
 				t.Fatalf("dimming changed the rendered heading: %q", string(runes))
 			}
