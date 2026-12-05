@@ -370,9 +370,15 @@ def commit_range_comments() -> None:
     review.wait_screen("commit " + sha, "next entry in the saved range")
     review.keys("Home", "/")
     review.text("Introduce note")
-    review.wait_screen("I-search", "incremental search in the commit log")
-    review.keys("Enter", "Escape")
+    wait_until(
+        lambda: re.search(r"I-search: Introduce note +\(1/1\)", review.screen()),
+        "commit log search match",
+    )
     review.keys("Enter")
+    wait_until(lambda: "I-search:" not in review.screen(), "commit log search closed")
+    # Toggle focus without an Escape that can combine with the next key.
+    review.keys("c", "Enter")
+    review.wait_screen("Add Comment (line 1)", "range comment editor opened")
     review.text("Keep the combined change.")
     review.keys("C-s")
     wait_until(lambda: len(review.comments()) == 2, "range comment saved")
