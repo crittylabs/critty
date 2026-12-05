@@ -22,10 +22,11 @@ func renderCodeCopyButton(label, underlay string) string {
 	style := modalBtnNormalLabel.Padding(0)
 	width := ansi.StringWidth(label)
 	cells := fenceRowCells(underlay, width)
-	style = style.Foreground(readableDiffForeground(mdHrStyle.GetForeground(), style.GetBackground()))
-	edge := lipgloss.NewStyle().Foreground(style.GetForeground())
+	ink := style.GetBackground()
+	fill := readableDiffForeground(mdHrStyle.GetForeground(), ink)
+	edge := lipgloss.NewStyle().Foreground(fill)
 	return edge.Background(fenceCellBackground(cells[0].Style)).Render(ansi.Cut(label, 0, 1)) +
-		style.Reverse(true).Render(ansi.Cut(label, 1, width-1)) +
+		style.Foreground(ink).Background(fill).Render(ansi.Cut(label, 1, width-1)) +
 		edge.Background(fenceCellBackground(cells[width-1].Style)).Render(ansi.Cut(label, width-1, width))
 }
 

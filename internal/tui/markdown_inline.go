@@ -21,7 +21,8 @@ const (
 
 func inlineCodeEdgeStyle(style lipgloss.Style, opening bool) lipgloss.Style {
 	// Reverse the opening block to color the right 5/8 with the code background.
-	return style.Foreground(style.GetBackground()).UnsetBackground().Reverse(opening)
+	// Keep bold foreground brightening from changing the fill on either edge.
+	return style.Foreground(style.GetBackground()).UnsetBackground().Bold(false).Reverse(opening)
 }
 
 func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style, symbols icons.Set, references func(string) string) string {

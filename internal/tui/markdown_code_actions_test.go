@@ -78,13 +78,13 @@ func TestMarkdownSplitCodeActions(t *testing.T) {
 			t.Fatalf("split Nerd Font button = %q", got)
 		}
 		_, cells := renderedCells(button)
-		if cells[1].Attrs&uv.AttrReverse == 0 {
-			t.Fatal("copy icon is not reversed")
+		if cells[1].Attrs&uv.AttrBold == 0 || cells[1].Attrs&uv.AttrReverse != 0 {
+			t.Fatal("copy icon should be bold with an explicit background")
 		}
 		_, rowCells := renderedCells(row)
 		for capColumn, neighbor := range map[int]int{0: rect.left - 1, 2: rect.right} {
 			cap := cells[capColumn]
-			if cap.Attrs&uv.AttrReverse != 0 || !sameColor(cap.Fg, cells[1].Fg) || !sameColor(cap.Bg, fenceCellBackground(rowCells[neighbor])) {
+			if cap.Attrs&(uv.AttrBold|uv.AttrReverse) != 0 || !sameColor(cap.Fg, cells[1].Bg) || !sameColor(cap.Bg, fenceCellBackground(rowCells[neighbor])) {
 				t.Fatalf("button cap does not blend into the fence: %+v", cap)
 			}
 		}

@@ -75,13 +75,18 @@ func TestSubmitProgressCountersFocusAndNavigate(t *testing.T) {
 
 func TestProgressCounterUsesSameFillOnLabelAndEdges(t *testing.T) {
 	app := AppModel{icons: icons.Nerd}
-	_, styles := renderedCells(app.renderProgressCount(progressCount{kind: progressThreads, total: 2}, true))
+	runes, styles := renderedCells(app.renderProgressCount(progressCount{kind: progressThreads, total: 1}, true))
 	if len(styles) < 3 {
 		t.Fatalf("progress counter has %d cells", len(styles))
 	}
 	label := styles[1]
 	if label.Attrs&uv.AttrBold == 0 || label.Attrs&uv.AttrReverse != 0 {
 		t.Fatal("counter label should be bold with an explicit background")
+	}
+	for i, cell := range styles[1 : len(styles)-1] {
+		if cell.Underline == 0 || !sameColor(cell.UnderlineColor, label.Fg) {
+			t.Errorf("underline on %q has inconsistent styling: %+v", runes[i+1], cell)
+		}
 	}
 	for _, edge := range []uv.Style{styles[0], styles[len(styles)-1]} {
 		if !sameColor(edge.Fg, label.Bg) || edge.Attrs&(uv.AttrBold|uv.AttrReverse) != 0 {

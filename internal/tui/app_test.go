@@ -1204,7 +1204,7 @@ func TestDimRenderedKeepsGraphicFillsConnected(t *testing.T) {
 			initAdaptiveStyles(dark)
 			surround := lipgloss.NewStyle().Background(lipgloss.LightDark(dark)(
 				lipgloss.Color("#cccccc"), lipgloss.Color("#252525")))
-			code := highlightInline("Run `a`.")
+			code := highlightInline("Run **`a`**.")
 			code = inlineBackground(surround, code)
 			runes, cells := renderedCells(dimRendered(code, 8, 1))
 			if string(runes) != "Run ▍a▋." {
@@ -1212,6 +1212,7 @@ func TestDimRenderedKeepsGraphicFillsConnected(t *testing.T) {
 			}
 			open, body, close := cells[4], cells[5], cells[6]
 			if open.Attrs&uv.AttrReverse == 0 || close.Attrs&uv.AttrReverse != 0 ||
+				open.Attrs&uv.AttrBold != 0 || close.Attrs&uv.AttrBold != 0 || body.Attrs&uv.AttrBold == 0 ||
 				!sameColor(open.Fg, body.Bg) || !sameColor(close.Fg, body.Bg) ||
 				!sameColor(open.Bg, cells[3].Bg) || !sameColor(close.Bg, cells[7].Bg) ||
 				sameColor(body.Bg, cells[7].Bg) {

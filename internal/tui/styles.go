@@ -520,8 +520,12 @@ type formChipPalette struct {
 func (m AppModel) renderTag(text string, style lipgloss.Style, ink color.Color) string {
 	fill := style.GetForeground()
 	edge := style.Bold(false).Underline(false)
+	style = style.Foreground(ink).Background(fill)
+	if style.GetUnderline() {
+		style = style.UnderlineColor(ink)
+	}
 	return edge.Render(m.icons.Edge(icons.PillLeft)) +
-		style.Foreground(ink).Background(fill).Render(text) +
+		style.Render(text) +
 		edge.Render(m.icons.Edge(icons.PillRight))
 }
 
