@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v2/internal/document"
+	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
@@ -487,6 +488,36 @@ func TestSuggestionButtonInsertsSelectedCodeAndPersistsComment(t *testing.T) {
 	comment := comments[0]
 	if comment.StartLine != 1 || comment.EndLine != 2 || comment.Anchor != "first\nsecond" || comment.Body != wantBody {
 		t.Fatalf("persisted suggestion = %+v", comment)
+	}
+}
+
+func TestAddCommentModalShowsSelectedBlankLine(t *testing.T) {
+	for _, side := range []string{"current", "old"} {
+		t.Run(side, func(t *testing.T) {
+			app := setupAppWithDoc(t, "# Changes\n\n## Latest\n\nDetails\n")
+			app.width, app.height = 90, 30
+			app.recalculateLayout()
+			tab := app.tab()
+			tab.selecting, tab.selectAnchor, tab.cursorLine = true, 3, 4
+			if side == "old" {
+				tab.selectSide, tab.cursorSide = "old", "old"
+				tab.deletedAfter = map[int][]gitpkg.DeletedLine{
+					2: {{OldLineNum: 3, Content: "## Previous"}, {OldLineNum: 4}},
+				}
+			}
+			app.openLineComment()
+			background := lipgloss.NewStyle().Width(app.width).Height(app.height).Render("")
+			view := ansi.Strip(app.renderWithModal(background))
+			if !strings.Contains(view, "Add Comment (lines 3-4)") {
+				t.Fatal("the dialog does not identify the selected range")
+			}
+			for row := range strings.SplitSeq(view, "\n") {
+				if strings.Trim(row, " │") == "4" {
+					return
+				}
+			}
+			t.Fatal("the context preview is missing the numbered blank line 4")
+		})
 	}
 }
 

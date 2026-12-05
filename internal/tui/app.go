@@ -2417,14 +2417,7 @@ func anchorText(t *FileTab, side string, start, end int) string {
 	}
 	lines := make([]string, 0, end-start+1)
 	if side == "old" {
-		byLine := make(map[int]string)
-		for _, dels := range t.deletedAfter {
-			for _, del := range dels {
-				if del.OldLineNum >= start && del.OldLineNum <= end {
-					byLine[del.OldLineNum] = del.Content
-				}
-			}
-		}
+		byLine := deletedSourceLines(t, start, end)
 		for line := start; line <= end; line++ {
 			if content, ok := byLine[line]; ok {
 				lines = append(lines, content)
@@ -2439,6 +2432,18 @@ func anchorText(t *FileTab, side string, start, end int) string {
 		lines = append(lines, t.doc.LineAt(l))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func deletedSourceLines(t *FileTab, start, end int) map[int]string {
+	lines := make(map[int]string)
+	for _, deleted := range t.deletedAfter {
+		for _, line := range deleted {
+			if line.OldLineNum >= start && line.OldLineNum <= end {
+				lines[line.OldLineNum] = line.Content
+			}
+		}
+	}
+	return lines
 }
 
 func (m *AppModel) insertSuggestion() {
@@ -5946,14 +5951,28 @@ func (m AppModel) renderContextPreview(side string, start, end, maxWidth, maxLin
 		return ""
 	}
 	t.markdownSourceView = t.isMarkdown
+	var deleted map[int]string
+	if side == "old" {
+		deleted = deletedSourceLines(&t, start, end)
+	} else {
+		end = min(end, t.doc.SourceLineCount())
+	}
 	var lines []string
 	maxLineText := maxWidth - 7
 	if maxLineText < 10 {
 		maxLineText = 10
 	}
 	for i := start; i <= end; i++ {
-		source := anchorText(&t, side, i, i)
-		if source == "" {
+		var source string
+		if side == "old" {
+			var ok bool
+			source, ok = deleted[i]
+			if !ok {
+				continue
+			}
+		} else if t.doc.HasLine(i) {
+			source = t.doc.LineAt(i)
+		} else {
 			continue
 		}
 		var rows []string

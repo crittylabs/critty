@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.0
 
 ### Changed
 
@@ -10,11 +10,13 @@
   - Scrollable inline threads show a scrollbar even when they lose focus.
 - Follow comment ranges in a single column at the right edge, with yellow for unresolved threads and green for resolved ones.  The left gutter marks the last line of each unresolved range with a yellow checkbox.
 - Image changes show byte sizes in file and commit lists.  Image captions show the format, dimensions, and file size when available, including for attachments and for each side of a diff.  Raster image metadata can still appear when the image is too large to preview.
-- The Rex launcher supports the stable macOS app and its bundled CLI.  It uses the pane ID and explicit local Unix server endpoint provided by Rex.  Enable Remote Control for automatic tab switching and return.  See the [Rex launcher requirements](https://github.com/crittylabs/critty/blob/main/internal/cli/skill/critty-cli/references/terminals.md#rex).
+- The Rex launcher supports the stable macOS app and its bundled CLI.  It uses the pane ID and local Unix server endpoint provided by Rex.  Enable Remote Control for automatic tab switching and return.  See the [Rex launcher requirements](https://github.com/crittylabs/critty/blob/v2.6.0/internal/cli/skill/critty-cli/references/terminals.md#rex).
 
 ### Fixed
 
+- The Add Comment dialog shows selected blank lines with their line numbers.
 - Markdown code fences use gray borders on all four sides.  The border stays readable on the cursor row, and wide characters no longer displace the right edge.
+- Form labels, copy buttons, and bold inline code keep an even fill in terminals that brighten bold text, including in 16-color mode.  A focused progress counter's underline keeps the same color across the count, space, and icon.
 
 ## 2.5.1
 
