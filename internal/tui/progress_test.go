@@ -80,11 +80,11 @@ func TestProgressCounterUsesSameFillOnLabelAndEdges(t *testing.T) {
 		t.Fatalf("progress counter has %d cells", len(styles))
 	}
 	label := styles[1]
-	if label.Attrs&uv.AttrBold == 0 || label.Attrs&uv.AttrReverse == 0 {
-		t.Fatal("counter label should use bold reverse video")
+	if label.Attrs&uv.AttrBold == 0 || label.Attrs&uv.AttrReverse != 0 {
+		t.Fatal("counter label should be bold with an explicit background")
 	}
 	for _, edge := range []uv.Style{styles[0], styles[len(styles)-1]} {
-		if !sameColor(edge.Fg, label.Fg) || edge.Attrs&(uv.AttrBold|uv.AttrReverse) != 0 {
+		if !sameColor(edge.Fg, label.Bg) || edge.Attrs&(uv.AttrBold|uv.AttrReverse) != 0 {
 			t.Errorf("counter edge style %+v does not match the label's fill", edge)
 		}
 	}

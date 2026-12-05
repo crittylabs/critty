@@ -286,8 +286,11 @@ func TestConsentLabel(t *testing.T) {
 				label := []rune(tc.label)
 				for i := range label {
 					cell := cells[start+i]
-					reverse := i > 0 && i < len(label)-1
-					if !sameColor(cell.Fg, want) || (cell.Attrs&uv.AttrReverse != 0) != reverse {
+					fill := cell.Fg
+					if i > 0 && i < len(label)-1 {
+						fill = cell.Bg
+					}
+					if !sameColor(fill, want) || cell.Attrs&uv.AttrReverse != 0 {
 						t.Fatalf("%q cell %d (selected=%t dark=%t): %+v", tc.label, i, selected, dark, cell)
 					}
 				}
