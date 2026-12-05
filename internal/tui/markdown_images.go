@@ -287,7 +287,7 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 }
 
 func (m AppModel) markdownImageSize(img *inlineImage) (int, int) {
-	return img.size(min(44, m.contentViewport.Width()-m.sourceGutterWidth()), min(19, max(5, m.contentViewport.Height())), m.images.cell)
+	return img.size(min(44, m.wrappingViewportWidth()-m.sourceGutterWidth()), min(19, max(5, m.contentViewport.Height())), m.images.cell)
 }
 
 func (m AppModel) markdownImageVisible(ref markdownImage) bool {
@@ -499,7 +499,7 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 	if !m.images.enabled || m.images.hidden || m.tab().markdownSourceView {
 		return ""
 	}
-	width := max(1, m.contentViewport.Width()-m.sourceGutterWidth())
+	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth())
 	var blocks []string
 	for _, ref := range m.tab().markdownImages {
 		if ref.line != line || ref.before != before {

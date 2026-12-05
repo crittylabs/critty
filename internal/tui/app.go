@@ -2956,14 +2956,7 @@ func (m *AppModel) mainPaneHeight() int {
 func (m *AppModel) recalculateLayout() {
 	mainHeight := m.mainPaneHeight()
 
-	// The comment pane takes
-	// commentPanelWidth columns; the content pane's borders take two.
-	contentWidth := max(0, m.width-m.commentPanelWidth()-2)
-	if m.maxWrapWidth > 0 && m.maxWrapWidth < contentWidth-m.sourceGutterWidth()-1 {
-		contentWidth = m.maxWrapWidth + m.sourceGutterWidth() + 1
-	}
-
-	m.contentViewport.SetWidth(contentWidth)
+	m.contentViewport.SetWidth(max(0, m.contentPaneWidth()-2))
 	m.contentViewport.SetHeight(mainHeight)
 	m.commentViewport.SetWidth(max(0, m.commentPanelWidth()-2-paneHorizontalPadding*2))
 	m.commentViewport.SetHeight(mainHeight)
@@ -3754,7 +3747,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	header, headerLayout := m.renderHeaderLayout()
 
 	paneWidth := max(0, m.contentPaneWidth()-2)
-	content := m.extendSourceBackgrounds(m.contentViewport.View(), paneWidth)
+	content := m.contentViewport.View()
 	content = m.renderSourceJumpFlash(content, paneWidth)
 	content = m.renderViewedButton(content)
 	contentBox := lipgloss.NewStyle().

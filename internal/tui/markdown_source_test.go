@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v2/internal/document"
+	"github.com/crittylabs/critty/v2/internal/review"
 )
 
 func TestMarkdownSourceToggle(t *testing.T) {
@@ -451,6 +452,91 @@ func TestMarkdownHeadingCursorCoversLowerEdge(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestMarkdownHeadingCursorAlignsWithCommentGutter(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		wrapWidth int
+		blank     bool
+		comment   bool
+	}{
+		{name: "wrapped synthetic edge", wrapWidth: 40},
+		{name: "comment on a real blank edge", blank: true, comment: true},
+		{name: "wrapped heading with a comment", wrapWidth: 40, blank: true, comment: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := "Paragraph.\n"
+			if tc.blank {
+				body = "\n" + body
+			}
+			app := setupPrivateAppWithDoc(t, "## Heading\n"+body)
+			app.viewMode, app.focused, app.maxWrapWidth = true, contentPane, tc.wrapWidth
+			if tc.comment {
+				app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 2, Body: "Example"}}
+			}
+			app.width, app.height = 126, 35
+			app.tab().cursorLine = 1
+			app.recalculateLayout()
+			app.rebuildContent()
+			left, top, _, _ := app.contentBounds()
+			rows := strings.Split(app.View().Content, "\n")
+			gutter := app.contentPaneWidth() - 2
+			bodyEnd := gutter
+			if tc.comment {
+				bodyEnd--
+			}
+			at := top + app.contentLayout.lineRanges[1].start
+			_, heading := renderedCells(ansi.Cut(rows[at], left, left+gutter))
+			edgeGlyphs, edge := renderedCells(ansi.Cut(rows[at+1], left, left+gutter))
+			if !sameColor(heading[bodyEnd-1].Bg, buttonBackground) ||
+				!strings.ContainsRune("▂▀", edgeGlyphs[bodyEnd-1]) ||
+				!sameColor(edge[bodyEnd-1].Bg, buttonBackground) && !sameColor(edge[bodyEnd-1].Fg, buttonBackground) {
+				t.Errorf("heading and its lower edge do not both reach source column %d", bodyEnd)
+			}
+			if tc.comment {
+				if heading[gutter-1].Bg != nil || edge[gutter-1].Bg != nil || edgeGlyphs[gutter-1] != '◉' {
+					t.Error("the comment gutter is misplaced or covered by the cursor")
+				}
+				app = clickMouse(app, left+gutter-1, at+1)
+				if app.editingID != "thread" || app.modal == noModal {
+					t.Error("clicking the gutter did not open the comment")
+				}
+			}
+		})
+	}
+}
+
+func TestSplitHeadingCursorSkipsEmptyCells(t *testing.T) {
+	const prefix = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,3 +1,3 @@\n Intro.\n"
+	old := "## A heading with a common beginning and " + strings.Repeat("more text ", 15)
+	app := patchApp(t, prefix+"-"+old+"\n+## A heading with a common beginning\n Following.\n")
+	app.tab().pairedLines = map[int]int{2: 2}
+	app.width, app.height, app.split, app.focused = 126, 35, true, contentPane
+	app.tab().cursorLine = 2
+	app.recalculateLayout()
+	app.rebuildContent()
+	rows := strings.Split(app.contentViewport.GetContent(), "\n")
+	blankRows := 0
+	for i, columns := range app.contentLayout.columns {
+		if columns.left.line != 2 || columns.left.side != "old" {
+			continue
+		}
+		cell := ansi.Cut(rows[i], columns.split+3, app.contentViewport.Width())
+		if strings.TrimSpace(ansi.Strip(cell)) != "" {
+			continue
+		}
+		blankRows++
+		_, styles := renderedCells(cell)
+		for _, style := range styles {
+			if sameColor(style.Bg, buttonBackground) {
+				t.Fatal("the cursor fills an empty cell after the right heading")
+			}
+		}
+	}
+	if blankRows == 0 {
+		t.Fatal("the longer left heading did not produce empty right cells")
 	}
 }
 

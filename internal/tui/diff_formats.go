@@ -129,7 +129,7 @@ func (m *AppModel) contentColumnOffset(x, y int) int {
 
 func (m *AppModel) alternateDiff(t *FileTab) bool {
 	return (t.roundDiff != nil || m.multiFile && (t.diff != nil || t.status == "untracked")) && t.doc != nil && !t.isBinary &&
-		m.split && m.contentViewport.Width() >= 2*diffColumnMinimum+3
+		m.split && m.wrappingViewportWidth() >= 2*diffColumnMinimum+3
 }
 
 func (m AppModel) splitButton() string {
@@ -462,7 +462,7 @@ func (m *AppModel) rebuildDiffContent() {
 			if m.viewMode || ann.drifted && m.threadCollapsed(ann.id, ann.resolved, true, focused) {
 				continue
 			}
-			box, button := m.renderAnnotationBox(ann, max(1, m.contentViewport.Width()-m.sourceGutterWidth()), focused)
+			box, button := m.renderAnnotationBox(ann, max(1, m.wrappingViewportWidth()-m.sourceGutterWidth()), focused)
 			button.translate(0, len(layout.rows))
 			button.id = ann.id
 			layout.actions = append(layout.actions, button)
@@ -484,12 +484,13 @@ func (m *AppModel) rebuildDiffContent() {
 	appendAnnotations(lineRef{})
 	hunks := diffHunks(t)
 	gutter := m.diffGutter(t)
-	leftWidth := (width - 3) / 2
-	rightWidth := width - 3 - leftWidth
+	leftWidth, rightWidth := splitDiffWidth(width)
+	leftWrap, rightWrap := splitDiffWidth(m.wrappingContentWidth(width))
+	leftText, rightText := m.diffCellTextWidth(leftWrap), m.diffCellTextWidth(rightWrap)
 	if t.isMarkdown && !t.markdownSourceView && len(hunks) > 0 {
 		t.ensureMarkdownCache()
-		gutter.beforeTables = wrappedMarkdownTables(t.markdown.before, m.diffCellTextWidth(leftWidth))
-		gutter.afterTables = wrappedMarkdownTables(t.markdown.after, m.diffCellTextWidth(rightWidth))
+		gutter.beforeTables = wrappedMarkdownTables(t.markdown.before, leftText)
+		gutter.afterTables = wrappedMarkdownTables(t.markdown.after, rightText)
 		layout.appendBlock(&b, fitDiffCell(helpHeadingStyle.Render("Before"), leftWidth)+" │ "+helpHeadingStyle.Render("After"), contentMouseTarget{})
 	}
 	if len(hunks) == 0 {
@@ -501,19 +502,20 @@ func (m *AppModel) rebuildDiffContent() {
 		}
 
 		for _, row := range hunk {
-			left, lt := m.diffCell(row.before, leftWidth, true, gutter)
-			right, rt := m.diffCell(row.after, rightWidth, false, gutter)
+			left, before := m.diffCell(row.before, leftWidth, leftText, true, gutter)
+			right, after := m.diffCell(row.after, rightWidth, rightText, false, gutter)
 			for i := 0; i < max(len(left), len(right)); i++ {
 				var l, r diffCellRow
+				var lt, rt contentMouseTarget
 				if i < len(left) {
-					l = left[i]
+					l, lt = left[i], before
 				}
 				if i < len(right) {
-					r = right[i]
+					r, rt = right[i], after
 				}
 				start := len(layout.rows)
 				target := rt
-				if row.after == nil {
+				if target.line == 0 {
 					target = lt
 				}
 				sourceTarget := lt
@@ -527,7 +529,7 @@ func (m *AppModel) rebuildDiffContent() {
 					layout.columns = append(layout.columns, diffMouseRow{})
 				}
 				layout.columns[start] = diffMouseRow{left: lt, right: rt, split: leftWidth}
-				if row.before != nil && !lt.passive {
+				if lt.line > 0 && !lt.passive {
 					updateDiffRange(layout.oldRanges, lt.line, start)
 				}
 			}
@@ -631,6 +633,11 @@ func (m *AppModel) diffCellTextWidth(width int) int {
 	return max(1, width-m.sourceGutterWidth()-1)
 }
 
+func splitDiffWidth(width int) (left, right int) {
+	left = (width - 3) / 2
+	return max(1, left), max(1, width-3-left)
+}
+
 func (m *AppModel) diffGutter(t *FileTab) diffGutter {
 	g := diffGutter{markers: renderGutterMarkers(), comments: commentGutterLines(t)}
 	g.selectedLine = m.selectedLineAt()
@@ -638,7 +645,7 @@ func (m *AppModel) diffGutter(t *FileTab) diffGutter {
 	return g
 }
 
-func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffGutter) ([]diffCellRow, contentMouseTarget) {
+func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, gutter diffGutter) ([]diffCellRow, contentMouseTarget) {
 	if line == nil {
 		return nil, contentMouseTarget{}
 	}
@@ -675,7 +682,6 @@ func (m *AppModel) diffCell(line *diffLine, width int, before bool, gutter diffG
 	default:
 		num = t.renderLineNumber(n)
 	}
-	textWidth := m.diffCellTextWidth(width)
 	decorate := m.isearchDecorator(ref)
 	var rows []string
 	var tableRow *diffTableRow

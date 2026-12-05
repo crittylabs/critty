@@ -64,7 +64,7 @@ func (t *FileTab) documentPatch() *patchDocumentCache {
 }
 
 func (m *AppModel) splitPatchDocument(t *FileTab) bool {
-	return m.split && m.contentViewport.Width() >= 2*diffColumnMinimum+3 && m.documentPatch(t) != nil
+	return m.split && m.wrappingViewportWidth() >= 2*diffColumnMinimum+3 && m.documentPatch(t) != nil
 }
 
 // The parser validates the grammar. Match each validated fragment back to its
@@ -167,7 +167,8 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 		width = min(width, m.contentViewport.Width()-lipgloss.Width(fmt.Sprintf("> ☑︎ 💬 %d", len(ids)))-1)
 	}
 	gutter := m.diffGutter(t)
-	cell := func(n, width int, before bool) ([]diffCellRow, contentMouseTarget) {
+	wrapWidth := m.wrappingContentWidth(width)
+	cell := func(n, width, wrapWidth int, before bool) ([]diffCellRow, contentMouseTarget) {
 		if n == 0 {
 			return nil, contentMouseTarget{}
 		}
@@ -175,7 +176,7 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 		if styled, ok := patch.before[n]; before && ok {
 			line.styled = t.patchDisplayLine(n, styled)
 		}
-		return m.diffCell(line, width, false, gutter)
+		return m.diffCell(line, width, m.diffCellTextWidth(wrapWidth), false, gutter)
 	}
 	annotations := func(n int) {
 		for i, ann := range m.annotationsAfterLine(n, "") {
@@ -183,7 +184,7 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 			if m.viewMode || ann.drifted && m.threadCollapsed(ann.id, ann.resolved, true, focused) {
 				continue
 			}
-			box, button := m.renderAnnotationBox(ann, max(1, m.contentViewport.Width()-m.sourceGutterWidth()), focused)
+			box, button := m.renderAnnotationBox(ann, max(1, m.wrappingViewportWidth()-m.sourceGutterWidth()), focused)
 			button.translate(0, len(layout.rows))
 			button.id = ann.id
 			layout.actions = append(layout.actions, button)
@@ -197,24 +198,25 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 			if row.left > sourceLines {
 				layout.appendBlock(&b, "", contentMouseTarget{line: row.left, endOfFile: true})
 			} else {
-				cells, target := cell(row.left, width, false)
+				cells, target := cell(row.left, width, wrapWidth, false)
 				for _, c := range cells {
 					layout.addCellSpan(len(layout.rows), 0, 0, c, target)
 					layout.appendBlock(&b, c.text, target)
 				}
 			}
 		} else {
-			leftWidth := max(1, (width-3)/2)
-			rightWidth := max(1, width-3-leftWidth)
-			left, lt := cell(row.left, leftWidth, true)
-			right, rt := cell(row.right, rightWidth, false)
+			leftWidth, rightWidth := splitDiffWidth(width)
+			leftWrap, rightWrap := splitDiffWidth(wrapWidth)
+			left, before := cell(row.left, leftWidth, leftWrap, true)
+			right, after := cell(row.right, rightWidth, rightWrap, false)
 			for i := 0; i < max(len(left), len(right)); i++ {
 				var l, r diffCellRow
+				var lt, rt contentMouseTarget
 				if i < len(left) {
-					l = left[i]
+					l, lt = left[i], before
 				}
 				if i < len(right) {
-					r = right[i]
+					r, rt = right[i], after
 				}
 				index := len(layout.rows)
 				layout.addCellSpan(index, 0, 0, l, lt)
@@ -228,7 +230,7 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 					layout.columns = append(layout.columns, diffMouseRow{})
 				}
 				layout.columns[index] = diffMouseRow{left: lt, right: rt, split: leftWidth}
-				if row.left > 0 && row.left != row.right {
+				if lt.line > 0 && row.left != row.right {
 					updateDiffRange(layout.lineRanges, row.left, index)
 				}
 			}

@@ -116,7 +116,7 @@ func TestMathGuttersGroupTallRows(t *testing.T) {
 			for _, side := range []string{"", "old"} {
 				app.tab().cursorSide = side
 				line := &diffLine{ref: lineRef{line: 1, side: side}, text: source, inline: []gitpkg.InlineSegment{{Content: source}}}
-				cells, target := app.diffCell(line, tc.width, side == "old", app.diffGutter(app.tab()))
+				cells, target := app.diffCell(line, tc.width, app.diffCellTextWidth(tc.width), side == "old", app.diffGutter(app.tab()))
 				got = nil
 				for _, cell := range cells {
 					got = append(got, ansi.Truncate(ansi.Strip(cell.text), gutterWidth, ""))

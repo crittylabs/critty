@@ -15,6 +15,7 @@
 ### Fixed
 
 - The Add Comment dialog shows selected blank lines with their line numbers.
+- Markdown heading bands and the current-line highlight end at the same column, even with a wrap limit or a comment gutter.  Side-by-side diffs keep the cursor off empty cells beside wrapped lines.
 - Markdown code fences use gray borders on all four sides.  The border stays readable on the cursor row, and wide characters no longer displace the right edge.
 - Form labels, copy buttons, and bold inline code keep an even fill in terminals that brighten bold text, including in 16-color mode.  A focused progress counter's underline keeps the same color across the count, space, and icon.
 

@@ -126,12 +126,12 @@ func (m *AppModel) rebuildDocumentContent() {
 
 	groups := m.commentMarkerGroups()
 	contentWidth := m.contentViewport.Width() - m.commentMarkerColumns(groups)
-	boxWidth := m.contentViewport.Width() - m.sourceGutterWidth()
+	boxWidth := m.wrappingViewportWidth() - m.sourceGutterWidth()
 	if boxWidth < 20 {
 		boxWidth = 20
 	}
 
-	textWidth := max(10, contentWidth-m.sourceGutterWidth()-1)
+	textWidth := max(10, m.wrappingContentWidth(contentWidth)-m.sourceGutterWidth()-1)
 	if m.maxWrapWidth > 0 {
 		textWidth = min(textWidth, m.maxWrapWidth)
 	}

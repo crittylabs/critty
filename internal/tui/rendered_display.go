@@ -28,7 +28,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	layout := &m.contentLayout
 	content = m.decorateCommentMarkers(content, layout, groups)
 	content = m.decorateTextSelection(content)
-	content = m.highlightSourceRows(content, layout)
+	content = m.highlightSourceRows(content, layout, width)
 	content = m.shadeMarkdownHeadings(content, layout, width)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
 	content = m.decorateMarkdownFences(content, width)
@@ -79,7 +79,7 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 
 // Paint after recording text spans so the padding never becomes source text.
 // Existing syntax, diff and search backgrounds remain visible.
-func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLayout) string {
+func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLayout, width int) string {
 	highlightAt := m.sourceRowHighlights()
 	button := m.hoveredCommentAdd
 	if button != nil {
@@ -98,7 +98,6 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 	if highlightAt == nil {
 		return strings.Join(rows, "\n")
 	}
-	width := m.contentViewport.Width()
 	divider := sourceSelectionDivider()
 	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int) string {
 		hasButton := button != nil && button.Y == y && button.X == x+gutterWidth-1
@@ -117,10 +116,13 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 				rightStart := columns.split + 3
 				rows[i] = paint(ansi.Cut(row, 0, columns.split), columns.split, left, leftSelected, 0, i) +
 					ansi.Cut(row, columns.split, rightStart) +
-					paint(ansi.Cut(row, rightStart, ansi.StringWidth(row)), width-rightStart, right, rightSelected, rightStart, i)
+					paint(ansi.Cut(row, rightStart, width), width-rightStart, right, rightSelected, rightStart, i) +
+					ansi.Cut(row, width, ansi.StringWidth(row))
 			}
 		} else if style, selected := highlightAt(target); style != nil {
-			rows[i] = paint(rows[i], width, style, selected, 0, i)
+			row := rows[i]
+			rows[i] = paint(ansi.Cut(row, 0, width), width, style, selected, 0, i) +
+				ansi.Cut(row, width, ansi.StringWidth(row))
 		}
 	}
 	return strings.Join(rows, "\n")
@@ -134,31 +136,18 @@ func replaceSourceCell(row string, column int, replacement string) string {
 	return ansi.Cut(row, 0, column) + replacement + ansi.Cut(row, column+1, ansi.StringWidth(row))
 }
 
-// A wrap limit leaves space between the viewport and the pane border.
-func (m *AppModel) extendSourceBackgrounds(content string, paneWidth int) string {
-	if paneWidth <= m.contentViewport.Width() {
-		return content
+// Wrapping limits the text without moving the pane edges or the comment rail.
+func (m AppModel) wrappingViewportWidth() int {
+	width := m.contentViewport.Width()
+	gutter := m.sourceGutterWidth() + 1
+	if m.maxWrapWidth > 0 && m.maxWrapWidth < width-gutter {
+		return m.maxWrapWidth + gutter
 	}
-	highlightAt := m.sourceRowHighlights()
-	if highlightAt == nil {
-		return content
-	}
-	layout := &m.contentLayout
-	rows := strings.Split(content, "\n")
-	for i, row := range rows {
-		y := i + m.contentViewport.YOffset()
-		if y >= len(layout.rows) {
-			break
-		}
-		target := layout.rows[y]
-		if y < len(layout.columns) && layout.columns[y].split > 0 {
-			target = layout.columns[y].right
-		}
-		if style, _ := highlightAt(target); style != nil {
-			rows[i] += style.Render(strings.Repeat(" ", max(0, paneWidth-ansi.StringWidth(row))))
-		}
-	}
-	return strings.Join(rows, "\n")
+	return width
+}
+
+func (m AppModel) wrappingContentWidth(width int) int {
+	return width - (m.contentViewport.Width() - m.wrappingViewportWidth())
 }
 
 func fillSourceBackground(content string, width int, style *lipgloss.Style) string {
@@ -180,9 +169,10 @@ func (m AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int,
 	if ref.renderBody == "" {
 		return m.markdownImageSize(img)
 	}
-	width := max(1, m.contentViewport.Width()-m.sourceGutterWidth()-1)
+	wrapWidth := m.wrappingViewportWidth()
+	width := max(1, wrapWidth-m.sourceGutterWidth()-1)
 	if m.alternateDiff(m.tab()) {
-		width = max(1, (m.contentViewport.Width()-3)/2-m.sourceGutterWidth()-1)
+		width = max(1, (wrapWidth-3)/2-m.sourceGutterWidth()-1)
 	}
 	if ref.renderKind == renderedMermaid {
 		return img.fit(width, max(5, m.contentViewport.Height()-2), m.images.cell)
@@ -510,14 +500,15 @@ func (m *AppModel) prepareRenderedDisplay() {
 				return remoteImageMark(m.icons, m.remoteImages.Allows(url), sides[url])
 			})
 		}
+		wrapWidth := m.wrappingViewportWidth()
 		for i := range source.lines {
 			source.lines[i].previewTokens = nil
 			source.lines[i].previewHidden = false
 			source.lines[i].previewBands = nil
 			source.lines[i].previewScroll = nil
-			source.lines[i].previewWidth = max(1, m.contentViewport.Width()-m.sourceGutterWidth()-1)
+			source.lines[i].previewWidth = max(1, wrapWidth-m.sourceGutterWidth()-1)
 			if m.alternateDiff(t) {
-				source.lines[i].previewWidth = max(1, (m.contentViewport.Width()-3)/2-m.sourceGutterWidth()-1)
+				source.lines[i].previewWidth = max(1, (wrapWidth-3)/2-m.sourceGutterWidth()-1)
 			}
 		}
 		if t.markdownSourceView || !m.images.enabled || m.images.hidden || m.isearch.active || t.selecting {

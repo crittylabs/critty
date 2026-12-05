@@ -24,7 +24,7 @@ func TestReadingLayout(t *testing.T) {
 		{name: "review default", terminal: 100, wantGutter: 7, wantViewport: 98},
 		{name: "view override", readOnly: true, numbers: new(true), terminal: 100, wantGutter: 7, wantViewport: 98},
 		{name: "review override", numbers: new(false), terminal: 100, wantGutter: 1, wantViewport: 98},
-		{name: "limited", readOnly: true, cap: 30, terminal: 100, wantGutter: 1, wantViewport: 32},
+		{name: "limited", readOnly: true, cap: 30, terminal: 100, wantGutter: 1, wantViewport: 98},
 		{name: "narrow terminal", readOnly: true, cap: 80, terminal: 40, wantGutter: 1, wantViewport: 38},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,6 +41,13 @@ func TestReadingLayout(t *testing.T) {
 			}
 			for range 2 {
 				spans := app.contentLayout.textSpans
+				if tc.cap > 0 {
+					for _, span := range spans {
+						if width := span.left - app.sourceGutterWidth() + ansi.StringWidth(span.text); width > tc.cap {
+							t.Fatalf("wrapped text occupies %d columns, limit %d", width, tc.cap)
+						}
+					}
+				}
 				first, last := spans[0], spans[len(spans)-1]
 				left, top, _, _ := app.contentBounds()
 				app = pressMouse(app, left+first.left, top+first.row)
