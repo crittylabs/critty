@@ -25,7 +25,7 @@ While a review waits for you, Critty tells the terminal it needs your input thro
 
 Work through a questionnaire: check related items together, write answers, choose paths, and arrange priorities in a hierarchy.  Check the **Answers** list before sending your choices back to the agent.
 
-https://github.com/user-attachments/assets/2d031f17-af5b-4884-8d41-ee3a7548c62a
+https://github.com/user-attachments/assets/e19e7011-8b65-49f8-8949-25637e13008e
 
 For example:
 
@@ -188,7 +188,7 @@ The header shows the current round, and comments and replies show the round when
 
 For a Git range such as `HEAD~3..HEAD`, choose **commit** to inspect one commit or the combined changes from several consecutive commits.  Open one with Enter, or press Space to start selecting a range.  The panel above the file tabs lists each selected commit's author, date, and message.  You can search the log or copy text from it.  Comments retain the Git revisions your agent needs to find the original lines.  See [Selecting commits in a Git range](docs/commit-selection.md) for the controls and an example.
 
-![Reviewing one commit with its message and the changes to the retry policy](https://github.com/user-attachments/assets/b4abc389-f936-4735-b82a-e451bf5b0c66 "Captured with v2.6.0")
+![Reviewing one commit with its message and the changes to the retry policy](https://github.com/user-attachments/assets/1901d7df-6129-456d-8a47-f607d28c99b7 "Captured with v2.7.0")
 
 Watch a review through to the commit with [Claude Code](#review-round-trips-with-claude-code) or [Codex](#review-round-trips-with-codex).
 
@@ -358,117 +358,117 @@ critty doctor --python /absolute/path/to/venv/bin/python
 
 The agent's Story explains the retry budget.  Its link takes you to the exact value in the diff, and the orange backlink in the margin returns you to the explanation.
 
-![Story beside the diff with the digit 5 highlighted on line 13](https://github.com/user-attachments/assets/589ebeff-76ea-4a28-aa7f-54d034aa7081 "Captured with v2.6.0")
+![Story beside the diff with the digit 5 highlighted on line 13](https://github.com/user-attachments/assets/a504cd41-1572-46c9-830c-67ef0cc9b212 "Captured with v2.7.0")
 
 ### Reading Markdown in view mode
 
 Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.
 
-![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/d95a3647-b81d-4d3b-8b23-e36aebd8031b "Captured with v2.6.0")
+![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/a5cd8cbe-bd23-4b8d-bf93-d6f70100b9d9 "Captured with v2.7.0")
 
-![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/30a4803a-040e-4934-8e91-1e91c7303d58 "Captured with v2.6.0")
+![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/912d6713-425a-4061-ba8d-8e68fc82665b "Captured with v2.7.0")
 
 ### Inspecting Markdown source
 
 Press <kbd>M-u</kbd> to inspect the markup behind the formatted document.
 
-![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/3ee699ed-598f-43d9-935c-4e220794fddb "Captured with v2.6.0")
+![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/af3de5f3-1e36-4cc4-9af9-80ac0b7c0833 "Captured with v2.7.0")
 
-![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/b43a3a21-6810-413e-9425-ee233d2ce030 "Captured with v2.6.0")
+![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/f2ce7674-6939-4ca2-99ae-0b32c14d5d93 "Captured with v2.7.0")
 
 ### Reading standalone patches
 
 Inspect a patch in unified or side-by-side view, with syntax highlighting for the changed source.
 
-![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/2131eb9d-1e2c-49e3-adf4-7de6fe64be21 "Captured with v2.6.0")
+![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/13a78a18-c96d-484f-a8cf-980627374d13 "Captured with v2.7.0")
 
-![The same patch in a light terminal](https://github.com/user-attachments/assets/d3c1e343-0d0b-4368-b75a-9ac3cf57b2ce "Captured with v2.6.0")
+![The same patch in a light terminal](https://github.com/user-attachments/assets/c8ee44e9-eb1e-4419-89e4-229a64e0575a "Captured with v2.7.0")
 
 ### Previewing math, Mermaid diagrams, and SVG images
 
 Read formulas, diagrams, and vector images alongside their source.  Missing renderers can be installed with `critty install tools`.
 
-https://github.com/user-attachments/assets/a71a6e99-1db7-449a-8524-4e2274eee26d
+https://github.com/user-attachments/assets/8574dadb-0bdb-4a07-b22c-e7b320f4ad5b
 
 ### Block and inline math expressions
 
-![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/a62ef9d9-f98f-49f0-b3f1-d414271c7b6f "Captured with v2.6.0")
+![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/09f4d6f8-67d3-4cc7-b113-72b7b26021df "Captured with v2.7.0")
 
 ### Mermaid diagrams
 
-![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/da49e37e-4ec3-4c25-b466-e33f1e3eff67 "Captured with v2.6.0")
+![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/75551f4c-dc7d-4c0b-90d9-a2fac311687c "Captured with v2.7.0")
 
 ### Navigating source and Markdown outlines
 
 Follow the source outline as you move through code, or jump to a Markdown heading.  <kbd>M-G</kbd> focuses the outline; Enter returns to the source.
 
-https://github.com/user-attachments/assets/9b2afe50-8de9-4664-813c-edb8b1851528
+https://github.com/user-attachments/assets/d91af37b-5fef-455b-b880-deafe05d7181
 
-![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/b458d290-d4d6-45bd-a285-0d5ff48764ec "Captured with v2.6.0")
+![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/81515c27-6861-4106-baa4-e343abba91c4 "Captured with v2.7.0")
 
 ### Previewing an image attachment
 
-![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/cfc8d488-948e-492c-a8c1-d4d5519532c2 "Captured with v2.6.0")
+![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/2fc668ba-0fad-48df-8e91-a4b991c8207a "Captured with v2.7.0")
 
 ### Review round trips with Claude Code
 
-https://github.com/user-attachments/assets/45ee2a31-3b87-4d2a-8b61-b67084f243d5
+https://github.com/user-attachments/assets/5142f16a-242c-4400-bc43-9e4d6ab8fa59
 
 ### Review round trips with Codex
 
-https://github.com/user-attachments/assets/31aec168-0ec3-448a-a165-7b9ed9b7f919
+https://github.com/user-attachments/assets/d6f3957d-e30c-4460-ae6b-ac0acd83b9c1
 
 ### Side-by-side code review
 
-![Split diff view in Ghostty with a Markdown table in an inline reply](https://github.com/user-attachments/assets/a11866f9-e26e-429b-bb8a-eb92295e1597 "Captured with v2.6.0")
+![Split diff view in Ghostty with a Markdown table in an inline reply](https://github.com/user-attachments/assets/44fa0518-565c-4323-9711-f51d5a1491c2 "Captured with v2.7.0")
 
 ### Asking Codex Astra for a review from Claude Code
 
 A comment in a Claude Code review requests a second opinion from Codex Astra.  Claude starts the reviewer, and Astra's inline findings and overall report return to the same Critty session.
 
-https://github.com/user-attachments/assets/d1c2678f-b16c-4fae-bf9e-ddc5ecd80d75
+https://github.com/user-attachments/assets/f4a84936-feef-49dc-9267-ad75f34d45fa
 
 ### Following live review updates
 
 Watch follows file edits and marks changed background tabs.  Follow a file reference from an attachment to inspect the updated source.
 
-https://github.com/user-attachments/assets/fb947e63-ba13-4749-8c39-17bd08255340
+https://github.com/user-attachments/assets/860ec1fa-c801-4388-be7c-1cfb4591424c
 
 ### Previewing an image while writing a comment
 
-![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/0b8ca942-4514-434b-a361-2218f86b5d5f "Captured with v2.6.0")
+![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/fc176b88-15fc-4657-a077-2f367746eb54 "Captured with v2.7.0")
 
 ### Inspecting an attached image in the lightbox
 
-![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/4c4e18c0-4499-4f93-bbb0-bf679006a344 "Captured with v2.6.0")
+![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/e287ebc4-92fa-4f6b-8868-7a61e02e46f1 "Captured with v2.7.0")
 
 ### Reviewing an image replacement
 
 Compare the Before and After previews with the format, pixel dimensions, and file size listed for each image when available.
 
-![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/1de5dc93-3f1c-4019-a4e0-4a15843a9f8c "Captured with v2.6.0")
+![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/a0424495-1ceb-4dd2-9a7d-2d8fa853ae61 "Captured with v2.7.0")
 
 ### Attached checklist with an inline image
 
-![Attached review checklist with required confirmations, clickable checkboxes, and an inline image](https://github.com/user-attachments/assets/d12eab0a-998f-4480-8445-1c03ad6350b8 "Captured with v2.6.0")
+![Attached review checklist with required confirmations, clickable checkboxes, and an inline image](https://github.com/user-attachments/assets/ec306306-538b-4cfc-a139-31e62fc1d324 "Captured with v2.7.0")
 
 ### Answering a questionnaire with form widgets
 
 See the [questionnaire walkthrough above](#critty) for select-all controls, written answers, path completion, rankings, and the Answers list.
 
-![A release questionnaire in Critty with a mixed select-all control, checked and required items, a choice with a note, a text answer, and a reordered ranking](https://github.com/user-attachments/assets/3e9faf4b-570d-42ed-a311-90d6193fa4e8 "Captured with v2.6.0")
+![A release questionnaire in Critty with a mixed select-all control, checked and required items, a choice with a note, a text answer, and a reordered ranking](https://github.com/user-attachments/assets/6a4331bf-86bf-4c10-8fc0-449577073773 "Captured with v2.7.0")
 
 ### Review progress and pending items
 
-![Actionable counters, tab markers, and a thread on an attached checklist in Ghostty](https://github.com/user-attachments/assets/6e9c6b16-ae90-4a63-b647-d7770ad8762d "Captured with v2.6.0")
+![Actionable counters, tab markers, and a thread on an attached checklist in Ghostty](https://github.com/user-attachments/assets/de636c9d-f21e-4358-90f5-a4a9754518ab "Captured with v2.7.0")
 
 ### Approval checks for unfinished items
 
-![Approval dialog warning about unresolved threads and unanswered required and optional items](https://github.com/user-attachments/assets/acf30ac2-2d72-4663-930b-b272bf42f93f "Captured with v2.6.0")
+![Approval dialog warning about unresolved threads and unanswered required and optional items](https://github.com/user-attachments/assets/cd8759ff-d69a-4335-aa03-ba3253ff3f5b "Captured with v2.7.0")
 
 ### Incremental search
 
-![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/2bbea46d-4aa3-49de-ad1a-b496d5e010ab "Captured with v2.6.0")
+![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/b8488ae9-65a6-465a-8bae-038f820c9ace "Captured with v2.7.0")
 
 ## Contributing
 
