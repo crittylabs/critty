@@ -105,7 +105,7 @@ func (m *AppModel) originalSourceQuote(comment review.Comment, width int) []stri
 	if start <= 0 {
 		start = comment.StartLine
 	}
-	bar := strings.Repeat(" ", threadQuoteInset) + mdBlockquoteBar.Render("▎") + " "
+	bar := mdBlockquoteBar.Render("▎") + " "
 	numberWidth := min(max(4, len(strconv.Itoa(start+len(lines)-1))), max(0, width-ansi.StringWidth(bar)-2))
 	var rows []string
 	for i, line := range lines {

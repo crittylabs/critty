@@ -381,14 +381,30 @@ func TestInlineCommentHeaderUsesDividersAndClosesWithTriangle(t *testing.T) {
 	app := AppModel{icons: icons.Nerd}
 	ann := annotation{line: 5, round: 1}
 	labels := app.inlineCommentLabels(ann, "L5")
-	const want = "comment  L5  Round 1 "
+	const want = "  L5  Round 1 "
 	if got := ansi.Strip(labels[0]); got != want {
 		t.Fatalf("comment header = %q, want %q", got, want)
 	}
-	background := sourceWordStyle(t, labels[0], "comment").Bg
+	background := sourceWordStyle(t, labels[0], "").Bg
 	for _, segment := range []string{"", "L5", "Round 1"} {
 		if got := sourceWordStyle(t, labels[0], segment).Bg; !sameColor(got, background) {
 			t.Errorf("comment header segment %q has background %v, want %v", segment, got, background)
+		}
+	}
+}
+
+func TestInlineCommentHeaderShowsThreadSizeBesideLabel(t *testing.T) {
+	ann := annotation{line: 5, round: 2, replies: []review.Reply{{Body: "Follow-up"}}}
+	for _, tt := range []struct {
+		symbols icons.Set
+		want    string
+	}{
+		{icons.Nerd, " 2  L5  Round 2 "},
+		{icons.Plain, "▐💬 (2) › L5 › Round 2 ▌"},
+	} {
+		app := AppModel{icons: tt.symbols}
+		if got := ansi.Strip(app.inlineCommentLabels(ann, "L5")[0]); got != tt.want {
+			t.Errorf("header = %q, want %q", got, tt.want)
 		}
 	}
 }
@@ -404,7 +420,7 @@ func TestInlineCommentHeaderButtonsShareBackground(t *testing.T) {
 			app.tab().state.Comments = []review.Comment{comment}
 			box, _ := app.renderAnnotationBox(newAnnotation(comment), 80, false)
 			header, _, _ := strings.Cut(box, "\n")
-			background := sourceWordStyle(t, header, "comment").Bg
+			background := sourceWordStyle(t, header, "💬").Bg
 			if (relativeLuminance(background) < 0.5) != dark {
 				t.Errorf("dark=%t: heading has background %v", dark, background)
 			}

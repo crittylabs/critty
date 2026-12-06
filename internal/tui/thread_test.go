@@ -10,8 +10,36 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
+
+func TestThreadHeaderIconFollowsAuthor(t *testing.T) {
+	for _, tt := range []struct {
+		symbols icons.Set
+		own     string
+		other   string
+	}{
+		{icons.Nerd, "▐ Sam in Round 1─", "▐ Alex in Round 1─"},
+		{icons.Plain, "▐✏️ Sam in Round 1▌ ─", "▐💬 Alex in Round 1▌ ─"},
+	} {
+		app := AppModel{author: "Sam", icons: tt.symbols}
+		for _, authors := range [][2]string{{"Sam", "Alex"}, {"Alex", "Sam"}} {
+			comment := review.Comment{Author: authors[0], Body: "Comment", ReviewRound: 1,
+				Replies: []review.Reply{{Author: authors[1], Body: "Reply", ReviewRound: 1}}}
+			layout := app.layoutThread(comment, 60, nil)
+			want := [2]string{tt.own, tt.other}
+			if authors[0] == "Alex" {
+				want[0], want[1] = want[1], want[0]
+			}
+			for i, start := range layout.starts {
+				if got := ansi.Strip(layout.lines[start]); !strings.HasPrefix(got, want[i]) {
+					t.Errorf("header = %q, want the prefix %q", got, want[i])
+				}
+			}
+		}
+	}
+}
 
 func TestCommentThreadsRenderMarkdown(t *testing.T) {
 	const body = "**Parent** and `code`\n*continued\nemphasis*"
@@ -127,12 +155,12 @@ func TestThreadInitialOffset(t *testing.T) {
 		wantOffset int
 	}{
 		{name: "single long comment", body: strings.Repeat("parent\n", 20), width: 40, height: 10},
-		{name: "two fit exactly", body: "parent", replies: []review.Reply{{Body: "latest"}}, width: 40, height: 5},
-		{name: "two overflow by one", body: "parent", replies: []review.Reply{{Body: "latest"}}, width: 40, height: 4, wantOffset: 1},
+		{name: "two fit exactly", body: "parent", replies: []review.Reply{{Body: "latest"}}, width: 40, height: 6},
+		{name: "two overflow by one", body: "parent", replies: []review.Reply{{Body: "latest"}}, width: 40, height: 5, wantOffset: 1},
 		{name: "all three fit", body: "parent", replies: []review.Reply{{Body: "previous"}, {Body: "latest"}}, width: 40, height: 10},
-		{name: "long predecessor tail", body: strings.Repeat("parent\n", 20), replies: []review.Reply{{Body: "latest"}}, width: 40, height: 10, wantOffset: 15},
+		{name: "long predecessor tail", body: strings.Repeat("parent\n", 20), replies: []review.Reply{{Body: "latest"}}, width: 40, height: 10, wantOffset: 16},
 		{name: "long latest starts at header", body: "parent", replies: []review.Reply{{Body: strings.Repeat("latest\n", 20)}}, width: 40, height: 10, wantOffset: 3},
-		{name: "wrapped Japanese", body: strings.Repeat("日本語", 20), replies: []review.Reply{{Body: "latest"}}, width: 20, height: 5, wantOffset: 6},
+		{name: "wrapped Japanese", body: strings.Repeat("日本語", 20), replies: []review.Reply{{Body: "latest"}}, width: 20, height: 5, wantOffset: 8},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			app := AppModel{}
@@ -183,16 +211,16 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 		t.Fatalf("new reply viewport = %q", got)
 	}
 	rows := strings.Split(render(), "\n")
-	if rows[len(rows)-2] != "  newest short reply" {
-		t.Fatalf("blank padding below the latest reply: %q", rows)
+	if !strings.HasPrefix(rows[len(rows)-3], "│ newest short reply") || !strings.HasPrefix(rows[len(rows)-2], "╰") {
+		t.Fatalf("the latest reply should end with its closing border: %q", rows)
 	}
 }
 
-func TestUnfocusedThreadShrinksToLatestComment(t *testing.T) {
+func TestUnfocusedSidebarThreadShrinksToLatestComment(t *testing.T) {
 	app := setupAppWithDoc(t, "source\n")
 	app.width, app.height = 120, 40
 	app.recalculateLayout()
-	key := threadViewKey{id: "thread"}
+	key := threadViewKey{id: "thread", sidebar: true}
 	body := strings.Repeat("history\n", 30)
 	replies := []review.Reply{{Author: "Bob", Body: "short reply"}}
 	for _, focused := range []bool{false, true, false} {
@@ -217,21 +245,29 @@ func TestThreadScrollbarUsesBorderColorWithOrWithoutFocus(t *testing.T) {
 	app.recalculateLayout()
 	comment := review.Comment{ID: "thread", StartLine: 1, Body: strings.Repeat("history\n", 30),
 		Replies: []review.Reply{{Author: "Reviewer", Body: "Short reply"}}}
+	scrollbar := func(box string) (uv.Style, bool) {
+		for row := range strings.SplitSeq(box, "\n") {
+			if strings.HasSuffix(ansi.Strip(row), scrollThumbGlyph) {
+				_, styles := renderedCells(row)
+				return styles[len(styles)-1], true
+			}
+		}
+		return uv.Style{}, false
+	}
 	for _, focused := range []bool{false, true} {
 		box, _ := app.renderAnnotationBox(newAnnotation(comment), 60, focused)
 		want := commentBorderColor
 		if focused {
 			want = commentFocusedBorderColor
 		}
-		_, body, _ := strings.Cut(box, "\n")
-		if got := sourceWordStyle(t, body, scrollThumbGlyph).Fg; !sameColor(got, want) {
-			t.Fatalf("focused=%t: scrollbar foreground = %v, want %v", focused, got, want)
+		style, ok := scrollbar(box)
+		if !ok || !sameColor(style.Fg, want) {
+			t.Fatalf("focused=%t: scrollbar foreground = %v, want %v", focused, style.Fg, want)
 		}
 	}
 	comment.Body = "Short comment"
 	box, _ := app.renderAnnotationBox(newAnnotation(comment), 60, false)
-	_, body, _ := strings.Cut(box, "\n")
-	if strings.Contains(body, scrollThumbGlyph) {
+	if _, ok := scrollbar(box); ok {
 		t.Fatal("a thread that fits has no scrollbar")
 	}
 }
@@ -563,8 +599,8 @@ func TestReplyModalStartsAtLatestHeaderAndKeepsFullLines(t *testing.T) {
 	rendered, regions = app.renderWithModalLayout(background)
 	rows := strings.Split(ansi.Strip(rendered), "\n")
 	for _, region := range regions {
-		if region.action.scrollable && !strings.Contains(rows[region.rect.bottom-2], "short final reply") {
-			t.Fatalf("blank padding below the latest modal reply: %q", rows[region.rect.top:region.rect.bottom])
+		if region.action.scrollable && (!strings.Contains(rows[region.rect.bottom-3], "short final reply") || !strings.Contains(rows[region.rect.bottom-2], "╰─")) {
+			t.Fatalf("the latest modal reply should end with its closing border: %q", rows[region.rect.top:region.rect.bottom])
 		}
 	}
 }

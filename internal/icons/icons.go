@@ -43,9 +43,9 @@ const (
 	Removed
 	Renamed
 	Comment
+	CommentDiscussion
 	Unchecked
 	Checked
-	Reply
 	Warning
 	Outline
 	Function
@@ -127,8 +127,8 @@ var glyphs = [...]string{
 	Ruby: "\ue739", JavaScript: "\ue781", TypeScript: "\ue628", Shell: "\ue691",
 	C: "\ue649", CPP: "\ue646", Java: "\ue66d", HTML: "\ue60e", CSS: "\ue614",
 	Added: "\ueadc", Modified: "\ueade", Removed: "\ueadf", Renamed: "\ueae0",
-	Comment:   "\uea6b",
-	Unchecked: "\U000f0131", Checked: "\U000f0132", Reply: "\uea7d", Warning: "\uea6c", Outline: "\ueb86",
+	Comment: "\uea6b", CommentDiscussion: "\ueac7",
+	Unchecked: "\U000f0131", Checked: "\U000f0132", Warning: "\uea6c", Outline: "\ueb86",
 	Function: "\U000f0295", Method: "\uea8c", Class: "\ueb5b", Struct: "\uea91",
 	Interface: "\ueb61", Enum: "\uea95", Namespace: "\uea8b", Constant: "\ueb5d",
 	Variable: "\uea88", Heading: "\uf48a",

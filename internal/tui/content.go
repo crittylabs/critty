@@ -592,11 +592,11 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	if maxWidth < 4 {
 		return strings.Repeat(" ", m.sourceGutterWidth()) + rail.Render(border.TopLeft) + "\n", commentHeaderRegion{}
 	}
-	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel), ann, focused, maxWidth, border, rail)
+	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel), ann, focused, collapsed, maxWidth, border, rail)
 	box := header
 	if !collapsed {
 		key := threadViewKey{path: m.tab().path, id: ann.id}
-		width := maxWidth - 4
+		width := maxWidth - 2
 		thread := m.renderThread(key, ann.author, ann.body, ann.replies, max(1, width), focused)
 		scroll := m.threadScrolls[key]
 		var thumb scrollThumb
@@ -607,7 +607,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		rows := strings.Split(thread, "\n")
 		for i, row := range rows {
 			row = ansi.Truncate(row, width, "")
-			rows[i] = " " + row + strings.Repeat(" ", width-lipgloss.Width(row)+1)
+			rows[i] = row + strings.Repeat(" ", width-lipgloss.Width(row))
 		}
 		box = renderPane(header, strings.Join(rows, "\n"), border, rail, thumb)
 	}
@@ -634,7 +634,19 @@ func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string
 		Foreground(ld(lipgloss.Color("#34485B"), lipgloss.Color("#B6C5D3"))).
 		Background(inlineCommentHeaderBackground())
 	divider := style.Foreground(ld(lipgloss.Color("#617589"), lipgloss.Color("#8393A4"))).Render(m.icons.Glyph(icons.DividerRight, "›"))
-	start := m.headerEdge(icons.PillLeft, style.GetBackground(), lipgloss.NewStyle()) + style.Bold(true).Render("comment") + style.Render(" ")
+	label := m.icons.Join(m.icons.Glyph(icons.CommentDiscussion, "💬"), "")
+	start := m.headerEdge(icons.PillLeft, style.GetBackground(), lipgloss.NewStyle()) + style.Render(label)
+	if len(ann.replies) > 0 {
+		count := strconv.Itoa(len(ann.replies) + 1)
+		if m.icons {
+			badge := style.Background(ld(lipgloss.Color("#C4D4E7"), lipgloss.Color("#43546A")))
+			start += m.headerEdge(icons.PillLeft, badge.GetBackground(), style) + badge.Render(count) +
+				m.headerEdge(icons.PillRight, badge.GetBackground(), style)
+		} else {
+			start += style.Render("(" + count + ")")
+		}
+		start += style.Render(" ")
+	}
 	end := m.headerRightDivider(style, lipgloss.NewStyle())
 	lineText := style.Render(lineLabel)
 	if ann.hasQuote && !ann.drifted {
@@ -648,15 +660,10 @@ func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string
 	if ann.round > 0 {
 		full = location + divider + style.Render(fmt.Sprintf(" Round %d ", ann.round)) + end
 	}
-	labels := []string{full, lineOnly, commentOnly}
-	if len(ann.replies) > 0 {
-		withReplies := full + " " + inlineLabelComment.Bold(false).Render(countNoun(len(ann.replies), "reply", "replies")) + " "
-		labels = append([]string{withReplies}, labels...)
-	}
-	return labels
+	return []string{full, lineOnly, commentOnly}
 }
 
-func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, focused bool, width int, border lipgloss.Border, rail lipgloss.Style) (string, commentHeaderRegion) {
+func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, focused, collapsed bool, width int, border lipgloss.Border, rail lipgloss.Style) (string, commentHeaderRegion) {
 	background := inlineCommentHeaderBackground()
 	edge := rail.Foreground(background)
 	pill := func(body string) string {
@@ -701,7 +708,11 @@ func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, fo
 		}
 	}
 	railLine := rail.Render(border.Top)
-	header := rail.Render(border.TopLeft+border.Top) + label
+	header := rail.Render(border.TopLeft)
+	if collapsed || m.icons == icons.Plain || label == "" {
+		header += railLine
+	}
+	header += label
 	header += rail.Render(strings.Repeat(border.Top, width-lipgloss.Width(header)-actionsWidth-2))
 	var region commentHeaderRegion
 	appendAction := func(action string, hit *mouseRect) {

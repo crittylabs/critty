@@ -703,7 +703,7 @@ func TestFinishOverallHistoryStartsAtLatestComment(t *testing.T) {
 	}
 	plain := ansi.Strip(content)
 	previous := -1
-	for _, text := range []string{"Latest overall feedback.", "Overall comment (optional)", "Approve", "💬", "Back"} {
+	for _, text := range []string{"Latest overall feedback.", "Overall comment (optional)", "Approve", "0/2 💬", "Back"} {
 		position := strings.Index(plain, text)
 		if position <= previous {
 			t.Fatalf("%q is missing or out of order: %s", text, plain)

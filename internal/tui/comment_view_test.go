@@ -82,14 +82,17 @@ func TestCommentRoundsAndOriginalSource(t *testing.T) {
 			t.Fatalf("missing %q", label)
 			return 0
 		}
-		if want := column("▎") + 1; column("First feedback") != want || column("Follow-up") != want {
-			t.Fatalf("comment and reply bodies should start one column after the quote rail: %q", plain)
+		if want := column("▎"); column("First feedback") != want || column("Follow-up") != want {
+			t.Fatalf("comment and reply bodies should align with the quote rail: %q", plain)
 		}
 		if !sameColor(sourceWordStyle(t, content, "Reviewer").Bg, threadHeaderStyle.GetBackground()) ||
 			!sameColor(sourceWordStyle(t, content, "Agent").Bg, threadHeaderStyle.GetBackground()) ||
 			sameColor(sourceWordStyle(t, content, "First feedback").Bg, threadHeaderStyle.GetBackground()) {
 			t.Fatal("the thread background should highlight only the author and round rows")
 		}
+	}
+	if plain := ansi.Strip(app.contentViewport.GetContent()); strings.Count(plain, "╯│") != 2 {
+		t.Fatalf("the comment and reply should each close a frame inside the source annotation: %q", plain)
 	}
 	comment := app.tab().state.Comments[0]
 	comment.ReviewRound = 3
@@ -113,7 +116,7 @@ func TestOriginalSourceHighlightUsesMarkdownFenceAndMultilineContext(t *testing.
 	app.tab().state.Comments = []review.Comment{comment}
 	app.selectComment(0, app.commentTargets(0)[0])
 	rows := app.originalSourceQuote(comment, 80)
-	want := " ▎    5     return original\n ▎    6     */\n ▎    7     return 0"
+	want := "▎    5     return original\n▎    6     */\n▎    7     return 0"
 	if len(rows) != 3 || ansi.Strip(strings.Join(rows, "\n")) != want {
 		t.Fatalf("the highlighted source differs from the saved snippet: %q", rows)
 	}

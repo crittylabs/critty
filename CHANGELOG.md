@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Inline comments put their controls in the top border.  Folded resolved comments use a single row with a heavier rule.
+- Inline comments put their controls and thread size in the top border.  Expanded threads frame each message and mark your own posts with a pencil.  Folded resolved comments use a single row with a heavier rule.
 - Editing a comment or reply before submitting refreshes its displayed timestamp.
 - Dialog close buttons have pill-shaped ends and a wider click target.
 - Unavailable images use cloud or warning icons to keep previews in source order on mixed lines.  Lines with no usable images omit the preview row.  Loaded remote images use a sun icon.

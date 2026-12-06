@@ -14,13 +14,12 @@ import (
 )
 
 const (
-	maxThreadLines   = 10
-	threadQuoteInset = 1
-	threadBodyInset  = threadQuoteInset + 1
+	maxThreadLines = 10
+	threadPadding  = 1
 )
 
 func threadBodyWidth(width int) int {
-	return max(1, width-threadBodyInset)
+	return max(1, width-2*(1+threadPadding))
 }
 
 type threadLayout struct {
@@ -56,38 +55,54 @@ func commentHeading(author, createdAt string, round int) string {
 func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID string, width int, showImages bool, original []string, suggestion ...chroma.Lexer) threadLayout {
 	var layout threadLayout
 	bodyWidth := threadBodyWidth(width)
-	bodyGutter := strings.Repeat(" ", max(0, width-bodyWidth))
-	appendComment := func(author, header, body string, original []string) {
-		if len(layout.lines) > 0 {
-			layout.lines = append(layout.lines, "")
-		}
+	border := lipgloss.RoundedBorder()
+	ld := lipgloss.LightDark(terminalIsDark)
+	rail := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#EEF2F7"), lipgloss.Color("#202B3D")))
+	edge := lipgloss.NewStyle().Foreground(threadHeaderStyle.GetBackground())
+	left := edge.Render(icons.Plain.Edge(icons.PillLeft))
+	right := edge.Render(m.icons.Edge(icons.TabRight))
+	headerGap := " "
+	if m.icons == icons.Nerd {
+		headerGap = ""
+	}
+	appendComment := func(author, createdAt string, round int, body string, original []string) {
 		layout.starts = append(layout.starts, len(layout.lines))
-		style := m.commentAuthorStyle(author)
-		header = lipgloss.Wrap(style.Bold(true).Render(header), max(1, width), "")
-		for row := range strings.SplitSeq(header, "\n") {
-			padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(row)))
-			layout.lines = append(layout.lines, inlineColorsWithOverride(threadHeaderStyle, row+padding, false, false, true))
+		mark := m.icons.Glyph(icons.Comment, "💬")
+		if author != "" && author == m.author {
+			mark = m.icons.Glyph(icons.Edit, "✏️")
 		}
-		if len(original) > 0 {
-			layout.lines = append(layout.lines, original...)
-			layout.lines = append(layout.lines, "")
-		}
+		header := m.commentAuthorStyle(author).Bold(true).
+			Render(m.icons.Join(mark, commentHeading(author, createdAt, round)))
 		content := m.renderMarkdownWithReferences(author, body, "", bodyWidth, showImages, suggestion...)
-		for row := range strings.SplitSeq(content, "\n") {
-			if row != "" {
-				row = bodyGutter + row
-			}
-			layout.lines = append(layout.lines, row)
+		var rows []string
+		if len(original) > 0 {
+			rows = append(rows, original...)
+			rows = append(rows, "")
+		}
+		rows = append(rows, strings.Split(content, "\n")...)
+		if width < 6 {
+			layout.lines = append(layout.lines, hardwrapStyledRows(header, max(1, width))...)
+			layout.lines = append(layout.lines, rows...)
+			return
+		}
+		title := left + inlineColorsWithOverride(threadHeaderStyle, ansi.Truncate(header, width-5, "…"), false, false, true) + right
+		ruleWidth := width - 1 - lipgloss.Width(title) - len(headerGap)
+		top := title + headerGap + rail.Render(strings.Repeat(border.Top, ruleWidth)+border.TopRight)
+		padding := strings.Repeat(" ", threadPadding)
+		for i, row := range rows {
+			row = ansi.Truncate(row, bodyWidth, "")
+			rows[i] = padding + row + strings.Repeat(" ", bodyWidth-lipgloss.Width(row)) + padding
+		}
+		for line := range strings.SplitSeq(renderPane(top, strings.Join(rows, "\n"), border, rail), "\n") {
+			layout.lines = append(layout.lines, line)
 		}
 	}
-	header := m.icons.Join(m.icons.Glyph(icons.Comment, "Comment"), commentHeading(comment.Author, comment.CreatedAt, comment.ReviewRound))
-	appendComment(comment.Author, header, comment.Body, original)
+	appendComment(comment.Author, comment.CreatedAt, comment.ReviewRound, comment.Body, original)
 	for _, reply := range comment.Replies {
 		if editingID != "" && reply.ID == editingID {
 			continue
 		}
-		header := m.icons.Join(m.icons.Glyph(icons.Reply, "↳"), commentHeading(reply.Author, reply.CreatedAt, reply.ReviewRound))
-		appendComment(reply.Author, header, reply.Body, nil)
+		appendComment(reply.Author, reply.CreatedAt, reply.ReviewRound, reply.Body, nil)
 	}
 	return layout
 }
@@ -127,7 +142,7 @@ func (m *AppModel) threadHeight(sidebar bool) int {
 func (m *AppModel) renderThread(key threadViewKey, author, body string, replies []review.Reply, width int, focused bool) string {
 	key.path = m.tab().path
 	c, drifted := m.driftedComment(key.id)
-	original := m.originalSourceQuote(c, width)
+	original := m.originalSourceQuote(c, threadBodyWidth(width))
 	if drifted {
 		if len(original) > 0 {
 			c.Anchor, c.Quote = "", ""
@@ -170,7 +185,7 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 		scroll.offset = initial
 	}
 	m.threadScrolls[key] = scroll
-	if !focused && len(original) == 0 && (key.sidebar || len(replies) > 0 || height < 2) {
+	if !focused && len(original) == 0 && (key.sidebar || height < 3) {
 		return m.renderLatestComment(c, width, height)
 	}
 	rows := append([]string(nil), layout.lines[scroll.offset:min(len(layout.lines), scroll.offset+height)]...)

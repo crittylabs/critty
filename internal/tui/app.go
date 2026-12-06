@@ -6218,7 +6218,7 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 		var threadStart int
 		for _, c := range m.tabs[m.activeTab].state.Comments {
 			if c.ID == m.editingID {
-				original := m.originalSourceQuote(c, innerWidth-4)
+				original := m.originalSourceQuote(c, threadBodyWidth(innerWidth-4))
 				if commentDrifted(m.tab(), c) {
 					if len(original) > 0 {
 						c.Anchor, c.Quote = "", ""

@@ -373,7 +373,7 @@ func TestNerdFontCommentAndSidebarIcons(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, "# Section\n\nsource\n")
 	app.icons = icons.Nerd
 	app.width, app.height = 100, 40
-	comment := review.Comment{ID: "thread", StartLine: 3, EndLine: 3, Author: "Reviewer", Body: "**Body**", Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: "Reply body"}}}
+	comment := review.Comment{ID: "thread", StartLine: 3, EndLine: 3, Author: "Reviewer", Body: "**Body**", Replies: []review.Reply{{ID: "reply", Author: app.author, Body: "Reply body"}}}
 	app.tab().state.Comments = []review.Comment{comment}
 	app.selectComment(0, app.commentTargets(0)[0])
 	app.focused, app.sidebarView = commentPane, commentsView
@@ -381,7 +381,7 @@ func TestNerdFontCommentAndSidebarIcons(t *testing.T) {
 	app.rebuildContent()
 	app.updateCommentSidebar()
 	view := ansi.Strip(app.commentViewport.GetContent())
-	for _, kind := range []icons.Kind{icons.Comment, icons.Reply, icons.Unchecked} {
+	for _, kind := range []icons.Kind{icons.Comment, icons.Edit, icons.Unchecked} {
 		if !strings.Contains(view, icons.Nerd.Glyph(kind, "")) {
 			t.Fatalf("comment icon missing: %d in %s", kind, view)
 		}

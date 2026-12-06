@@ -115,7 +115,7 @@ var (
 
 	commentLineStyle = lipgloss.NewStyle().
 				Foreground(subtle)
-	threadHeaderStyle = lipgloss.NewStyle()
+	threadHeaderStyle = lipgloss.NewStyle().Background(lipgloss.Color("#22252A"))
 
 	footerStyle = lipgloss.NewStyle().
 			Foreground(subtle)
@@ -460,7 +460,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	sidebarHighlightBg = lipgloss.NewStyle().
 		Background(ld(lipgloss.Color("#D8E8F8"), lipgloss.Color("#1E3A5F"))).
 		Foreground(ld(lipgloss.Color("#333333"), lipgloss.Color("#E0E0E0")))
-	threadHeaderStyle = threadHeaderStyle.Background(ld(lipgloss.Color("#D8E8F8"), lipgloss.Color("#1E3A5F")))
+	threadHeaderStyle = threadHeaderStyle.Background(ld(lipgloss.Color("#F1F3F6"), lipgloss.Color("#22252A")))
 
 	mdCodeStyle = lipgloss.NewStyle().
 		Foreground(textColors.brightYellow).
