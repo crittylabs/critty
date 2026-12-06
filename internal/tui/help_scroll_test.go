@@ -56,9 +56,9 @@ func TestHelpISearch(t *testing.T) {
 	if app.isearch.active || app.modal != helpModal || app.helpOffset == 0 {
 		t.Fatal("Keep did not leave Help at the result")
 	}
-	app = pressKey(app, tea.KeyEscape)
+	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'q', Text: "q"})
 	assertCursor(t, app, 3)
-	if app.modal != noModal {
+	if app.modal != noModal || cmd != nil {
 		t.Fatal("could not return to the file")
 	}
 }

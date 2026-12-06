@@ -1352,7 +1352,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "/", "ctrl+s", "?", "ctrl+r":
 			m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
 		default:
-			if key.Matches(msg, keys.Help, keys.Cancel) {
+			if msg.String() == "q" || key.Matches(msg, keys.Help, keys.Cancel) {
 				m.modal = noModal
 			} else {
 				m.navigateHelp(msg)
@@ -5540,7 +5540,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if !m.readOnly {
 		basics.items = append(basics.items, helpItem{keys: "C-//M-_ · M-z/M-Z · C-z/C-y", desc: "Undo / Redo"})
 	}
-	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help"})
+	basics.items = append(basics.items, helpItem{keys: "M-? · q", desc: "open/close Help"})
 
 	jumps := helpGroup{"Search and jumps", []helpItem{
 		{keys: "//? · C-s/C-r", desc: "search forward/backward in the file or Help"},
@@ -5942,7 +5942,7 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 }
 
 func (m AppModel) helpHeader(innerWidth int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help  (M-? / ESC to close)"), innerWidth)
+	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help  (q / M-? / ESC to close)"), innerWidth)
 	legend := helpLegendStyle.Render("C-: ctrl+, M-: meta/alt+, S-: shift+, RET: enter, DEL: backspace")
 	regions := []modalMouseRegion{closeRegion}
 	if m.isearch.target != searchHelp {
