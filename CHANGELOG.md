@@ -4,15 +4,18 @@
 
 ### Changed
 
-- Inline comments put their controls and thread size in the top border.  Expanded threads frame each message and mark your own posts with a pencil.  Folded resolved comments use a single row with a heavier rule.
-- Editing a comment or reply before submitting refreshes its displayed timestamp.
-- Dialog close buttons have pill-shaped ends and a wider click target.
-- Unavailable images use cloud or warning icons to keep previews in source order on mixed lines.  Lines with no usable images omit the preview row.  Loaded remote images use a sun icon.
+- A more compact review screen leaves room for longer filenames and makes it easier to find controls and follow comment threads.
+  - The file header reaches both screen edges, and pane tabs fit together without gaps.  Dialog close buttons have rounded ends and a larger click target.  Without Nerd Fonts, the ends use half blocks.
+  - See the keys for the focused thread, form item, or selection in the footer.  Warnings appear in yellow.  Click Lines, Caret, or Images to change the view.  Dialog buttons show their shortcuts, and the idle footer shows how to open Keyboard Help with <kbd>M-?</kbd>.
+  - Inline threads show controls and the message count in their top border.  Each expanded message has its own frame, and a pencil marks your own posts.  Folded resolved threads take one row with a heavier rule.
+  - Keyboard Help groups shortcuts by task and uses softer key backgrounds in light and dark terminals.  Press <kbd>q</kbd> to close it.
+- See image status beside each Markdown image label.  A sun marks loaded remote images.  If some images on a line can be previewed, icons fill in for the others so previews stay in source order.  Lines with no usable images show only the labels.
 
 ### Fixed
 
-- Footer hints use the same terms as Keyboard Help for file and commit navigation, selection, and sidebar controls.
-- Shell variables and other dollar signs in code blocks stay visible as written.  In `md` and `markdown` fences, formula previews appear below the source line.  Suggestions for Markdown files preview math in the proposed Markdown.
+- Editing a comment or reply before submission updates the timestamp on the edited message.
+- Inline code in form labels stays distinct from the cursor highlight, including on ranking rows.
+- Shell variables and other dollar signs in code blocks stay visible as written.  In `md` and `markdown` fences, formula previews appear below the source line and keep the frame continuous, including in split diffs.  Suggestions for Markdown files preview math in the proposed Markdown.
 
 ## 2.6.0
 
