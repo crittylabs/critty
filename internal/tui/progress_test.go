@@ -231,9 +231,8 @@ func TestHeaderProgressPositionDoesNotDependOnPathLength(t *testing.T) {
 				t.Fatalf("width %d: path length moved counter %d", width, i)
 			}
 			if i == len(short)-1 || short[i+1].rect.top != short[i].rect.top {
-				want := width - headerStyle.GetHorizontalFrameSize() + headerStyle.GetPaddingLeft()
-				if short[i].rect.right != want {
-					t.Fatalf("width %d: right edge = %d, want %d", width, short[i].rect.right, want)
+				if short[i].rect.right != width {
+					t.Fatalf("width %d: right edge = %d", width, short[i].rect.right)
 				}
 			}
 		}

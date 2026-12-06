@@ -3258,7 +3258,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 		percent = m.headerEdge(icons.TabLeft, percentStyle.GetBackground(), gapStyle) + percent
 	}
 
-	headerWidth := max(0, m.width-headerStyle.GetHorizontalFrameSize())
+	headerWidth := max(0, m.width)
 	progress, regions := m.layoutProgressCounts(0, 0, -1)
 	progress = inlineBackground(gapStyle, progress)
 	counts := t.changeCounts(false, m.icons)
@@ -3332,11 +3332,12 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 		progressLeft, progressTop = 0, 1
 	}
 	bar := m.renderReviewBar()
+	fileHeaderTop := lipgloss.Height(bar)
 	for i := range regions {
-		regions[i].rect.left += progressLeft + headerStyle.GetPaddingLeft()
-		regions[i].rect.right += progressLeft + headerStyle.GetPaddingLeft()
-		regions[i].rect.top += lipgloss.Height(bar) + progressTop + headerStyle.GetPaddingTop()
-		regions[i].rect.bottom += lipgloss.Height(bar) + progressTop + headerStyle.GetPaddingTop()
+		regions[i].rect.left += progressLeft
+		regions[i].rect.right += progressLeft
+		regions[i].rect.top += fileHeaderTop + progressTop
+		regions[i].rect.bottom += fileHeaderTop + progressTop
 	}
 	if m.width > 0 {
 		lines := strings.Split(headerContent, "\n")
@@ -3347,9 +3348,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	}
 	layout := renderedHeaderLayout{progressRegions: regions}
 	if syntax != "" && t.isMarkdown {
-		left := syntaxLeft + headerStyle.GetPaddingLeft()
-		top := lipgloss.Height(bar) + headerStyle.GetPaddingTop()
-		layout.markdownViewButton = mouseRect{left: left, right: left + ansi.StringWidth(syntax), top: top, bottom: top + 1}
+		layout.markdownViewButton = mouseRect{left: syntaxLeft, right: syntaxLeft + ansi.StringWidth(syntax), top: fileHeaderTop, bottom: fileHeaderTop + 1}
 		layout.hasMarkdownView = true
 	}
 	return bar + "\n" + inlineBackground(gapStyle, headerStyle.Background(gapStyle.GetBackground()).Width(m.width).Render(headerContent)), layout
@@ -3449,7 +3448,7 @@ func (m AppModel) renderReviewBar() string {
 	var sharedRow string
 	if m.width > 0 && len(left) > 0 {
 		last := len(leftRows) - 1
-		available := m.width - lipgloss.Width(leftRows[last]) - 2
+		available := m.width - lipgloss.Width(leftRows[last]) - 1
 		if available >= lipgloss.Width(right[0].leading+right[0].text) {
 			firstRightWidth = available
 			sharedRow = leftRows[last]
@@ -3464,12 +3463,12 @@ func (m AppModel) renderReviewBar() string {
 		leftRows = nil
 	}
 	if sharedRow != "" {
-		gap := m.width - lipgloss.Width(sharedRow) - lipgloss.Width(rightRows[0]) - 1
+		gap := m.width - lipgloss.Width(sharedRow) - lipgloss.Width(rightRows[0])
 		rightRows[0] = sharedRow + reviewBarStyle.Render(strings.Repeat(" ", gap)) + rightRows[0]
 	}
 	for _, row := range rightRows {
 		if spare := m.width - lipgloss.Width(row); spare > 0 {
-			row = reviewBarStyle.Render(strings.Repeat(" ", spare-1)) + row + space
+			row = reviewBarStyle.Render(strings.Repeat(" ", spare)) + row
 		}
 		leftRows = append(leftRows, row)
 	}

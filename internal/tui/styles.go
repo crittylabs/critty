@@ -97,8 +97,7 @@ var (
 	headerStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(headerForeground).
-			Background(headerBackground).
-			Padding(0, 1)
+			Background(headerBackground)
 
 	reviewBarStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.BrightWhite).
