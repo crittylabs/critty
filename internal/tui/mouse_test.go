@@ -22,10 +22,10 @@ func TestMouseClickSelectsFileTab(t *testing.T) {
 		t.Fatalf("click below the tab bar selected tab %d", app.activeTab)
 	}
 	firstWidth := app.tabBarItems()[0].width
-	if app = clickMouse(app, firstWidth+2, app.headerHeight()); app.activeTab != 0 {
-		t.Fatalf("click in the tab gap selected tab %d", app.activeTab)
+	if app = clickMouse(app, firstWidth, app.headerHeight()); app.activeTab != 0 {
+		t.Fatalf("click at the last cell of the first tab selected tab %d", app.activeTab)
 	}
-	if app = clickMouse(app, firstWidth+3, app.headerHeight()); app.activeTab != 1 {
+	if app = clickMouse(app, firstWidth+1, app.headerHeight()); app.activeTab != 1 {
 		t.Fatalf("active tab = %d, want 1", app.activeTab)
 	}
 }
@@ -853,23 +853,23 @@ func TestMouseClickCommentPaneTabFocusesSidebar(t *testing.T) {
 	tabLeft, y := app.contentPaneWidth(), app.headerHeight()
 	tabs := app.sidebarTabs()
 	tabsWidth := lipgloss.Width(tabs[0]) + lipgloss.Width(tabs[1])
-	app = clickMouse(app, tabLeft+tabsWidth+3, y)
+	app = clickMouse(app, tabLeft+tabsWidth+1, y)
 	if app.focused != contentPane {
 		t.Fatalf("focus = %v, want content pane after clicking beside the sidebar tabs", app.focused)
 	}
 
-	app = clickMouse(app, tabLeft+2, y)
+	app = clickMouse(app, tabLeft+1, y)
 	if app.focused != commentPane || app.sidebarView != filesView {
 		t.Fatalf("focus = %v, view = %v; want the Files tab focused", app.focused, app.sidebarView)
 	}
 
-	app = clickMouse(app, tabLeft+lipgloss.Width(tabs[0])+3, y)
+	app = clickMouse(app, tabLeft+lipgloss.Width(tabs[0])+1, y)
 
 	if app.focused != commentPane || app.sidebarView != commentsView {
 		t.Fatalf("focus = %v, view = %v; want the Comments tab focused", app.focused, app.sidebarView)
 	}
 	rows := strings.Split(app.View().Content, "\n")
-	if tabRow := ansi.Strip(rows[y]); !strings.Contains(tabRow, "╭ ▐Files▌ ▐Comments (0)▌") {
+	if tabRow := ansi.Strip(rows[y]); !strings.Contains(tabRow, "╭▐Files▌▐Comments (0)▌─") {
 		t.Fatalf("tab row = %q, want the sidebar tabs", tabRow)
 	}
 	_, cells := renderedCells(ansi.Cut(rows[y], tabLeft, tabLeft+1))

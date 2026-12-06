@@ -4896,14 +4896,14 @@ func (m AppModel) sidebarTabAt(x int) (sidebarView, bool) {
 	if !m.sidebarVisible() {
 		return 0, false
 	}
-	left := m.contentPaneWidth() + 2
+	left := m.contentPaneWidth() + 1
 	views := m.sidebarViews()
 	for i, tab := range m.sidebarTabs() {
 		right := left + lipgloss.Width(tab)
-		if x >= left && x < min(right, m.width-2) {
+		if x >= left && x < min(right, m.width-1) {
 			return views[i], true
 		}
-		left = right + 1
+		left = right
 	}
 	return 0, false
 }
@@ -4914,7 +4914,7 @@ func (m AppModel) renderSidebarPane() string {
 	width := m.commentPanelWidth()
 	border := lipgloss.RoundedBorder()
 	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
-	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), " "), width, border, line)
+	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), ""), width, 0, border, line)
 	var view string
 	var thumbs []scrollThumb
 	switch m.sidebarView {
@@ -4942,18 +4942,20 @@ func (m AppModel) renderSidebarPane() string {
 }
 
 // fillTabRow embeds a single tab row in the pane's top border.
-func fillTabRow(row string, width int, border lipgloss.Border, style lipgloss.Style) string {
+func fillTabRow(row string, width, padding int, border lipgloss.Border, style lipgloss.Style) string {
 	if width <= 0 {
 		return ""
 	}
 	if width == 1 {
 		return style.Render(border.TopLeft)
 	}
-	if width < 4 {
+	framedWidth := width - 2 - 2*padding
+	if framedWidth < 0 {
 		return style.Render(border.TopLeft + strings.Repeat(border.Top, width-2) + border.TopRight)
 	}
-	row = ansi.Truncate(row, width-4, "")
-	return style.Render(border.TopLeft) + " " + row + " " + style.Render(strings.Repeat(border.Top, max(0, width-4-lipgloss.Width(row)))+border.TopRight)
+	row = ansi.Truncate(row, framedWidth, "")
+	gap := strings.Repeat(" ", padding)
+	return style.Render(border.TopLeft) + gap + row + gap + style.Render(strings.Repeat(border.Top, max(0, framedWidth-lipgloss.Width(row)))+border.TopRight)
 }
 
 func (m *AppModel) commentBounds() (left, top, right, bottom int) {
@@ -5199,7 +5201,7 @@ func (m *AppModel) renderTabBar() string {
 	for i, item := range items {
 		parts[i] = item.text
 	}
-	return fillTabRow(strings.Join(parts, " "), m.contentPaneWidth(), lipgloss.RoundedBorder(), m.filePaneBorderStyle())
+	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
 }
 
 // buttonRect locates a rendered button in a block that starts at screen row

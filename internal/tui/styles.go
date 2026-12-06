@@ -306,7 +306,7 @@ var (
 	modalBtnPrimaryLabel, modalBtnPrimaryFocusedLabel = newModalPrimaryStyles(lipgloss.LightDark(true))
 	modalDangerBtnLabel, modalDangerBtnFocused        = newModalDangerStyles(lipgloss.LightDark(true))
 
-	// Tab bars use quiet filled labels separated by unstyled spaces.
+	// Tab bars use quiet filled labels with Powerline edges.
 	inactiveTabStyle = lipgloss.NewStyle().
 				Foreground(muted).
 				Background(lipgloss.Color("#222222")).

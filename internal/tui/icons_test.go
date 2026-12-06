@@ -393,13 +393,13 @@ func TestNerdFontCommentAndSidebarIcons(t *testing.T) {
 			t.Fatalf("comment icon missing: %d in %s", kind, view)
 		}
 	}
-	x := app.contentPaneWidth() + 2
+	x := app.contentPaneWidth() + 1
 	for i, tab := range app.sidebarTabs() {
 		got, ok := app.sidebarTabAt(x)
 		if !ok || int(got) != i {
 			t.Fatalf("sidebar icon shifted mouse target %d", i)
 		}
-		x += ansi.StringWidth(tab) + 1
+		x += ansi.StringWidth(tab)
 	}
 	if !strings.Contains(ansi.Strip(app.renderFilesSidebar()), icons.Nerd.Glyph(icons.Outline, "")) {
 		t.Fatal("outline title icon missing")

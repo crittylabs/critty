@@ -423,7 +423,7 @@ func TestReviewFrameFitsTerminalWithSidebar(t *testing.T) {
 				if left != paneRight+2 || right != width-1 {
 					t.Fatalf("sidebar bounds [%d,%d), want [%d,%d) inside the comment pane", left, right, paneRight+2, width-1)
 				}
-				if got := ansi.Cut(rows[top-1], paneRight+1, width); !strings.HasPrefix(got, "╭") || !strings.Contains(got, "▐Files▌ ▐Comments (1)▌") || !strings.HasSuffix(got, "╮") {
+				if got := ansi.Cut(rows[top-1], paneRight+1, width); !strings.HasPrefix(got, "╭▐Files▌▐Comments (1)▌") || !strings.HasSuffix(got, "╮") {
 					t.Fatalf("comment pane tab row = %q, want a single tab row with rounded corners", got)
 				}
 				if got := ansi.Cut(rows[bottom], paneRight-1, width); got != "─╯╰"+strings.Repeat("─", width-paneRight-3)+"╯" {
@@ -1092,12 +1092,9 @@ func TestTabBackgroundCoversLabelAndLeavesGapsClear(t *testing.T) {
 						t.Fatalf("overflow foreground differs from inactive tabs: %+v", cell)
 					}
 				}
-				row := fillTabRow(tab+" "+overflow, 60, lipgloss.RoundedBorder(), lipgloss.NewStyle().Foreground(accent))
-				rowRunes, rowStyles := renderedCells(row)
-				for _, gap := range []int{1, 2 + len(runes), 3 + len(runes) + len(overflowRunes)} {
-					if rowRunes[gap] != ' ' || rowStyles[gap].Bg != nil {
-						t.Fatalf("tab gap has a background: %+v", rowStyles[gap])
-					}
+				row := fillTabRow(tab+overflow, 60, 0, lipgloss.RoundedBorder(), lipgloss.NewStyle().Foreground(accent))
+				if got := ansi.Strip(row); !strings.HasPrefix(got, "╭"+string(runes)+string(overflowRunes)+"─") {
+					t.Fatalf("unexpected space around framed tabs: %q", got)
 				}
 				if !strings.HasSuffix(ansi.Strip(row), "─╮") {
 					t.Fatalf("unused space is not a horizontal border: %q", row)
@@ -1120,7 +1117,7 @@ func TestFillTabRowFitsSingleLine(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			row := lipgloss.JoinHorizontal(lipgloss.Top, inactiveTabStyle.Render("one"), tc.last.Render("two"))
 			for _, width := range []int{0, 1, 2, 3, 12, lipgloss.Width(row), lipgloss.Width(row) + 3} {
-				filled := fillTabRow(row, width, border, style)
+				filled := fillTabRow(row, width, 0, border, style)
 				if lipgloss.Height(filled) != 1 || lipgloss.Width(filled) != width {
 					t.Fatalf("tab row does not fit %dx1: %q", width, filled)
 				}

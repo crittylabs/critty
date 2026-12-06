@@ -86,14 +86,14 @@ func TestOverflowTabsAnchorAndPreviewNeighbors(t *testing.T) {
 		preview bool
 	}{
 		{"partial neighbors", 64, true},
-		{"space absorbed by overflow", 28, false},
+		{"space absorbed by overflow", 25, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overflowTabTestApp()
 			app.width = tc.width
 			items := app.tabBarItems()
 			left, right := items[0], items[len(items)-1]
-			if !left.overflow || !right.overflow || left.left != 2 || right.left+right.width != tc.width-2 {
+			if !left.overflow || !right.overflow || left.left != 1 || right.left+right.width != tc.width-1 {
 				t.Fatalf("overflow controls are not pinned to the pane edges: %+v", items)
 			}
 			if !strings.HasPrefix(ansi.Strip(left.text), fmt.Sprintf("▐+%d▌", left.target+1)) || !strings.HasSuffix(ansi.Strip(right.text), fmt.Sprintf("▐+%d▌", len(app.tabs)-right.target)) {
@@ -104,7 +104,7 @@ func TestOverflowTabsAnchorAndPreviewNeighbors(t *testing.T) {
 					t.Fatalf("missing adjacent previews: %+v", items)
 				}
 				for _, item := range []tabBarItem{items[1], items[len(items)-2]} {
-					if !strings.Contains(ansi.Strip(item.text), "…") || item.width >= (tc.width-4)/4 {
+					if !strings.Contains(ansi.Strip(item.text), "…") || item.width >= (tc.width-2)/4 {
 						t.Fatalf("neighbor is not a clipped preview: %q", item.text)
 					}
 				}
@@ -125,8 +125,8 @@ func TestMouseClickOverflowPreviewsAndExpandedControls(t *testing.T) {
 	}{
 		{"left preview", 64, false, false},
 		{"right preview", 64, true, false},
-		{"left expanded control", 28, false, true},
-		{"right expanded control", 28, true, true},
+		{"left expanded control", 25, false, true},
+		{"right expanded control", 25, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := overflowTabTestApp()
@@ -165,18 +165,18 @@ func TestTabLayoutFitsUnicodeAcrossWidthsAndActiveTabs(t *testing.T) {
 					if !utf8.ValidString(item.text) || lipgloss.Height(item.text) != 1 || item.width != lipgloss.Width(item.text) {
 						t.Fatalf("invalid rendered tab: %+v", item)
 					}
-					if item.left < 2 || item.left+item.width > width-2 {
+					if item.left < 1 || item.left+item.width > width-1 {
 						t.Fatalf("tab exceeds the pane: %+v", item)
 					}
-					if i > 0 && item.left != items[i-1].left+items[i-1].width+1 {
-						t.Fatalf("tab spacing is not one cell: %+v", items)
+					if i > 0 && item.left != items[i-1].left+items[i-1].width {
+						t.Fatalf("tabs are not adjacent: %+v", items)
 					}
 					foundActive = foundActive || !item.overflow && item.target == active
 				}
 				if !foundActive {
 					t.Fatalf("current tab is not visible: %+v", items)
 				}
-				if last := items[len(items)-1]; last.overflow && last.left+last.width != width-2 {
+				if last := items[len(items)-1]; last.overflow && last.left+last.width != width-1 {
 					t.Fatalf("Unicode clipping moved the overflow control: %+v", items)
 				}
 				if row := app.renderTabBar(); lipgloss.Height(row) != 1 || lipgloss.Width(row) != width {
@@ -193,10 +193,10 @@ func TestTabPathsExpandWithinTheirPaneShare(t *testing.T) {
 		width, tabs int
 		path, want  string
 	}{
-		{64, 4, "internal/server/file.go", "i/se/file.go"},
-		{88, 4, "internal/server/file.go", "int/server/file.go"},
+		{64, 4, "internal/server/file.go", "i/ser/file.go"},
+		{88, 4, "internal/server/file.go", "inte/server/file.go"},
 		{120, 4, "internal/server/file.go", "internal/server/file.go"},
-		{80, 4, "éclair/界面/file.go", "écl/界面/file.go"},
+		{80, 4, "éclair/界面/file.go", "écla/界面/file.go"},
 		{44, 4, "internal/server/file.go", "file.go"},
 		{40, 1, "internal/server/file.go", "internal/server/file.go"},
 		{60, 2, "internal/server/file.go", "internal/server/file.go"},
@@ -208,7 +208,7 @@ func TestTabPathsExpandWithinTheirPaneShare(t *testing.T) {
 			app.tabs[0].path = tc.path
 			app.viewMode, app.width = true, tc.width
 			labels := app.tabLabels()
-			limit := (tc.width - 4 - tc.tabs + 1) / tc.tabs
+			limit := (tc.width - 2) / tc.tabs
 			item := app.renderTabWithin(labels, 0, limit, false)
 			if lipgloss.Width(item) > limit {
 				t.Fatalf("tab exceeds its pane share: %q", item)
@@ -232,7 +232,7 @@ func TestTabWidthSharesFitWithoutUnnecessaryOverflow(t *testing.T) {
 				app.tabs[i].path = strings.Repeat("long/", 40) + fmt.Sprintf("%d.go", i)
 			}
 			app.viewMode, app.width = true, 120
-			limit := (app.width - 4 - min(count, 4) + 1) / min(count, 4)
+			limit := (app.width - 2) / min(count, 4)
 			items := app.tabBarItems()
 			for _, item := range items {
 				if item.overflow && count <= 4 {

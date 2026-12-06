@@ -698,7 +698,7 @@ func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, fo
 		actionsWidth = lipgloss.Width(resolution) + 1 + lipgloss.Width(deleteButton)
 	}
 	if actionsWidth > width-4 {
-		return fillTabRow(labels[len(labels)-1], width, border, rail), commentHeaderRegion{}
+		return fillTabRow(labels[len(labels)-1], width, 1, border, rail), commentHeaderRegion{}
 	}
 	var label string
 	for _, option := range labels {

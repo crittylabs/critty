@@ -59,12 +59,12 @@ type tabBarItem struct {
 // the control when a meaningful preview cannot fit.
 func (m *AppModel) tabBarItems() []tabBarItem {
 	labels := m.tabLabels()
-	capacity := max(0, m.contentPaneWidth()-4)
+	capacity := max(0, m.contentPaneWidth()-2)
 	if len(labels) == 0 || capacity == 0 {
 		return nil
 	}
 	shares := min(len(labels), 4)
-	maximum := max(1, (capacity-shares+1)/shares)
+	maximum := max(1, capacity/shares)
 	widthAt := func(i int) int {
 		if labels[i].rendered != "" {
 			return labels[i].width
@@ -84,18 +84,12 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 		return len(strconv.Itoa(count)) + 3
 	}
 	rangeWidth := func(start, end, width int) int {
-		if start > 0 {
-			width += overflowWidth(start) + 1
-		}
-		if end < len(labels) {
-			width += overflowWidth(len(labels)-end) + 1
-		}
-		return width
+		return width + overflowWidth(start) + overflowWidth(len(labels)-end)
 	}
-	// Stop measuring once even the tabs alone exceed the pane.  Large reviews
-	// cannot fit their inter-tab gaps, so only the active window needs rendering.
+	// Stop measuring once the tabs exceed the pane. Only the active window
+	// and its neighbors need rendering after that.
 	start, end := 0, len(labels)
-	coreWidth := len(labels) - 1
+	coreWidth := 0
 	for i := 0; i < len(labels) && coreWidth <= capacity; i++ {
 		coreWidth += widthAt(i)
 	}
@@ -104,13 +98,13 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 		coreWidth = widthAt(m.activeTab)
 		for {
 			expanded := false
-			if start > 0 && rangeWidth(start-1, end, coreWidth+widthAt(start-1)+1) <= capacity {
-				coreWidth += widthAt(start-1) + 1
+			if start > 0 && rangeWidth(start-1, end, coreWidth+widthAt(start-1)) <= capacity {
+				coreWidth += widthAt(start - 1)
 				start--
 				expanded = true
 			}
-			if end < len(labels) && rangeWidth(start, end+1, coreWidth+widthAt(end)+1) <= capacity {
-				coreWidth += widthAt(end) + 1
+			if end < len(labels) && rangeWidth(start, end+1, coreWidth+widthAt(end)) <= capacity {
+				coreWidth += widthAt(end)
 				end++
 				expanded = true
 			}
@@ -128,32 +122,32 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 		overflows++
 	}
 	var items []tabBarItem
-	x := 2
+	x := 1
 	appendItem := func(text string, target int, overflow bool) {
 		width := lipgloss.Width(text)
 		items = append(items, tabBarItem{text: text, left: x, width: width, target: target, overflow: overflow})
-		x += width + 1
+		x += width
 	}
-	if capacity < 2*overflows+1 {
+	if capacity < overflows+1 {
 		appendItem(m.renderTabWidth(labels, m.activeTab, capacity), m.activeTab, false)
 		return items
 	}
 	minimumActive := min(labels[m.activeTab].width, m.minimumTabWidth(labels, m.activeTab))
-	budget := max(overflows, capacity-coreWidth+labels[m.activeTab].width-minimumActive-overflows)
+	budget := max(overflows, capacity-coreWidth+labels[m.activeTab].width-minimumActive)
 	leftWidth, rightWidth = fitTabOverflowWidths(leftWidth, rightWidth, budget)
-	activeWidth := min(labels[m.activeTab].width, capacity-coreWidth+labels[m.activeTab].width-leftWidth-rightWidth-overflows)
+	activeWidth := min(labels[m.activeTab].width, capacity-coreWidth+labels[m.activeTab].width-leftWidth-rightWidth)
 	coreWidth += activeWidth - labels[m.activeTab].width
-	extra := capacity - coreWidth - leftWidth - rightWidth - overflows
+	extra := capacity - coreWidth - leftWidth - rightWidth
 	leftExtra, rightExtra := 0, 0
 	switch {
 	case leftWidth > 0 && rightWidth > 0:
 		leftExtra, rightExtra = extra/2, extra-extra/2
-		if extra >= 5 {
+		if extra >= 4 {
 			leftPreview := labels[start-1].width > 4
 			rightPreview := labels[end].width > 4
 			if leftPreview && !rightPreview {
 				leftExtra, rightExtra = extra, 0
-			} else if rightPreview && (!leftPreview || extra < 10) {
+			} else if rightPreview && (!leftPreview || extra < 8) {
 				leftExtra, rightExtra = 0, extra
 			}
 		}
@@ -164,10 +158,7 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 	}
 	if leftWidth > 0 {
 		preview := partialTabWidth(leftExtra, labels[start-1].width)
-		leftWidth += leftExtra
-		if preview > 0 {
-			leftWidth -= preview + 1
-		}
+		leftWidth += leftExtra - preview
 		appendItem(m.renderTabOverflow(start, leftWidth, true), start-1, true)
 		if preview > 0 {
 			appendItem(m.renderTabWidth(labels, start-1, preview), start-1, false)
@@ -182,9 +173,8 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 	}
 	if rightWidth > 0 {
 		preview := partialTabWidth(rightExtra, labels[end].width)
-		rightWidth += rightExtra
+		rightWidth += rightExtra - preview
 		if preview > 0 {
-			rightWidth -= preview + 1
 			appendItem(m.renderTabWidth(labels, end, preview), end, false)
 		}
 		appendItem(m.renderTabOverflow(len(labels)-end, rightWidth, false), end, true)
@@ -220,10 +210,10 @@ func fitTabOverflowWidths(left, right, budget int) (int, int) {
 	return budget - right, right
 }
 
-// A preview needs padding, at least one filename cell, an ellipsis, and a gap.
+// A preview needs space for its edges, part of the filename, and an ellipsis.
 func partialTabWidth(extra, natural int) int {
-	if extra < 5 || natural <= 4 {
+	if extra < 4 || natural <= 4 {
 		return 0
 	}
-	return min(extra-1, natural-1)
+	return min(extra, natural-1)
 }
