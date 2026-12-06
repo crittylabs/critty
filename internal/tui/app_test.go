@@ -1132,7 +1132,7 @@ func TestFillTabRowFitsSingleLine(t *testing.T) {
 	}
 }
 
-func TestFooterHintsFitHeightBudget(t *testing.T) {
+func TestFooterButtonsFitHeightBudget(t *testing.T) {
 	for _, height := range []int{21, 22, 39, 40, 80} {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
 			app := setupAppWithDoc(t, "first\nsecond\n")
@@ -1157,9 +1157,6 @@ func TestFooterHintsFitHeightBudget(t *testing.T) {
 			if len(rows) > 2 || len(rows)*20 > height {
 				t.Fatalf("height %d: footer exceeds height budget: %q", height, footer)
 			}
-			if !strings.HasSuffix(strings.TrimSpace(rows[len(rows)-1]), "…") {
-				t.Fatalf("omitted hints have no ellipsis: %q", footer)
-			}
 			for _, row := range rows {
 				if ansi.StringWidth(row) > app.width {
 					t.Fatalf("footer exceeds width: %q", row)
@@ -1174,17 +1171,17 @@ func TestFooterHintsFitHeightBudget(t *testing.T) {
 	}
 	for _, width := range []int{0, 1, 4, 12, 30} {
 		app := AppModel{width: width, height: 40}
-		footer := app.renderFooterItems([]string{footerKeyStyle.Render("long hint"), "界界", "last"})
+		footer := app.renderFooterButtons([]string{renderBarButton("Long button", "l"), "界界", "last"})
 		if lipgloss.Height(footer) > 2 || lipgloss.Width(footer) > width {
 			t.Fatalf("width %d: oversized footer %q", width, footer)
 		}
 		if width == 30 && strings.Contains(ansi.Strip(footer), "…") {
-			t.Fatalf("complete hints marked as omitted: %q", footer)
+			t.Fatalf("complete buttons marked as omitted: %q", footer)
 		}
 	}
 }
 
-func TestFooterNavigationHintsMatchHelp(t *testing.T) {
+func TestFooterLeavesNavigationHintsInHelp(t *testing.T) {
 	app := setupAppWithDoc(t, "first\nsecond\n")
 	app.width, app.height, app.multiFile = 180, 40, true
 	app.comparison.commits = []gitpkg.Commit{{}}
@@ -1201,8 +1198,12 @@ func TestFooterNavigationHintsMatchHelp(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app.focused, app.modal, app.readOnly = tc.focus, tc.modal, tc.readOnly
-			if footer := ansi.Strip(app.renderFooterHints()); !strings.Contains(footer, tc.want) || strings.Contains(footer, "⇵ tab") {
-				t.Fatalf("footer = %q, want %q", footer, tc.want)
+			footer := ansi.Strip(app.renderFooter())
+			if strings.Contains(footer, tc.want) || strings.Contains(footer, "⇵ tab") {
+				t.Fatalf("footer still shows shortcut %q: %q", tc.want, footer)
+			}
+			if tc.modal == noModal && (!strings.Contains(footer, "Help M-?") || !strings.Contains(footer, "Search /")) {
+				t.Fatalf("footer lost Help or Search button: %q", footer)
 			}
 			for _, column := range app.helpGroups(app.width) {
 				for _, group := range column {
@@ -1376,8 +1377,8 @@ func TestReadOnlyViewer(t *testing.T) {
 	}
 	app.tab().selecting = true
 	footer := ansi.Strip(app.renderFooter())
-	if !strings.Contains(footer, "ESC cancel") || strings.Contains(footer, "comment selection") {
-		t.Fatalf("incorrect view selection hints: %s", footer)
+	if !strings.Contains(footer, "Help M-?") || strings.Contains(footer, "ESC cancel") || strings.Contains(footer, "comment selection") {
+		t.Fatalf("incorrect view footer during line selection: %s", footer)
 	}
 	app.tab().selecting = false
 	editorMessage(&app, tea.KeyPressMsg{Code: '/'})

@@ -5241,36 +5241,24 @@ func (m *AppModel) renderTabBar() string {
 	return fillTabRow(strings.Join(parts, " "), m.contentPaneWidth(), lipgloss.RoundedBorder(), m.filePaneBorderStyle())
 }
 
-// footerMinHeight is the terminal height above which the footer's key hints
-// are shown; shorter terminals keep every row for the review itself.
+// Short terminals reserve their rows for the review instead of footer buttons.
 const footerMinHeight = 22
 
-// renderFooter renders the key hints and the Help button, or "" when the
-// terminal is too short for them.  A selection in a dialog's input shows
-// the Copy button at the hints' height, so the dialog does not move.
 func (m AppModel) renderFooter() string {
-	hints := m.renderFooterHints()
+	footer := m.renderFooterControls()
+	padding := strings.Repeat("\n", strings.Count(footer, "\n"))
 	if m.editorMark && m.isTextModal() && m.modalTextarea.Focused() && !m.modalTextarea.HasSelection() {
-		return footerStyle.Render(ansi.Truncate("Mark set · move to select · C-SPC/ESC to finish", m.width, "")) + strings.Repeat("\n", strings.Count(hints, "\n"))
+		return footerStyle.Render(ansi.Truncate("Mark set · move to select", m.width, "")) + padding
 	}
 	if m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "" {
-		footer := ansi.Truncate(m.copyTextButton()+footerStyle.Render(" · ESC: cancel text selection"), m.width, "")
-		return footer + strings.Repeat("\n", strings.Count(hints, "\n"))
+		return ansi.Truncate(m.copyTextButton(), m.width, "") + padding
 	}
-	return hints
+	return footer
 }
 
-func (m AppModel) renderFooterHints() string {
-	k := func(key, desc string) string {
-		return (helpItem{key, desc}).footerHint()
-	}
+func (m AppModel) renderFooterControls() string {
 	if m.modal == commitPickerModal {
-		view := viewCommitHint
-		if m.editingCommitRange() {
-			view = saveCommitRangeHint
-		}
-		hints := []string{view.footerHint(), editCommitRangeHint.footerHint(), k("esc", "cancel")}
-		return ansi.Truncate(strings.Join(hints, " · "), m.width, "…")
+		return ""
 	}
 	if m.reload.err != nil && !m.isearch.active {
 		return footerStyle.Width(m.width).Render("Reload failed: " + headerLabel(m.reload.err.Error()))
@@ -5280,10 +5268,7 @@ func (m AppModel) renderFooterHints() string {
 		if !m.readOnly {
 			buttons += " " + m.quoteCommentButton()
 		}
-		if m.caretMode && m.textSelection.marking {
-			buttons += " · " + k("v/C-SPC", "finish selection")
-		}
-		return ansi.Truncate(buttons+footerStyle.Render(" · ESC: cancel text selection"), m.width, "")
+		return ansi.Truncate(buttons, m.width, "")
 	}
 	if m.isearch.active && m.modal == noModal {
 		controls, _ := m.isearchControls(0)
@@ -5303,116 +5288,24 @@ func (m AppModel) renderFooterHints() string {
 	}
 	if m.focused == commitPane {
 		if m.comparison.selection.hasText() {
-			return m.copyTextButton() + " " + k("esc", "clear selection")
+			return m.renderFooterButtons([]string{m.copyTextButton()})
 		}
-		return ansi.Truncate(strings.Join([]string{
-			m.footerHelpButton(), switchCommitHint.footerHint(), jumpCommitMessageHint.footerHint(),
-			k("o/M-o", "open file"), k("v", "select lines"), k("M-w/Y", "copy"), k("/", "search"), k("esc", "leave commit log"),
-		}, " · "), m.width, "…")
+		return m.renderFooterButtons([]string{m.footerHelpButton(), m.searchButton()})
 	}
 	if m.caretMode && m.focused == contentPane && m.modal == noModal {
-		action := "start selection"
-		if m.textSelection.marking {
-			action = "finish selection"
-		}
-		return m.renderFooterItems([]string{m.caretButton(), k("←/→", "character"), k("M-b/M-f", "word"), k("↑/↓", "row"), k("v/C-SPC", action), m.footerHelpButton()})
+		return m.renderFooterButtons([]string{m.caretButton(), m.footerHelpButton()})
 	}
-	t := m.tabs[m.activeTab]
-	var items []string
-	if m.readOnly {
-		if t.selecting {
-			items = []string{k("esc", "cancel"), k("v", "toggle line selection")}
-		} else {
-			items = []string{k("o/M-o", "open link/image"), k("v", "select lines"), k("q", "close")}
-			if !m.singleFileView() {
-				items = append([]string{sidebarFocusHint.footerHint(), sidebarViewHint.footerHint()}, items...)
-			} else if len(m.outline.rows) > 0 {
-				items = append([]string{outlineFocusHint.footerHint(), k("V", "hide/show outline")}, items...)
-			}
-		}
-	} else if t.selecting {
-		commentAction := "comment selection"
-		if s := t.blockSelection; s.mark != nil && s.mark.list {
-			start, end := s.rangeAtCursor()
-			if start != s.first || end != s.last {
-				commentAction = "comment current range"
-			}
-		}
-		items = []string{
-			k("enter", commentAction),
-			k("esc", "cancel"),
-			k("v", "toggle line selection"),
-		}
-		if t.selectAnchor != t.cursorLine && m.selectionSide() == "" && m.forms.Document(t.path) != nil {
-			items = append(items, k("space", "toggle selected form controls"))
-		}
-	} else {
-		enterAction := "comment"
-		if id := m.selectedCommentID(); id != "" {
-			comment, drifted := m.driftedComment(id)
-			enterAction = "open thread"
-			if m.threadCollapsed(id, comment.Resolved, drifted, true) {
-				enterAction = "unfold thread"
-			}
-		}
-		items = []string{
-			k("[/]", "⇅ all items"),
-			k("{/}", "⇅ pending items"),
-			sidebarFocusHint.footerHint(),
-			sidebarViewHint.footerHint(),
-			k("v", "select lines"),
-			k("enter", enterAction),
-			k("f", "file comment"),
-		}
-		if m.selectedCommentID() != "" {
-			items = append(items, k("←/→,h/l", "fold/unfold"))
-		}
-		if len(t.state.Comments) > 0 {
-			items = append(items, k("r/space", "resolve/unresolve"), k("R", "resolve + next"))
-		}
-	}
-	if m.multiFile && !t.selecting {
-		items = append([]string{
-			switchFileHint.footerHint(),
-			k("n/N", "⇵ all hunks & items"),
-		}, items...)
-	}
-	if row, ok := m.formRows[t.path][t.cursorLine]; !m.readOnly && ok && row.item != nil && !t.selecting && !t.cursorOnAnnotation && t.cursorSide == "" {
-		action := "answer"
-		if row.item.SelectAll != nil {
-			action = "select all"
-			if d := m.forms.Document(t.path); d != nil {
-				if selected, total := m.selectAllState(d, row.item); selected == total {
-					action = "clear all"
-				}
-			}
-		}
-		items = append([]string{k("space", action)}, items...)
-		if row.item.Rank && !t.markdownSourceView && !row.item.RankFixed {
-			items = append([]string{k("M-←/→", "outdent/indent"), k("M-↑/↓", "move ranked branch")}, items...)
-		}
-	}
-	controls := []string{m.footerHelpButton(), m.imagesButton(), m.lineNumbersButton(), m.caretButton()}
-	for _, redo := range []bool{false, true} {
-		if button := m.historyButton(redo); button != "" {
-			controls = append(controls, button)
-		}
-	}
-	if button := m.formListButton(); !m.readOnly && button != "" {
-		controls = append(controls, button)
-	}
-	items = append(controls, items...)
-	if !t.selecting {
-		items = append(items, m.outlineHint())
-	}
-	items = append(items, m.searchHint())
 
-	return m.renderFooterItems(items)
+	buttons := []string{m.footerHelpButton(), m.imagesButton(), m.lineNumbersButton(), m.caretButton(), m.historyButton(false), m.historyButton(true)}
+	if !m.readOnly {
+		buttons = append(buttons, m.formListButton())
+	}
+	return m.renderFooterButtons(append(buttons, m.searchButton()))
 }
 
-// Keep each key hint together so its clickable region survives wrapping.
-// Hints use at most 5% of terminal height, capped at two rows.
-func (m AppModel) renderFooterItems(items []string) string {
+// Keep each button together so its clickable region survives wrapping.
+// Buttons use at most 5% of terminal height, capped at two rows.
+func (m AppModel) renderFooterButtons(items []string) string {
 	limit := min(2, m.height/20)
 	if m.width <= 0 || limit <= 0 {
 		return ""
@@ -5508,10 +5401,6 @@ func buttonRect(block string, top int, button string) (mouseRect, bool) {
 type helpItem struct {
 	keys string
 	desc string
-}
-
-func (h helpItem) footerHint() string {
-	return footerKeyStyle.Render(keyHintNames.Replace(h.keys)) + " " + footerDescStyle.Render(h.desc)
 }
 
 const tabCycleKeys = "tab/shift+tab"

@@ -358,22 +358,6 @@ func (m *AppModel) jumpOutline(i int) {
 	m.scrollToCursor()
 }
 
-func (m AppModel) outlineHint() string {
-	if len(m.outline.rows) == 0 {
-		return ""
-	}
-	if m.focused == contentPane {
-		return (helpItem{"M-G", "focus outline"}).footerHint()
-	}
-	if m.sidebarView == filesView {
-		if m.singleFileView() {
-			return (helpItem{"enter/esc", "return to source"}).footerHint()
-		}
-		return (helpItem{"C-↑/↓", "⇅ focus tree/outline"}).footerHint()
-	}
-	return ""
-}
-
 func (m *AppModel) focusOutline() {
 	m.syncOutline()
 	if len(m.outline.rows) == 0 {

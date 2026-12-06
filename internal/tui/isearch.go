@@ -127,11 +127,11 @@ type isearchMouseRegion struct {
 	action isearchMouseAction
 }
 
-func (m AppModel) searchHint() string {
+func (m AppModel) searchButton() string {
 	if m.focused != commitPane && (len(m.tabs) == 0 || m.tab().doc == nil) {
 		return ""
 	}
-	return footerKeyStyle.Render("/") + " " + footerDescStyle.Render("search")
+	return renderBarButton("Search", "/")
 }
 
 func (m AppModel) isearchWidth() int {
@@ -198,8 +198,10 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 }
 
 func (m AppModel) layoutISearch(footer string, footerTop int, layout *renderedScreenLayout) {
-	if rect, ok := buttonRect(footer, footerTop, m.searchHint()); ok && m.searchHint() != "" && !m.isearch.active {
-		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{rect: rect, action: isearchStart})
+	if button := m.searchButton(); button != "" && !m.isearch.active {
+		if rect, ok := buttonRect(footer, footerTop, button); ok {
+			layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{rect: rect, action: isearchStart})
+		}
 	}
 	if m.isearch.active && m.modal == noModal {
 		_, x := m.isearchPrompt()

@@ -21,7 +21,7 @@ func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 		}
 	}
 	if (m.focused == commitPane || m.modal == commitPickerModal) && (status == "" || m.isearch.active) {
-		status = m.renderFooterHints()
+		status = m.renderFooterControls()
 	}
 	prefix := m.renderHeader() + "\n\n" + empty + "\n\n"
 	body := prefix + status
