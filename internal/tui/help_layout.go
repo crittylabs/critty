@@ -123,11 +123,11 @@ func renderHelpKeys(keys string) string {
 		default:
 			continue
 		}
-		styled.WriteString(footerKeyStyle.Render(hints[start:i]))
+		styled.WriteString(helpKeyStyle.Render(hints[start:i]))
 		styled.WriteRune(r)
 		start = i + utf8.RuneLen(r)
 	}
-	styled.WriteString(footerKeyStyle.Render(hints[start:]))
+	styled.WriteString(helpKeyStyle.Render(hints[start:]))
 	if context != "" {
 		styled.WriteString(" (" + context)
 	}

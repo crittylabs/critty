@@ -126,12 +126,10 @@ var (
 	footerActionDivider color.Color = lipgloss.Color("#7D8A9A")
 	unreadDotStyle                  = lipgloss.NewStyle().Foreground(lipgloss.Color("#AA8000"))
 
-	// Footer key hints sit on a gray background so they read as keycaps,
-	// unlike the yellow keys of clickable buttons.
-	footerKeyStyle = lipgloss.NewStyle().
+	helpKeyStyle = lipgloss.NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Cyan).
-			Background(lipgloss.BrightBlack)
+			Foreground(lipgloss.Color("#9AC4CA")).
+			Background(lipgloss.Color("#2C2C2C"))
 
 	footerDescStyle = lipgloss.NewStyle().
 			Foreground(muted)
@@ -401,6 +399,9 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	mdHeadingStyles = newMarkdownHeadingStyles(ld)
 	mdLinkStyle = mdLinkStyle.Foreground(textColors.brightCyan)
 	helpHeadingStyle = helpHeadingStyle.Foreground(textColors.brightYellow)
+	helpKeyStyle = helpKeyStyle.
+		Foreground(ld(lipgloss.Color("#126168"), lipgloss.Color("#9AC4CA"))).
+		Background(ld(lipgloss.Color("#EFEFEF"), lipgloss.Color("#2C2C2C")))
 	isearchPromptStyle = isearchPromptStyle.Foreground(textColors.cyan)
 	resolvedBadge = resolvedBadge.Foreground(textColors.green)
 	diffAddedGutter = diffAddedGutter.Foreground(textColors.green)

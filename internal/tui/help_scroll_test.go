@@ -73,7 +73,7 @@ func TestHelpKeycapsSeparateSlashKeysFromSeparators(t *testing.T) {
 	}
 	for i, r := range "*** ***   * *" {
 		// A slash that is part of a shortcut has the same fill as its key.
-		if got := sameColor(cells[i].Bg, footerKeyStyle.GetBackground()); got != (r == '*') {
+		if got := sameColor(cells[i].Bg, helpKeyStyle.GetBackground()); got != (r == '*') {
 			t.Errorf("cell %d (%q) has background %v", i, glyphs[i], cells[i].Bg)
 		}
 	}
