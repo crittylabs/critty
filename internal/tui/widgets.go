@@ -116,7 +116,10 @@ func renderModalBoxAt(content string, width, maxHeight, offset, initialOffset in
 }
 
 func (m AppModel) modalCloseButton() string {
-	return closeButtonStyle.Render(m.icons.Glyph(icons.Close, "x"))
+	edge := lipgloss.NewStyle().Foreground(closeButtonStyle.GetBackground())
+	return edge.Render(m.icons.Edge(icons.PillLeft)) +
+		closeButtonStyle.Render(m.icons.Glyph(icons.Close, "x")) +
+		edge.Render(m.icons.Edge(icons.PillRight))
 }
 
 // modalTitleRow renders a dialog title with a close button at the right edge of

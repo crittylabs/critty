@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Dialog close buttons have pill-shaped ends and a wider click target.
+
 ### Fixed
 
 - Shell variables and other dollar signs in code blocks stay visible as written.  In `md` and `markdown` fences, formula previews appear below the source line.  Suggestions for Markdown files preview math in the proposed Markdown.

@@ -910,24 +910,27 @@ func TestCommentSidebarCollapsesResolvedFileComments(t *testing.T) {
 
 func TestModalCloseButtonAndOutsideClickDismiss(t *testing.T) {
 	t.Parallel()
+	openReply := func(app AppModel) AppModel {
+		comment := testComment()
+		app.tab().state.Comments = []review.Comment{comment}
+		app.modal, app.editingID = replyModal, comment.ID
+		return app
+	}
 	for _, tc := range []struct {
 		name       string
+		width      int
 		closeIcons icons.Set
 		open       func(AppModel) AppModel
 	}{
-		{"comment", icons.Plain, func(app AppModel) AppModel { return pressKey(app, tea.KeyEnter) }},
-		{"finish", icons.Nerd, func(app AppModel) AppModel { return pressKey(app, 'q') }},
-		{"help", icons.Plain, func(app AppModel) AppModel { return pressAltKey(app, '?') }},
-		{"reply", icons.Nerd, func(app AppModel) AppModel {
-			comment := testComment()
-			app.tab().state.Comments = []review.Comment{comment}
-			app.modal, app.editingID = replyModal, comment.ID
-			return app
-		}},
+		{"comment", 100, icons.Plain, func(app AppModel) AppModel { return pressKey(app, tea.KeyEnter) }},
+		{"finish", 100, icons.Nerd, func(app AppModel) AppModel { return pressKey(app, 'q') }},
+		{"help", 100, icons.Plain, func(app AppModel) AppModel { return pressAltKey(app, '?') }},
+		{"reply", 100, icons.Nerd, openReply},
+		{"narrow reply", 26, icons.Nerd, openReply},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := setupParallelAppWithDoc(t, "first\nsecond\n")
-			app.width, app.height = 100, 30
+			app.width, app.height = tc.width, 30
 			app.recalculateLayout()
 			for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
 				app.icons = symbols
@@ -940,10 +943,15 @@ func TestModalCloseButtonAndOutsideClickDismiss(t *testing.T) {
 					switch {
 					case symbols == tc.closeIcons && region.action.close:
 						row := strings.Split(app.View().Content, "\n")[region.rect.top]
-						if got := ansi.Strip(ansi.Cut(row, region.rect.left, region.rect.right)); got != symbols.Glyph(icons.Close, "x") {
-							t.Fatalf("close region contains %q, want %q", got, symbols.Glyph(icons.Close, "x"))
+						want := symbols.Edge(icons.PillLeft) + symbols.Glyph(icons.Close, "x") + symbols.Edge(icons.PillRight)
+						if got := ansi.Strip(ansi.Cut(row, region.rect.left, region.rect.right)); got != want {
+							t.Fatalf("close region contains %q, want %q", got, want)
 						}
-						app = clickMouse(app, region.rect.left, region.rect.top)
+						if symbols == icons.Nerd {
+							app = clickMouse(app, region.rect.right-1, region.rect.top)
+						} else {
+							app = clickMouse(app, region.rect.left, region.rect.top)
+						}
 					case symbols != tc.closeIcons && region.action.dialog:
 						app = clickMouse(app, region.rect.right+1, region.rect.top)
 					default:

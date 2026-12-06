@@ -248,7 +248,7 @@ func (m AppModel) lightboxContent() (string, int, []modalMouseRegion) {
 	innerWidth := max(20, min(m.width-frame, max(40, img.columns+2)))
 	size := fmt.Sprintf(" (%d×%d)", img.width, img.height)
 	label := m.lightbox.target.label()
-	if room := innerWidth - lipgloss.Width(size) - 3; lipgloss.Width(label) > room && room > 1 {
+	if room := innerWidth - lipgloss.Width(size) - lipgloss.Width(m.modalCloseButton()) - 1; lipgloss.Width(label) > room && room > 1 {
 		label = ansi.TruncateLeft(label, lipgloss.Width(label)-room+1, "…")
 	}
 	title, closeRegion := m.modalTitle(label+size, innerWidth)

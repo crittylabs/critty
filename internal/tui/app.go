@@ -6170,12 +6170,18 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 			comment, _ := m.driftedComment(m.editingID)
 			checkbox := renderResolution(comment.Resolved, "Resolved", false, false, m.icons) + " " + modalBtnNormalKey.Render("M-r")
 			checkboxWidth := lipgloss.Width(checkbox)
-			closeButton := m.modalCloseButton()
-			left := max(0, innerWidth-checkboxWidth-2-lipgloss.Width(closeButton))
-			title = ansi.Truncate(modalTitleStyle.MarginBottom(0).Render(titleText), max(0, left-1), "…")
-			title = lipgloss.NewStyle().Width(left).Render(title) + checkbox + "  " + closeButton + "\n"
+			left, top := closeRegion.rect.left-checkboxWidth-2, 0
+			if left < 0 {
+				left, top = 0, 1
+				checkbox = ansi.Truncate(checkbox, innerWidth, "…")
+				checkboxWidth = lipgloss.Width(checkbox)
+				title += checkbox + "\n"
+			} else {
+				title = ansi.Truncate(modalTitleStyle.MarginBottom(0).Render(titleText), max(0, left-1), "…")
+				title = lipgloss.NewStyle().Width(left).Render(title) + checkbox + "  " + m.modalCloseButton() + "\n"
+			}
 			regions = append(regions, modalMouseRegion{
-				rect:   mouseRect{left: left, right: left + checkboxWidth, bottom: 1},
+				rect:   mouseRect{left: left, right: left + checkboxWidth, top: top, bottom: top + 1},
 				action: modalMouseAction{resolve: true},
 			})
 		}
