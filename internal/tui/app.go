@@ -2052,7 +2052,7 @@ func (m *AppModel) modalSubmit() {
 	}
 	t := m.tab()
 	body := strings.TrimSpace(m.modalTextarea.Value())
-	if m.modalTextarea.Value() == m.modalInitial || (body == "" && m.modalInitial == "") {
+	if m.modalTextarea.Value() == m.modalInitial || body == m.modalInitial {
 		m.discardTextModal()
 		return
 	}
@@ -2068,22 +2068,23 @@ func (m *AppModel) modalSubmit() {
 
 	switch m.modal {
 	case editModal:
+		now := review.Now()
 		for i := range t.state.Comments {
 			c := &t.state.Comments[i]
 			if c.ID != m.editingID {
 				continue
 			}
 			if m.editingReplyID == "" {
-				c.Body = body
+				c.Body, c.CreatedAt = body, now
 			} else {
 				for j := range c.Replies {
 					if c.Replies[j].ID == m.editingReplyID {
-						c.Replies[j].Body = body
+						c.Replies[j].Body, c.Replies[j].CreatedAt = body, now
 						break
 					}
 				}
 			}
-			c.UpdatedAt = review.Now()
+			c.UpdatedAt = now
 			m.noteFinishFeedback(t.path, c.ID)
 			break
 		}

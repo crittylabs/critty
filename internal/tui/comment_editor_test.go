@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -65,11 +66,11 @@ func TestEditorMetaAnglesMoveToInputEnds(t *testing.T) {
 
 func TestSaveTextModalWithoutFeedback(t *testing.T) {
 	for _, mode := range []modalType{commentModal, fileCommentModal, replyModal, editModal} {
-		for _, body := range []string{"", " \n\t", "original"} {
-			if mode == editModal && body != "original" {
+		for _, body := range []string{"", " \n\t", "original", " original "} {
+			if mode == editModal && strings.TrimSpace(body) != "original" {
 				continue
 			}
-			if mode != editModal && body == "original" {
+			if mode != editModal && strings.TrimSpace(body) != "" {
 				continue
 			}
 			t.Run(fmt.Sprintf("%v/%q", mode, body), func(t *testing.T) {
@@ -99,6 +100,47 @@ func TestSaveTextModalWithoutFeedback(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestEditRefreshesDraftCommentTimestamp(t *testing.T) {
+	const originalTime = "2000-01-01T00:00:00Z"
+	for _, editReply := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reply=%t", editReply), func(t *testing.T) {
+			comment := testComment()
+			comment.Author, comment.ReviewRound = "Tester", 1
+			comment.CreatedAt, comment.UpdatedAt = originalTime, originalTime
+			if editReply {
+				comment.Replies = []review.Reply{{
+					ID: "rp_own", Body: "follow-up", Author: comment.Author,
+					ReviewRound: comment.ReviewRound, CreatedAt: originalTime,
+				}}
+			}
+			app, _ := newFinishTestApp(t, []review.Comment{comment})
+			app.openCommentThread(comment.ID)
+			if app.modal != editModal {
+				t.Fatalf("modal = %v, want edit", app.modal)
+			}
+			app.modalTextarea.SetValue("Revised feedback")
+			app, _ = updateApp(app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+
+			saved := app.session.FileComments(app.tab().path)[0]
+			body, timestamp := saved.Body, saved.CreatedAt
+			if editReply {
+				if saved.CreatedAt != originalTime {
+					t.Fatalf("parent timestamp changed: %q", saved.CreatedAt)
+				}
+				body, timestamp = saved.Replies[0].Body, saved.Replies[0].CreatedAt
+			}
+			stamp, err := time.Parse(time.RFC3339, timestamp)
+			if body != "Revised feedback" || err != nil || timestamp == originalTime || saved.UpdatedAt != timestamp {
+				t.Fatalf("edited draft = %q at %q, thread updated at %q", body, timestamp, saved.UpdatedAt)
+			}
+			display := ansi.Strip(app.renderLatestComment(saved, 100, 3))
+			if !strings.Contains(display, stamp.Local().Format("2006-01-02 15:04")) {
+				t.Fatalf("edited timestamp missing from %q", display)
+			}
+		})
 	}
 }
 
