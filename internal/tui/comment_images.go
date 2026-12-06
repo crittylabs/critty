@@ -96,7 +96,7 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 			continue
 		}
 		links := m.referenceSpans(parsed.source)
-		var blocks []string
+		var blocks []imagePreviewBlock
 		// Image references are sorted by source line. Skip any hidden rows.
 		for len(refs) > 0 && refs[0].line <= i+1 {
 			ref := refs[0]
@@ -110,10 +110,8 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 			}
 			uri := target.uri()
 			links = append(links, linkSpan{start: ref.start, end: ref.end, uri: uri})
-			if showImages && m.canPreviewImage(target) {
-				if block := m.commentImageBlock(target, uri, width); block != "" {
-					blocks = append(blocks, block)
-				}
+			if showImages {
+				blocks = append(blocks, m.commentImageBlock(target, uri, width))
 			}
 		}
 		var rows []string
@@ -172,24 +170,25 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 				lines = append(lines, shadeCodeRow(row, 0, width))
 			}
 		}
-		for _, row := range packImageBlocks(blocks, width) {
+		for _, row := range m.packImagePreviewBlocks(blocks, width) {
 			lines = append(lines, strings.Split(row, "\n")...)
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (m *AppModel) commentImageBlock(target imageTarget, uri string, width int) string {
-	side := m.commentImageSide(commentImageKey{target: target, width: width})
-	if side != nil {
-		if side.failed {
-			return ansi.Truncate("  Image preview unavailable", width, "")
-		}
-		if side.image != nil && side.image.ready {
-			return side.image.linkedPlaceholder(uri)
+func (m *AppModel) commentImageBlock(target imageTarget, uri string, width int) imagePreviewBlock {
+	block := imagePreviewBlock{remote: target.url != "", allowed: m.canPreviewImage(target)}
+	if !block.allowed {
+		return block
+	}
+	if side := m.commentImageSide(commentImageKey{target: target, width: width}); side != nil {
+		block.failed = side.failed
+		if !side.failed && side.image != nil && side.image.ready {
+			block.content = side.image.linkedPlaceholder(uri)
 		}
 	}
-	return ""
+	return block
 }
 
 func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {

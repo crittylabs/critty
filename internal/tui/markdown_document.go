@@ -34,6 +34,7 @@ const (
 	openingDecoration
 	closingDecoration
 	remoteImageDecoration
+	localImageDecoration
 )
 
 const (
@@ -110,8 +111,8 @@ type markdownEdit struct {
 }
 
 type markdownSource struct {
-	remoteImageLines []int
-	previewBlocks    map[int][]string
+	imageMarkLines []int
+	previewBlocks  map[int][]string
 
 	lines           []markdownLine
 	source          string
@@ -350,9 +351,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		}
 		line.tokens = append(line.tokens, markdownToken{start: pos, end: len(line.source), text: line.source[pos:]})
 		if slices.ContainsFunc(line.tokens, func(token markdownToken) bool {
-			return token.decoration == remoteImageDecoration
+			return token.decoration == remoteImageDecoration || token.decoration == localImageDecoration
 		}) {
-			m.remoteImageLines = append(m.remoteImageLines, start+i)
+			m.imageMarkLines = append(m.imageMarkLines, start+i)
 		}
 		line.literal = false
 	}
@@ -506,23 +507,26 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				global := projection.sourceOffset(node.Pos())
 				row := lineAt(global)
 				column := global - offsets[row]
+				decoration = localImageDecoration
+				_, remote := webImageURL(uri)
+				if remote {
+					suffix = remoteImageMark(m.symbols, false, nil)
+					decoration = remoteImageDecoration
+				}
 				output[row] = append(output[row], markdownToken{
 					start: column, end: column + 1, text: m.symbols.Glyph(icons.MarkdownImage, "!"),
 					style: style | markdownAtomic, uri: uri,
 				})
-				if _, remote := webImageURL(uri); remote {
-					suffix = remoteImageMark(m.symbols, false, nil)
-					decoration = remoteImageDecoration
-				}
 			} else {
 				suffix = externalLinkSuffix(uri, m.symbols)
 			}
 			style |= markdownLink
+			hasSuffix := suffix != "" || decoration == localImageDecoration
 			if !markdownHasLabel(node, input) {
 				i := destination.Index()
 				if i.Start >= 0 && i.Stop <= len(input) {
 					emit(i.Start, i.Stop, uri, style, uri)
-					if suffix != "" {
+					if hasSuffix {
 						decorate(i.Stop, suffix, style, uri, decoration)
 					}
 				}
@@ -531,7 +535,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 				render(child, style, uri)
 			}
-			if suffix != "" {
+			if hasSuffix {
 				if r, ok := ranges[node]; ok {
 					decorate(r.contentEnd, suffix, style, uri, decoration)
 				}

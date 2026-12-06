@@ -112,8 +112,8 @@ func TestCommentImagesFailuresAndUnsupportedTerminal(t *testing.T) {
 		model, _ := app.finishImageLoad(msg)
 		app = model.(AppModel)
 	}
-	if got := app.renderCommentContent("Reviewer", "![missing](missing.png)", "", 30); !strings.Contains(got, "Image preview unavailable") {
-		t.Fatal("missing image failure hidden")
+	if got := ansi.Strip(app.renderCommentContent("Reviewer", "![missing](missing.png)", "", 30)); strings.ContainsRune(got, '\n') || !strings.Contains(got, "missing") {
+		t.Fatalf("failed image should leave its source reference and no preview row: %q", got)
 	}
 }
 

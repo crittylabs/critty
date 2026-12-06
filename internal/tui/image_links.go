@@ -94,21 +94,35 @@ func remoteImageMark(symbols icons.Set, allowed bool, side *previewSide) string 
 	case side != nil && side.failed:
 		return " " + symbols.Glyph(icons.WeatherCloudyAlert, "⛈\uFE0E")
 	case side != nil && side.image != nil:
-		return " " + symbols.Glyph(icons.CloudCheckOutline, "⛅\uFE0E")
+		return " " + symbols.Glyph(icons.WeatherSunny, "☀\uFE0E")
 	default:
 		return " " + symbols.Glyph(icons.CloudOutline, "☁\uFE0E")
 	}
 }
 
-func (m *markdownSource) updateRemoteImageMarks(mark func(string) string) {
-	for _, index := range m.remoteImageLines {
+func localImageMark(symbols icons.Set, failed bool) string {
+	if failed {
+		return symbols.Glyph(icons.Warning, "⚠\uFE0E")
+	}
+	return symbols.Glyph(icons.MarkdownImage, "!")
+}
+
+func localImageSuffix(symbols icons.Set, side *previewSide) string {
+	if side != nil && side.failed {
+		return " " + localImageMark(symbols, true)
+	}
+	return ""
+}
+
+func (m *markdownSource) updateImageMarks(mark func(uri string, local bool) string) {
+	for _, index := range m.imageMarkLines {
 		line := &m.lines[index]
 		for i := range line.tokens {
 			token := &line.tokens[i]
-			if token.decoration != remoteImageDecoration {
+			if token.decoration != remoteImageDecoration && token.decoration != localImageDecoration {
 				continue
 			}
-			if label := mark(token.uri); token.text != label {
+			if label := mark(token.uri, token.decoration == localImageDecoration); token.text != label {
 				token.text = label
 				line.plainRender.set = false
 				line.inlineRender.set = false

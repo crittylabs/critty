@@ -107,7 +107,7 @@ const (
 	Line
 	CloudOutline
 	CloudOffOutline
-	CloudCheckOutline
+	WeatherSunny
 	WeatherCloudyAlert
 	Lock
 	MoveVertical
@@ -149,7 +149,7 @@ var glyphs = [...]string{
 	Line: "\ue0a1",
 
 	CloudOutline: "\U000f0163", CloudOffOutline: "\U000f0164",
-	CloudCheckOutline: "\U000f12cc", WeatherCloudyAlert: "\U000f0f2f",
+	WeatherSunny: "\U000f0599", WeatherCloudyAlert: "\U000f0f2f",
 	Lock:         "\uf456",
 	MoveVertical: "\U000f09c8", MoveFourDirections: "\uf0b2",
 	FenceCopy:     "\uf0c5",

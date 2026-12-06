@@ -229,6 +229,11 @@ func TestNerdMarkdownImageMarkerCopiesSource(t *testing.T) {
 	if got := line.sourceOffset(len(""), true); got != 1 {
 		t.Fatalf("image marker ends at source byte %d, want 1", got)
 	}
+	parsed.updateImageMarks(func(_ string, _ bool) string { return localImageSuffix(icons.Nerd, &previewSide{failed: true}) })
+	end = line.sourceOffset(len("Local "), true)
+	if got := parsed.copySourceRange(0, end); got != source {
+		t.Fatalf("copied source including warning = %q, want %q", got, source)
+	}
 }
 
 func TestInlineCodeEdgesShareSurroundingBackground(t *testing.T) {

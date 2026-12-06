@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -8,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
 )
@@ -64,7 +64,9 @@ func (m AppModel) editorModal() modalType {
 }
 
 func (m AppModel) editorImagesActive() bool {
-	return m.editorModal() != noModal && len(m.editorImages.refs) > 0
+	return m.editorModal() != noModal && slices.ContainsFunc(m.editorImages.refs, func(ref editorImageRef) bool {
+		return m.commentImages[ref.key] != nil
+	})
 }
 
 // scheduleEditorImages reads image references when the editor opens and,
@@ -103,25 +105,30 @@ func (m *AppModel) finishEditorImagesDelay(msg editorImagesMsg) {
 func (m *AppModel) applyEditorImages(value string) {
 	s := &m.editorImages
 	s.value, s.pending, s.width, s.refs = value, value, m.modalTextarea.Width(), nil
+	remaining := maxEditorImages
 	for _, ref := range markdownImageRefs(value) {
-		if len(s.refs) >= maxEditorImages {
+		if remaining == 0 {
 			break
 		}
 		target, ok := m.commentImageTarget(ref.destination)
-		if !ok || !m.canPreviewImage(target) {
+		if !ok {
 			continue
 		}
 		key := commentImageKey{target: target, width: s.width}
 		s.refs = append(s.refs, editorImageRef{line: ref.line, key: key})
-		m.commentImageSide(key)
+		if m.canPreviewImage(target) {
+			m.commentImageSide(key)
+			remaining--
+		}
 	}
 	for _, ref := range m.renderedRefs(value, m.editorSuggestionLexer()) {
-		if len(s.refs) >= maxEditorImages {
+		if remaining == 0 {
 			break
 		}
 		key := commentImageKey{width: s.width, renderKind: ref.renderKind, renderBody: ref.renderBody, inline: ref.renderInline, dark: terminalIsDark, editor: true}
 		s.refs = append(s.refs, editorImageRef{line: ref.line, key: key})
 		m.commentImageSide(key)
+		remaining--
 	}
 }
 
@@ -133,23 +140,19 @@ func (m AppModel) editorImageBlocks() map[int][]string {
 		return nil
 	}
 	lineEnds := textareaLineEnds(m.modalTextarea)
-	byLine := make(map[int][]string)
+	byLine := make(map[int][]imagePreviewBlock)
 	for _, ref := range s.refs {
 		side := m.commentImages[ref.key]
-		if side == nil {
-			continue
-		}
-		if side.failed {
-			if ref.key.renderBody != "" {
-				continue
-			}
-			byLine[ref.line] = append(byLine[ref.line], ansi.Truncate("  Image preview unavailable", s.width, ""))
-		} else if side.image != nil && side.image.ready {
+		block := imagePreviewBlock{remote: ref.key.target.url != "", allowed: m.canPreviewImage(ref.key.target), failed: side != nil && side.failed}
+		if side != nil && !side.failed && side.image != nil && side.image.ready {
 			var uri string
 			if ref.key.renderBody == "" {
 				uri = ref.key.target.uri()
 			}
-			byLine[ref.line] = append(byLine[ref.line], side.image.linkedPlaceholder(uri))
+			block.content = side.image.linkedPlaceholder(uri)
+		}
+		if ref.key.renderBody == "" || block.content != "" {
+			byLine[ref.line] = append(byLine[ref.line], block)
 		}
 	}
 	blocks := make(map[int][]string)
@@ -158,7 +161,7 @@ func (m AppModel) editorImageBlocks() map[int][]string {
 		if line < 1 || line > len(lineEnds) {
 			continue
 		}
-		for _, row := range packImageBlocks(items, s.width) {
+		for _, row := range m.packImagePreviewBlocks(items, s.width) {
 			for _, text := range strings.Split(row, "\n") {
 				blocks[lineEnds[line-1]] = append(blocks[lineEnds[line-1]], indent+text)
 			}

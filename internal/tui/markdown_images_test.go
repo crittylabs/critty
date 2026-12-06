@@ -129,8 +129,89 @@ func TestRemoteImagePreviewsRespectAllowlist(t *testing.T) {
 		t.Fatalf("comment registered the wrong previews: %+v", app.commentImages)
 	}
 	app.applyEditorImages(body)
-	if refs := app.editorImages.refs; len(refs) != 1 || refs[0].key.target.url != allowed {
-		t.Fatalf("editor registered the wrong previews: %+v", refs)
+	refsInEditor := app.editorImages.refs
+	if len(refsInEditor) != 2 || refsInEditor[0].key.target.url != allowed || refsInEditor[1].key.target.url != blocked {
+		t.Fatalf("editor did not preserve image positions: %+v", refsInEditor)
+	}
+	if app.commentImages[refsInEditor[0].key] == nil || app.commentImages[refsInEditor[1].key] != nil {
+		t.Fatalf("editor registered the wrong previews: %+v", app.commentImages)
+	}
+}
+
+func TestInlineImagePreviewSlotsFollowSourceOrder(t *testing.T) {
+	const remote = "https://images.example.org/a.png"
+	const body = "![A](" + remote + ") ![B](b.png) ![C](c.png)\n![D](d.png)"
+	const width = 100
+	app := setupAppWithDoc(t, body)
+	app.remoteImages = remoteimage.New([]string{"images.example.org"}, 0)
+	app.images.enabled = true
+	app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
+	image := &inlineImage{id: 1, columns: 5, rows: 1, ready: true}
+	stateFor := func(path string) previewSide {
+		if filepath.Base(path) == "b.png" {
+			return previewSide{image: image}
+		}
+		return previewSide{failed: true}
+	}
+	for i := range app.tab().markdownImages {
+		ref := &app.tab().markdownImages[i]
+		ref.previewSide = stateFor(ref.path)
+		destination := ref.url
+		if destination == "" {
+			destination = filepath.Base(ref.path)
+		}
+		target, ok := app.commentImageTarget(destination)
+		if !ok {
+			t.Fatalf("cannot resolve %s", ref.path)
+		}
+		*app.commentImageSide(commentImageKey{target: target, width: width}) = ref.previewSide
+	}
+	if got := app.renderMarkdownImages(2, false); got != "" {
+		t.Fatalf("failed-only document line has a preview: %q", got)
+	}
+	app.modalTextarea.SetWidth(width)
+	app.modalTextarea.SetValue(body)
+	app.editorImages.active = true
+	app.applyEditorImages(body)
+	for _, ref := range app.editorImages.refs {
+		*app.commentImages[ref.key] = stateFor(ref.key.target.path)
+	}
+	for _, mode := range []struct {
+		symbols icons.Set
+		warning string
+		cloud   string
+	}{
+		{icons.Plain, "⚠\uFE0E", "⛈\uFE0E"},
+		{icons.Nerd, "\uea6c", "\U000f0f2f"},
+	} {
+		app.icons, app.tab().symbols = mode.symbols, mode.symbols
+		app.tab().markdown = nil
+		clear(app.renderedBodies)
+		app.prepareRenderedDisplay()
+		documentRef := app.tab().markdownDisplayLine(2, false, "![D](d.png)", nil, nil)
+		imageMark := mode.symbols.Glyph(icons.MarkdownImage, "!")
+		if got, want := strings.TrimRight(ansi.Strip(documentRef), " "), imageMark+"D "+mode.warning; got != want {
+			t.Fatalf("document reference = %q, want %q", got, want)
+		}
+		comment := ansi.Strip(app.renderCommentContent("Reviewer", body, "", width))
+		commentRows := strings.Split(comment, "\n")
+		if len(commentRows) != 3 || !strings.Contains(commentRows[0], mode.cloud) || !strings.Contains(commentRows[2], imageMark+"D "+mode.warning) {
+			t.Fatalf("comment should have one preview row and a warning on the failed reference: %q", commentRows)
+		}
+		editorRows := app.editorImageBlocks()
+		if len(editorRows) != 1 || len(editorRows[0]) != 1 {
+			t.Fatalf("editor preview rows: %v", editorRows)
+		}
+		for surface, preview := range map[string]string{
+			"document": app.renderMarkdownImages(1, false),
+			"comment":  commentRows[1],
+			"editor":   editorRows[0][0],
+		} {
+			left, right, hasImage := strings.Cut(ansi.Strip(preview), string(kitty.Placeholder))
+			if !hasImage || strings.Count(left, mode.cloud) != 1 || strings.Count(right, mode.warning) != 1 {
+				t.Errorf("%s preview should have a cloud before the image and a warning after it: %q", surface, preview)
+			}
+		}
 	}
 }
 
@@ -143,8 +224,8 @@ func TestRemoteImageMarksFollowPreviewState(t *testing.T) {
 		symbols                             icons.Set
 		available, off, done, fail, picture string
 	}{
-		{"plain", icons.Plain, "☁\uFE0E", "☁\uFE0E", "⛅\uFE0E", "⛈\uFE0E", "!"},
-		{"nerd", icons.Nerd, "\U000f0163 ", "\U000f0164 ", "\U000f12cc ", "\U000f0f2f ", ""},
+		{"plain", icons.Plain, "☁\uFE0E", "☁\uFE0E", "☀\uFE0E", "⛈\uFE0E", "!"},
+		{"nerd", icons.Nerd, "\U000f0163 ", "\U000f0164 ", "\U000f0599 ", "\U000f0f2f ", ""},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			app := setupAppWithDoc(t, body)

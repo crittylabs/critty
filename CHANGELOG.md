@@ -5,6 +5,7 @@
 ### Changed
 
 - Dialog close buttons have pill-shaped ends and a wider click target.
+- Unavailable images use cloud or warning icons to keep previews in source order on mixed lines.  Lines with no usable images omit the preview row.  Loaded remote images use a sun icon.
 
 ### Fixed
 

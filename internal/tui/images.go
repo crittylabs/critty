@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -838,6 +839,40 @@ func (img inlineImage) linkedPlaceholder(uri string) string {
 		b.WriteString("\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+type imagePreviewBlock struct {
+	content string
+	remote  bool
+	allowed bool
+	failed  bool
+}
+
+// Empty slots preserve the position of unavailable images when the line also
+// has a preview. Retained preview geometry counts while its pixels reload.
+func (m AppModel) packImagePreviewBlocks(blocks []imagePreviewBlock, width int) []string {
+	if !slices.ContainsFunc(blocks, func(block imagePreviewBlock) bool { return block.content != "" }) {
+		return nil
+	}
+	rows := make([]string, 0, len(blocks))
+	for _, block := range blocks {
+		if block.content == "" {
+			mark := localImageMark(m.icons, block.failed)
+			if block.remote {
+				mark = strings.TrimPrefix(remoteImageMark(m.icons, block.allowed, &previewSide{failed: block.failed}), " ")
+			}
+			icon := ansi.Truncate(mark, width, "")
+			indent := min(2, max(0, width-ansi.StringWidth(icon)))
+			style := footerDescStyle
+			if block.failed {
+				red := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#963c3c"), lipgloss.Color("#b65c5c"))
+				style = style.Foreground(readableDiffForeground(red, terminalBackground))
+			}
+			block.content = strings.Repeat(" ", indent) + style.Render(icon)
+		}
+		rows = append(rows, block.content)
+	}
+	return packImageBlocks(rows, width)
 }
 
 // packImageBlocks lays blocks out left to right, starting a new row when the

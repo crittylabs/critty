@@ -138,15 +138,17 @@ Code entries keep their language's declaration label in plain mode.  With Nerd F
 
 ## Markdown links and images
 
-The cloud after a remote image label shows its download state.  In plain mode, a blocked image and an allowed image that has not loaded yet share the same cloud.
+The weather icon after a remote image label shows its download state.  In plain mode, a blocked image and an allowed image that has not loaded yet share the same cloud.
+When a local image fails to load, a warning appears after its label.
 
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
 | External web link | `` | `↗` | `U+F465` |
 | Remote image allowed, not loaded | `󰅣` | `☁︎` | `U+F0163` |
 | Remote image outside the allowlist | `󰅤` | `☁︎` | `U+F0164` |
-| Remote image loaded | `󱋌` | `⛅︎` | `U+F12CC` |
+| Remote image loaded | `󰖙` | `☀︎` | `U+F0599` |
 | Remote image download failed | `󰼯` | `⛈︎` | `U+F0F2F` |
+| Local image preview failed | `` | `⚠︎` | `U+EA6C` |
 
 ## Markdown callouts
 

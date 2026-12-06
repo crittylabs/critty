@@ -13,7 +13,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
@@ -24,6 +23,7 @@ type markdownImage struct {
 	before                                bool
 	path                                  string
 	url                                   string
+	destination                           string // original local Markdown destination
 	local                                 bool
 	renderKind                            renderedKind
 	renderBody                            string
@@ -217,6 +217,7 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 					}
 				}
 				img.path = imagePath
+				img.destination = ref.destination
 				msg.images = append(msg.images, img)
 			}
 			for _, ref := range m.renderedRefs(content, nil) {
@@ -501,7 +502,7 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 		return ""
 	}
 	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth())
-	var blocks []string
+	var blocks []imagePreviewBlock
 	for _, ref := range m.tab().markdownImages {
 		if ref.line != line || ref.before != before {
 			continue
@@ -509,17 +510,19 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 		if ref.renderBody != "" {
 			continue
 		}
-		if ref.failed {
-			blocks = append(blocks, ansi.Truncate("  Image preview unavailable", width, ""))
-		} else if ref.image != nil && ref.image.ready {
-			uri := ref.target().uri()
-			blocks = append(blocks, ref.image.linkedPlaceholder(uri))
-		} else if ref.columns > 0 && ref.rows > 0 {
+		target := ref.target()
+		block := imagePreviewBlock{remote: ref.url != "", allowed: m.canPreviewImage(target), failed: ref.failed}
+		switch {
+		case ref.failed:
+		case ref.image != nil && ref.image.ready:
+			block.content = ref.image.linkedPlaceholder(target.uri())
+		case ref.columns > 0 && ref.rows > 0:
 			row := strings.Repeat(" ", min(width, ref.columns+2))
-			blocks = append(blocks, strings.TrimSuffix(strings.Repeat(row+"\n", ref.rows), "\n"))
+			block.content = strings.TrimSuffix(strings.Repeat(row+"\n", ref.rows), "\n")
 		}
+		blocks = append(blocks, block)
 	}
-	rows := packImageBlocks(blocks, width)
+	rows := m.packImagePreviewBlocks(blocks, width)
 	if len(rows) == 0 {
 		return ""
 	}

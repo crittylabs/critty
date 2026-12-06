@@ -30,7 +30,7 @@ func TestMarkdownSourceToggle(t *testing.T) {
 	app.rebuildContent()
 	rendered := ansi.Strip(app.contentViewport.GetContent())
 	if !strings.Contains(rendered, "─") || !strings.Contains(rendered, "☑") || strings.Contains(rendered, "](image.png)") ||
-		!strings.Contains(rendered, "Image preview unavailable") || len(app.contentLayout.horizontalBlocks) == 0 {
+		strings.Contains(rendered, "Image preview unavailable") || len(app.contentLayout.horizontalBlocks) == 0 {
 		t.Fatalf("fixture did not render Markdown: %q", rendered)
 	}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'u', Mod: tea.ModAlt})

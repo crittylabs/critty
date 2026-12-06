@@ -499,19 +499,29 @@ func (m *AppModel) prepareRenderedDisplay() {
 			continue
 		}
 		before := source == t.markdown.before
-		if !t.markdownSourceView && len(source.remoteImageLines) > 0 {
+		if !t.markdownSourceView && len(source.imageMarkLines) > 0 {
 			sides := make(map[string]*previewSide)
 			for i := range t.markdownImages {
 				ref := &t.markdownImages[i]
-				if ref.before != before || ref.url == "" {
+				if ref.before != before {
 					continue
 				}
-				side := sides[ref.url]
+				key := ref.url
+				if key == "" {
+					key = ref.destination
+				}
+				if key == "" {
+					continue
+				}
+				side := sides[key]
 				if side == nil || side.image == nil && (ref.image != nil || ref.failed) {
-					sides[ref.url] = &ref.previewSide
+					sides[key] = &ref.previewSide
 				}
 			}
-			source.updateRemoteImageMarks(func(uri string) string {
+			source.updateImageMarks(func(uri string, local bool) string {
+				if local {
+					return localImageSuffix(t.symbols, sides[uri])
+				}
 				url, _ := webImageURL(uri)
 				return remoteImageMark(m.icons, m.remoteImages.Allows(url), sides[url])
 			})

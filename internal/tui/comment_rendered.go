@@ -105,11 +105,13 @@ func (m *AppModel) commentRenderedDisplay(body string, width int, show bool, sug
 		lexer = suggestion[0]
 	}
 	cached := m.parsedComment(body, lexer)
-	cached.source.updateRemoteImageMarks(func(uri string) string {
-		url, _ := webImageURL(uri)
-		target := imageTarget{url: url}
+	cached.source.updateImageMarks(func(uri string, local bool) string {
+		target, _ := m.commentImageTarget(uri)
 		side := m.commentImages[commentImageKey{target: target, width: width}]
-		return remoteImageMark(m.icons, m.remoteImages.Allows(url), side)
+		if local {
+			return localImageSuffix(m.icons, side)
+		}
+		return remoteImageMark(m.icons, m.remoteImages.Allows(target.url), side)
 	})
 	clear(cached.source.previewBlocks)
 	for i := range cached.source.lines {
