@@ -53,9 +53,18 @@ func TestNoticeReplacementAndPriority(t *testing.T) {
 	}
 	app.locationError = "persistent error"
 	app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))
-	if !strings.Contains(app.renderFooter(), "persistent error") {
-		t.Fatal("notice timeout cleared an error")
+	footer := app.renderFooter()
+	if !hasForeground(footer, footerErrorStyle.GetForeground(), "persistent error") {
+		t.Fatal("notice timeout cleared an error or removed its warning color")
 	}
+	if !strings.Contains(ansi.Strip(footer), "Lines") {
+		t.Fatal("error removed the Lines button")
+	}
+	app.modal = gotoLineModal
+	if !hasForeground(app.View().Content, footerErrorStyle.GetForeground(), "persistent error") {
+		t.Fatal("dialog dimmed the echo area's warning")
+	}
+	app.modal = noModal
 	app.locationError = ""
 	app.flashNotice(strings.Repeat("日本語", 30))
 	if lipgloss.Width(app.renderFooter()) > app.width {

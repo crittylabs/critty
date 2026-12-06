@@ -126,12 +126,12 @@ func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {
 	var revision string
 	if !m.isViewed(path) {
 		if tab.state != nil && unresolvedCommentCount(tab.state.Comments) > 0 {
-			return m.flashNotice("Resolve this file's open threads before marking it Viewed")
+			return m.flashWarning("Resolve this file's open threads before marking it Viewed")
 		}
 		var err error
 		revision, err = m.viewedRevision(tab)
 		if err != nil {
-			return m.flashNotice("Cannot identify the reviewed file: " + err.Error())
+			return m.flashWarning("Cannot identify the reviewed file: " + err.Error())
 		}
 	}
 	if err := m.session.Update(func(s *review.Session) error {
@@ -148,7 +148,7 @@ func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {
 		}
 		return nil
 	}); err != nil {
-		return m.flashNotice("Viewed mark not saved: " + err.Error())
+		return m.flashWarning("Viewed mark not saved: " + err.Error())
 	}
 	m.refreshSavedComments()
 	m.updateCommentSidebar()

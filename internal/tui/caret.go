@@ -250,9 +250,5 @@ func (m *AppModel) contentCaret() *tea.Cursor {
 }
 
 func (m AppModel) caretButton() string {
-	label := "Caret: off"
-	if m.caretMode {
-		label = "Caret: on"
-	}
-	return modalBtnFocusedLabel.Render(label) + modalBtnFocusedKey.Render("F7")
+	return m.renderFooterStatus(m.footerToggle(m.caretMode), "Caret")
 }

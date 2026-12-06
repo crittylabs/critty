@@ -69,7 +69,7 @@ func TestFinishMouseSubmitMissingConfirmationKeepsButtonsAligned(t *testing.T) {
 	if !ok {
 		t.Fatal("Submit button missing")
 	}
-	assertRegionContainsRenderedText(t, app, header, "Submit q")
+	assertRegionContainsRenderedText(t, app, header, "Submit")
 	app = clickMouse(app, header.left, header.top)
 	if app.modal != finishModal {
 		t.Fatal("Submit button did not open the dialog")

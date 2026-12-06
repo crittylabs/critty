@@ -70,7 +70,7 @@ func TestNerdFontLabelSpacing(t *testing.T) {
 	}{
 		{"file", app.renderFileTypeIcon(icons.Go, lipgloss.NewStyle()) + "Name", icons.Go},
 		{"outline", (outlineSymbol{outlineHeading: outlineHeading{label: "Name"}, kind: icons.Heading}).displayLabel(icons.Nerd, lipgloss.NewStyle(), nil), icons.Heading},
-		{"button", app.iconBarButton(icons.Watch, "Name"), icons.Watch},
+		{"button", renderBarButton(app.icons.Label(icons.Watch, "Name"), ""), icons.Watch},
 		{"resolution", renderResolution(false, "Name", true, false, icons.Nerd), icons.Unchecked},
 		{"form", app.renderFormBadge(icons.Nerd.Glyph(icons.Unchecked, ""), "Name", lipgloss.Cyan, lipgloss.NewStyle()).content, icons.Unchecked},
 	} {
@@ -195,7 +195,7 @@ func TestNerdFontHeaderControls(t *testing.T) {
 					{icons.Nerd.Glyph(icons.Watch, ""), app.watchIndicator(), layout.watchIndicator, layout.hasWatchIndicator},
 					{"", app.splitButton(), layout.splitButton, layout.hasSplitButton},
 					{"", app.whitespaceButton(), layout.whitespaceButton, layout.hasWhitespaceButton},
-					{"", app.imagesButton(), layout.imagesButton, layout.hasImagesButton},
+					{"", app.lineNumbersButton(), layout.lineNumbersButton, layout.hasLineNumbersButton},
 				} {
 					if !control.visible || control.rect.left < 0 || control.rect.right > width || control.rect.bottom > app.height {
 						t.Fatalf("control %q unreachable: %+v", control.button, control.rect)
@@ -222,7 +222,14 @@ func TestNerdFontHeaderControls(t *testing.T) {
 					t.Fatal("watch icon did not turn off watching")
 				}
 				_, after = app.renderReviewScreen()
-				app = clickMouse(app, after.imagesButton.left, after.imagesButton.top)
+				if after.hasImagesButton {
+					app = clickMouse(app, after.imagesButton.left, after.imagesButton.top)
+				} else {
+					if width != 45 {
+						t.Fatal("image button missing at a width that fits the footer")
+					}
+					app = pressKey(app, 'I')
+				}
 				if !app.images.hidden {
 					t.Fatal("image button did not hide previews")
 				}

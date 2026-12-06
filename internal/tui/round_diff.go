@@ -92,7 +92,7 @@ func (m *AppModel) applyRoundDiff(t *FileTab) {
 func (m *AppModel) setRoundScope(round bool) tea.Cmd {
 	index := m.roundTarget()
 	if index < 0 && m.session != nil && m.session.CJ.RoundState.PreviousFiles != nil {
-		return m.flashNotice("No comparable files. Round comparison needs complete text.")
+		return m.flashWarning("No comparable files. Round comparison needs complete text.")
 	}
 	if index < 0 || m.showRound == round {
 		return nil

@@ -120,7 +120,11 @@ var (
 	footerStyle = lipgloss.NewStyle().
 			Foreground(subtle)
 	footerNoticeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#608786"))
-	unreadDotStyle    = lipgloss.NewStyle().Foreground(lipgloss.Color("#AA8000"))
+	footerErrorStyle  = lipgloss.NewStyle().Foreground(lipgloss.Color("#FFD166")).Bold(true)
+	footerActionStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#CFD8E3")).
+				Background(lipgloss.Color("#26313E")).PaddingLeft(1)
+	footerActionDivider color.Color = lipgloss.Color("#7D8A9A")
+	unreadDotStyle                  = lipgloss.NewStyle().Foreground(lipgloss.Color("#AA8000"))
 
 	// Footer key hints sit on a gray background so they read as keycaps,
 	// unlike the yellow keys of clickable buttons.
@@ -380,6 +384,11 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	textColors = newTextPalette(ld)
 	unreadDotStyle = unreadDotStyle.Foreground(ld(lipgloss.Color("#9A7300"), lipgloss.Color("#AA8000")))
 	footerNoticeStyle = footerNoticeStyle.Foreground(ld(lipgloss.Color("#456766"), lipgloss.Color("#608786")))
+	footerErrorStyle = footerErrorStyle.Foreground(ld(lipgloss.Color("#805600"), lipgloss.Color("#FFD166")))
+	footerActionStyle = footerActionStyle.
+		Foreground(ld(lipgloss.Color("#263648"), lipgloss.Color("#CFD8E3"))).
+		Background(ld(lipgloss.Color("#E1E8F0"), lipgloss.Color("#26313E")))
+	footerActionDivider = ld(lipgloss.Color("#617589"), lipgloss.Color("#7D8A9A"))
 	success = textColors.green
 	warning = textColors.yellow
 	mdCheckboxOpen = mdCheckboxOpen.Foreground(textColors.cyan)

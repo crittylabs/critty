@@ -201,6 +201,7 @@ func TestViewedButtonFocusAndOpenThreads(t *testing.T) {
 		t.Fatal("Viewed did not block an unresolved thread")
 	}
 	app.toggleResolve("new-thread")
+	button, _ = app.viewedButton()
 	app = clickMouse(app, button.left, button.top)
 	if !app.isViewed(path) {
 		t.Fatal("resolved thread prevented marking Viewed")

@@ -127,13 +127,6 @@ type isearchMouseRegion struct {
 	action isearchMouseAction
 }
 
-func (m AppModel) searchButton() string {
-	if m.focused != commitPane && (len(m.tabs) == 0 || m.tab().doc == nil) {
-		return ""
-	}
-	return renderBarButton("Search", "/")
-}
-
 func (m AppModel) isearchWidth() int {
 	if m.isearch.target == searchHelp {
 		return m.modalInnerWidth()
@@ -175,7 +168,7 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 			continue
 		}
 		hint := spec.hint
-		if widthLimit < 60 {
+		if m.isearch.target != searchHelp || widthLimit < 60 {
 			hint = ""
 		}
 		button := renderBarButton(spec.label, hint)
@@ -197,12 +190,7 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 	return b.String(), regions
 }
 
-func (m AppModel) layoutISearch(footer string, footerTop int, layout *renderedScreenLayout) {
-	if button := m.searchButton(); button != "" && !m.isearch.active {
-		if rect, ok := buttonRect(footer, footerTop, button); ok {
-			layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{rect: rect, action: isearchStart})
-		}
-	}
+func (m AppModel) layoutISearch(footerTop int, layout *renderedScreenLayout) {
 	if m.isearch.active && m.modal == noModal {
 		_, x := m.isearchPrompt()
 		layout.isearchCursor = tea.NewCursor(x, footerTop)
@@ -734,7 +722,7 @@ func (m *AppModel) recordISearch() tea.Cmd {
 	}
 	ring, err := m.searchHistory.Add(entry)
 	if err != nil {
-		return m.flashNotice("Search history not saved: " + err.Error())
+		return m.flashWarning("Search history not saved: " + err.Error())
 	}
 	m.searchRing = ring
 	return nil

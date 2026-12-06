@@ -187,7 +187,7 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 		status, statusColor := m.icons.Glyph(icons.RadioUnchecked, "○"), progressColors.pending
 		switch {
 		case row.missing:
-			status, statusColor = m.icons.Glyph(icons.Warning, "!"), formChip.red
+			status, statusColor = m.icons.Glyph(icons.Warning, "⚠︎"), formChip.red
 		case row.answered:
 			status, statusColor = m.icons.Glyph(icons.Check, "✓"), formChip.green
 		}

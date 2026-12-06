@@ -102,7 +102,7 @@ func TestReviewBarProjectAndTopic(t *testing.T) {
 		if lipgloss.Width(bar) != width {
 			t.Fatalf("width %d: bar does not fit the terminal: %q", width, bar)
 		}
-		if !strings.Contains(ansi.Strip(bar), "Submit q") {
+		if !strings.Contains(ansi.Strip(bar), "Submit ") {
 			t.Fatalf("width %d: Submit button was truncated: %q", width, bar)
 		}
 	}
@@ -1142,7 +1142,8 @@ func TestFooterButtonsFitHeightBudget(t *testing.T) {
 			if len(rows) != height {
 				t.Fatalf("rendered %d rows, want %d", len(rows), height)
 			}
-			rect, shown := app.footerHelpRect()
+			_, layout := app.renderReviewScreen()
+			rect, shown := layout.lineNumbersButton, layout.hasLineNumbersButton
 			if shown != (height > 21) {
 				t.Fatalf("height %d: footer visible = %t", height, shown)
 			}
@@ -1154,7 +1155,7 @@ func TestFooterButtonsFitHeightBudget(t *testing.T) {
 			}
 			footer := ansi.Strip(app.renderFooter())
 			rows = strings.Split(footer, "\n")
-			if len(rows) > 2 || len(rows)*20 > height {
+			if len(rows) > 2 || height < 30 && len(rows) > 1 {
 				t.Fatalf("height %d: footer exceeds height budget: %q", height, footer)
 			}
 			for _, row := range rows {
@@ -1162,16 +1163,16 @@ func TestFooterButtonsFitHeightBudget(t *testing.T) {
 					t.Fatalf("footer exceeds width: %q", row)
 				}
 			}
-			assertRegionContainsRenderedText(t, app, rect, "Help M-?")
+			assertRegionContainsRenderedText(t, app, rect, "Lines")
 			app = clickMouse(app, rect.left, rect.top)
-			if app.modal != helpModal {
-				t.Fatal("visible Help button is not clickable")
+			if !app.hideLineNumbers {
+				t.Fatal("visible Lines button is not clickable")
 			}
 		})
 	}
 	for _, width := range []int{0, 1, 4, 12, 30} {
 		app := AppModel{width: width, height: 40}
-		footer := app.renderFooterButtons([]string{renderBarButton("Long button", "l"), "界界", "last"})
+		footer := app.renderFooterButtons([]string{renderFooterAction("Long button"), "界界", "last"}, width)
 		if lipgloss.Height(footer) > 2 || lipgloss.Width(footer) > width {
 			t.Fatalf("width %d: oversized footer %q", width, footer)
 		}
@@ -1199,11 +1200,11 @@ func TestFooterLeavesNavigationHintsInHelp(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app.focused, app.modal, app.readOnly = tc.focus, tc.modal, tc.readOnly
 			footer := ansi.Strip(app.renderFooter())
-			if strings.Contains(footer, tc.want) || strings.Contains(footer, "⇵ tab") {
+			if tc.modal == noModal && strings.Contains(footer, tc.want) || strings.Contains(footer, "⇵ tab") {
 				t.Fatalf("footer still shows shortcut %q: %q", tc.want, footer)
 			}
-			if tc.modal == noModal && (!strings.Contains(footer, "Help M-?") || !strings.Contains(footer, "Search /")) {
-				t.Fatalf("footer lost Help or Search button: %q", footer)
+			if tc.modal == noModal && (!strings.Contains(footer, "Lines") || strings.Contains(footer, "Help M-?") || strings.Contains(footer, "Search /")) {
+				t.Fatalf("unexpected footer actions: %q", footer)
 			}
 			for _, column := range app.helpGroups(app.width) {
 				for _, group := range column {
@@ -1218,6 +1219,70 @@ func TestFooterLeavesNavigationHintsInHelp(t *testing.T) {
 			t.Fatalf("Help has no matching entry for %q", tc.want)
 		})
 	}
+}
+
+func TestFooterStatusButtonsHaveFixedWidth(t *testing.T) {
+	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+		app := AppModel{icons: symbols, height: 30}
+		off, offCells := renderedCells(app.footerToggle(false))
+		on, onCells := renderedCells(app.footerToggle(true))
+		if off[0] != []rune(symbols.Glyph(icons.ToggleOff, "☐"))[0] ||
+			on[0] != []rune(symbols.Glyph(icons.ToggleOn, "☑︎"))[0] ||
+			sameColor(offCells[0].Fg, onCells[0].Fg) {
+			t.Fatal("footer toggles do not distinguish off and on")
+		}
+		initial := []string{app.lineNumbersButton(), app.caretButton(), app.imagesButton()}
+		app.hideLineNumbers, app.caretMode, app.images.enabled = true, true, true
+		row := app.renderFooterButtons([]string{app.lineNumbersButton(), app.caretButton(), app.imagesButton()}, 60)
+		if !strings.HasPrefix(strings.TrimSpace(ansi.Strip(row)), symbols.Edge(icons.TabLeft)) {
+			t.Fatalf("leading status edge missing: %q", ansi.Strip(row))
+		}
+		if plain := ansi.Strip(row); strings.Contains(plain, "#") || strings.Contains(plain, "F7") || strings.Contains(plain, "Images I") {
+			t.Fatalf("status buttons show shortcut labels: %q", plain)
+		}
+		wantGap := 1
+		if symbols == icons.Nerd {
+			wantGap = 2
+		}
+		labels := []string{"Lines", "Caret", "Images"}
+		for i, button := range []string{app.lineNumbersButton(), app.caretButton(), app.imagesButton()} {
+			if lipgloss.Width(button) != lipgloss.Width(initial[i]) {
+				t.Errorf("button changes width with its state: %q and %q", initial[i], button)
+			}
+			prefix, _, _ := strings.Cut(ansi.Strip(button), labels[i])
+			if gap := len(prefix) - len(strings.TrimRight(prefix, " ")); gap != wantGap {
+				t.Errorf("button has %d spaces after its icon, want %d: %q", gap, wantGap, ansi.Strip(button))
+			}
+		}
+	}
+}
+
+func TestFooterEchoFollowsFocus(t *testing.T) {
+	app, _ := formTestAppWithContent(t, "# Notes\n\n- [ ] Confirm <!-- form: id=confirm -->\n")
+	app.width, app.height = 120, 30
+	const guide = "SPC toggle answer"
+	checkEcho := func(want string) {
+		t.Helper()
+		footer := app.renderFooter()
+		row, _, _ := strings.Cut(footer, "\n")
+		if left := ansi.Strip(ansi.Cut(row, 0, app.width/2)); !strings.HasPrefix(left, want) {
+			t.Fatalf("echo area = %q, want prefix %q", left, want)
+		}
+		if right := ansi.Strip(ansi.Cut(row, app.width/2, app.width)); !strings.Contains(right, "Lines") {
+			t.Fatalf("Lines button outside footer actions: %q", right)
+		}
+	}
+	checkEcho(footerHelpPrompt)
+	app.tab().cursorLine = 3
+	checkEcho(guide)
+	app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 3, EndLine: 3, Body: "Please check."}}
+	app.selectComment(app.activeTab, app.commentTargets(app.activeTab)[0])
+	if app.selectedCommentID() == "" {
+		app.tab().cursorOnAnnotation = true
+	}
+	checkEcho("RET open · r resolve")
+	app.tab().foldedComments = map[string]bool{"thread": true}
+	checkEcho("RET unfold thread")
 }
 
 func TestDimRenderedDimsBackgrounds(t *testing.T) {
@@ -1369,15 +1434,15 @@ func TestReadOnlyViewer(t *testing.T) {
 	app.locationError = ""
 	plain := ansi.Strip(app.View().Content)
 	header, _, _ := strings.Cut(plain, "\n")
-	if strings.Contains(header, "document") || strings.Contains(plain, "✏\ufe0e") || strings.Contains(plain, "▶\ufe0e") || !strings.Contains(plain, "Close q") || strings.Contains(plain, "Submit q") {
+	if strings.Contains(header, "document") || strings.Contains(plain, "✏\ufe0e") || strings.Contains(plain, "▶\ufe0e") || !strings.Contains(header, "Close ") || strings.Contains(header, "Submit ") {
 		t.Fatalf("missing read-only UI: %s", plain)
 	}
-	if footer := ansi.Strip(app.renderFooter()); !strings.Contains(footer, "Images:") || strings.Contains(footer, "s/t file/outline") {
+	if footer := ansi.Strip(app.renderFooter()); !strings.Contains(footer, "Images") || strings.Contains(footer, "s/t file/outline") {
 		t.Fatalf("incorrect view footer controls: %s", footer)
 	}
 	app.tab().selecting = true
 	footer := ansi.Strip(app.renderFooter())
-	if !strings.Contains(footer, "Help M-?") || strings.Contains(footer, "ESC cancel") || strings.Contains(footer, "comment selection") {
+	if !strings.Contains(footer, "Lines") || !strings.Contains(footer, "ESC cancel") || strings.Contains(footer, "comment selection") {
 		t.Fatalf("incorrect view footer during line selection: %s", footer)
 	}
 	app.tab().selecting = false
@@ -1445,15 +1510,15 @@ func TestReviewLabelsWrap(t *testing.T) {
 		for _, width := range []int{40, 60, 160} {
 			app.width = width
 			lines := strings.Split(ansi.Strip(app.renderReviewBar()), "\n")
-			button := "Submit q"
+			button := "Submit"
 			if readOnly {
-				button = "Close q"
+				button = "Close"
 			}
 			found := false
 			for _, line := range lines {
 				if strings.Contains(line, button) {
 					found = true
-					if !strings.HasSuffix(line, button+" ") || lipgloss.Width(line) != width {
+					if !strings.HasSuffix(strings.TrimRight(line, " "), button) || lipgloss.Width(line) != width {
 						t.Fatalf("buttons are not right aligned at width %d: %q", width, line)
 					}
 				}
@@ -1484,7 +1549,7 @@ func TestReviewButtonsStayRightOnSecondLine(t *testing.T) {
 	app := NewCodeReviewApp(nil, "", AppConfig{Project: strings.Repeat("project", 6), Branch: "feature/sidebar"})
 	app.width = 65
 	lines := strings.Split(ansi.Strip(app.renderReviewBar()), "\n")
-	if len(lines) != 2 || !strings.HasSuffix(lines[1], "Submit q ") || lipgloss.Width(lines[1]) != app.width {
+	if len(lines) != 2 || !strings.HasSuffix(strings.TrimRight(lines[1], " "), "Submit") || lipgloss.Width(lines[1]) != app.width {
 		t.Fatalf("second-line buttons are not right aligned: %q", lines)
 	}
 	if !strings.Contains(lines[0], app.project+" ›") {

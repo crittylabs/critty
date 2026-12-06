@@ -210,6 +210,7 @@ func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
 func TestReloadDeferralAndFailure(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "original\n")
+	app.width, app.height = 80, 24
 	app.modal = commentModal
 	if cmd := app.requestReload(true); cmd != nil || !app.reload.pending {
 		t.Fatal("editing did not defer reload")
@@ -309,10 +310,10 @@ func TestWatchIndicator(t *testing.T) {
 			}
 			indicator := app.watchIndicator()
 			runes, styles := renderedCells(indicator)
-			if string(runes) != "Watch: on" || styles[0].Bg == nil || sameColor(styles[0].Bg, styles[1].Bg) {
-				t.Fatalf("missing Watch label or key highlight: %q", indicator)
+			if strings.TrimSpace(string(runes)) != "Watch: on" {
+				t.Fatalf("missing Watch label: %q", indicator)
 			}
-			for _, style := range styles[1:] {
+			for _, style := range styles {
 				if !sameColor(style.Bg, modalBtnFocusedLabel.GetBackground()) {
 					t.Fatalf("Watch label does not use the Split button background: %q", indicator)
 				}

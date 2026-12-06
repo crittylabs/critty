@@ -473,7 +473,7 @@ func lineEditorCursor(editor lineEditor, prompt string, rect mouseRect) *tea.Cur
 }
 
 func (m AppModel) copyTextButton() string {
-	return m.renderModalButton(m.icons.Label(icons.Copy, "Copy text"), "M-w", false)
+	return renderFooterAction(m.icons.Label(icons.Copy, "Copy text"))
 }
 
 // Wrapping can omit spaces between words. Keep those spaces when copying

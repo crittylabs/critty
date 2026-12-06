@@ -9,13 +9,6 @@ import (
 	"github.com/crittylabs/critty/v2/internal/icons"
 )
 
-func (m AppModel) iconBarButton(kind icons.Kind, button string) string {
-	if !m.icons {
-		return button
-	}
-	return m.icons.Join(modalBtnFocusedLabel.Padding(0).Render(m.icons.Glyph(kind, "")), button)
-}
-
 // Colors follow nvim-web-devicons 0dc0cfb0c6858041174a53c7aa4adaf65e994b3c,
 // lua/nvim-web-devicons/{default,light}/icons_by_file_extension.lua.
 var fileIconColors = map[icons.Kind]struct{ dark, light string }{

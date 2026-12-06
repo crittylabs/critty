@@ -6,13 +6,6 @@ import (
 )
 
 func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
-	status := m.renderReloadStatus()
-	if status == "" && m.notice.text != "" {
-		status = footerStyle.Foreground(warning).Render(m.notice.text)
-	}
-	if m.roundDepartures != "" {
-		status = m.roundDepartures + "\n" + status
-	}
 	empty := "No changes remain in this review."
 	if m.comparison.active() {
 		empty = "This commit has no file changes."
@@ -20,17 +13,24 @@ func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 			empty = "The selected commits have no net file changes."
 		}
 	}
-	if (m.focused == commitPane || m.modal == commitPickerModal) && (status == "" || m.isearch.active) {
-		status = m.renderFooterControls()
+	body := m.renderHeader() + "\n\n" + empty
+	if m.roundDepartures != "" {
+		body += "\n\n" + m.roundDepartures
 	}
-	prefix := m.renderHeader() + "\n\n" + empty + "\n\n"
-	body := prefix + status
+	footer := m.renderFooter()
+	footerTop := m.height
+	if footer != "" {
+		footerTop = max(0, m.height-lipgloss.Height(footer))
+	}
+	body = lipgloss.NewStyle().Width(m.width).Height(footerTop).MaxHeight(footerTop).Render(body)
+	if footer != "" {
+		body = lipgloss.JoinVertical(lipgloss.Left, body, footer)
+	}
 	var layout renderedScreenLayout
-	m.layoutISearch(status, lipgloss.Height(prefix)-1, &layout)
-	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(status, lipgloss.Height(prefix)-1, m.copyTextButton())
-	body = lipgloss.NewStyle().Width(m.width).Height(m.height).Render(body)
+	m.layoutISearch(footerTop, &layout)
+	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
 	if m.modal != noModal {
-		body, layout.modalRegions = m.renderWithModalLayout(body)
+		body, layout.modalRegions = m.renderWithModalLayout(body, footerTop)
 	}
 	return body, layout
 }

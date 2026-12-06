@@ -412,7 +412,7 @@ func (m AppModel) watchIndicator() string {
 	if !m.CanWatch() || !m.reload.watch {
 		return ""
 	}
-	return m.iconBarButton(icons.Watch, modalBtnFocusedKey.Render("W")+modalBtnFocusedLabel.Bold(true).Padding(0).Render("atch: on"))
+	return renderBarButton(m.icons.Label(icons.Watch, "Watch: on"), "")
 }
 
 func (m AppModel) renderReloadStatus() string {

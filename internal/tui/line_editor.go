@@ -224,7 +224,7 @@ func (m *AppModel) finishLineEditorPaste(msg lineEditorPasteMsg) tea.Cmd {
 		return nil
 	}
 	if msg.err != nil {
-		return m.flashNotice("Clipboard: " + msg.err.Error())
+		return m.flashWarning("Clipboard: " + msg.err.Error())
 	}
 	editor.paste(msg.text)
 	if m.modal == fileSelectModal {

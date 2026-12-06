@@ -241,7 +241,7 @@ func TestBrokenMarkdownLinkFeedback(t *testing.T) {
 				} else {
 					model, cmd = pressKeyCmd(app, 'o')
 				}
-				if !strings.Contains(model.View().Content, tt.reason) || !slices.Contains(rawMessages(cmd), "\a") {
+				if !strings.Contains(footerEchoText(model), tt.reason) || !slices.Contains(rawMessages(cmd), "\a") {
 					t.Fatalf("mouse=%v: location error = %q, want %q and BEL", mouse, model.locationError, tt.reason)
 				}
 			}

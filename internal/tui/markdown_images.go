@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/icons"
 )
 
 type markdownImage struct {
@@ -579,13 +579,15 @@ func (m *AppModel) toggleImages() tea.Cmd {
 }
 
 func (m AppModel) imagesButton() string {
-	state := "on"
-	if m.images.hidden {
-		state = "off"
-	} else if !m.images.enabled && m.images.checking {
-		state = "checking"
-	} else if !m.images.enabled {
-		state = "N/A"
+	style := footerActionStyle.Padding(0).Width(2)
+	var mark string
+	switch {
+	case m.images.hidden || m.images.enabled:
+		mark = m.footerToggle(!m.images.hidden)
+	case m.images.checking:
+		mark = style.Render(string(imageProbeFrames[m.images.probeFrame]))
+	default:
+		mark = style.Render(m.icons.Glyph(icons.Unavailable, "⚠︎"))
 	}
-	return renderAccessKeyBarButton(fmt.Sprintf("Images: %s", state))
+	return m.renderFooterStatus(mark, "Images")
 }

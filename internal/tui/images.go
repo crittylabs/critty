@@ -38,6 +38,9 @@ const imageProbeRow = 2
 
 type imageProbeMsg struct{ id int }
 type imageProbeTimeoutMsg struct{ id int }
+type imageProbeFrameMsg struct{ id int }
+
+var imageProbeFrames = [...]rune{'⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'}
 
 // imageProbeSkippedMsg reports a query that could not safely be sent.
 type imageProbeSkippedMsg struct {
@@ -56,6 +59,7 @@ type imageDisplay struct {
 	// counts only when no report follows the reply before the timeout.
 	earlyCursor  *tea.CursorPositionMsg
 	checking     bool
+	probeFrame   int
 	attempts     int
 	retryOnFocus bool
 	input        imageResponseInput
@@ -154,7 +158,16 @@ func (c cellSize) known() bool {
 }
 
 func (d imageDisplay) scheduleProbe() tea.Cmd {
-	return tea.Tick(imageProbeDelay, func(time.Time) tea.Msg { return imageProbeMsg{d.probeID} })
+	return tea.Batch(
+		tea.Tick(imageProbeDelay, func(time.Time) tea.Msg { return imageProbeMsg{d.probeID} }),
+		d.scheduleProbeFrame(),
+	)
+}
+
+func (d imageDisplay) scheduleProbeFrame() tea.Cmd {
+	return tea.Tick(85*time.Millisecond, func(time.Time) tea.Msg {
+		return imageProbeFrameMsg{d.probeID}
+	})
 }
 
 func (d *imageDisplay) restartProbe() tea.Cmd {
@@ -258,6 +271,12 @@ func (m AppModel) updateImageCapability(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch msg := msg.(type) {
+	case imageProbeFrameMsg:
+		if msg.id != m.images.probeID {
+			return m, nil
+		}
+		m.images.probeFrame = (m.images.probeFrame + 1) % len(imageProbeFrames)
+		return m, m.images.scheduleProbeFrame()
 	case imageProbeMsg:
 		if msg.id != m.images.probeID {
 			return m, nil

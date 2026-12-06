@@ -372,10 +372,7 @@ def commit_range_comments() -> None:
         # The picker shows the range before its diff replaces the single commit.
         review.wait_screen("Final content", "combined commit diff loaded")
         review.click(r"(?<=^│ )Revise note(?=\s)")
-        wait_until(
-            lambda: re.search(r"^\s*Help M-\? · +Search /\s*$", review.screen(), re.MULTILINE),
-            "combined commit log focused",
-        )
+        review.wait_screen("TAB/S-TAB switch commit", "combined commit log focused")
         review.keys("n")
         review.wait_screen("commit " + sha, "next entry in the saved range")
         review.keys("Home", "/")
@@ -756,11 +753,8 @@ def transient_views() -> None:
             return tmux("capture-pane", "-p", "-t", pane)
 
         demo = name.startswith("demo")
-        wait_until(
-            lambda demo=demo: ("Submit q" if demo else "Close q") in screen(),
-            "transient UI rendered",
-        )
-        control = "Submit q" if demo else "Close q"
+        control = "Submit" if demo else "Close"
+        wait_until(lambda: control in screen(), "transient UI rendered")
         header = screen().partition(control)[0]
         if name in ("view-git", "view-patch"):
             assert re.search(r"[±] diff\b", header), header
@@ -884,9 +878,9 @@ def transient_views() -> None:
                 )
                 rows = screen().splitlines()
                 y, row = next(
-                    (y, row) for y, row in enumerate(rows, 1) if "Close q" in row
+                    (y, row) for y, row in enumerate(rows, 1) if "Close" in row
                 )
-                x = row.index("Close q") + 1
+                x = row.index("Close") + 1
                 tmux("send-keys", "-l", "-t", pane, f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
             else:
                 tmux("send-keys", "-t", pane, "q")

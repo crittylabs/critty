@@ -19,7 +19,7 @@ The ranking handle shows which moves the current item allows.  Radio groups and 
 | Selected radio choice | `󰐾` | `●` | `U+F043E` |
 | Text answer | `` | `✎` | `U+EA73` |
 | Answers list, pending | `󰄰` | `○` | `U+F0130` |
-| Answers list, missing required answer | `` | `!` | `U+EA6C` |
+| Answers list, missing required answer | `` | `⚠︎` | `U+EA6C` |
 | Answers list, answered | `` | `✓` | `U+EAB2` |
 | Progress counter, all checks complete | `󰄲` | `☑` | `U+F0132` |
 
@@ -60,6 +60,9 @@ The plain header uses spacing and background colors to separate sections.  The w
 | Hosting terminal or multiplexer | ` tmux` | `◫ tmux` | `U+EBC8` |
 | Current line and source line count | ` 5:100` | `L 5:100` | `U+E0A1` |
 | Watch enabled | ` Watch: on` | `Watch: on` | `U+EA70` |
+| Footer toggle off | `` | `☐` | `U+F204` |
+| Footer toggle on | `` | `☑︎` | `U+F205` |
+| Image previews unavailable | `` | `⚠︎` | `U+EABD` |
 | Left-pointing header or tab edge | `` | `▐` | `U+E0B2` |
 | Right-pointing header or tab edge | `` | `▌` | `U+E0B0` |
 | Thin divider before header controls | `` | No divider glyph | `U+E0B3` |

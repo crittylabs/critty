@@ -52,7 +52,7 @@ func (m *AppModel) openImageExternally(target imageTarget) tea.Cmd {
 	if doc, ok := m.attachments[target.path]; ok && doc.Image != "" && m.session != nil {
 		path, err := doc.ImagePath(m.session.Dir)
 		if err != nil {
-			return m.flashNotice(err.Error())
+			return m.flashWarning(err.Error())
 		}
 		target.path = path
 		source = gitpkg.ReviewSource{}

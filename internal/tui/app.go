@@ -361,14 +361,6 @@ type renderedScreenLayout struct {
 	hasBackButton         bool
 	forwardButton         mouseRect
 	hasForwardButton      bool
-	footerHelp            mouseRect
-	hasFooterHelp         bool
-	formListButton        mouseRect
-	hasFormListButton     bool
-	undoButton            mouseRect
-	hasUndoButton         bool
-	redoButton            mouseRect
-	hasRedoButton         bool
 	imagesButton          mouseRect
 	hasImagesButton       bool
 	caretButton           mouseRect
@@ -788,13 +780,17 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	emptyBefore := m.modal == finishModal && m.modalFocus == finishText && m.modalTextarea.Value() == ""
 	previousHeaderHeight := m.headerHeight()
+	previousFooterHeight := -1
+	if m.wheelFrame == nil && len(m.tabs) > 0 && m.width > 0 && m.height > 0 {
+		previousFooterHeight = m.footerHeight()
+	}
 	model, cmd := m.update(msg)
 	switch app := model.(type) {
 	case AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
-		app.refreshHeaderLayout(previousHeaderHeight)
+		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
@@ -804,7 +800,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
-		app.refreshHeaderLayout(previousHeaderHeight)
+		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
@@ -827,8 +823,9 @@ func (m AppModel) errorBell(previous error, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (m *AppModel) refreshHeaderLayout(previousHeight int) {
-	if len(m.tabs) > 0 && m.width > 0 && m.headerHeight() != previousHeight {
+func (m *AppModel) refreshScreenLayout(previousHeaderHeight, previousFooterHeight int) {
+	if len(m.tabs) > 0 && m.width > 0 && (m.headerHeight() != previousHeaderHeight ||
+		previousFooterHeight >= 0 && m.footerHeight() != previousFooterHeight) {
 		m.recalculateLayout()
 		m.rebuildContent()
 		m.scrollToCursor()
@@ -912,7 +909,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m.updateImageCapability(msg)
-	case tea.CursorPositionMsg, imageProbeMsg, imageProbeTimeoutMsg:
+	case tea.CursorPositionMsg, imageProbeMsg, imageProbeTimeoutMsg, imageProbeFrameMsg:
 		return m.updateImageCapability(msg)
 	case imageProbeSkippedMsg:
 		if msg.id == m.images.probeID && m.images.checking {
@@ -2018,7 +2015,7 @@ func (m *AppModel) openLineComment() tea.Cmd {
 	}
 	quote := m.quoteSelection()
 	if m.tab().roundDiff != nil && (m.selectionSide() == "old" || quote.side == "old") {
-		return m.flashNotice("Choose a line in the current version to comment.")
+		return m.flashWarning("Choose a line in the current version to comment.")
 	}
 	m.commentQuote = quote
 	if m.textSelection.active {
@@ -2945,9 +2942,7 @@ func (m *AppModel) mainPaneHeight() int {
 	tabBarHeight := m.tabBarHeight()
 	footerHeight := 0
 	if len(m.tabs) > 0 && m.tab().state != nil {
-		if footer := m.renderFooter(); footer != "" {
-			footerHeight = lipgloss.Height(footer)
-		}
+		footerHeight = m.footerHeight()
 	}
 	// The tab bar serves as the top border of the content pane; one row
 	// remains for the bottom border.
@@ -3629,9 +3624,9 @@ func headerLabel(value string) string {
 // submitButton renders the button that opens the finish dialog.
 func (m AppModel) submitButton() string {
 	if m.reviewModel().readOnly {
-		return renderBarButton(m.icons.Label(icons.Exit, "Close"), "q")
+		return renderBarButton(m.icons.Label(icons.Exit, "Close"), "")
 	}
-	return renderBarButton(m.icons.Label(icons.Send, "Submit"), "q")
+	return renderBarButton(m.icons.Label(icons.Send, "Submit"), "")
 }
 
 // reviewScopeLabel describes the changes even when an attachment tab is active.
@@ -3775,7 +3770,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		layout.watchIndicator, layout.hasWatchIndicator = buttonRect(header, 0, button)
 	}
 	m.layoutDiffControls(header, &layout)
-	m.layoutISearch(footer, footerTop, &layout)
+	m.layoutISearch(footerTop, &layout)
 	if !t.selecting {
 		layout.finishButton, layout.hasFinishButton = buttonRect(header, 0, m.submitButton())
 	}
@@ -3789,19 +3784,9 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
 		layout.quoteCommentButton, layout.hasQuoteCommentButton = buttonRect(footer, footerTop, m.quoteCommentButton())
 	}
-	layout.footerHelp, layout.hasFooterHelp = buttonRect(footer, footerTop, m.footerHelpButton())
 	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
 	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
 	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
-	if button := m.formListButton(); button != "" {
-		layout.formListButton, layout.hasFormListButton = buttonRect(footer, footerTop, button)
-	}
-	if button := m.historyButton(false); button != "" {
-		layout.undoButton, layout.hasUndoButton = buttonRect(footer, footerTop, button)
-	}
-	if button := m.historyButton(true); button != "" {
-		layout.redoButton, layout.hasRedoButton = buttonRect(footer, footerTop, button)
-	}
 
 	full := lipgloss.JoinVertical(lipgloss.Left, sections...)
 
@@ -3821,7 +3806,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 			underlying.modalFocus = 0
 			full = underlying.renderWithModal(full)
 		}
-		full, layout.modalRegions = m.renderWithModalLayout(full)
+		full, layout.modalRegions = m.renderWithModalLayout(full, footerTop)
 	}
 
 	return full, layout
@@ -4158,11 +4143,6 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.openFinishModal()
 		return m, nil
 	}
-	if rect, ok := m.footerHelpRect(); ok && rect.contains(mouse) {
-		m.helpOffset = 0
-		m.modal = helpModal
-		return m, nil
-	}
 	_, imageLayout := m.renderReviewScreen()
 	if imageLayout.hasWatchIndicator && imageLayout.watchIndicator.contains(mouse) {
 		return m, m.toggleWatch()
@@ -4187,16 +4167,6 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			m.jumpToProgress(region.kind)
 			return m, nil
 		}
-	}
-	if imageLayout.hasFormListButton && imageLayout.formListButton.contains(mouse) {
-		m.openFormList()
-		return m, nil
-	}
-	undo := imageLayout.hasUndoButton && imageLayout.undoButton.contains(mouse)
-	redo := imageLayout.hasRedoButton && imageLayout.redoButton.contains(mouse)
-	if undo || redo {
-		m.restoreAtCursor(redo)
-		return m, nil
 	}
 	if imageLayout.hasCaretButton && imageLayout.caretButton.contains(mouse) {
 		m.toggleCaretMode()
@@ -5052,14 +5022,6 @@ func (m *AppModel) finishButtonRect() (mouseRect, bool) {
 	return layout.finishButton, layout.hasFinishButton
 }
 
-func (m *AppModel) footerHelpRect() (mouseRect, bool) {
-	if len(m.tabs) == 0 || m.tab().state == nil {
-		return mouseRect{}, false
-	}
-	_, layout := m.renderReviewScreen()
-	return layout.footerHelp, layout.hasFooterHelp
-}
-
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	m.checkboxFollowup = nil
 	if m.modal == helpModal {
@@ -5239,147 +5201,6 @@ func (m *AppModel) renderTabBar() string {
 		parts[i] = item.text
 	}
 	return fillTabRow(strings.Join(parts, " "), m.contentPaneWidth(), lipgloss.RoundedBorder(), m.filePaneBorderStyle())
-}
-
-// Short terminals reserve their rows for the review instead of footer buttons.
-const footerMinHeight = 22
-
-func (m AppModel) renderFooter() string {
-	footer := m.renderFooterControls()
-	padding := strings.Repeat("\n", strings.Count(footer, "\n"))
-	if m.editorMark && m.isTextModal() && m.modalTextarea.Focused() && !m.modalTextarea.HasSelection() {
-		return footerStyle.Render(ansi.Truncate("Mark set · move to select", m.width, "")) + padding
-	}
-	if m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "" {
-		return ansi.Truncate(m.copyTextButton(), m.width, "") + padding
-	}
-	return footer
-}
-
-func (m AppModel) renderFooterControls() string {
-	if m.modal == commitPickerModal {
-		return ""
-	}
-	if m.reload.err != nil && !m.isearch.active {
-		return footerStyle.Width(m.width).Render("Reload failed: " + headerLabel(m.reload.err.Error()))
-	}
-	if m.modal == noModal && m.hasSelectedSourceText() {
-		buttons := m.copyTextButton()
-		if !m.readOnly {
-			buttons += " " + m.quoteCommentButton()
-		}
-		return ansi.Truncate(buttons, m.width, "")
-	}
-	if m.isearch.active && m.modal == noModal {
-		controls, _ := m.isearchControls(0)
-		return m.renderISearchPrompt() + "\n" + controls
-	}
-	if m.locationError != "" {
-		return footerStyle.Width(m.width).Render(m.locationError)
-	}
-	if m.notice.text != "" {
-		return footerNoticeStyle.Width(m.width).Render(ansi.Truncate(headerLabel(m.notice.text), max(0, m.width), "…"))
-	}
-	if m.finishPromptWarning != "" && m.modal == noModal {
-		return footerNoticeStyle.Render(ansi.Truncate(headerLabel(m.finishPromptWarning), m.width, "…"))
-	}
-	if m.height < footerMinHeight {
-		return ""
-	}
-	if m.focused == commitPane {
-		if m.comparison.selection.hasText() {
-			return m.renderFooterButtons([]string{m.copyTextButton()})
-		}
-		return m.renderFooterButtons([]string{m.footerHelpButton(), m.searchButton()})
-	}
-	if m.caretMode && m.focused == contentPane && m.modal == noModal {
-		return m.renderFooterButtons([]string{m.caretButton(), m.footerHelpButton()})
-	}
-
-	buttons := []string{m.footerHelpButton(), m.imagesButton(), m.lineNumbersButton(), m.caretButton(), m.historyButton(false), m.historyButton(true)}
-	if !m.readOnly {
-		buttons = append(buttons, m.formListButton())
-	}
-	return m.renderFooterButtons(append(buttons, m.searchButton()))
-}
-
-// Keep each button together so its clickable region survives wrapping.
-// Buttons use at most 5% of terminal height, capped at two rows.
-func (m AppModel) renderFooterButtons(items []string) string {
-	limit := min(2, m.height/20)
-	if m.width <= 0 || limit <= 0 {
-		return ""
-	}
-	rows := [][]string{{}}
-	omitted := false
-	for _, item := range items {
-		if item == "" {
-			continue
-		}
-		item = ansi.Truncate(item, m.width, "…")
-		last := len(rows) - 1
-		row := strings.Join(rows[last], " · ")
-		if row != "" && lipgloss.Width(row)+3+lipgloss.Width(item) > m.width {
-			if len(rows) == limit {
-				omitted = true
-				break
-			}
-			rows = append(rows, nil)
-			last++
-		}
-		rows[last] = append(rows[last], item)
-	}
-	if omitted {
-		last := len(rows) - 1
-		for len(rows[last]) > 0 && lipgloss.Width(strings.Join(rows[last], " · "))+2 > m.width {
-			rows[last] = rows[last][:len(rows[last])-1]
-		}
-	}
-	var rendered []string
-	for i, row := range rows {
-		text := strings.Join(row, " · ")
-		if omitted && i == len(rows)-1 {
-			if text != "" {
-				text += " "
-			}
-			text += "…"
-		}
-		rendered = append(rendered, text)
-	}
-	return footerStyle.Width(m.width).Render(strings.Join(rendered, "\n"))
-}
-
-// formListButton opens the answer list when any attachment has a form.
-func (m AppModel) formListButton() string {
-	if m.forms == nil || !m.forms.HasForms() {
-		return ""
-	}
-	return renderBarButton("Answers", "F")
-}
-
-func (m AppModel) footerHelpButton() string {
-	return renderBarButton("Help", "M-?")
-}
-
-func (m *AppModel) historyButton(redo bool) string {
-	if m.deletionAtCursor(redo) {
-		if redo {
-			return renderBarButton("Redo delete", "M-Z")
-		}
-		return renderBarButton("Undo delete", "M-z")
-	}
-	list, ok := m.currentRankList()
-	h := m.rankHistory[list]
-	if !ok || h == nil || m.rankDrag.active {
-		return ""
-	}
-	if redo && len(h.redo) > 0 {
-		return renderBarButton("Redo move", "M-_")
-	}
-	if !redo && len(h.undo) > 0 {
-		return renderBarButton("Undo move", "C-/")
-	}
-	return ""
 }
 
 // buttonRect locates a rendered button in a block that starts at screen row
@@ -5931,7 +5752,7 @@ func (m AppModel) renderWithModal(background string) string {
 	return rendered
 }
 
-func (m AppModel) renderWithModalLayout(background string) (string, []modalMouseRegion) {
+func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (string, []modalMouseRegion) {
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m.renderPicker(background), nil
 	}
@@ -6311,7 +6132,13 @@ func (m AppModel) renderWithModalLayout(background string) (string, []modalMouse
 	dialog := image.Rect(mx, my, mx+modalW, my+modalH)
 	menu, menuRect := m.completionLayout(regions, bgW, bgH)
 	popup := image.Rect(menuRect.left, menuRect.top, menuRect.right, menuRect.bottom)
-	background = dimRendered(background, bgW, bgH)
+	var warningArea image.Rectangle
+	if len(footerTop) > 0 {
+		if _, _, warning := m.footerEcho(); warning {
+			warningArea = image.Rect(0, footerTop[0], m.footerEchoWidth(), bgH)
+		}
+	}
+	background = dimRendered(background, bgW, bgH, warningArea)
 	background = maskBackgroundImages(background, m.icons, dialog, popup)
 	if menu != "" {
 		modalContent = maskBackgroundImages(modalContent, m.icons, popup.Sub(dialog.Min))
@@ -6338,7 +6165,7 @@ func (m AppModel) modalInnerWidth() int {
 	return m.modalWidth() - 6
 }
 
-func dimRendered(s string, w, h int) string {
+func dimRendered(s string, w, h int, keep ...image.Rectangle) string {
 	canvas := lipgloss.NewCanvas(w, h)
 	canvas.Compose(lipgloss.NewLayer(s))
 
@@ -6357,8 +6184,15 @@ func dimRendered(s string, w, h int) string {
 		surfaces[original] = shaded
 		return shaded
 	}
+	var preserved image.Rectangle
+	if len(keep) > 0 {
+		preserved = keep[0]
+	}
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
+			if image.Pt(x, y).In(preserved) {
+				continue
+			}
 			cell := canvas.CellAt(x, y)
 			if cell == nil {
 				continue

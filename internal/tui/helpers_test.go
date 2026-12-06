@@ -75,6 +75,15 @@ func newDocApp(t *testing.T, content string, session func(string) *review.Sessio
 
 // hasForeground reports whether some occurrence of label directly follows
 // an SGR sequence that sets the foreground to c.
+func footerEchoText(app AppModel) string {
+	width := app.footerEchoWidth()
+	var words []string
+	for row := range strings.SplitSeq(app.renderFooter(), "\n") {
+		words = append(words, strings.Fields(ansi.Strip(ansi.Cut(row, 0, width)))...)
+	}
+	return strings.Join(words, " ")
+}
+
 func hasForeground(content string, c color.Color, label string) bool {
 	param := ";" + strings.TrimSuffix(strings.TrimPrefix(fgToAnsi(c), "\x1b["), "m") + ";"
 	for rest := content; ; {

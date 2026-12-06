@@ -38,7 +38,7 @@ func (m *AppModel) copyFocusedContent() tea.Cmd {
 			text, known = t.doc.Lines[n-1], true
 		}
 		if !known {
-			return m.flashNotice("Cannot copy range: source lines unavailable")
+			return m.flashWarning("Cannot copy range: source lines unavailable")
 		}
 		lines = append(lines, text)
 	}

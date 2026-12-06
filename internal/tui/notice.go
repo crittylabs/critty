@@ -11,12 +11,22 @@ const noticeDuration = 2 * time.Second
 type footerNotice struct {
 	text       string
 	generation uint64
+	warning    bool
 }
 
 type noticeExpiredMsg uint64
 
 func (m *AppModel) flashNotice(text string) tea.Cmd {
+	return m.showFooterNotice(text, false)
+}
+
+func (m *AppModel) flashWarning(text string) tea.Cmd {
+	return m.showFooterNotice(text, true)
+}
+
+func (m *AppModel) showFooterNotice(text string, warning bool) tea.Cmd {
 	m.notice.text = text
+	m.notice.warning = warning
 	m.notice.generation++
 	generation := m.notice.generation
 	m.relayoutNotice()

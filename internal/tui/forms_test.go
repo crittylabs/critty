@@ -742,14 +742,18 @@ func TestFormListModal(t *testing.T) {
 			app.rebuildContent()
 			app.toggleForm(8)
 			view := func() string { return ansi.Strip(app.View().Content) }
-			if !strings.Contains(app.renderFooter(), "Answers") {
-				t.Fatal("no answer list button")
-			}
 			app = pressKey(app, 'F')
 			if app.modal != formListModal {
 				t.Fatal("F did not open the answer list")
 			}
-			for _, want := range []string{"Q1. Retry?", symbols.Join(symbols.Glyph(icons.Check, "✓"), "retry · Manual"), "Q2. Why?", symbols.Join(symbols.Glyph(icons.Warning, "!"), "Reason"), symbols.Join(symbols.Glyph(icons.RadioUnchecked, "○"), "Publish"), "1 of 3 answered"} {
+			for _, want := range []string{
+				"Q1. Retry?",
+				symbols.Join(symbols.Glyph(icons.Check, "✓"), "retry · Manual"),
+				"Q2. Why?",
+				symbols.Join(symbols.Glyph(icons.Warning, "⚠︎"), "Reason"),
+				symbols.Join(symbols.Glyph(icons.RadioUnchecked, "○"), "Publish"),
+				"1 of 3 answered",
+			} {
 				if !strings.Contains(view(), want) {
 					t.Fatalf("missing %q in %q", want, view())
 				}
@@ -1016,17 +1020,13 @@ func TestRankUndoAndRedoAreLocalToTheCurrentList(t *testing.T) {
 	assertRankAnswer(t, d, "first", []string{"b", "c", "a"}, map[string]string{"a": "c"})
 	move(3, 'z')
 	assertRankAnswer(t, d, "first", []string{"b", "c", "a"}, nil)
-	_, screen := app.renderReviewScreen()
-	if !screen.hasUndoButton {
-		t.Fatal("missing undo button for the remaining drag")
-	}
-	app = clickMouse(app, screen.undoButton.left, screen.undoButton.top)
+	app = ctrlKey(app, '/')
 	saved, err := app.session.LoadForms()
 	if err != nil {
 		t.Fatal(err)
 	}
 	answer := saved.Document(d.Path()).Answers["first"]
-	if answer.Value != nil || answer.Human || app.historyButton(false) != "" {
+	if answer.Value != nil || answer.Human {
 		t.Fatalf("one undo should restore the ranking before the entire drag, got %+v", answer)
 	}
 	// Redo the entire drag with one key. A new move discards just this
@@ -1037,11 +1037,7 @@ func TestRankUndoAndRedoAreLocalToTheCurrentList(t *testing.T) {
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: '_', Mod: tea.ModAlt})
 	assertRankAnswer(t, d, "first", []string{"b", "a", "c"}, nil)
 	app.tab().cursorLine = 6
-	_, screen = app.renderReviewScreen()
-	if !screen.hasRedoButton {
-		t.Fatal("a new move in another list discarded redo")
-	}
-	app = clickMouse(app, screen.redoButton.left, screen.redoButton.top)
+	app = pressAltKey(app, '_')
 	assertRankAnswer(t, d, "second", []string{"two", "one"}, nil)
 }
 

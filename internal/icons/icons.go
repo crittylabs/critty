@@ -117,6 +117,9 @@ const (
 	EndOfFile
 	Story
 	QuoteBacklink
+	ToggleOff
+	ToggleOn
+	Unavailable
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -157,6 +160,9 @@ var glyphs = [...]string{
 	EndOfFile:     "\uf05e",
 	Story:         "\uf405",
 	QuoteBacklink: "\uf101",
+	ToggleOff:     "\uf204",
+	ToggleOn:      "\uf205",
+	Unavailable:   "\ueabd",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.

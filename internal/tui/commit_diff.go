@@ -101,7 +101,7 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 		if msg.request.draft != nil {
 			return m.keepUnmatchedDraft(msg.err.Error())
 		}
-		return m.flashNotice(headerLabel(msg.err.Error()))
+		return m.flashWarning(headerLabel(msg.err.Error()))
 	}
 	parent := m.comparison.review
 	if parent == nil {

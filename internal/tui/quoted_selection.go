@@ -83,5 +83,5 @@ func (m *AppModel) lineCommentRange() (start, end int, side string) {
 }
 
 func (m AppModel) quoteCommentButton() string {
-	return m.renderModalButton(m.icons.Label(icons.Comment, "Comment"), "RET", false)
+	return renderFooterAction(m.icons.Label(icons.Comment, "Comment"))
 }

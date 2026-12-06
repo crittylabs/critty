@@ -17,9 +17,5 @@ func (m *AppModel) toggleLineNumbers() {
 }
 
 func (m AppModel) lineNumbersButton() string {
-	state := "on"
-	if m.hideLineNumbers {
-		state = "off"
-	}
-	return modalBtnFocusedLabel.Render("Lines: "+state) + modalBtnFocusedKey.Render("#")
+	return m.renderFooterStatus(m.footerToggle(!m.hideLineNumbers), "Lines")
 }

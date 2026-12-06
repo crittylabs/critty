@@ -83,7 +83,7 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	x, y := left+paneHorizontalPadding+point.X, top+point.Y
 	app = pressMouse(app, x, y)
 	app, cmd := updateApp(app, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
-	if !strings.Contains(app.View().Content, "Story reference is outside the current review.") ||
+	if !strings.Contains(footerEchoText(app), "Story reference is outside the current review.") ||
 		!slices.Contains(rawMessages(cmd), "\a") || app.tab().cursorLine != 2 {
 		t.Fatalf("out-of-range Story link: line=%d error=%q", app.tab().cursorLine, app.locationError)
 	}

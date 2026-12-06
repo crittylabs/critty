@@ -37,13 +37,6 @@ func renderBarButton(label, hint string) string {
 	return renderButton(label, hint, modalBtnFocusedLabel.Bold(true), modalBtnFocusedKey)
 }
 
-// renderAccessKeyBarButton highlights the first letter with the bar key style.
-func renderAccessKeyBarButton(label string) string {
-	_, size := utf8.DecodeRuneInString(label)
-	style := modalBtnFocusedLabel.Padding(0)
-	return style.Render(" ") + modalBtnFocusedKey.Render(label[:size]) + style.Render(label[size:]+" ")
-}
-
 // renderAccessKey underlines the first character of label to show that it
 // is the key that triggers the control.
 func renderAccessKey(label string, style lipgloss.Style) string {

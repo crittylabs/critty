@@ -313,6 +313,31 @@ func TestImageCapabilityRequiresVirtualPlacement(t *testing.T) {
 	}
 }
 
+func TestImageProbeSpinnerFollowsCurrentCheck(t *testing.T) {
+	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+		app := AppModel{icons: symbols, images: imageDisplay{checking: true, probeID: 1}}
+		first := app.imagesButton()
+		model, cmd := app.updateImageCapability(imageProbeFrameMsg{1})
+		app = model.(AppModel)
+		second := app.imagesButton()
+		if first == second || lipgloss.Width(first) != lipgloss.Width(second) || cmd == nil {
+			t.Fatal("spinner did not advance within the same width")
+		}
+		app.images.probeID = 2
+		model, cmd = app.updateImageCapability(imageProbeFrameMsg{1})
+		app = model.(AppModel)
+		if app.imagesButton() != second || cmd != nil {
+			t.Fatal("stale frame advanced the spinner")
+		}
+		app.images.checking = false
+		model, cmd = app.updateImageCapability(imageProbeFrameMsg{2})
+		app = model.(AppModel)
+		if app.imagesButton() == second || lipgloss.Width(app.imagesButton()) != lipgloss.Width(first) || cmd != nil {
+			t.Fatal("spinner did not stop within the same width")
+		}
+	}
+}
+
 func TestImageProbeRetriesAndIgnoresStaleResponses(t *testing.T) {
 	t.Parallel()
 	app := AppModel{images: newImageDisplay()}
@@ -376,7 +401,7 @@ func TestImageProbeRetriesAfterSkippedQuery(t *testing.T) {
 			t.Fatalf("attempt %d: no retry after the skipped query", attempt)
 		}
 	}
-	if app.images.checking || !strings.Contains(app.imagesButton(), "N/A") {
+	if app.images.checking || !strings.Contains(app.imagesButton(), app.icons.Glyph(icons.Unavailable, "⚠︎")) {
 		t.Fatal("repeatedly skipped queries did not finish")
 	}
 	app, _ = updateApp(app, imageProbeSkippedMsg{id: app.images.probeID, retryOnFocus: true})
@@ -441,7 +466,7 @@ func TestImageProbeExhaustionAndManualRecheck(t *testing.T) {
 				app, _ = updateApp(app, imageProbeMsg{id})
 				app, _ = updateApp(app, imageProbeTimeoutMsg{id})
 			}
-			if app.images.checking || !strings.Contains(app.imagesButton(), "N/A") {
+			if app.images.checking || !strings.Contains(app.imagesButton(), app.icons.Glyph(icons.Unavailable, "⚠︎")) {
 				t.Fatal("unanswered probes did not finish")
 			}
 			oldID := app.images.probeID

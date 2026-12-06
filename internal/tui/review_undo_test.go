@@ -126,20 +126,12 @@ func TestUndoDeleteOnRankingRow(t *testing.T) {
 	if app.tab().cursorLine != 2 || len(app.tab().state.Comments) != 0 {
 		t.Fatalf("delete: line %d, comments %v", app.tab().cursorLine, app.tab().state.Comments)
 	}
-	_, screen := app.renderReviewScreen()
-	if !screen.hasUndoButton {
-		t.Fatal("missing Undo delete button")
-	}
-	app = clickMouse(app, screen.undoButton.left, screen.undoButton.top)
+	app = pressAltKey(app, 'z')
 	if app.selectedCommentID() != "note" {
 		t.Fatal("undo did not restore and focus the deleted comment")
 	}
 	assertRankAnswer(t, d, "order", []string{"b", "a"}, nil)
-	_, screen = app.renderReviewScreen()
-	if !screen.hasRedoButton {
-		t.Fatal("missing Redo delete button")
-	}
-	app = clickMouse(app, screen.redoButton.left, screen.redoButton.top)
+	app = pressAltKey(app, 'Z')
 	saved, err := review.OpenSessionAt(app.session.Key, app.session.Dir)
 	if err != nil {
 		t.Fatal(err)
