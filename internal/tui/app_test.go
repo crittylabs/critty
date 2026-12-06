@@ -461,7 +461,7 @@ func TestHelpModalScrollsToBottom(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
 	app = pressAltKey(app, '?')
 	app = pressKey(app, tea.KeyEnd)
-	if app.helpOffset == 0 || !strings.Contains(ansi.Strip(app.View().Content), "pending/completed item") {
+	if app.helpOffset == 0 || !strings.Contains(ansi.Strip(app.View().Content), "under the pointer") {
 		t.Fatalf("end did not show the bottom of keyboard help (offset %d):\n%s", app.helpOffset, ansi.Strip(app.View().Content))
 	}
 	if !strings.Contains(ansi.Strip(app.View().Content), "C-: ctrl+, M-: meta/alt+, S-: shift+") {
@@ -512,7 +512,7 @@ func TestHelpModalScrollsToBottom(t *testing.T) {
 		t.Fatal("resizing did not fit the help content to the larger terminal")
 	}
 	app = pressKey(app, tea.KeyHome)
-	if !strings.Contains(ansi.Strip(app.View().Content), "General") {
+	if !strings.Contains(ansi.Strip(app.View().Content), "Basics") {
 		t.Fatal("the top of help is unreachable after resizing")
 	}
 	for _, dark := range []bool{true, false} {

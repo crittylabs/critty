@@ -70,7 +70,7 @@ func (g helpGroup) render(layout *helpLayout, prior string, index bool) string {
 	for _, item := range g.items {
 		keyWidth = max(keyWidth, lipgloss.Width(keyHintNames.Replace(item.keys))+1)
 	}
-	keyStyle := helpKeyStyle.Width(min(keyWidth, width-5))
+	keyColumn := lipgloss.NewStyle().Width(min(keyWidth, width-5))
 	style := lipgloss.NewStyle().Width(width)
 	// In the joined row, the preceding columns include their padding. Use
 	// byte widths here so wide keys in another column do not shift matches.
@@ -103,9 +103,35 @@ func (g helpGroup) render(layout *helpLayout, prior string, index bool) string {
 	add(g.title, helpHeadingStyle.Render(g.title))
 	for _, item := range g.items {
 		keys := keyHintNames.Replace(item.keys)
-		add(keys+" "+item.desc, keyStyle.Render(keys)+helpDescriptionStyle.Render(item.desc))
+		add(keys+" "+item.desc, keyColumn.Render(renderHelpKeys(keys))+helpDescriptionStyle.Render(item.desc))
 	}
 	return strings.Join(rows, "\n")
+}
+
+func renderHelpKeys(keys string) string {
+	hints, context, _ := strings.Cut(keys, " (")
+	var styled strings.Builder
+	start := 0
+	for i, r := range hints {
+		switch r {
+		case '/':
+			// A leading slash and a slash following a modifier belong to the key.
+			if i == 0 || hints[i-1] == '-' || hints[i-1] == '+' || i == start && strings.HasPrefix(hints[i:], "//") {
+				continue
+			}
+		case ' ', '·', ',':
+		default:
+			continue
+		}
+		styled.WriteString(footerKeyStyle.Render(hints[start:i]))
+		styled.WriteRune(r)
+		start = i + utf8.RuneLen(r)
+	}
+	styled.WriteString(footerKeyStyle.Render(hints[start:]))
+	if context != "" {
+		styled.WriteString(" (" + context)
+	}
+	return styled.String()
 }
 
 // Wrapping can drop a space, and aligning key names can insert padding.

@@ -5529,19 +5529,181 @@ var (
 )
 
 func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
-	var storyHelp, filesHelp, commitHelp helpGroup
+	basics := helpGroup{"Basics", []helpItem{
+		{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up/down"},
+		{keys: "←/→ · h/l · C-b/C-f", desc: "move by character in caret mode or scroll table/formula horizontally"},
+		{keys: "S-↑/S-↓ · C-u/C-d", desc: "move by half a page"},
+		{keys: "PgUp/PgDn · M-v/C-v", desc: "move by a page in the file or Help"},
+		{keys: "Home/End · g/G · </> · M-</M->", desc: "go to top/bottom"},
+		{keys: "C-a/C-e · ^/$", desc: "go to left/right edge"},
+	}, innerWidth}
+	if !m.readOnly {
+		basics.items = append(basics.items, helpItem{keys: "C-//M-_ · M-z/M-Z · C-z/C-y", desc: "Undo / Redo"})
+	}
+	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help"})
+
+	jumps := helpGroup{"Search and jumps", []helpItem{
+		{keys: "//? · C-s/C-r", desc: "search forward/backward in the file or Help"},
+		{keys: "M-g", desc: "go to a line"},
+	}, innerWidth}
+	if !m.singleFileView() || len(m.outline.rows) > 0 {
+		jumps.items = append(jumps.items, helpItem{keys: "M-G", desc: "focus the outline"})
+	}
+	jumps.items = append(jumps.items,
+		helpItem{keys: "o/M-o · click", desc: "follow or choose a link or image"},
+		helpItem{keys: "M-b/M-f", desc: "move by word in caret mode"},
+		helpItem{keys: "M-B/M-F · M-←/M-→", desc: "go back/forward in navigation history (also M-b/M-f outside caret mode)"},
+	)
+	if m.multiFile {
+		jumps.items = append(jumps.items, helpItem{keys: "M-p", desc: "open the file picker"})
+	}
+
+	navigation := helpGroup{"Navigation", nil, innerWidth}
+	if !m.readOnly {
+		navigation.items = append(navigation.items,
+			helpItem{keys: "n/N", desc: "⇵ all hunks & items"},
+			helpItem{keys: "[/]", desc: "⇅ all items (threads and form items)"},
+			helpItem{keys: "{/}", desc: "⇅ pending items (unresolved threads and required forms)"},
+		)
+	}
+	if m.multiFile {
+		navigation.items = append(navigation.items,
+			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: switchFileHint.desc},
+			helpItem{keys: "1-9", desc: "switch file by number"},
+		)
+	}
+	if !m.singleFileView() {
+		navigation.items = append(navigation.items, sidebarFocusHint, sidebarViewHint)
+	} else if len(m.outline.rows) > 0 {
+		navigation.items = append(navigation.items, outlineFocusHint)
+	}
 	if len(m.comparison.commits) > 0 {
-		commitHelp = helpGroup{"Commits", []helpItem{
-			{keys: "C", desc: "open commit list"},
+		navigation.items = append(navigation.items,
+			helpItem{keys: "c", desc: "focus the commit log"},
+			helpItem{keys: "C", desc: "open the commit picker"},
+		)
+	}
+	if !m.singleFileView() || len(m.outline.rows) > 0 {
+		navigation.items = append(navigation.items, helpItem{
+			keys: "↑/↓ · ←/→ · RET (outline)", desc: "jump to entry · parent/child · return to source",
+		})
+	}
+	if !m.singleFileView() {
+		navigation.items = append(navigation.items, helpItem{
+			keys: "C-↑/↓ · C-S-↑/↓ (Files)", desc: "focus tree/outline · grow/shrink outline; drag the divider to resize",
+		})
+	}
+
+	reviewForms := helpGroup{"Review and forms", []helpItem{
+		{keys: "RET · click line number or +", desc: "comment on a line or selection, or unfold/open a thread"},
+		{keys: "f", desc: "comment on the whole file"},
+		{keys: "v/C-SPC/C-@ · drag gutter", desc: "select lines; move to extend, ESC to cancel"},
+		{keys: "drag text · M-h", desc: "select text or a paragraph/block"},
+		{keys: "r/space · R", desc: "resolve/unresolve · resolve and go to next"},
+		{keys: "d", desc: "delete a comment"},
+		{keys: "space (forms)", desc: "answer a form control; on selected lines, toggle the controls in range"},
+		{keys: "drag rank · M-↑/M-↓", desc: "move a ranked branch"},
+		{keys: "drag sideways · M-←/→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
+		{keys: "F", desc: "open the answer list"},
+		{keys: "←/→ · h/l (thread)", desc: "fold/unfold the focused thread"},
+		{keys: "C-PgUp/C-PgDn", desc: "scroll the focused thread or editor reference"},
+		{keys: "q/C-c", desc: "open the review submission dialog"},
+		{keys: "]/} · [/{ (submit dialog)", desc: "jump to the first/last item; braces skip completed items"},
+		{keys: "tab · RET (dialog counts)", desc: "focus a count · jump to its first item"},
+		{keys: "r (form submission confirmation)", desc: "return to the first pending or unreviewed form"},
+	}, innerWidth}
+
+	editing := helpGroup{"Editing", []helpItem{
+		{keys: "C-s", desc: "save the edit"},
+		{keys: "C-o · M-E", desc: "edit a comment in the external editor"},
+		{keys: "M-s", desc: "insert a suggestion when available"},
+		{keys: "tab/shift+tab · RET/ESC", desc: "move focus · activate a button or close the editor"},
+		{keys: "C-SPC/C-@ · drag/S-arrows (editors)", desc: "toggle mark or select directly; M-w copies"},
+		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
+		{keys: "@", desc: "copy a source reference or comment ID"},
+		{keys: "C-v/M-v (inputs)", desc: "paste from the clipboard; comment editors also accept images"},
+		{keys: "C-k/C-u/C-w · M-d", desc: "kill text"},
+		{keys: "C-y/M-y", desc: "yank or cycle through the kill ring"},
+		{keys: "@path · tab · ↑/↓ · RET", desc: "complete paths · choose a result · accept or save a path answer"},
+	}, innerWidth}
+	if m.readOnly {
+		editing.items = []helpItem{
+			{keys: "v/C-SPC/C-@ · M-h · ESC", desc: "select lines or text · select a paragraph/block · cancel"},
+			{keys: "M-w/Y", desc: "copy selected text or lines"},
+			{keys: "@", desc: "copy a file/line reference"},
+		}
+	}
+
+	search := helpGroup{"Incremental Search", []helpItem{
+		{keys: "C-s/C-r", desc: "find the next/previous match; repeat to wrap"},
+		{keys: "RET · ESC/C-g/C-c", desc: "keep the match or return to where the search started"},
+		{keys: "backspace/C-h · C-y", desc: "undo the last input piece · paste from the kill ring"},
+		{keys: "C-d/C-w", desc: "add the following character/word"},
+		{keys: "M-s i/c/w/r/m", desc: "toggle case folding, whole words, regexp, or multi-file search"},
+		{keys: "M-p/M-n", desc: "recall an older/newer query"},
+		{keys: "M-e", desc: "edit the query; RET/C-s/C-r resume, ESC restores the previous query"},
+		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste into the query or read the clipboard while editing"},
+	}, innerWidth}
+
+	view := helpGroup{"View", []helpItem{
+		{keys: "S · ←/→", desc: "toggle split diff · switch sides"},
+		{keys: "w · click Diff", desc: "toggle whitespace filtering"},
+		{keys: keys.Images.Help().Key, desc: "toggle image, math, and Mermaid previews (M-i also works in editors)"},
+		{keys: "SPC/BS · M-o · RET/ESC (image)", desc: "zoom · next image · open or close"},
+		{keys: keys.Watch.Help().Key, desc: "toggle file watching (default off)"},
+		{keys: keys.Reload.Help().Key, desc: "reload sources"},
+		{keys: "M-e", desc: "open the source in the external editor"},
+		{keys: "M-u", desc: "toggle Markdown source"},
+		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
+		{keys: "#", desc: "toggle line numbers"},
+	}, innerWidth}
+	if m.singleFileView() {
+		if len(m.outline.rows) > 0 {
+			view.items = append(view.items, helpItem{keys: "V", desc: "hide/show outline"})
+		}
+	} else {
+		view.items = append(view.items,
+			helpItem{keys: "V", desc: "toggle reading view and reduce comments to markers"},
+			helpItem{keys: "O", desc: "open all comments or return to default folding"},
+		)
+	}
+	if m.readOnly {
+		view.items = append(view.items,
+			helpItem{keys: "@path#L30:20-21", desc: "highlight columns 20 through 21 in line 30 until you leave it"},
+			helpItem{keys: "q/C-c", desc: "close the viewer"},
+		)
+	} else {
+		view.items = append(view.items, helpItem{keys: "D · a/r/c", desc: "choose the full, round, or commit diff"})
+	}
+	view.items = append(view.items, helpItem{keys: "horizontal wheel · ◀/▶", desc: "scroll the table/formula or Files row under the pointer"})
+
+	groups := [][]helpGroup{{basics}, {jumps}}
+	if len(navigation.items) > 0 {
+		groups = append(groups, []helpGroup{navigation})
+	}
+	if innerWidth >= 144 {
+		columns := make([]helpGroup, 0, len(groups))
+		columnWidth := (innerWidth - 2*(len(groups)-1)) / len(groups)
+		for _, group := range groups {
+			group[0].width = columnWidth
+			columns = append(columns, group[0])
+		}
+		groups = [][]helpGroup{columns}
+	}
+	if !m.readOnly {
+		groups = append(groups, []helpGroup{reviewForms})
+	}
+	groups = append(groups, []helpGroup{editing}, []helpGroup{search}, []helpGroup{view})
+	if len(m.comparison.commits) > 0 {
+		groups = append(groups, []helpGroup{{"Commits", []helpItem{
 			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
-			{keys: "c · esc", desc: "focus/leave commit log · clear selection or leave commit log"},
 			{keys: tabCycleKeys + " · M-→/←", desc: switchCommitHint.desc + " in focused commit log"},
 			jumpCommitMessageHint,
 			{keys: "M-↑/↓", desc: "scroll commit log"},
 			{keys: "v · drag gutter", desc: "select lines in the commit log"},
 			{keys: "o/M-o · click", desc: "open a file from commit statistics"},
 			{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
-		}, innerWidth}
+		}, innerWidth}})
 	}
 	if m.story.document != nil {
 		items := []helpItem{
@@ -5553,160 +5715,16 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		if !m.readOnly {
 			items = append(items, helpItem{keys: "c / click + · f", desc: "comment on a Story line / the whole walkthrough"})
 		}
-		storyHelp = helpGroup{"Story", items, innerWidth}
+		groups = append(groups, []helpGroup{{"Story", items, innerWidth}})
 	}
-	if m.readOnly {
-		items := []helpItem{
-			{keys: "q/C-c", desc: "close without saving"},
-			{keys: "@path#L30:20-21", desc: "highlight columns 20 through 21 until you leave the line"},
-			{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
-			{keys: "PgUp/PgDn · M-v/C-v", desc: "page up/down in the file or Help (2-row overlap)"},
-			{keys: "Home/End,g/G,</> · M-</M->", desc: "file top/bottom"},
-			{keys: "C-a/^ · C-e/$", desc: "table/formula left/right edge"},
-			{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll a table or block formula horizontally when it exceeds the pane width"},
-			switchFileHint,
-			{keys: "1-9", desc: "switch file by number"},
-			{keys: "o/M-o · click", desc: "follow a link or open an image; local files stay in the viewer"},
-			{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f also work outside caret browsing"},
-			{keys: "/ ? · C-s/C-r", desc: "search forward / backward in the file or Help"},
-			{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; arrows or h/j/k/l move the cursor, M-b/f move by word"},
-			{keys: "v/C-SPC/C-@ · M-h · esc", desc: "select characters or lines / select paragraph or block / cancel"},
-			{keys: "M-w/Y", desc: "copy selected text, current line, or selected lines"},
-			{keys: "@", desc: "copy file/line reference"},
-			{keys: "#", desc: "toggle line numbers (all files)"},
-			{keys: "M-u", desc: "toggle Markdown source"},
-			{keys: "w · S · I/M-i", desc: "whitespace / split / image, math, and Mermaid previews"},
-			{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
-			{keys: "F5/M-r · W/S-F5/M-R", desc: "reload sources / toggle watch (default off)"},
-			{keys: "M-g · M-p", desc: "go to line / open file"},
-			{keys: "C-v/M-v (inputs)", desc: "paste clipboard text, including while editing a search query with M-e"},
-			{keys: "M-? · esc", desc: "help / close help"},
-		}
-		if m.singleFileView() {
-			if len(m.outline.rows) > 0 {
-				items = append(items, outlineFocusHint, helpItem{keys: "M-G", desc: "focus outline"},
-					helpItem{keys: "V", desc: "hide/show outline"},
-					helpItem{keys: "enter/esc", desc: "outline: return to source"})
-			}
-		} else {
-			items = append(items, helpItem{keys: "V · O", desc: "reading view / open all comments"},
-				sidebarFocusHint, sidebarViewHint,
-				helpItem{keys: "M-G", desc: "focus outline"},
-				helpItem{keys: "horizontal wheel", desc: "Files: scroll the row under the pointer"},
-				helpItem{keys: "C-↑/↓ · C-S-↑/↓", desc: "Files: ⇅ focus tree/outline · grow/shrink outline"},
-				helpItem{keys: "enter/esc", desc: "outline: return to source"})
-		}
-		return [][]helpGroup{{{"View (read-only)", items, innerWidth}}, {commitHelp}, {storyHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
-	}
-	columnWidth := (innerWidth - 4) / 3
-	general := helpGroup{"General", []helpItem{
-		{keys: "enter", desc: "comment/open"},
-		{keys: "f", desc: "file comment"},
-		{keys: "F", desc: "answer list"},
-		{keys: "M-↑/↓", desc: "move ranked branch"},
-		{keys: keys.Undo.Help().Key, desc: "undo move, deletion, or resolve"},
-		{keys: keys.Redo.Help().Key, desc: "redo move, deletion, or resolve"},
-		{keys: "M-←/→ · M-b/M-f (rank)", desc: "outdent/indent"},
-		{keys: "v/C-SPC/C-@ · space", desc: "select lines · form controls"},
-		{keys: "s/t", desc: sidebarFocusHint.desc + " · " + sidebarViewHint.desc},
-		{keys: "r/space · R · C-y", desc: "resolve/unresolve · resolve + next · redo"},
-		{keys: "V · O", desc: "reading view / open all"},
-		{keys: "#", desc: "toggle line numbers"},
-		{keys: "M-u", desc: "toggle Markdown source"},
-		{keys: "w · I/M-i", desc: "whitespace · previews"},
-		{keys: "F5/M-r", desc: "reload sources"},
-		{keys: "W/S-F5/M-R", desc: "watch (default off)"},
-		{keys: "o/M-o", desc: "open or choose a link or image"},
-		{keys: "SPC/BS·M-o·RET·esc", desc: "zoom·next·open·close"},
-		{keys: "d", desc: "delete comment"},
-		{keys: "q/C-c", desc: "submit review"},
-	}, columnWidth}
-
-	navigation := helpGroup{"Navigation", []helpItem{
-		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing; M-b/f move by word"},
-		{keys: "v/C-SPC (caret)", desc: "start/finish text selection"},
-		{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f in line mode"},
-		{keys: "↑/↓,k/j · C-p/C-n", desc: "next/previous line"},
-		{keys: "←/→,h/l · C-b/C-f", desc: "scroll table/formula"},
-		{keys: "C-a/^ · C-e/$", desc: "table/formula left/right edge"},
-		{keys: "PgUp/PgDn · M-v/C-v", desc: "⇅ page in file or Help (2-row overlap)"},
-		{keys: "shift+↑/↓,C-u/d", desc: "⇅ half page (cursor follows)"},
-		{keys: "Home/End,g/G,</> · M-</M->", desc: "top/bottom"},
-		{keys: "{/}", desc: "⇅ pending items"},
-		{keys: "●", desc: "unanswered form or unresolved thread"},
-		{keys: "[/]", desc: "⇅ all items"},
-		{keys: "n/N", desc: "⇵ all hunks & items"},
-		switchFileHint,
-		{keys: "alt+{/alt+}", desc: "⇅ file"},
-		{keys: "1-9", desc: "file"},
-	}, columnWidth}
-	codeReview := helpGroup{"Code review / search", []helpItem{
-		{keys: "/ ? · C-s/C-r", desc: "search text or Help"},
-		{keys: "M-e/g", desc: "editor/line"},
-		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
-		{keys: "@", desc: "copy file/line reference or comment ID"},
-		{keys: "M-p", desc: "open file"},
-		{keys: "S · ←/→", desc: "split diff · diff side"},
-		{keys: "D · a/r/c", desc: "open diff menu · select all/round/commit"},
-		{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
-		{keys: "↑/↓", desc: "⇅ choose file"},
-		{keys: "enter/esc", desc: "open/cancel"},
-	}, columnWidth}
-
-	if m.session != nil && m.sidebarView == filesView {
-		filesHelp = helpGroup{"Files", []helpItem{
+	if !m.readOnly && m.session != nil && m.sidebarView == filesView {
+		groups = append(groups, []helpGroup{{"Files", []helpItem{
 			{keys: "space / click ☐ or ☑", desc: "toggle Viewed in Files without switching files"},
 			{keys: "↓ at end · enter", desc: "focus / toggle Viewed and advance when checked"},
 			{keys: "n/N · [/] · {/}", desc: "review navigation with Files focused"},
-		}, innerWidth}
+		}, innerWidth}})
 	}
-	contexts := helpGroup{"Selection and dialogs", []helpItem{
-		{keys: "enter (comment)", desc: "unfold a folded thread; otherwise open its comment window"},
-		{keys: "←/→,h/l (comment)", desc: "fold/unfold first; otherwise scroll the table or switch diff sides with arrow keys"},
-		{keys: "drag text · RET · M-w/Y · esc", desc: "select text · comment on quote · copy · cancel"},
-		{keys: "M-h · click Copy (Markdown)", desc: "select paragraph or block · copy fence contents"},
-		{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll the cursor's table or block formula with keys, or the block under the pointer with the wheel or edge buttons"},
-		{keys: "V", desc: "toggle reading view: hide sidebar and reduce all comments to bubble markers; leaving restores the previous expansion setting"},
-		{keys: "O", desc: "reset individual folds and toggle all comments open / default (resolved folded); in View, leave View and open all comments"},
-		{keys: "C-↑/↓ · C-S-↑/↓", desc: "Files: ⇅ focus tree/outline · grow/shrink outline (up to two thirds); drag the Outline divider to resize"},
-		{keys: "horizontal wheel", desc: "Files: scroll the row under the pointer"},
-		{keys: "M-G", desc: "focus the current file's outline, opening the Files sidebar"},
-		{keys: "↑/↓,k/j · ←/→,h/l · enter/esc", desc: "outline: ⇅ jump to entry · parent/child · return to source; Markdown headings and source declarations follow the source cursor"},
-		{keys: "drag line-number gutter", desc: "select lines"},
-		{keys: "click add-comment button", desc: "comment on a line or the selected range"},
-		{keys: "click current or selected line number", desc: "comment on the current line or selected range"},
-		{keys: "↑/↓,k/j,C-p/n (selection)", desc: "extend line selection; RET comments, v/C-SPC/C-@ toggles, ESC cancels"},
-		{keys: "space (selected lines)", desc: "check form boxes and the first option per group in the range; press again to clear them"},
-		{keys: "C-PgUp/PgDn", desc: "scroll the focused thread"},
-		{keys: "C-s/o · M-s · tab/S-tab · enter/esc", desc: "save/editor (also M-E) · suggest · focus · activate/close"},
-		{keys: "M-i (editors)", desc: "show/hide image, math, and Mermaid previews without changing source"},
-		{keys: "C-v/M-v (editors and inputs)", desc: "paste from the system clipboard; comment editors also accept images"},
-		{keys: "C-SPC/C-@ · drag/S-arrows (editors)", desc: "toggle mark and move to select, or select directly; M-w copies, esc clears"},
-		{keys: "C-/,C-_,C-z,M-z · M-_,M-Z (editors)", desc: "undo · redo"},
-		{keys: "C-k/u/w,M-d · C-y/M-y · @path,tab", desc: "kill · yank · complete"},
-		{keys: "tab · ↑/↓ · enter (path answers)", desc: "complete · ⇅ choose · accept/save; no @ needed"},
-		{keys: "a/r/c · tab/S-tab · enter · esc · q", desc: "select approve/reject/comment · focus · submit · back · abort (outside input)"},
-		{keys: "←/→ (verdict) · S-tab/↑ · C-s (input)", desc: "select verdict · edit overall comment · save and return to verdict"},
-		{keys: "]/} · [/{ (outside input)", desc: "first thread/form item · last one; braces skip resolved; close without one"},
-		{keys: "space (form checkbox)", desc: "unchecked: check and edit input; checked: uncheck, keep input draft"},
-		{keys: "r/esc (forms)", desc: "review/cancel"},
-		{keys: "tab · enter (dialog counters)", desc: "focus count · jump to first pending/completed item"},
-	}, innerWidth}
-	if m.forms != nil && m.forms.HasForms() {
-		contexts.items = append(contexts.items, helpItem{keys: "rank drag", desc: "drag sideways to outdent or indent under the previous sibling; drag to another row to move"})
-	}
-
-	search := helpGroup{"Incremental search", []helpItem{
-		{keys: "C-s / C-r", desc: "⇵ match; repeat to wrap"},
-		{keys: "enter / esc,C-g/c", desc: "keep match / cancel and return"},
-		{keys: "backspace / C-y", desc: "undo input piece / paste kill ring"},
-		{keys: "C-d / C-w", desc: "add following character / word"},
-		{keys: "M-s i/c/w/r/m", desc: "toggle case / word / regexp / multi-file"},
-		{keys: "M-p / M-n", desc: "older / newer query from project search history"},
-		{keys: "M-e", desc: "edit the query (line editing, kill ring); enter/C-s/C-r resume, esc keeps the previous query; drag to select, M-w copies"},
-		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste text into the query; C-v/M-v read the clipboard while editing"},
-	}, innerWidth}
-	return [][]helpGroup{{general, navigation, codeReview}, {commitHelp}, {search}, {contexts}, {storyHelp}, {filesHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
+	return append(groups, []helpGroup{hostHelpGroup(reviewHost(), innerWidth)})
 }
 
 func hostHelpGroup(host string, width int) helpGroup {

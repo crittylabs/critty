@@ -774,11 +774,11 @@ def transient_views() -> None:
             tmux("send-keys", "-t", pane, "C-v")
             wait_until(
                 lambda: re.search(r"^.{0,2}│.*  ▌", screen(), re.MULTILINE)
-                and "General" not in screen(),
+                and "Basics" not in screen(),
                 "page down in Help with a thumb on the right border",
             )
             tmux("send-keys", "-t", pane, "M-<")
-            wait_until(lambda: "General" in screen(), "jump to the top of Help")
+            wait_until(lambda: "Basics" in screen(), "jump to the top of Help")
             tmux("send-keys", "-t", pane, "/")
             tmux("send-keys", "-l", "-t", pane, "scroll table/formula")
             wait_until(

@@ -63,12 +63,31 @@ func TestHelpISearch(t *testing.T) {
 	}
 }
 
-func TestHelpSearchAcrossWrappedColumn(t *testing.T) {
+func TestHelpKeycapsSeparateSlashKeysFromSeparators(t *testing.T) {
+	group := helpGroup{title: "Keys", items: []helpItem{{keys: "C-//M-_ · //? (example)", desc: "description"}}, width: 60}
+	row := strings.Split(group.render(&helpLayout{}, "", false), "\n")[1]
+	glyphs, cells := renderedCells(row)
+	const hints = "C-//M-_ · //? (example)"
+	if !strings.HasPrefix(string(glyphs), hints) {
+		t.Fatalf("help row = %q, want prefix %q", glyphs, hints)
+	}
+	for i, r := range "*** ***   * *" {
+		// A slash that is part of a shortcut has the same fill as its key.
+		if got := sameColor(cells[i].Bg, footerKeyStyle.GetBackground()); got != (r == '*') {
+			t.Errorf("cell %d (%q) has background %v", i, glyphs[i], cells[i].Bg)
+		}
+	}
+	if cells[len([]rune(hints))].Bg != nil || cells[len([]rune("C-//M-_ · //? ("))].Bg != nil {
+		t.Fatal("keycap background extended into alignment padding or context")
+	}
+}
+
+func TestHelpSearchAcrossWrappedDescription(t *testing.T) {
 	app := newISearchApp(t, 1)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 22})
 	app = pressAltKey(app, '?')
 	app = ctrlKey(app, 's')
-	const phrase = "scroll table/formula"
+	const phrase = "move by character in caret mode or scroll table/formula horizontally"
 	app, _ = updateApp(app, tea.PasteMsg{Content: phrase})
 	s := &app.isearch
 	if !s.found || s.count != 1 {
@@ -85,7 +104,7 @@ func TestHelpSearchAcrossWrappedColumn(t *testing.T) {
 			rows++
 		}
 	}
-	if rows < 2 || strings.ReplaceAll(highlighted.String(), " ", "") != "scrolltable/formula" {
+	if rows < 2 || strings.ReplaceAll(highlighted.String(), " ", "") != strings.ReplaceAll(phrase, " ", "") {
 		t.Fatalf("highlighted %q on %d rows", highlighted.String(), rows)
 	}
 }
@@ -114,7 +133,7 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 		width, height int
 		scrollable    bool
 	}{
-		{"view/fits", true, 120, 38, false},
+		{"view/fits", true, 120, 55, false},
 		{"view/overflow", true, 40, 12, true},
 		{"review/fits", false, 120, 100, false},
 		{"review/overflow", false, 80, 24, true},

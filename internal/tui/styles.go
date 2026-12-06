@@ -147,10 +147,6 @@ var (
 	isearchPromptStyle  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan)
 	isearchFailingStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Red)
 
-	helpKeyStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.BrightCyan)
-
 	helpDescriptionStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.BrightWhite)
 
@@ -396,7 +392,6 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	mdHeadingStyles = newMarkdownHeadingStyles(ld)
 	mdLinkStyle = mdLinkStyle.Foreground(textColors.brightCyan)
 	helpHeadingStyle = helpHeadingStyle.Foreground(textColors.brightYellow)
-	helpKeyStyle = helpKeyStyle.Foreground(textColors.brightCyan)
 	isearchPromptStyle = isearchPromptStyle.Foreground(textColors.cyan)
 	resolvedBadge = resolvedBadge.Foreground(textColors.green)
 	diffAddedGutter = diffAddedGutter.Foreground(textColors.green)
