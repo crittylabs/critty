@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Footer hints use the same terms as Keyboard Help for file and commit navigation, selection, and sidebar controls.
 - Shell variables and other dollar signs in code blocks stay visible as written.  In `md` and `markdown` fences, formula previews appear below the source line.  Suggestions for Markdown files preview math in the proposed Markdown.
 
 ## 2.6.0

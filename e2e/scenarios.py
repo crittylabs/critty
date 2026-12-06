@@ -372,7 +372,7 @@ def commit_range_comments() -> None:
         # The picker shows the range before its diff replaces the single commit.
         review.wait_screen("Final content", "combined commit diff loaded")
         review.click(r"(?<=^│ )Revise note(?=\s)")
-        review.wait_screen("n/N jump commit", "combined commit log focused")
+        review.wait_screen("n/N jump to commit message", "combined commit log focused")
         review.keys("n")
         review.wait_screen("commit " + sha, "next entry in the saved range")
         review.keys("Home", "/")

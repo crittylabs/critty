@@ -1184,6 +1184,41 @@ func TestFooterHintsFitHeightBudget(t *testing.T) {
 	}
 }
 
+func TestFooterNavigationHintsMatchHelp(t *testing.T) {
+	app := setupAppWithDoc(t, "first\nsecond\n")
+	app.width, app.height, app.multiFile = 180, 40, true
+	app.comparison.commits = []gitpkg.Commit{{}}
+	for _, tc := range []struct {
+		name, want string
+		focus      pane
+		modal      modalType
+		readOnly   bool
+	}{
+		{name: "review", want: "TAB/S-TAB ⇵ file", focus: contentPane},
+		{name: "read-only", want: "TAB/S-TAB ⇵ file", focus: contentPane, readOnly: true},
+		{name: "commit log", want: "TAB/S-TAB ⇵ commit", focus: commitPane},
+		{name: "commit picker", want: "SPC edit range", focus: contentPane, modal: commitPickerModal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app.focused, app.modal, app.readOnly = tc.focus, tc.modal, tc.readOnly
+			if footer := ansi.Strip(app.renderFooterHints()); !strings.Contains(footer, tc.want) || strings.Contains(footer, "⇵ tab") {
+				t.Fatalf("footer = %q, want %q", footer, tc.want)
+			}
+			for _, column := range app.helpGroups(app.width) {
+				for _, group := range column {
+					for _, item := range group.items {
+						key, _, _ := strings.Cut(item.keys, " · ")
+						if strings.HasPrefix(keyHintNames.Replace(key)+" "+item.desc, tc.want) {
+							return
+						}
+					}
+				}
+			}
+			t.Fatalf("Help has no matching entry for %q", tc.want)
+		})
+	}
+}
+
 func TestDimRenderedDimsBackgrounds(t *testing.T) {
 	t.Cleanup(func() { initAdaptiveStyles(true) })
 	for _, dark := range []bool{true, false} {

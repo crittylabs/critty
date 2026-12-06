@@ -5253,7 +5253,7 @@ func (m AppModel) renderFooter() string {
 		return footerStyle.Render(ansi.Truncate("Mark set · move to select · C-SPC/ESC to finish", m.width, "")) + strings.Repeat("\n", strings.Count(hints, "\n"))
 	}
 	if m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "" {
-		footer := ansi.Truncate(m.copyTextButton()+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
+		footer := ansi.Truncate(m.copyTextButton()+footerStyle.Render(" · ESC: cancel text selection"), m.width, "")
 		return footer + strings.Repeat("\n", strings.Count(hints, "\n"))
 	}
 	return hints
@@ -5261,13 +5261,14 @@ func (m AppModel) renderFooter() string {
 
 func (m AppModel) renderFooterHints() string {
 	k := func(key, desc string) string {
-		return footerKeyStyle.Render(keyHintNames.Replace(key)) + " " + footerDescStyle.Render(desc)
+		return (helpItem{key, desc}).footerHint()
 	}
 	if m.modal == commitPickerModal {
-		hints := []string{k("Enter", "one commit"), k("Space", "select range"), k("Esc", "cancel")}
+		view := viewCommitHint
 		if m.editingCommitRange() {
-			hints[0] = k("Enter/C-s", "save range")
+			view = saveCommitRangeHint
 		}
+		hints := []string{view.footerHint(), editCommitRangeHint.footerHint(), k("esc", "cancel")}
 		return ansi.Truncate(strings.Join(hints, " · "), m.width, "…")
 	}
 	if m.reload.err != nil && !m.isearch.active {
@@ -5281,7 +5282,7 @@ func (m AppModel) renderFooterHints() string {
 		if m.caretMode && m.textSelection.marking {
 			buttons += " · " + k("v/C-SPC", "finish selection")
 		}
-		return ansi.Truncate(buttons+footerStyle.Render(" · esc: cancel text selection"), m.width, "")
+		return ansi.Truncate(buttons+footerStyle.Render(" · ESC: cancel text selection"), m.width, "")
 	}
 	if m.isearch.active && m.modal == noModal {
 		controls, _ := m.isearchControls(0)
@@ -5303,7 +5304,10 @@ func (m AppModel) renderFooterHints() string {
 		if m.comparison.selection.hasText() {
 			return m.copyTextButton() + " " + k("esc", "clear selection")
 		}
-		return ansi.Truncate(strings.Join([]string{m.footerHelpButton(), k("n/N", "jump commit"), k("o/M-o", "open file"), k("v", "select"), k("M-w/Y", "copy"), k("/", "search"), k("Tab/S-Tab", "switch diff"), k("esc", "return")}, " · "), m.width, "…")
+		return ansi.Truncate(strings.Join([]string{
+			m.footerHelpButton(), switchCommitHint.footerHint(), jumpCommitMessageHint.footerHint(),
+			k("o/M-o", "open file"), k("v", "select lines"), k("M-w/Y", "copy"), k("/", "search"), k("esc", "leave commit log"),
+		}, " · "), m.width, "…")
 	}
 	if m.caretMode && m.focused == contentPane && m.modal == noModal {
 		action := "start selection"
@@ -5316,13 +5320,13 @@ func (m AppModel) renderFooterHints() string {
 	var items []string
 	if m.readOnly {
 		if t.selecting {
-			items = []string{k("esc", "cancel"), k("v", "toggle select")}
+			items = []string{k("esc", "cancel"), k("v", "toggle line selection")}
 		} else {
-			items = []string{k("o/M-o", "follow link"), k("v", "select lines"), k("q", "close")}
+			items = []string{k("o/M-o", "open link/image"), k("v", "select lines"), k("q", "close")}
 			if !m.singleFileView() {
-				items = append([]string{k("s", "sidebar"), k("t", "files/comments")}, items...)
+				items = append([]string{sidebarFocusHint.footerHint(), sidebarViewHint.footerHint()}, items...)
 			} else if len(m.outline.rows) > 0 {
-				items = append([]string{k("V", "hide/show outline")}, items...)
+				items = append([]string{outlineFocusHint.footerHint(), k("V", "hide/show outline")}, items...)
 			}
 		}
 	} else if t.selecting {
@@ -5336,7 +5340,7 @@ func (m AppModel) renderFooterHints() string {
 		items = []string{
 			k("enter", commentAction),
 			k("esc", "cancel"),
-			k("v", "toggle select"),
+			k("v", "toggle line selection"),
 		}
 		if t.selectAnchor != t.cursorLine && m.selectionSide() == "" && m.forms.Document(t.path) != nil {
 			items = append(items, k("space", "toggle selected form controls"))
@@ -5353,8 +5357,8 @@ func (m AppModel) renderFooterHints() string {
 		items = []string{
 			k("[/]", "⇅ all items"),
 			k("{/}", "⇅ pending items"),
-			k("s", "sidebar"),
-			k("t", "files/comments"),
+			sidebarFocusHint.footerHint(),
+			sidebarViewHint.footerHint(),
 			k("v", "select lines"),
 			k("enter", enterAction),
 			k("f", "file comment"),
@@ -5363,12 +5367,12 @@ func (m AppModel) renderFooterHints() string {
 			items = append(items, k("←/→,h/l", "fold/unfold"))
 		}
 		if len(t.state.Comments) > 0 {
-			items = append(items, k("r/space/R", "resolve/+next"))
+			items = append(items, k("r/space", "resolve/unresolve"), k("R", "resolve + next"))
 		}
 	}
 	if m.multiFile && !t.selecting {
 		items = append([]string{
-			k("tab/S-tab", "⇵ tab"),
+			switchFileHint.footerHint(),
 			k("n/N", "⇵ all hunks & items"),
 		}, items...)
 	}
@@ -5384,7 +5388,7 @@ func (m AppModel) renderFooterHints() string {
 		}
 		items = append([]string{k("space", action)}, items...)
 		if row.item.Rank && !t.markdownSourceView && !row.item.RankFixed {
-			items = append([]string{k("M-←/→", "depth"), k("M-↑/↓", "move")}, items...)
+			items = append([]string{k("M-←/→", "outdent/indent"), k("M-↑/↓", "move ranked branch")}, items...)
 		}
 	}
 	controls := []string{m.footerHelpButton(), m.imagesButton(), m.lineNumbersButton(), m.caretButton()}
@@ -5505,8 +5509,39 @@ type helpItem struct {
 	desc string
 }
 
+func (h helpItem) footerHint() string {
+	return footerKeyStyle.Render(keyHintNames.Replace(h.keys)) + " " + footerDescStyle.Render(h.desc)
+}
+
+const tabCycleKeys = "tab/shift+tab"
+
+var (
+	switchFileHint        = helpItem{tabCycleKeys, "⇵ file"}
+	switchCommitHint      = helpItem{tabCycleKeys, "⇵ commit"}
+	jumpCommitMessageHint = helpItem{"n/N", "jump to commit message"}
+	viewCommitHint        = helpItem{"enter", "view commit"}
+	editCommitRangeHint   = helpItem{"space", "edit range"}
+	saveCommitRangeHint   = helpItem{"enter/C-s", "save range"}
+	sidebarFocusHint      = helpItem{"s", "file/sidebar"}
+	sidebarViewHint       = helpItem{"t", "sidebar view"}
+	outlineFocusHint      = helpItem{"s/t", "focus file/outline"}
+)
+
 func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
-	var storyHelp, filesHelp helpGroup
+	var storyHelp, filesHelp, commitHelp helpGroup
+	if len(m.comparison.commits) > 0 {
+		commitHelp = helpGroup{"Commits", []helpItem{
+			{keys: "C", desc: "open commit list"},
+			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
+			{keys: "c · esc", desc: "focus/leave commit log · clear selection or leave commit log"},
+			{keys: tabCycleKeys + " · M-→/←", desc: switchCommitHint.desc + " in focused commit log"},
+			jumpCommitMessageHint,
+			{keys: "M-↑/↓", desc: "scroll commit log"},
+			{keys: "v · drag gutter", desc: "select lines in the commit log"},
+			{keys: "o/M-o · click", desc: "open a file from commit statistics"},
+			{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
+		}, innerWidth}
+	}
 	if m.story.document != nil {
 		items := []helpItem{
 			{keys: "s/t · click Story", desc: "focus the sidebar / switch views"},
@@ -5528,7 +5563,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			{keys: "Home/End,g/G,</> · M-</M->", desc: "file top/bottom"},
 			{keys: "C-a/^ · C-e/$", desc: "table/formula left/right edge"},
 			{keys: "←/→,h/l,C-b/f · wheel · ◀/▶", desc: "scroll a table or block formula horizontally when it exceeds the pane width"},
-			{keys: "tab/shift+tab · 1-9", desc: "switch file"},
+			switchFileHint,
+			{keys: "1-9", desc: "switch file by number"},
 			{keys: "o/M-o · click", desc: "follow a link or open an image; local files stay in the viewer"},
 			{keys: "M-B/M-F · M-←/M-→", desc: "back/forward (64 visits); M-b/f also work outside caret browsing"},
 			{keys: "/ ? · C-s/C-r", desc: "search forward / backward in the file or Help"},
@@ -5547,40 +5583,36 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 		if m.singleFileView() {
 			if len(m.outline.rows) > 0 {
-				items = append(items, helpItem{keys: "s/t · M-G", desc: "focus file/outline"},
+				items = append(items, outlineFocusHint, helpItem{keys: "M-G", desc: "focus outline"},
 					helpItem{keys: "V", desc: "hide/show outline"},
 					helpItem{keys: "enter/esc", desc: "outline: return to source"})
 			}
 		} else {
 			items = append(items, helpItem{keys: "V · O", desc: "reading view / open all comments"},
-				helpItem{keys: "s/t", desc: "toggle sidebar / view"},
+				sidebarFocusHint, sidebarViewHint,
 				helpItem{keys: "M-G", desc: "focus outline"},
 				helpItem{keys: "horizontal wheel", desc: "Files: scroll the row under the pointer"},
 				helpItem{keys: "C-↑/↓ · C-S-↑/↓", desc: "Files: ⇅ focus tree/outline · grow/shrink outline"},
 				helpItem{keys: "enter/esc", desc: "outline: return to source"})
 		}
-		if len(m.comparison.commits) > 0 {
-			items = append(items, helpItem{keys: "C · Space · C-s", desc: "open commit list / edit range / save"})
-		}
-		return [][]helpGroup{{{"View (read-only)", items, innerWidth}}, {storyHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
+		return [][]helpGroup{{{"View (read-only)", items, innerWidth}}, {commitHelp}, {storyHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
 	}
 	columnWidth := (innerWidth - 4) / 3
 	general := helpGroup{"General", []helpItem{
 		{keys: "enter", desc: "comment/open"},
 		{keys: "f", desc: "file comment"},
 		{keys: "F", desc: "answer list"},
-		{keys: "M-↑/↓", desc: "move ranked branch to the next allowed place"},
+		{keys: "M-↑/↓", desc: "move ranked branch"},
 		{keys: keys.Undo.Help().Key, desc: "undo move, deletion, or resolve"},
 		{keys: keys.Redo.Help().Key, desc: "redo move, deletion, or resolve"},
-		{keys: "M-←/→ · M-b/M-f (rank)", desc: "outdent / indent under previous sibling"},
-		{keys: "rank drag", desc: "drag sideways on the same row for depth; drag to another row to move"},
-		{keys: "v/C-SPC/C-@ · space", desc: "select/form"},
-		{keys: "s/t", desc: "sidebar/view"},
-		{keys: "r/space · R · C-y", desc: "resolve / resolve and go to next / redo"},
+		{keys: "M-←/→ · M-b/M-f (rank)", desc: "outdent/indent"},
+		{keys: "v/C-SPC/C-@ · space", desc: "select lines · form controls"},
+		{keys: "s/t", desc: sidebarFocusHint.desc + " · " + sidebarViewHint.desc},
+		{keys: "r/space · R · C-y", desc: "resolve/unresolve · resolve + next · redo"},
 		{keys: "V · O", desc: "reading view / open all"},
 		{keys: "#", desc: "toggle line numbers"},
 		{keys: "M-u", desc: "toggle Markdown source"},
-		{keys: "w · I/M-i", desc: "WS changes · image/math/Mermaid previews"},
+		{keys: "w · I/M-i", desc: "whitespace · previews"},
 		{keys: "F5/M-r", desc: "reload sources"},
 		{keys: "W/S-F5/M-R", desc: "watch (default off)"},
 		{keys: "o/M-o", desc: "open or choose a link or image"},
@@ -5603,9 +5635,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "●", desc: "unanswered form or unresolved thread"},
 		{keys: "[/]", desc: "⇅ all items"},
 		{keys: "n/N", desc: "⇵ all hunks & items"},
-		{keys: "tab/shift+tab", desc: "⇵ file"},
+		switchFileHint,
 		{keys: "alt+{/alt+}", desc: "⇅ file"},
-		{keys: "1-9", desc: "file tab"},
+		{keys: "1-9", desc: "file"},
 	}, columnWidth}
 	codeReview := helpGroup{"Code review / search", []helpItem{
 		{keys: "/ ? · C-s/C-r", desc: "search text or Help"},
@@ -5615,14 +5647,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "M-p", desc: "open file"},
 		{keys: "S · ←/→", desc: "split diff · diff side"},
 		{keys: "D · a/r/c", desc: "open diff menu · select all/round/commit"},
-		{keys: "C", desc: "open commit list"},
-		{keys: "Space · C-s", desc: "edit range · save selection"},
-		{keys: "M-↑/↓", desc: "scroll commit log"},
-		{keys: "v · drag gutter", desc: "select whole rows in the commit log"},
-		{keys: "o/M-o · click", desc: "open a file from commit statistics"},
-		{keys: "c", desc: "focus/leave commit message"},
-		{keys: "Tab/S-Tab · M-→/←", desc: "next/previous commit in focused message"},
-		{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
 		{keys: "click Diff / layout icon", desc: "ignore whitespace / toggle split"},
 		{keys: "↑/↓", desc: "⇅ choose file"},
 		{keys: "enter/esc", desc: "open/cancel"},
@@ -5630,8 +5654,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 
 	if m.session != nil && m.sidebarView == filesView {
 		filesHelp = helpGroup{"Files", []helpItem{
-			{keys: "Space / click ☐ or ☑", desc: "toggle Viewed in Files without switching tabs"},
-			{keys: "↓ at end · Enter", desc: "focus / toggle Viewed and advance when checked"},
+			{keys: "space / click ☐ or ☑", desc: "toggle Viewed in Files without switching files"},
+			{keys: "↓ at end · enter", desc: "focus / toggle Viewed and advance when checked"},
 			{keys: "n/N · [/] · {/}", desc: "review navigation with Files focused"},
 		}, innerWidth}
 	}
@@ -5650,7 +5674,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "drag line-number gutter", desc: "select lines"},
 		{keys: "click add-comment button", desc: "comment on a line or the selected range"},
 		{keys: "click current or selected line number", desc: "comment on the current line or selected range"},
-		{keys: "↑/↓,k/j,C-p/n (selection)", desc: "extend line selection; enter comments, v/C-SPC/C-@ toggles, esc cancels"},
+		{keys: "↑/↓,k/j,C-p/n (selection)", desc: "extend line selection; RET comments, v/C-SPC/C-@ toggles, ESC cancels"},
 		{keys: "space (selected lines)", desc: "check form boxes and the first option per group in the range; press again to clear them"},
 		{keys: "C-PgUp/PgDn", desc: "scroll the focused thread"},
 		{keys: "C-s/o · M-s · tab/S-tab · enter/esc", desc: "save/editor (also M-E) · suggest · focus · activate/close"},
@@ -5667,6 +5691,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "r/esc (forms)", desc: "review/cancel"},
 		{keys: "tab · enter (dialog counters)", desc: "focus count · jump to first pending/completed item"},
 	}, innerWidth}
+	if m.forms != nil && m.forms.HasForms() {
+		contexts.items = append(contexts.items, helpItem{keys: "rank drag", desc: "drag sideways to outdent or indent under the previous sibling; drag to another row to move"})
+	}
 
 	search := helpGroup{"Incremental search", []helpItem{
 		{keys: "C-s / C-r", desc: "⇵ match; repeat to wrap"},
@@ -5678,7 +5705,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "M-e", desc: "edit the query (line editing, kill ring); enter/C-s/C-r resume, esc keeps the previous query; drag to select, M-w copies"},
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste text into the query; C-v/M-v read the clipboard while editing"},
 	}, innerWidth}
-	return [][]helpGroup{{general, navigation, codeReview}, {search}, {contexts}, {storyHelp}, {filesHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
+	return [][]helpGroup{{general, navigation, codeReview}, {commitHelp}, {search}, {contexts}, {storyHelp}, {filesHelp}, {hostHelpGroup(reviewHost(), innerWidth)}}
 }
 
 func hostHelpGroup(host string, width int) helpGroup {

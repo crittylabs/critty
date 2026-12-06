@@ -363,13 +363,13 @@ func (m AppModel) outlineHint() string {
 		return ""
 	}
 	if m.focused == contentPane {
-		return footerKeyStyle.Render("M-G") + " " + footerDescStyle.Render("outline")
+		return (helpItem{"M-G", "focus outline"}).footerHint()
 	}
 	if m.sidebarView == filesView {
 		if m.singleFileView() {
-			return footerKeyStyle.Render("RET/ESC") + " " + footerDescStyle.Render("file")
+			return (helpItem{"enter/esc", "return to source"}).footerHint()
 		}
-		return footerKeyStyle.Render("C-↑/↓") + " " + footerDescStyle.Render("⇅ tree/outline")
+		return (helpItem{"C-↑/↓", "⇅ focus tree/outline"}).footerHint()
 	}
 	return ""
 }
