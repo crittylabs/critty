@@ -577,34 +577,40 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		lineLabel += " (" + m.icons.Label(icons.Warning, "drifted") + ")"
 	}
 
-	var boxContent strings.Builder
-	label := inlineLabelComment.Render("comment")
-	lineRef := quoteLineLabel(lineLabel, ann.id, ann.hasQuote && !ann.drifted)
-	header := fmt.Sprintf("%s %s", label, lineRef) + commentRoundLabel(ann.round)
-	if len(ann.replies) > 0 {
-		header += commentLineStyle.Render(" · ") + inlineLabelComment.Bold(false).Render(countNoun(len(ann.replies), "reply", "replies"))
+	border := lipgloss.RoundedBorder()
+	borderColor := commentBorderColor
+	if focused {
+		borderColor = commentFocusedBorderColor
 	}
-	header, button := renderCommentHeader(header, ann.resolved, m.canDeleteComment(ann.id), focused && !m.readOnly, max(1, maxWidth-4), m.icons)
-	boxContent.WriteString(header)
-	var thumb scrollThumb
-	if !collapsed {
-		boxContent.WriteString("\n")
-		key := threadViewKey{path: m.tab().path, id: ann.id}
-		thread := m.renderThread(key, ann.author, ann.body, ann.replies, max(1, maxWidth-4), focused)
-		boxContent.WriteString(thread)
-		scroll := m.threadScrolls[key]
-		if scroll.maxOffset > 0 {
-			page := min(scroll.height, lipgloss.Height(thread))
-			thumb = newScrollThumb(lipgloss.Height(header), scroll.maxOffset+scroll.height, page, scroll.offset)
+	rail := lipgloss.NewStyle().Foreground(borderColor)
+	if collapsed {
+		border.TopLeft, border.TopRight = "╶", "╴"
+		if ann.resolved {
+			border.TopLeft, border.Top, border.TopRight = "╺", "━", "╸"
 		}
 	}
-	boxStyle := inlineCommentBox
-
-	if focused {
-		boxStyle = boxStyle.BorderForeground(commentFocusedBorderColor)
+	if maxWidth < 4 {
+		return strings.Repeat(" ", m.sourceGutterWidth()) + rail.Render(border.TopLeft) + "\n", commentHeaderRegion{}
 	}
-	box := boxStyle.Width(maxWidth).Render(boxContent.String())
-	box = paintScrollThumbs(box, boxStyle, thumb)
+	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel), ann, focused, maxWidth, border, rail)
+	box := header
+	if !collapsed {
+		key := threadViewKey{path: m.tab().path, id: ann.id}
+		width := maxWidth - 4
+		thread := m.renderThread(key, ann.author, ann.body, ann.replies, max(1, width), focused)
+		scroll := m.threadScrolls[key]
+		var thumb scrollThumb
+		if scroll.maxOffset > 0 {
+			page := min(scroll.height, lipgloss.Height(thread))
+			thumb = newScrollThumb(0, scroll.maxOffset+scroll.height, page, scroll.offset)
+		}
+		rows := strings.Split(thread, "\n")
+		for i, row := range rows {
+			row = ansi.Truncate(row, width, "")
+			rows[i] = " " + row + strings.Repeat(" ", width-lipgloss.Width(row)+1)
+		}
+		box = renderPane(header, strings.Join(rows, "\n"), border, rail, thumb)
+	}
 
 	var prefix string
 	if focused {
@@ -618,8 +624,105 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	for line := range strings.SplitSeq(box, "\n") {
 		b.WriteString(prefix + line + "\n")
 	}
-	button.translate(m.sourceGutterWidth()+2, 1)
+	button.translate(m.sourceGutterWidth(), 0)
 	return b.String(), button
+}
+
+func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string {
+	ld := lipgloss.LightDark(terminalIsDark)
+	style := lipgloss.NewStyle().
+		Foreground(ld(lipgloss.Color("#34485B"), lipgloss.Color("#B6C5D3"))).
+		Background(inlineCommentHeaderBackground())
+	divider := style.Foreground(ld(lipgloss.Color("#617589"), lipgloss.Color("#8393A4"))).Render(m.icons.Glyph(icons.DividerRight, "›"))
+	start := m.headerEdge(icons.PillLeft, style.GetBackground(), lipgloss.NewStyle()) + style.Bold(true).Render("comment") + style.Render(" ")
+	end := m.headerRightDivider(style, lipgloss.NewStyle())
+	lineText := style.Render(lineLabel)
+	if ann.hasQuote && !ann.drifted {
+		color := readableDiffForeground(quoteLinkColor(), style.GetBackground())
+		lineText = linkedText(commentNavigationURI("quote", ann.id), style.Foreground(color).Underline(true).Render(lineLabel))
+	}
+	location := start + divider + style.Render(" ") + lineText + style.Render(" ")
+	commentOnly := start + end
+	lineOnly := location + end
+	full := lineOnly
+	if ann.round > 0 {
+		full = location + divider + style.Render(fmt.Sprintf(" Round %d ", ann.round)) + end
+	}
+	labels := []string{full, lineOnly, commentOnly}
+	if len(ann.replies) > 0 {
+		withReplies := full + " " + inlineLabelComment.Bold(false).Render(countNoun(len(ann.replies), "reply", "replies")) + " "
+		labels = append([]string{withReplies}, labels...)
+	}
+	return labels
+}
+
+func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, focused bool, width int, border lipgloss.Border, rail lipgloss.Style) (string, commentHeaderRegion) {
+	background := inlineCommentHeaderBackground()
+	edge := rail.Foreground(background)
+	pill := func(body string) string {
+		return edge.Render(m.icons.Edge(icons.PillLeft)) + body + edge.Render(m.icons.Edge(icons.PillRight))
+	}
+	resolveStyle := resolutionStyle(ann.resolved).Background(background)
+	navStyle := commentNavButtonStyle.Background(background)
+	deleteStyle := closeButtonStyle.Background(background)
+	if !terminalIsDark {
+		resolveStyle = resolveStyle.Foreground(lipgloss.Color("#685000"))
+		if ann.resolved {
+			resolveStyle = resolveStyle.Foreground(lipgloss.Color("#2B5E3C"))
+		}
+		navStyle = navStyle.Foreground(lipgloss.Color("#315473"))
+		deleteStyle = deleteStyle.Foreground(lipgloss.Color("#893E43"))
+	}
+	resolve := func(text string) string {
+		return pill(renderResolutionWithStyle(ann.resolved, text, true, focused && !m.readOnly, m.icons, resolveStyle))
+	}
+	up := pill(navStyle.Render("↑"))
+	down := pill(navStyle.Render("↓"))
+	deleteButton := pill(deleteStyle.Render("x"))
+	resolution := resolve("Resolve")
+	actionsWidth := lipgloss.Width(resolution) + 1 + lipgloss.Width(deleteButton)
+	arrowsWidth := 2 + lipgloss.Width(up) + lipgloss.Width(down)
+	arrows := lipgloss.Width(labels[0])+actionsWidth+arrowsWidth+5 <= width
+	if arrows {
+		actionsWidth += arrowsWidth
+	}
+	if actionsWidth > width-4 {
+		resolution = resolve("")
+		actionsWidth = lipgloss.Width(resolution) + 1 + lipgloss.Width(deleteButton)
+	}
+	if actionsWidth > width-4 {
+		return fillTabRow(labels[len(labels)-1], width, border, rail), commentHeaderRegion{}
+	}
+	var label string
+	for _, option := range labels {
+		if lipgloss.Width(option) <= width-4-actionsWidth {
+			label = option
+			break
+		}
+	}
+	railLine := rail.Render(border.Top)
+	header := rail.Render(border.TopLeft+border.Top) + label
+	header += rail.Render(strings.Repeat(border.Top, width-lipgloss.Width(header)-actionsWidth-2))
+	var region commentHeaderRegion
+	appendAction := func(action string, hit *mouseRect) {
+		x := lipgloss.Width(header)
+		*hit = mouseRect{left: x, right: x + lipgloss.Width(action), bottom: 1}
+		header += action
+	}
+	appendAction(resolution, &region.resolve)
+	if arrows {
+		header += railLine
+		appendAction(up, &region.up)
+		header += railLine
+		appendAction(down, &region.down)
+	}
+	header += railLine
+	if m.canDeleteComment(ann.id) {
+		appendAction(deleteButton, &region.delete)
+	} else {
+		header += rail.Render(strings.Repeat(border.Top, lipgloss.Width(deleteButton)))
+	}
+	return header + rail.Render(border.Top+border.TopRight), region
 }
 
 func formLineBackground(focus *lipgloss.Style, highlighted bool, item *form.Item) lipgloss.Style {
@@ -639,13 +742,21 @@ func formLineBackground(focus *lipgloss.Style, highlighted bool, item *form.Item
 // renderResolution renders the resolution checkbox followed by label.  With
 // accessKey, the first letter of label is underlined as the toggle key.
 func renderResolution(resolved bool, label string, accessKey, focused bool, symbols icons.Set) string {
+	return renderResolutionWithStyle(resolved, label, accessKey, focused, symbols, resolutionStyle(resolved).Background(buttonBackground))
+}
+
+func resolutionStyle(resolved bool) lipgloss.Style {
+	if resolved {
+		return resolvedBadge
+	}
+	return inlineLabelComment.Foreground(lipgloss.Yellow)
+}
+
+func renderResolutionWithStyle(resolved bool, label string, accessKey, focused bool, symbols icons.Set, style lipgloss.Style) string {
 	checkbox := symbols.Glyph(icons.Unchecked, "☐")
-	style := inlineLabelComment.Foreground(lipgloss.Yellow)
 	if resolved {
 		checkbox = symbols.Glyph(icons.Checked, "☑︎")
-		style = resolvedBadge
 	}
-	style = style.Background(buttonBackground)
 	if accessKey {
 		style = style.Bold(focused)
 	}

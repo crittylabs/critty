@@ -198,14 +198,6 @@ var (
 
 	commentAddStyle = lipgloss.NewStyle().Foreground(commentFocusedBorderColor)
 
-	// Inline annotation box styles
-	inlineCommentBox = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(commentBorderColor).
-				Foreground(muted).
-				PaddingLeft(1).
-				PaddingRight(1)
-
 	inlineLabelComment = lipgloss.NewStyle().
 				Foreground(lipgloss.Blue).
 				Bold(true)
@@ -422,7 +414,6 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	lineEditorPlaceholderStyle = lineEditorPlaceholderStyle.Foreground(textSecondary)
 	helpDescriptionStyle = helpDescriptionStyle.Foreground(textPrimary)
 	helpLegendStyle = helpLegendStyle.Foreground(ld(lipgloss.Blue, lipgloss.BrightBlue))
-	inlineCommentBox = inlineCommentBox.Foreground(textSecondary)
 	mdBoldStyle = mdBoldStyle.Foreground(textPrimary)
 	mdItalicStyle = mdItalicStyle.Foreground(textPrimary)
 	mdBlockquoteStyle = mdBlockquoteStyle.Foreground(textPrimary)
@@ -535,6 +526,10 @@ func headerPercentStyle() lipgloss.Style {
 		Foreground(ld(lipgloss.Color("#405800"), lipgloss.Color("#C3DE59"))).
 		Background(ld(lipgloss.Color("#D7D9D0"), lipgloss.Color("#555555"))).
 		Bold(true)
+}
+
+func inlineCommentHeaderBackground() color.Color {
+	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#DEE8F5"), lipgloss.Color("#282F38"))
 }
 
 func newFormChipPalette(ld lipgloss.LightDarkFunc) formChipPalette {

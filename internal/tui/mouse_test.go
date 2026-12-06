@@ -460,7 +460,11 @@ func TestMouseClickTogglesCommentResolution(t *testing.T) {
 					app.recalculateLayout()
 					app.updateCommentSidebar()
 					app.rebuildContent()
-					for _, label := range []string{"☐ Resolve", "☑︎ Resolved"} {
+					resolvedLabel := "☑︎ Resolved"
+					if location == "inline" {
+						resolvedLabel = "☑︎ Resolve"
+					}
+					for _, label := range []string{"☐ Resolve", resolvedLabel} {
 						left, top, right, bottom := app.contentBounds()
 						if location == "inline" {
 							app.contentViewport.SetYOffset(max(0, app.contentLayout.actions[0].resolve.top-1))
@@ -490,7 +494,7 @@ func TestMouseClickTogglesCommentResolution(t *testing.T) {
 							}
 						}
 						if wantResolved {
-							if app.checkboxFollowup == nil || !strings.Contains(ansi.Strip(app.View().Content), "☑︎ Resolved") {
+							if app.checkboxFollowup == nil || !strings.Contains(ansi.Strip(app.View().Content), resolvedLabel) {
 								t.Fatal("mouse resolution did not keep the checked header visible before folding")
 							}
 							app = finishCheckboxFeedback(app)
@@ -727,8 +731,12 @@ func TestMouseClickHeaderDelete(t *testing.T) {
 						button.left, button.right = button.left+left, button.right+left
 						button.top, button.bottom = button.top+top, button.bottom+top
 						rows := strings.Split(ansi.Strip(app.View().Content), "\n")
-						if got := ansi.Cut(rows[button.top], button.left, button.right); got != "x" {
-							t.Fatalf("delete region contains %q, want x", got)
+						want := "x"
+						if location == "inline" {
+							want = app.icons.Edge(icons.PillLeft) + want + app.icons.Edge(icons.PillRight)
+						}
+						if got := ansi.Cut(rows[button.top], button.left, button.right); got != want {
+							t.Fatalf("delete region contains %q, want %q", got, want)
 						}
 						app = clickMouse(app, button.left, button.top)
 						if app.modal != deleteConfirmModal || app.editingID != comment.ID || len(app.tab().state.Comments) != 1 {

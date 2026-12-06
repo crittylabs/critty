@@ -223,13 +223,15 @@ func TestThreadScrollbarUsesBorderColorWithOrWithoutFocus(t *testing.T) {
 		if focused {
 			want = commentFocusedBorderColor
 		}
-		if got := sourceWordStyle(t, box, scrollThumbGlyph).Fg; !sameColor(got, want) {
+		_, body, _ := strings.Cut(box, "\n")
+		if got := sourceWordStyle(t, body, scrollThumbGlyph).Fg; !sameColor(got, want) {
 			t.Fatalf("focused=%t: scrollbar foreground = %v, want %v", focused, got, want)
 		}
 	}
 	comment.Body = "Short comment"
 	box, _ := app.renderAnnotationBox(newAnnotation(comment), 60, false)
-	if strings.Contains(box, scrollThumbGlyph) {
+	_, body, _ := strings.Cut(box, "\n")
+	if strings.Contains(body, scrollThumbGlyph) {
 		t.Fatal("a thread that fits has no scrollbar")
 	}
 }
@@ -348,11 +350,15 @@ func TestResolvedThreadsExpandWhileFocused(t *testing.T) {
 					}
 					return ansi.Strip(app.contentViewport.View())
 				}
-				if got := view(); strings.Contains(got, "latest reply") || !strings.Contains(got, "Resolved") {
+				resolvedLabel := "☑︎ Resolve"
+				if surface == "sidebar" {
+					resolvedLabel = "☑︎ Resolved"
+				}
+				if got := view(); strings.Contains(got, "latest reply") || !strings.Contains(got, resolvedLabel) {
 					t.Fatalf("unfocused resolved thread = %q", got)
 				}
 				left, top, _, _ := app.contentBounds()
-				x, y, key := left+gutterWidth+2, top+2, 'j'
+				x, y, key := left+gutterWidth+2, top+1, 'j'
 				if surface == "sidebar" {
 					left, top, _, _ = app.commentBounds()
 					x, y, key = left+2, top, 's'
@@ -365,7 +371,7 @@ func TestResolvedThreadsExpandWhileFocused(t *testing.T) {
 				case "wheel":
 					app = wheelMouse(app, x, y, tea.MouseWheelUp)
 				}
-				if got := view(); (!strings.Contains(got, "history") && !strings.Contains(got, "latest reply")) || !strings.Contains(got, "Resolved") {
+				if got := view(); (!strings.Contains(got, "history") && !strings.Contains(got, "latest reply")) || !strings.Contains(got, resolvedLabel) {
 					t.Fatalf("focused resolved thread = %q", got)
 				}
 				if !app.tab().state.Comments[0].Resolved {
@@ -446,7 +452,7 @@ func TestResolveThreadReleasesFocus(t *testing.T) {
 			if !app.tab().state.Comments[0].Resolved {
 				t.Fatal("R did not resolve the thread")
 			}
-			if app.modal != noModal || !strings.Contains(ansi.Strip(app.View().Content), "Resolved") {
+			if app.modal != noModal || !strings.Contains(ansi.Strip(app.View().Content), "☑︎ Resolve") {
 				t.Fatal("the checked header did not appear before Submit")
 			}
 			app = finishCheckboxFeedback(app)

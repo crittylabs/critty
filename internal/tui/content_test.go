@@ -357,14 +357,67 @@ func TestRenderAnnotationBoxCollapsesResolvedThread(t *testing.T) {
 	})
 
 	box, _ := app.renderAnnotationBox(ann, 40, false)
-	if !strings.Contains(ansi.Strip(box), "Resolved") {
+	if !strings.Contains(ansi.Strip(box), "☑︎ Resolve") {
 		t.Fatalf("resolved annotation box = %q", box)
 	}
 	if strings.Contains(box, "please fix") || strings.Contains(box, "fixed") {
 		t.Fatalf("resolved annotation body remained visible: %q", box)
 	}
-	if got := strings.Count(box, "\n"); got != 3 {
-		t.Fatalf("resolved annotation box height = %d lines, want 3", got)
+	if got := strings.Count(box, "\n"); got != 1 {
+		t.Fatalf("resolved annotation box height = %d lines, want 1", got)
+	}
+	if plain := strings.TrimSpace(ansi.Strip(box)); !strings.HasPrefix(plain, "╺━") || !strings.HasSuffix(plain, "━╸") {
+		t.Fatalf("folded resolved comment should have a heavy rule: %q", plain)
+	}
+	app.tab().foldedComments = map[string]bool{ann.id: true}
+	ann.resolved = false
+	box, _ = app.renderAnnotationBox(ann, 40, false)
+	if plain := strings.TrimSpace(ansi.Strip(box)); !strings.HasPrefix(plain, "╶─") || !strings.HasSuffix(plain, "─╴") {
+		t.Fatalf("folded unresolved comment should have a thin rule: %q", plain)
+	}
+}
+
+func TestInlineCommentHeaderUsesDividersAndClosesWithTriangle(t *testing.T) {
+	app := AppModel{icons: icons.Nerd}
+	ann := annotation{line: 5, round: 1}
+	labels := app.inlineCommentLabels(ann, "L5")
+	const want = "comment  L5  Round 1 "
+	if got := ansi.Strip(labels[0]); got != want {
+		t.Fatalf("comment header = %q, want %q", got, want)
+	}
+	background := sourceWordStyle(t, labels[0], "comment").Bg
+	for _, segment := range []string{"", "L5", "Round 1"} {
+		if got := sourceWordStyle(t, labels[0], segment).Bg; !sameColor(got, background) {
+			t.Errorf("comment header segment %q has background %v, want %v", segment, got, background)
+		}
+	}
+}
+
+func TestInlineCommentHeaderButtonsShareBackground(t *testing.T) {
+	defer initAdaptiveStylesWithBackground(terminalIsDark, terminalBackground)
+	app := setupPrivateAppWithDoc(t, "source\n")
+	comment := review.Comment{ID: "thread", StartLine: 1, Author: app.author, ReviewRound: app.reviewRound()}
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		for _, resolved := range []bool{false, true} {
+			comment.Resolved = resolved
+			app.tab().state.Comments = []review.Comment{comment}
+			box, _ := app.renderAnnotationBox(newAnnotation(comment), 80, false)
+			header, _, _ := strings.Cut(box, "\n")
+			background := sourceWordStyle(t, header, "comment").Bg
+			if (relativeLuminance(background) < 0.5) != dark {
+				t.Errorf("dark=%t: heading has background %v", dark, background)
+			}
+			for _, label := range []string{"Resolve", "↑", "↓", "x"} {
+				style := sourceWordStyle(t, header, label)
+				if !sameColor(style.Bg, background) {
+					t.Errorf("dark=%t, resolved=%t: %q has background %v, want %v", dark, resolved, label, style.Bg, background)
+				}
+				if !dark && contrastRatio(relativeLuminance(style.Fg), relativeLuminance(background)) < 4.5 {
+					t.Errorf("light, resolved=%t: %q has insufficient contrast", resolved, label)
+				}
+			}
+		}
 	}
 }
 

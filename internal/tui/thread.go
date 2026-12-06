@@ -170,7 +170,7 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 		scroll.offset = initial
 	}
 	m.threadScrolls[key] = scroll
-	if !focused && len(original) == 0 {
+	if !focused && len(original) == 0 && (key.sidebar || len(replies) > 0 || height < 2) {
 		return m.renderLatestComment(c, width, height)
 	}
 	rows := append([]string(nil), layout.lines[scroll.offset:min(len(layout.lines), scroll.offset+height)]...)
