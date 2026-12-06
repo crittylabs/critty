@@ -398,7 +398,7 @@ func (m *AppModel) rankHandle(d *review.FormDocument, item *form.Item, layout ra
 }
 
 // rankDisplay uses saved numbers even while a drag previews new positions.
-func (m *AppModel) rankDisplay(d *review.FormDocument, item *form.Item, label string, background lipgloss.Style, focused bool) formDisplay {
+func (m *AppModel) rankDisplay(d *review.FormDocument, item *form.Item, label string, background lipgloss.Style) formDisplay {
 	layout := m.rankLayoutForAnswer(d, item.ID, d.Answers[item.ID])
 	position := layout.position(item.Line)
 	nodes := layout.nodes
@@ -426,9 +426,6 @@ func (m *AppModel) rankDisplay(d *review.FormDocument, item *form.Item, label st
 	}
 	badge := lipgloss.NewStyle().Foreground(formChip.rankBadgeSymbol).Background(tint).Bold(true).Render(fmt.Sprintf(" %d ", number))
 	content := inlineColors(background, " "+label, true)
-	if focused {
-		content = sourceLineHighlight(background, " "+label)
-	}
 	prefix := m.rankHandle(d, item, layout, position) + " " + badge
 	return formDisplay{content: prefix + content, labelX: lipgloss.Width(prefix) + 1, labelPadding: " "}
 }

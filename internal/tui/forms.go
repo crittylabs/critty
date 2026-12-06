@@ -524,7 +524,7 @@ func (f formDisplay) labelIndent(width int, background lipgloss.Style) string {
 // formDisplayLine hides only parsed metadata and retains each original line.
 // Labels of form items are drawn on background, which the caller extends to
 // the end of each row.
-func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Style, focused bool, firstLine formDisplay) (formDisplay, bool) {
+func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Style, current bool, firstLine formDisplay) (formDisplay, bool) {
 	if m.tab().markdownSourceView {
 		return formDisplay{}, false
 	}
@@ -544,8 +544,13 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	if checkbox == nil {
 		return formDisplay{content: m.linkFileReferences(strings.TrimRight(raw, " \t\r")), controlX: -1}, true
 	}
+	code := formChip.code
+	if current {
+		ld := lipgloss.LightDark(terminalIsDark)
+		code = code.Background(ld(lipgloss.Color("#F5F5F5"), lipgloss.Color("#262626")))
+	}
 	if checkbox.Line != line {
-		label := highlightInlineReferences(strings.TrimSpace(raw), formChip.link, formChip.code, m.icons, m.linkFileReferences)
+		label := highlightInlineReferences(strings.TrimSpace(raw), formChip.link, code, m.icons, m.linkFileReferences)
 		if checkbox.Required {
 			label = lipgloss.NewStyle().Bold(true).Render(label)
 		}
@@ -557,22 +562,19 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 		}
 		width = max(width, firstLine.labelX)
 		indent := firstLine.labelIndent(width, background)
-		if checkbox.Rank && focused {
-			return formDisplay{content: sourceLineHighlight(background, indent+label), controlX: width, labelX: width}, true
-		}
 		return formDisplay{content: indent + inlineColors(background, label, true), controlX: width, labelX: width}, true
 	}
 	column := checkbox.Offset - row.offset
 	// Preserve nesting without treating an ordered-list marker as indentation.
 	prefix := raw[:column]
 	indent := expandDisplayTabs(prefix[:len(prefix)-len(strings.TrimLeft(prefix, " \t"))]) + "  "
-	label := highlightInlineReferences(strings.TrimSpace(raw[column+3:]), formChip.link, formChip.code, m.icons, m.linkFileReferences)
+	label := highlightInlineReferences(strings.TrimSpace(raw[column+3:]), formChip.link, code, m.icons, m.linkFileReferences)
 	if checkbox.SelectAll != nil {
 		return m.selectAllDisplay(d, checkbox, label, background).indented(indent), true
 	}
 	if checkbox.Rank {
 		indent = strings.Repeat(" ", m.rankIndent(d, checkbox, rankSourceIndent(prefix)))
-		return m.rankDisplay(d, checkbox, label, background, focused).indented(indent), true
+		return m.rankDisplay(d, checkbox, label, background).indented(indent), true
 	}
 	answer := d.Answers[checkbox.ID]
 	selected := form.Selected(*checkbox, answer)

@@ -419,7 +419,7 @@ func (m *AppModel) rebuildDocumentContent() {
 					tb.viewport.match = match
 				}
 			}
-		} else if formLine, interactive := m.formDisplayLine(lineNum, line, formBackground, focus != nil, firstFormLine); interactive {
+		} else if formLine, interactive := m.formDisplayLine(lineNum, line, formBackground, showCursor && isCursor, firstFormLine); interactive {
 			if formItem != nil && lineNum == formItem.Line {
 				firstFormLine = formLine
 			}

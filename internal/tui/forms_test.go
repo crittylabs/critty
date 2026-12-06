@@ -870,6 +870,35 @@ func dragRankUnder(t *testing.T, app AppModel, from, to int) AppModel {
 	return releaseMouse(app, tx, ty)
 }
 
+func TestRankCursorPreservesInlineCodeFill(t *testing.T) {
+	wasDark, background := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(wasDark, background) })
+	for _, dark := range []bool{true, false} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			initAdaptiveStyles(dark)
+			app, _ := formTestAppWithContent(t, "- [ ] Run `one` <!-- form: id=rank rank value=one -->\n  Then `two`.\n- [ ] Finish <!-- form: id=rank rank value=finish -->\n")
+			for _, line := range []int{1, 2} {
+				app.tab().cursorLine = line
+				app.rebuildContent()
+				row := strings.Split(app.contentViewport.GetContent(), "\n")[app.contentLayout.lineRanges[line].start]
+				glyphs, cells := renderedCells(row)
+				open, close := slices.Index(glyphs, '▍'), slices.Index(glyphs, '▋')
+				if open < 0 || close <= open+1 {
+					t.Fatalf("line %d has no capped code span: %q", line, ansi.Strip(row))
+				}
+				fill := cells[open+1].Bg
+				if !sameColor(cells[open].Fg, fill) || !sameColor(cells[close].Fg, fill) {
+					t.Errorf("line %d: code edge colors %v/%v do not match code background %v", line, cells[open].Fg, cells[close].Fg, fill)
+				}
+				lighter := relativeLuminance(fill) > relativeLuminance(buttonBackground)
+				if sameColor(fill, buttonBackground) || lighter == dark {
+					t.Errorf("line %d: code fill %v has insufficient distinction from cursor background %v", line, fill, buttonBackground)
+				}
+			}
+		})
+	}
+}
+
 func TestRankFieldReordersInPlace(t *testing.T) {
 	t.Parallel()
 	app, _ := formTestAppWithContent(t, "# Lead\n1. [ ] Alpha <!-- form: id=lead rank value=a -->\n2. [ ] Beta <!-- form: id=lead rank value=b -->\n3. [ ] Gamma <!-- form: id=lead rank value=c -->\n\nAfter\n")
