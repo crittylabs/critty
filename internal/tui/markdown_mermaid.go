@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/alecthomas/chroma/v3"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
@@ -102,13 +103,13 @@ func markdownMermaidRefs(source string) []markdownImage {
 	return refs
 }
 
-func (m AppModel) renderedRefs(source string) []markdownImage {
+func (m AppModel) renderedRefs(source string, suggestionLexer chroma.Lexer) []markdownImage {
 	var refs []markdownImage
 	if m.mermaid.Available() {
 		refs = append(refs, markdownMermaidRefs(source)...)
 	}
 	if m.math.Available() {
-		refs = append(refs, markdownMathRefs(source)...)
+		refs = append(refs, markdownMathRefs(source, supportsMarkdownSuggestions(suggestionLexer, m.syntax))...)
 	}
 
 	sort.SliceStable(refs, func(i, j int) bool { return refs[i].line < refs[j].line })

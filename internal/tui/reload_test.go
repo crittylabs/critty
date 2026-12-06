@@ -88,7 +88,7 @@ func TestReloadReleasesRetiredPreviewPixels(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		app := setupPrivateAppWithDoc(t, "Before $x$ after.")
 		app.width, app.height = 100, 30
-		app.tab().markdownImages = markdownMathRefs("Before $x$ after.")
+		app.tab().markdownImages = markdownMathRefs("Before $x$ after.", false)
 		app.tab().markdownImages[0].image = &inlineImage{id: 42, width: 48, height: 48, columns: 2, rows: 1, ready: true}
 		if err := os.WriteFile(app.filePath, []byte("Changed $y$."), 0600); err != nil {
 			t.Fatal(err)

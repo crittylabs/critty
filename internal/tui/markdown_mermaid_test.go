@@ -100,7 +100,7 @@ func TestMermaidDisplayCopyAndToggle(t *testing.T) {
 	enableMermaid(t, &app)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.enabled = true
-	refs := app.renderedRefs(source)
+	refs := app.renderedRefs(source, nil)
 	if len(refs) != 1 {
 		t.Fatal(refs)
 	}
@@ -162,10 +162,10 @@ func TestMermaidCommentsEditorAndMathLabels(t *testing.T) {
 	app := setupAppWithDoc(t, "document")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 50})
 	enableMermaid(t, &app)
-	if refs := app.renderedRefs(body); len(refs) != 1 || refs[0].renderKind != renderedMermaid {
+	if refs := app.renderedRefs(body, nil); len(refs) != 1 || refs[0].renderKind != renderedMermaid {
 		t.Fatalf("diagram math parsed separately: %+v", refs)
 	}
-	if refs := markdownMathRefs(body); len(refs) != 0 {
+	if refs := markdownMathRefs(body, false); len(refs) != 0 {
 		t.Fatalf("math inside diagram: %+v", refs)
 	}
 	app.images.enabled = true

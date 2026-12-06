@@ -533,6 +533,7 @@ func (m *AppModel) rebuildDiffContent() {
 					updateDiffRange(layout.oldRanges, lt.line, start)
 				}
 			}
+			m.appendSplitFencePreviews(&b, &layout, row, before, after, leftWidth, rightWidth)
 			if row.before != nil && row.before.ref.side == "old" {
 				appendExtras(row.before)
 			}
@@ -545,6 +546,44 @@ func (m *AppModel) rebuildDiffContent() {
 	m.mapMathRanges(&layout)
 	m.contentLayout = layout
 	m.setRenderedSourceContent(b.String(), width, groups)
+}
+
+func (m *AppModel) appendSplitFencePreviews(b *strings.Builder, layout *renderedContentLayout, row diffRow, before, after contentMouseTarget, leftWidth, rightWidth int) {
+	oldRef := lineRef{side: "old", line: before.line}
+	newRef := lineRef{line: after.line}
+	var left []string
+	if before.passive {
+		oldRef.line = row.before.oldLine
+	} else {
+		left = m.markdownFencePreviewRows(oldRef, leftWidth)
+	}
+	right := m.markdownFencePreviewRows(newRef, rightWidth)
+	for i := range max(len(left), len(right)) {
+		var l, r string
+		if i < len(left) {
+			l = left[i]
+		} else {
+			l = m.frameMarkdownPreviewRow(oldRef, "", leftWidth)
+		}
+		if i < len(right) {
+			r = right[i]
+		} else {
+			r = m.frameMarkdownPreviewRow(newRef, "", rightWidth)
+		}
+		start := len(layout.rows)
+		target := after
+		if target.line == 0 {
+			target = before
+		}
+		layout.appendBlock(b, l+" │ "+r, target)
+		for len(layout.columns) <= start {
+			layout.columns = append(layout.columns, diffMouseRow{})
+		}
+		layout.columns[start] = diffMouseRow{left: before, right: after, split: leftWidth}
+		if before.line > 0 && !before.passive {
+			updateDiffRange(layout.oldRanges, before.line, start)
+		}
+	}
 }
 
 func updateDiffRange(ranges map[int]renderedRange, line, row int) {

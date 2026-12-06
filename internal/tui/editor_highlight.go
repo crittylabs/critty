@@ -10,6 +10,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+func (m *AppModel) editorSuggestionLexer() chroma.Lexer {
+	if m.modal == finishModal || m.editorModal() == formTextModal {
+		return nil
+	}
+	return m.commentSuggestionLexer()
+}
+
 // Color the textarea's own cells, preserving its wrapping, selection, padding
 // and cursor coordinates.  The editable value never contains ANSI escapes.
 func (m *AppModel) highlightEditor(view string) string {
@@ -17,11 +24,7 @@ func (m *AppModel) highlightEditor(view string) string {
 	if value == "" || (!strings.Contains(value, "```") && !strings.Contains(value, "~~~")) {
 		return view
 	}
-	lexer := m.commentSuggestionLexer()
-	if m.modal == finishModal {
-		lexer = nil
-	}
-	source := m.parsedComment(value, lexer).source
+	source := m.parsedComment(value, m.editorSuggestionLexer()).source
 	type wrappedRow struct {
 		line, start int
 		text        string

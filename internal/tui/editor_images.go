@@ -115,7 +115,7 @@ func (m *AppModel) applyEditorImages(value string) {
 		s.refs = append(s.refs, editorImageRef{line: ref.line, key: key})
 		m.commentImageSide(key)
 	}
-	for _, ref := range m.renderedRefs(value) {
+	for _, ref := range m.renderedRefs(value, m.editorSuggestionLexer()) {
 		if len(s.refs) >= maxEditorImages {
 			break
 		}

@@ -29,6 +29,7 @@ type markdownImage struct {
 	renderBody                            string
 	renderOffset                          int
 	renderInline                          bool
+	renderBelow                           bool
 	renderFirst, renderColumn, renderStop int
 	renderSource                          string
 	// start and end bound the reference text on its line.
@@ -218,7 +219,7 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 				img.path = imagePath
 				msg.images = append(msg.images, img)
 			}
-			for _, ref := range m.renderedRefs(content) {
+			for _, ref := range m.renderedRefs(content, nil) {
 				if len(msg.images) >= 64 {
 					break
 				}
@@ -523,6 +524,37 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 		return ""
 	}
 	return lipgloss.NewStyle().PaddingLeft(m.sourceGutterWidth()).Render(strings.Join(rows, "\n"))
+}
+
+func (m *AppModel) markdownFencePreviewRows(ref lineRef, width int) []string {
+	tab := m.tab()
+	if !m.images.enabled || m.images.hidden || tab.markdownSourceView || len(tab.markdownImages) == 0 {
+		return nil
+	}
+	line, left := m.markdownFencePreviewEdge(ref)
+	if line == nil || width-left < 5 {
+		return nil
+	}
+	available := width - left - 2
+	var blocks []string
+	for _, image := range tab.markdownImages {
+		if !image.renderBelow || image.failed || image.line != ref.line || image.before != (ref.side == "old") {
+			continue
+		}
+		if img := image.image; img != nil && img.ready && img.columns+2 <= available {
+			blocks = append(blocks, img.placeholder())
+		} else if image.rows > 0 && image.columns+2 <= available {
+			row := strings.Repeat(" ", image.columns+2)
+			blocks = append(blocks, strings.TrimSuffix(strings.Repeat(row+"\n", image.rows), "\n"))
+		}
+	}
+	var rows []string
+	for _, block := range packImageBlocks(blocks, available) {
+		for _, row := range strings.Split(block, "\n") {
+			rows = append(rows, m.frameMarkdownPreviewRow(ref, row, width))
+		}
+	}
+	return rows
 }
 
 func (m *AppModel) toggleImages() tea.Cmd {

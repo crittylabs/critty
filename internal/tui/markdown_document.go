@@ -111,6 +111,7 @@ type markdownEdit struct {
 
 type markdownSource struct {
 	remoteImageLines []int
+	previewBlocks    map[int][]string
 
 	lines           []markdownLine
 	source          string

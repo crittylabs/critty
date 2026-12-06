@@ -81,14 +81,18 @@ func (mathParser) Parse(_ ast.Node, reader text.Reader, _ parser.Context) ast.No
 	return nil
 }
 
-func markdownMathRefs(source string) []markdownImage {
+func markdownMathRefs(source string, markdownSuggestion bool) []markdownImage {
+	mode := mathProse
+	if markdownSuggestion {
+		mode = mathMarkdownComment
+	}
 	var refs []markdownImage
-	for _, node := range markdownMathSpans([]byte(source), 0) {
+	for _, node := range markdownMathSpans([]byte(source), mode) {
 		// Anchor a multiline preview after its closing delimiter.
 		first := strings.Count(source[:node.start], "\n") + 1
 		column := node.start - strings.LastIndexByte(source[:node.start], '\n') - 1
 		stop := node.end - strings.LastIndexByte(source[:node.end], '\n') - 1
-		refs = append(refs, markdownImage{line: strings.Count(source[:node.end], "\n") + 1, renderBody: node.formula, renderInline: node.inline, renderFirst: first, renderColumn: column, renderStop: stop, renderSource: source[node.start:node.end]})
+		refs = append(refs, markdownImage{line: strings.Count(source[:node.end], "\n") + 1, renderBody: node.formula, renderInline: node.inline, renderBelow: node.below, renderFirst: first, renderColumn: column, renderStop: stop, renderSource: source[node.start:node.end]})
 	}
 	return refs
 }
@@ -97,14 +101,18 @@ type mathSpan struct {
 	start, end int
 	formula    string
 	inline     bool
+	below      bool
 }
 
-// Parse code contents as Markdown too, while projecting offsets back through
-// stripped container prefixes.  Inline code remains literal at every level.
-func markdownMathSpans(data []byte, depth int) []mathSpan {
-	if depth >= 16 {
-		return nil
-	}
+type mathParseMode uint8
+
+const (
+	mathProse mathParseMode = iota
+	mathMarkdownComment
+	mathMarkdownExample
+)
+
+func markdownMathSpans(data []byte, mode mathParseMode) []mathSpan {
 	root := markdownReferenceParser.Parse(data)
 	var spans []mathSpan
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -116,16 +124,24 @@ func markdownMathSpans(data []byte, depth int) []mathSpan {
 		}
 		switch node := n.(type) {
 		case *mathNode:
-			spans = append(spans, mathSpan{node.start, node.end, node.formula, node.inline})
+			spans = append(spans, mathSpan{start: node.start, end: node.end, formula: node.formula, inline: node.inline, below: mode == mathMarkdownExample})
 		case *ast.CodeBlock:
-			if language, _ := node.Language(data); language == "mermaid" {
+			if mode == mathMarkdownExample {
+				return ast.WalkSkipChildren, nil
+			}
+			language, _ := node.Language(data)
+			label, _, _ := strings.Cut(language, ":")
+			var nestedMode mathParseMode
+			switch {
+			case strings.EqualFold(language, "md"), strings.EqualFold(language, "markdown"):
+				nestedMode = mathMarkdownExample
+			case mode == mathMarkdownComment && label == "suggestion":
+				nestedMode = mathProse
+			default:
 				return ast.WalkSkipChildren, nil
 			}
 			projection := projectMarkdownSegments(data, node.Value.Segments())
-			if projection.text == "" {
-				return ast.WalkSkipChildren, nil
-			}
-			for _, span := range markdownMathSpans([]byte(projection.text), depth+1) {
+			for _, span := range markdownMathSpans([]byte(projection.text), nestedMode) {
 				if len(spans) >= 64 {
 					break
 				}

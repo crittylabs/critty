@@ -167,6 +167,11 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 		}
 		prefixed = true
 		lines = append(lines, rows...)
+		for _, block := range packImageBlocks(renderSource.previewBlocks[i+1], width) {
+			for _, row := range strings.Split(block, "\n") {
+				lines = append(lines, shadeCodeRow(row, 0, width))
+			}
+		}
 		for _, row := range packImageBlocks(blocks, width) {
 			lines = append(lines, strings.Split(row, "\n")...)
 		}

@@ -55,8 +55,12 @@ func (m *markdownSource) codeFenceInfo(block *ast.CodeBlock, data []byte) codeFe
 	if start < end {
 		start, end = index.Start+start, index.Start+end
 	}
-	markdownSuggestion := language == "suggestion" && !m.syntax.HasAlias(language) && lexer != nil && lexer.Config().Name == "markdown"
+	markdownSuggestion := language == "suggestion" && supportsMarkdownSuggestions(lexer, m.syntax)
 	return codeFenceInfo{lexer: lexer, start: start, end: end, markdownSuggestion: markdownSuggestion}
+}
+
+func supportsMarkdownSuggestions(lexer chroma.Lexer, rules *syntax.Rules) bool {
+	return lexer != nil && lexer.Config().Name == "markdown" && !rules.HasAlias("suggestion")
 }
 
 // Cache hits and misses for this parse; names without a direct Chroma match

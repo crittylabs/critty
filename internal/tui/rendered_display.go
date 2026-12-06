@@ -177,6 +177,22 @@ func (m AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int,
 	if ref.renderKind == renderedMermaid {
 		return img.fit(width, max(5, m.contentViewport.Height()-2), m.images.cell)
 	}
+	if ref.renderBelow {
+		side := ""
+		previewWidth := m.wrappingContentWidth(m.diffContentWidth())
+		if ref.before {
+			side = "old"
+		}
+		if m.alternateDiff(m.tab()) {
+			left, right := splitDiffWidth(previewWidth)
+			previewWidth = right
+			if ref.before {
+				previewWidth = left
+			}
+		}
+		_, left := m.markdownFencePreviewEdge(lineRef{side: side, line: ref.line})
+		return img.mathFit(max(1, previewWidth-left-4), min(19, max(5, m.contentViewport.Height())), m.images.cell)
+	}
 	if ref.renderInline {
 		return img.mathFit(width, 5, m.images.cell)
 	}
@@ -528,7 +544,7 @@ func (m *AppModel) prepareRenderedDisplay() {
 func projectRenderedDisplay(source *markdownSource, refs []markdownImage, gutter int) {
 	edits := make(map[int][]previewDisplayEdit)
 	for _, ref := range refs {
-		if ref.renderBody == "" || ref.failed || ref.renderFirst < 1 || ref.line > len(source.lines) {
+		if ref.renderBody == "" || ref.renderBelow || ref.failed || ref.renderFirst < 1 || ref.line > len(source.lines) {
 			continue
 		}
 		if ref.image == nil || !ref.image.ready {
@@ -623,7 +639,7 @@ func (m AppModel) mapMathRanges(layout *renderedContentLayout) {
 		return
 	}
 	for _, ref := range t.markdownImages {
-		if ref.renderBody == "" {
+		if ref.renderBody == "" || ref.renderBelow {
 			continue
 		}
 		source, ranges := t.markdown.after, layout.lineRanges

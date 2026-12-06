@@ -159,6 +159,31 @@ func (line *markdownLine) fenceInset() int {
 	return inset
 }
 
+func (m *AppModel) markdownFencePreviewEdge(ref lineRef) (*markdownLine, int) {
+	t := m.tab()
+	before := ref.side == "old"
+	line := t.markdownParsedLine(ref.line, before)
+	if line != nil && line.fenceOpening > 0 && line.fenceEdge.width == 0 {
+		if opening := t.markdownParsedLine(line.fenceOpening, before); opening != nil {
+			return line, m.sourceGutterWidth() - 1 + opening.fenceInset()
+		}
+	}
+	return nil, m.sourceGutterWidth() - 1
+}
+
+func (m *AppModel) frameMarkdownPreviewRow(ref lineRef, row string, width int) string {
+	line, left := m.markdownFencePreviewEdge(ref)
+	if line == nil || left >= width-1 {
+		return strings.Repeat(" ", width)
+	}
+	current := m.sourceCursorVisible() && ref.line == m.tab().cursorLine && ref.side == m.tab().cursorSide
+	row = shadeCodeRow(strings.Repeat(" ", left+1)+row, left+1, width-1)
+	cells := fenceRowCells(row, width)
+	line.paintFence(cells, left, "│", false, current)
+	line.paintFence(cells, width-1, "│", false, current)
+	return cells.Render()
+}
+
 func fenceRowCells(row string, width int) uv.Line {
 	// Draw into terminal columns so wide characters occupy more than one cell.
 	screen := uv.NewScreenBuffer(max(width, ansi.StringWidth(row)), 1)

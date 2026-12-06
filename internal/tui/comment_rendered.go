@@ -47,7 +47,7 @@ func (m *AppModel) parsedComment(body string, lexer chroma.Lexer) *commentRender
 			linkCommentURLsAfterPunctuation(&cached.source.lines[i])
 		}
 		if strings.Contains(body, "$") || strings.Contains(body, "mermaid") {
-			cached.refs = m.renderedRefs(body)
+			cached.refs = m.renderedRefs(body, lexer)
 		}
 		if len(m.renderedBodies) >= 128 {
 			clear(m.renderedBodies)
@@ -111,6 +111,7 @@ func (m *AppModel) commentRenderedDisplay(body string, width int, show bool, sug
 		side := m.commentImages[commentImageKey{target: target, width: width}]
 		return remoteImageMark(m.icons, m.remoteImages.Allows(url), side)
 	})
+	clear(cached.source.previewBlocks)
 	for i := range cached.source.lines {
 		cached.source.lines[i].previewTokens = nil
 		cached.source.lines[i].previewHidden = false
@@ -122,8 +123,21 @@ func (m *AppModel) commentRenderedDisplay(body string, width int, show bool, sug
 	}
 	refs := make([]markdownImage, 0, len(cached.refs))
 	for _, ref := range cached.refs {
-		key := commentImageKey{width: width, renderKind: ref.renderKind, renderBody: ref.renderBody, inline: ref.renderInline, dark: terminalIsDark}
+		previewWidth := width
+		if ref.renderBelow {
+			previewWidth = max(1, width-2)
+		}
+		key := commentImageKey{width: previewWidth, renderKind: ref.renderKind, renderBody: ref.renderBody, inline: ref.renderInline, dark: terminalIsDark}
 		if side := m.commentImageSide(key); side != nil {
+			if ref.renderBelow {
+				if m.images.enabled && !side.failed && side.image != nil && side.image.ready && ref.line <= len(cached.source.lines) {
+					if cached.source.previewBlocks == nil {
+						cached.source.previewBlocks = make(map[int][]string)
+					}
+					cached.source.previewBlocks[ref.line] = append(cached.source.previewBlocks[ref.line], side.image.placeholder())
+				}
+				continue
+			}
 			ref.previewSide = *side
 			refs = append(refs, ref)
 		}

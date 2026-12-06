@@ -94,7 +94,7 @@ func TestMathGuttersGroupTallRows(t *testing.T) {
 			app.contentViewport.SetWidth(tc.width)
 			app.tab().cursorLine = 1
 			app.images.enabled = true
-			refs := markdownMathRefs(source)
+			refs := markdownMathRefs(source, false)
 			refs[0].previewSide = previewSide{attempted: true, image: &inlineImage{id: 1, width: 24, height: 16 * tc.rows, columns: 3, rows: tc.rows, ready: true}}
 			app.tab().markdownImages, app.tab().markdownImagesPending = refs, true
 			app.rebuildContent()
@@ -139,12 +139,12 @@ func TestMarkdownMathRefs(t *testing.T) {
 		{"multiline", "$$\n\\begin{aligned}\na&=b\\\\\nc&=d\n\\end{aligned}\n$$", []string{"\\begin{aligned}\na&=b\\\\\nc&=d\n\\end{aligned}"}},
 		{"display environment", "$$ \\begin{eqnarray*}\na &=& b \\\\\n&=& c\n\\end{eqnarray*} $$", []string{" \\begin{eqnarray*}\na &=& b \\\\\n&=& c\n\\end{eqnarray*} "}},
 		{"inline code and escapes", "`$x$` \\$y$", nil},
-		{"code blocks", "```tex\n$$z$$\n```\n\n    $q$\n", []string{"z", "q"}},
-		{"suggestion", "```suggestion:-2+3\nResult: $x$.\n```", []string{"x"}},
+		{"shell variables", "```sh\nexport PATH=\"$PWD:$PATH\"\n```", nil},
+		{"code blocks stay literal", "```tex\n$$z$$\n```\n\n```\n$x$\n```\n\n    $q$\n", nil},
+		{"suggestion without target", "```suggestion:-2+3\nResult: $x$.\n```", nil},
 		{"md", "```md\n`$literal$` and $x$.\n```", []string{"x"}},
 		{"markdown", "~~~markdown\n$$\na\\\\\nb\n$$\n~~~", []string{"a\\\\\nb"}},
-		{"other language", "```go\nvar label = \"$x$\"\n```", []string{"x"}},
-		{"nested fences", "````markdown\n```suggestion\n$x$\n```\n````", []string{"x"}},
+		{"nested example", "````markdown\n```md\n$x$\n```\n\n$y$\n````", []string{"y"}},
 		{"currency", "Costs $5 and $10. Empty $$ and spaced $ x $.", nil},
 		{"unclosed", "$$\nx + y", nil},
 		{"comment", "$$x % $$ ignored\n+y$$", []string{"x % $$ ignored\n+y"}},
@@ -152,7 +152,7 @@ func TestMarkdownMathRefs(t *testing.T) {
 		{"html", "<!-- $x$ -->\n\n<script>$y$</script>", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			refs := markdownMathRefs(tc.source)
+			refs := markdownMathRefs(tc.source, false)
 			var got []string
 			for _, ref := range refs {
 				got = append(got, ref.renderBody)
@@ -165,8 +165,8 @@ func TestMarkdownMathRefs(t *testing.T) {
 }
 
 func TestMathCodeBlockOffsetsAndCopy(t *testing.T) {
-	quoted := "> ```markdown\n> Before $x$ after.\n> $$\n> a\\\\\n> b\n> $$\n> ```"
-	refs := markdownMathRefs(quoted)
+	quoted := "> ```suggestion:-2+3\n> Before $x$ after.\n> $$\n> a\\\\\n> b\n> $$\n> ```"
+	refs := markdownMathRefs(quoted, true)
 	if len(refs) != 2 || refs[0].renderFirst != 2 || refs[0].renderColumn != 9 || refs[0].renderSource != "$x$" || refs[1].renderFirst != 3 || refs[1].line != 6 || refs[1].renderBody != "a\\\\\nb" || refs[1].renderSource != "$$\n> a\\\\\n> b\n> $$" {
 		t.Fatalf("code block source projection: %+v", refs)
 	}
@@ -174,7 +174,7 @@ func TestMathCodeBlockOffsetsAndCopy(t *testing.T) {
 	app := setupAppWithDoc(t, source)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.enabled = true
-	refs = markdownMathRefs(source)
+	refs = markdownMathRefs(source, true)
 	if len(refs) != 1 {
 		t.Fatalf("refs: %+v", refs)
 	}
@@ -205,13 +205,84 @@ func TestMathCodeBlockOffsetsAndCopy(t *testing.T) {
 	}
 }
 
+func TestMarkdownExampleMathKeepsFenceFrame(t *testing.T) {
+	const source = "> ```md\n> Before $x$ after.\n> $$\n> y = z\n> $$\n> ```"
+	app := setupAppWithDoc(t, source)
+	app.math = mathrender.New("/missing/ratex")
+	app.viewMode = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 46, Height: 24})
+	app.images.enabled = true
+	refs := app.findMarkdownImages()().(markdownImagesMsg).images
+	if len(refs) != 2 || refs[0].line != 2 || refs[1].line != 5 || !refs[0].renderBelow || !refs[1].renderBelow {
+		t.Fatalf("example math references: %+v", refs)
+	}
+	for i := range refs {
+		refs[i].image = &inlineImage{id: i + 1, columns: 8, rows: 2, ready: true}
+	}
+	app.tab().markdownImages, app.tab().markdownImagesPending = refs, true
+	app.rebuildContent()
+	rows := strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")
+	ranges := app.contentLayout.lineRanges
+	opening := rows[ranges[1].start]
+	corner := strings.Index(opening, "╭")
+	if corner < 0 || !strings.HasSuffix(opening, "╮") || !strings.HasSuffix(rows[ranges[6].start], "╯") {
+		t.Fatalf("missing fence corners: %q", rows)
+	}
+	left := ansi.StringWidth(opening[:corner])
+	for i := ranges[2].start; i < ranges[6].start; i++ {
+		if ansi.Cut(rows[i], left, left+1) != "│" || !strings.HasSuffix(rows[i], "│") || ansi.StringWidth(rows[i]) != ansi.StringWidth(opening) {
+			t.Fatalf("discontinuous fence at row %d: %q", i, rows[i])
+		}
+	}
+	for _, ref := range refs {
+		r := ranges[ref.line]
+		if !strings.Contains(rows[r.start], "$") || strings.ContainsRune(rows[r.start], kitty.Placeholder) ||
+			!strings.ContainsRune(rows[r.start+1], kitty.Placeholder) || !strings.ContainsRune(rows[r.start+2], kitty.Placeholder) {
+			t.Fatalf("source and preview placement on line %d: %q", ref.line, rows[r.start:r.end])
+		}
+	}
+	app.images.hidden = true
+	app.rebuildContent()
+	if view := ansi.Strip(app.contentViewport.GetContent()); strings.ContainsRune(view, kitty.Placeholder) || !strings.Contains(view, "Before $x$ after.") {
+		t.Fatalf("Images off changed the source: %q", view)
+	}
+}
+
+func TestMarkdownExampleMathKeepsSplitFenceFrame(t *testing.T) {
+	const patch = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,3 +1,3 @@\n ```markdown\n-The result is $x$.\n+The result is $y$.\n ```\n"
+	app := patchApp(t, patch)
+	app.split = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 25})
+	app.images.enabled = true
+	refs := markdownMathRefs("```markdown\nThe result is $y$.\n```", false)
+	if len(refs) != 1 {
+		t.Fatalf("math references: %+v", refs)
+	}
+	refs[0].image = &inlineImage{id: 1, columns: 8, rows: 1, ready: true}
+	app.tab().markdownImages, app.tab().markdownImagesPending = refs, true
+	app.rebuildContent()
+	rows := strings.Split(ansi.Strip(app.contentViewport.GetContent()), "\n")
+	start := app.contentLayout.lineRanges[2].start
+	if !strings.Contains(rows[start], "The result is $x$.") || !strings.Contains(rows[start], "The result is $y$.") {
+		t.Fatalf("split source row: %q", rows[start])
+	}
+	preview := rows[start+1]
+	columns := app.contentLayout.columns[start+1]
+	if left := ansi.Cut(preview, 0, columns.split); !strings.HasSuffix(left, "│") || strings.Count(left, "│") != 2 {
+		t.Fatalf("left fence is discontinuous: %q", preview)
+	}
+	if right := ansi.Cut(preview, columns.split+3, ansi.StringWidth(preview)); !strings.HasSuffix(right, "│") || strings.Count(right, "│") != 2 || !strings.ContainsRune(right, kitty.Placeholder) {
+		t.Fatalf("right fence or preview is missing: %q", preview)
+	}
+}
+
 func TestMathReplacementsCopyOriginalAndRetainAnchors(t *testing.T) {
 	source := "Before $x_1$ after.\n\n$$\na\\\\\nb\n$$\nend"
 	app := setupAppWithDoc(t, source)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.enabled = true
 	app.images.cell = cellSize{width: 8, height: 16}
-	refs := markdownMathRefs(source)
+	refs := markdownMathRefs(source, false)
 	for i := range refs {
 		refs[i].previewSide = previewSide{attempted: true, image: &inlineImage{id: i + 1, width: 48, height: 32, columns: 6, rows: 2, ready: true}}
 	}
@@ -347,6 +418,58 @@ func TestCommentMathReadingAndEditing(t *testing.T) {
 	}
 }
 
+func TestSuggestionMathRequiresMarkdownTarget(t *testing.T) {
+	const body = "````suggestion\nResult: $x$.\n\n```markdown\n$example$\n```\n````"
+	app := setupAppWithDoc(t, "document")
+	app.math = mathrender.New("/missing/ratex")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
+	app.openLineComment()
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		{"README.md", 2},
+		{"setup.sh", 0},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			app.tab().path, app.tab().lexer = tc.path, nil
+			parsed := app.parsedComment(body, app.commentSuggestionLexer())
+			if refs := parsed.refs; len(refs) != tc.want || tc.want > 0 &&
+				(refs[0].renderBody != "x" || refs[0].renderBelow || refs[1].renderBody != "example" || !refs[1].renderBelow) {
+				t.Fatalf("comment math: %+v", refs)
+			}
+			app.applyEditorImages(body)
+			if refs := app.editorImages.refs; len(refs) != tc.want || tc.want > 0 && refs[0].key.renderBody != "x" {
+				t.Fatalf("editor math: %+v", refs)
+			}
+		})
+	}
+}
+
+func TestCommentMarkdownExampleMathBelowSource(t *testing.T) {
+	app := setupAppWithDoc(t, "document")
+	app.math = mathrender.New("/missing/ratex")
+	app.images.enabled = true
+	const body = "```md\nBefore $x$ after.\n```"
+	const width = 35
+	app.renderCommentContent("Reviewer", body, "", width)
+	key := commentImageKey{width: width - 2, renderBody: "x", inline: true, dark: terminalIsDark}
+	side := app.commentImages[key]
+	if side == nil {
+		t.Fatal("example math was not registered")
+	}
+	side.image = &inlineImage{id: 1, columns: 8, rows: 1, ready: true}
+	rows := strings.Split(ansi.Strip(app.renderCommentContent("Reviewer", body, "", width)), "\n")
+	if len(rows) != 4 || !strings.Contains(rows[1], "Before $x$ after.") || strings.ContainsRune(rows[1], kitty.Placeholder) ||
+		!strings.ContainsRune(rows[2], kitty.Placeholder) || !strings.Contains(rows[3], "```") {
+		t.Fatalf("source and preview placement: %q", rows)
+	}
+	app.images.hidden = true
+	if got := app.renderCommentContent("Reviewer", body, "", width); strings.ContainsRune(got, kitty.Placeholder) {
+		t.Fatalf("Images off retained a preview: %q", got)
+	}
+}
+
 func TestMathSourcePreserved(t *testing.T) {
 	source := `Text $a_*b* + \frac{x}{y}$ end.`
 	parsed := parseMarkdownSource([]string{source}, nil)
@@ -361,7 +484,7 @@ func TestMathSourcePreserved(t *testing.T) {
 	if refs := markdownImageRefs(`$\text{![code](not.png)}$`); len(refs) != 0 {
 		t.Fatalf("parsed images inside renderBody: %+v", refs)
 	}
-	refs := markdownMathRefs("$$\na\\\\\nb\n$$\nend")
+	refs := markdownMathRefs("$$\na\\\\\nb\n$$\nend", false)
 	if len(refs) != 1 || refs[0].line != 4 || !strings.Contains(refs[0].renderBody, "\n") {
 		t.Fatalf("bad multiline anchor: %+v", refs)
 	}
@@ -474,7 +597,7 @@ func TestBlockMathHorizontalControlsAndCopy(t *testing.T) {
 	app.viewMode = true
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 40})
 	app.images.enabled = true
-	refs := markdownMathRefs(source)
+	refs := markdownMathRefs(source, false)
 	refs[0].previewSide = previewSide{attempted: true, image: &inlineImage{id: 1, width: 2400, height: 48, columns: 100, rows: 1, ready: true}}
 	app.tab().markdownImages, app.tab().markdownImagesPending = refs, true
 	app.tab().cursorLine = 2

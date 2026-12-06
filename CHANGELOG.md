@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Shell variables and other dollar signs in code blocks stay visible as written.  In `md` and `markdown` fences, formula previews appear below the source line.  Suggestions for Markdown files preview math in the proposed Markdown.
+
 ## 2.6.0
 
 ### Changed

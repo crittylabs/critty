@@ -475,7 +475,7 @@ func TestMarkdownPreviewsRetainedAcrossTabSwitch(t *testing.T) {
 		name, source string
 		refs         func(string) []markdownImage
 	}{
-		{"math", "Before $x$ after.\nEnd", markdownMathRefs},
+		{"math", "Before $x$ after.\nEnd", func(source string) []markdownImage { return markdownMathRefs(source, false) }},
 		{"mermaid", "```mermaid\ngraph LR\nA-->B\n```\nEnd", markdownMermaidRefs},
 		{"image", "![image](image.png)\nEnd", func(string) []markdownImage { return []markdownImage{{line: 1, path: "image.png"}} }},
 	} {
@@ -541,7 +541,7 @@ func TestMarkdownReferenceParsesAreIndependent(t *testing.T) {
 		name, source            string
 		links, images, formulas []string
 	}{
-		{"first definition", "[one][ref] ![one][pic]\n\n[ref]: https://example.org/one\n[pic]: first.png\n\n> ```\n> $a$\n> ```", []string{"https://example.org/one"}, []string{"first.png"}, []string{"a"}},
+		{"first definition", "[one][ref] ![one][pic]\n\n[ref]: https://example.org/one\n[pic]: first.png\n\n> $a$", []string{"https://example.org/one"}, []string{"first.png"}, []string{"a"}},
 		{"other definition", "[two][ref] ![two][pic]\n\n[ref]: https://example.org/two\n[pic]: second.png\n\n$b$", []string{"https://example.org/two"}, []string{"second.png"}, []string{"b"}},
 		{"undefined", "[missing][ref] ![missing][pic] and `$literal$`", nil, nil, nil},
 		{"math hides images", "$$![hidden](hidden.png)$$", nil, nil, []string{"![hidden](hidden.png)"}},
@@ -556,7 +556,7 @@ func TestMarkdownReferenceParsesAreIndependent(t *testing.T) {
 				for _, ref := range markdownImageRefs(tc.source) {
 					images = append(images, ref.destination)
 				}
-				for _, ref := range markdownMathRefs(tc.source) {
+				for _, ref := range markdownMathRefs(tc.source, false) {
 					formulas = append(formulas, ref.renderBody)
 				}
 				if !slices.Equal(links, tc.links) || !slices.Equal(images, tc.images) || !slices.Equal(formulas, tc.formulas) {

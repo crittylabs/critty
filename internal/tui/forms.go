@@ -494,7 +494,7 @@ func (m *AppModel) formTextRows(line int, width int) []string {
 	first := m.formRows[d.Path()][row.item.Line]
 	prefix := d.Content[first.offset:row.item.Offset]
 	indent := strings.Repeat(" ", lipgloss.Width(expandDisplayTabs(prefix[:len(prefix)-len(strings.TrimLeft(prefix, " \t"))]))+6)
-	rows := strings.Split(m.renderCommentContent(d.Answers[row.item.ID].Author, text, "", max(1, width-len(indent))), "\n")
+	rows := strings.Split(m.renderCommentContent(d.Answers[row.item.ID].Author, text, "", max(1, width-len(indent)), nil), "\n")
 	for i := range rows {
 		rows[i] = indent + rows[i]
 	}
