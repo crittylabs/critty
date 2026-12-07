@@ -24,6 +24,10 @@ func (m *AppModel) flashWarning(text string) tea.Cmd {
 	return m.showFooterNotice(text, true)
 }
 
+func (m *AppModel) flashError(text string) tea.Cmd {
+	return tea.Batch(tea.Raw("\a"), m.flashWarning(text))
+}
+
 func (m *AppModel) showFooterNotice(text string, warning bool) tea.Cmd {
 	m.notice.text = text
 	m.notice.warning = warning

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,9 +43,13 @@ func TestStepCommitFromRange(t *testing.T) {
 	app := NewCodeReviewApp(nil, source.Base, AppConfig{Source: &source, ReadOnly: true})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
 	for _, tc := range []struct {
-		key  rune
-		want int
-	}{{'n', 3}, {'p', 0}} {
+		key    rune
+		want   int
+		notice string
+	}{
+		{'n', 3, "No older commit in this range."},
+		{'p', 0, "No newer commit in this range."},
+	} {
 		app, _ = updateApp(app, app.selectCommitSpan(commitSpan{1, 2})())
 		if app.focused != commitPane {
 			app = pressKey(app, 'c')
@@ -59,8 +64,10 @@ func TestStepCommitFromRange(t *testing.T) {
 		if app.comparison.commitSpan != singleCommit(tc.want) || app.focused != commitPane || app.source.Head != app.comparison.commits[tc.want].ID {
 			t.Fatalf("Alt+%c: got span %+v, focus %v and head %s", tc.key, app.comparison.commitSpan, app.focused, app.source.Head)
 		}
-		if _, cmd = updateApp(app, key); cmd != nil {
-			t.Fatalf("Alt+%c stepped past the end of the list", tc.key)
+		blocked, cmd := updateApp(app, key)
+		if blocked.comparison.commitSpan != app.comparison.commitSpan || blocked.commitRequest != nil ||
+			!blocked.notice.warning || blocked.notice.text != tc.notice || !slices.Contains(rawMessages(cmd), "\a") {
+			t.Fatalf("Alt+%c at the end of the list: got span %+v and notice %+v", tc.key, blocked.comparison.commitSpan, blocked.notice)
 		}
 	}
 }
@@ -147,18 +154,24 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 		_, cmd := app.handleKeyPress(tea.KeyPressMsg{Code: code, Mod: mod})
 		return cmd
 	}
-	if move(tea.KeyTab, tea.ModShift) != nil {
-		t.Fatal("moved before first commit")
+	move(tea.KeyTab, tea.ModShift)
+	if app.commitRequest != nil || app.notice.text != "No newer commit in this range." {
+		t.Fatal("stepping before the first commit did not report the boundary")
 	}
 	first := move('n', tea.ModAlt)
 	last := move(tea.KeyRight, tea.ModAlt)
 	if first == nil || last == nil {
 		t.Fatal("consecutive keys did not start both loads")
 	}
+	pending := app.commitRequest
+	move(tea.KeyTab, 0)
+	if app.commitRequest != pending || app.notice.text != "No older commit in this range." {
+		t.Fatal("stepping past the list changed the pending load or missed the warning")
+	}
 	app, _ = updateApp(app, last())
 	app, _ = updateApp(app, first())
-	if app.comparison.index != 2 || app.focused != commitPane || move(tea.KeyTab, 0) != nil {
-		t.Fatal("lost target or focus at end of list")
+	if app.comparison.index != 2 || app.focused != commitPane || app.notice.text != "No older commit in this range." {
+		t.Fatal("commit load lost the target, focus, or boundary warning")
 	}
 	back := move('p', tea.ModAlt)
 	if back == nil {

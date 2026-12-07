@@ -34,8 +34,11 @@ func (m *AppModel) stepCommit(step int) tea.Cmd {
 	if step > 0 {
 		index = span.last + step
 	}
-	if index < 0 || index >= len(m.comparison.commits) {
-		return nil
+	if index < 0 {
+		return m.flashError("No newer commit in this range.")
+	}
+	if index >= len(m.comparison.commits) {
+		return m.flashError("No older commit in this range.")
 	}
 	return m.selectCommit(index)
 }
@@ -105,7 +108,7 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 		if msg.request.draft != nil {
 			return m.keepUnmatchedDraft(msg.err.Error())
 		}
-		return m.flashWarning(headerLabel(msg.err.Error()))
+		return m.flashError(headerLabel(msg.err.Error()))
 	}
 	parent := m.comparison.review
 	if parent == nil {
@@ -117,6 +120,7 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	next.remoteImages, next.math, next.mermaid, next.svg = m.remoteImages, m.math, m.mermaid, m.svg
 	next.images = m.images
 	next.searchHistory = m.searchHistory
+	next.notice = m.notice
 	next.hideLineNumbers, next.split, next.ignoreWhitespace = m.hideLineNumbers, m.split, m.ignoreWhitespace
 	comparison := commitComparison{review: parent, commits: msg.commits, commitSpan: msg.request.commitSpan, log: &commitLog{details: msg.details}}
 	model, _ := next.updateMessage(msg.docs)

@@ -17,7 +17,7 @@
 
 ### Fixed
 
-- Commit shortcuts ring the terminal bell and explain when the review has no Git range with commits.  If commits are available and the Commit panel is closed, <kbd>c</kbd> rings the bell and points to <kbd>C</kbd> to choose a commit.
+- Commit shortcuts ring the terminal bell and explain when the review has no Git range with commits or when there is no adjacent commit in the requested direction.  If commits are available and the Commit panel is closed, <kbd>c</kbd> rings the bell and points to <kbd>C</kbd> to choose a commit.
 - In formatted Markdown diffs, inline code edges match the code fill.  On the current line, inline code and word-level changes use distinct shades against the cursor background.  Light terminals use a slightly darker inline code fill in Markdown documents and diffs.
 
 ## 2.7.0
