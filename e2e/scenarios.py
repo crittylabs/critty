@@ -754,7 +754,7 @@ def transient_views() -> None:
 
         demo = name.startswith("demo")
         control = "Submit" if demo else "Close"
-        wait_until(lambda: control in screen(), "transient UI rendered")
+        wait_until(lambda control=control: control in screen(), "transient UI rendered")
         header = screen().partition(control)[0]
         if name in ("view-git", "view-patch"):
             assert re.search(r"[±] diff\b", header), header
@@ -765,17 +765,25 @@ def transient_views() -> None:
             assert "Demo · not saved" not in screen()
             tmux("send-keys", "-t", pane, "M-?")
             wait_until(
-                lambda: "Keyboard Help" in screen() and "Demo · not saved" in screen(),
-                "demo indication beside the version in Help",
+                lambda: (
+                    "Keyboard Help" in (page := screen())
+                    and "Demo · not saved" in page
+                    and "Review and forms" in page
+                ),
+                "demo indication and review controls on the first Help page",
             )
             tmux("send-keys", "-t", pane, "C-v")
             wait_until(
-                lambda: re.search(r"^.{0,2}│.*  ▌", screen(), re.MULTILINE)
-                and "Basics" not in screen(),
+                lambda: (
+                    re.search(r"^.{0,2}│.*  ▌", page := screen(), re.MULTILINE)
+                    and "Review and forms" not in page
+                ),
                 "page down in Help with a thumb on the right border",
             )
             tmux("send-keys", "-t", pane, "M-<")
-            wait_until(lambda: "Basics" in screen(), "jump to the top of Help")
+            wait_until(
+                lambda: "Review and forms" in screen(), "jump to the top of Help"
+            )
             tmux("send-keys", "-t", pane, "/")
             tmux("send-keys", "-l", "-t", pane, "scroll table/formula")
             wait_until(

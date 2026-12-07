@@ -139,7 +139,7 @@ func (p *outlinePalette) foreground(kind chroma.TokenType) color.Color {
 
 type documentOutline struct {
 	rows       []outlineSymbol
-	source     any
+	tree       *outlineTree
 	active     int
 	focused    bool
 	dragging   bool
@@ -224,10 +224,11 @@ func (m *AppModel) layoutFilesSidebar() {
 
 func (m *AppModel) syncOutline() {
 	o := &m.outline
-	var source any
-	var rows []outlineSymbol
+	var tree *outlineTree
 	if len(m.tabs) > 0 {
 		t := m.tab()
+		var source any
+		var rows []outlineSymbol
 		if t.isMarkdown && t.doc != nil {
 			t.ensureMarkdownCache()
 			source, rows = t.markdown.after, t.markdown.after.headings
@@ -239,22 +240,31 @@ func (m *AppModel) syncOutline() {
 				source, rows = cache, cache.rows
 			}
 		}
+		if source == nil {
+			t.outlineTree = nil
+		} else if t.outlineTree == nil || t.outlineTree.source != source {
+			t.outlineTree = newOutlineTree(source, rows)
+		}
+		tree = t.outlineTree
 	}
-	changed := source != o.source
+	changed := tree != o.tree
 	hadOutline := len(o.rows) > 0
 	previous := o.active
 	previousHeight := o.viewport.Height()
-	o.source, o.rows, o.active = source, rows, -1
+	o.tree, o.rows, o.active = tree, nil, -1
+	if tree != nil {
+		o.rows = tree.rows
+	}
 	if m.singleFileView() {
 		m.sidebarView = filesView
-		if len(rows) == 0 && m.focused == commentPane {
+		if len(o.rows) == 0 && m.focused == commentPane {
 			m.focused = contentPane
 		}
-		if hadOutline != (len(rows) > 0) && m.width > 0 {
+		if hadOutline != (len(o.rows) > 0) && m.width > 0 {
 			m.recalculateLayout()
 		}
 	}
-	if source != nil {
+	if tree != nil {
 		line := m.tab().cursorLine
 		if m.tab().cursorSide == "old" {
 			line = m.outlineNewLine(line)
@@ -289,14 +299,10 @@ func (m *AppModel) renderOutline() {
 	if style := codeHighlightStyle(); o.palette.style != style {
 		o.palette = outlinePalette{style: style, colors: make(map[chroma.TokenType]color.Color)}
 	}
-	var levels []int
 	lines := make([]string, len(o.rows))
 	for i, heading := range o.rows {
-		for len(levels) > 0 && levels[len(levels)-1] >= heading.level {
-			levels = levels[:len(levels)-1]
-		}
-		depth := len(levels)
-		levels = append(levels, heading.level)
+		index := o.tree.indices[i]
+		node := o.tree.nodes[index]
 		prefix := "  "
 		style := lipgloss.NewStyle().Foreground(textSecondary)
 		if i == o.active {
@@ -308,7 +314,11 @@ func (m *AppModel) renderOutline() {
 		if heading.kind == icons.Heading {
 			style = style.Foreground(markdownHeadingStyle(heading.level).GetForeground())
 		}
-		line := prefix + strings.Repeat(" ", depth*treeIndent) + heading.displayLabel(m.icons, style, &o.palette)
+		prefix += strings.Repeat(" ", node.depth*treeIndent)
+		if node.end > index+1 {
+			prefix += style.Render(treeDisclosure(node.collapsed))
+		}
+		line := prefix + heading.displayLabel(m.icons, style, &o.palette)
 		line = ansi.Truncate(line, o.viewport.Width(), "…")
 		if i == o.active {
 			padding := strings.Repeat(" ", max(0, o.viewport.Width()-ansi.StringWidth(line)))
@@ -348,8 +358,12 @@ func (m *AppModel) jumpOutline(i int) {
 	if i < 0 || i >= len(o.rows) {
 		return
 	}
+	m.jumpOutlineLine(o.rows[i].line)
+}
+
+func (m *AppModel) jumpOutlineLine(line int) {
 	t := m.tab()
-	t.cursorLine, t.cursorSide = o.rows[i].line, ""
+	t.cursorLine, t.cursorSide = line, ""
 	t.cursorOnAnnotation, t.cursorOnForm, t.selecting = false, false, false
 	m.clearTextSelection()
 	m.updateCommentSidebar()
@@ -399,6 +413,9 @@ func (m *AppModel) handleFilesSidebarKey(msg tea.KeyPressMsg) bool {
 	if !o.focused {
 		return m.handleFileTreeKey(msg)
 	}
+	if m.handleOutlineTreeKey(msg) {
+		return true
+	}
 	next := o.active
 	switch {
 	case key.Matches(msg, keys.Down):
@@ -418,19 +435,6 @@ func (m *AppModel) handleFilesSidebarKey(msg tea.KeyPressMsg) bool {
 		m.updateCommentSidebar()
 		m.rebuildContent()
 		return true
-	case msg.String() == "h" || msg.String() == "left":
-		if next >= 0 {
-			for i := next - 1; i >= 0; i-- {
-				if o.rows[i].level < o.rows[next].level {
-					next = i
-					break
-				}
-			}
-		}
-	case msg.String() == "l" || msg.String() == "right":
-		if next >= 0 && next+1 < len(o.rows) && o.rows[next+1].level > o.rows[next].level {
-			next++
-		}
 	default:
 		return false
 	}
@@ -438,11 +442,28 @@ func (m *AppModel) handleFilesSidebarKey(msg tea.KeyPressMsg) bool {
 	return true
 }
 
+func (m *AppModel) clickOutline(column, row int) {
+	o := &m.outline
+	i := row + o.viewport.YOffset()
+	if row < 0 || row >= o.viewport.Height() || i >= len(o.rows) {
+		return
+	}
+	index := o.tree.indices[i]
+	node := &o.tree.nodes[index]
+	if column == 2+node.depth*treeIndent && node.end > index+1 {
+		node.collapsed = !node.collapsed
+		o.tree.rebuildRows()
+		m.updateCommentSidebar()
+		return
+	}
+	m.jumpOutlineLine(o.tree.symbols[index].line)
+}
+
 func (m *AppModel) handleFilesSidebarClick(column, row int) tea.Cmd {
 	o := &m.outline
 	if m.singleFileView() {
 		m.focused, o.focused = commentPane, true
-		m.jumpOutline(row + o.viewport.YOffset())
+		m.clickOutline(column, row)
 		return nil
 	}
 	treeHeight := m.fileTree.viewport.Height()
@@ -454,7 +475,7 @@ func (m *AppModel) handleFilesSidebarClick(column, row int) tea.Cmd {
 			m.renderFileTree()
 			return nil
 		}
-		m.jumpOutline(row - treeHeight - 1 + o.viewport.YOffset())
+		m.clickOutline(column, row-treeHeight-1)
 		return nil
 	}
 	o.focused = false

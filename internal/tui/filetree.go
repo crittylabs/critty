@@ -240,16 +240,20 @@ func (m *AppModel) syncFileTree() {
 	m.scrollToTreeCursor()
 }
 
+func treeDisclosure(collapsed bool) string {
+	if collapsed {
+		return "▸ "
+	}
+	return "▾ "
+}
+
 // treeRowText renders row i without indentation or truncation.
 func (m *AppModel) treeRowText(i int, indicators []string) string {
 	row := m.fileTree.rows[i]
 	var icon string
 	label := row.name
 	if row.isDir {
-		icon = "▾ "
-		if row.collapsed {
-			icon = "▸ "
-		}
+		icon = treeDisclosure(row.collapsed)
 		label += "/"
 	}
 	style := lipgloss.NewStyle().Foreground(textSecondary)
@@ -537,19 +541,17 @@ func (m *AppModel) descendTreeLevel(row treeRow) {
 	m.setTreeCursor(tree.cursor + 1)
 }
 
-func (m *AppModel) ascendTreeLevel() {
+func (m *AppModel) limitTreeLevel(cursor int) {
 	tree := &m.fileTree
-	parent, ok := m.treeParentRow(tree.cursor)
-	if !ok {
-		return
-	}
-	row := tree.rows[parent]
+	row := tree.rows[cursor]
 	for i, other := range tree.rows {
-		if i != parent && other.isDir && other.depth == row.depth {
+		if i != cursor && other.isDir && other.depth == row.depth {
 			tree.collapsed[other.path] = true
 		}
 	}
-	tree.hscroll = 0
+	if cursor != tree.cursor {
+		tree.hscroll = 0
+	}
 	m.refreshTreeRows(row)
 }
 
@@ -618,7 +620,11 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, keys.TreeDescendLevel):
 		m.descendTreeLevel(row)
 	case key.Matches(msg, keys.TreeAscendLevel):
-		m.ascendTreeLevel()
+		if parent, ok := m.treeParentRow(tree.cursor); ok {
+			m.limitTreeLevel(parent)
+		}
+	case key.Matches(msg, keys.TreeLimitLevel):
+		m.limitTreeLevel(tree.cursor)
 	case key.Matches(msg, keys.Confirm):
 		if row.isDir {
 			m.toggleTreeDir(tree.cursor)

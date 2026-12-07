@@ -367,6 +367,9 @@ func TestFileTreeLevelKeys(t *testing.T) {
 	if app.fileTree.collapsed["b/side/deep"] || !app.fileTree.collapsed["c/hidden/deep/more"] {
 		t.Fatal("folding other branches changed their stored descendant state")
 	}
+	app = pressKey(app, '{')
+	app = pressKey(app, '=')
+	check("a/sub", " a a/sub a/sub/z.go a/y.go b b/side b/x.go c c/hidden root.go")
 }
 
 func TestFileTreeHighlightAcrossScrolling(t *testing.T) {

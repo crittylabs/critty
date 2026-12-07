@@ -83,6 +83,7 @@ type keyMap struct {
 	TreeCollapseSiblings key.Binding
 	TreeDescendLevel     key.Binding
 	TreeAscendLevel      key.Binding
+	TreeLimitLevel       key.Binding
 	TreeLeft             key.Binding
 	TreeRight            key.Binding
 }
@@ -135,12 +136,13 @@ var keys = keyMap{
 	Help:             key.NewBinding(key.WithKeys("alt+?", "alt+shift+/", "alt+shift+?"), key.WithHelp("M-?", "help")),
 	FileTree:         key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "switch sidebar view")),
 
-	TreeExpandAll:        key.NewBinding(key.WithKeys("{", "shift+[", "shift+{"), key.WithHelp("{", "expand all folders")),
-	TreeExpandBranch:     key.NewBinding(key.WithKeys("["), key.WithHelp("[", "expand the focused folder and its subfolders")),
-	TreeCollapseBranch:   key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "collapse the focused folder and its subfolders; keep the project root open")),
+	TreeExpandAll:        key.NewBinding(key.WithKeys("{", "shift+[", "shift+{"), key.WithHelp("{", "expand all branches")),
+	TreeExpandBranch:     key.NewBinding(key.WithKeys("["), key.WithHelp("[", "expand the focused branch and its descendants")),
+	TreeCollapseBranch:   key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "collapse the focused branch and its descendants")),
 	TreeCollapseSiblings: key.NewBinding(key.WithKeys("}", "shift+]", "shift+}"), key.WithHelp("}", "collapse sibling branches of the focused row and its ancestors")),
 	TreeDescendLevel:     key.NewBinding(key.WithKeys("+", "shift+=", "shift++"), key.WithHelp("+", "show all branches through the next level and move to the first child")),
 	TreeAscendLevel:      key.NewBinding(key.WithKeys("-"), key.WithHelp("-", "move up one level and hide deeper rows in other branches")),
-	TreeLeft:             key.NewBinding(key.WithKeys("h", "ctrl+p", "left"), key.WithHelp("h/C-p/←", "collapse the folder or go to its parent")),
-	TreeRight:            key.NewBinding(key.WithKeys("l", "ctrl+n", "right"), key.WithHelp("l/C-n/→", "expand the folder or go to its first child")),
+	TreeLimitLevel:       key.NewBinding(key.WithKeys("="), key.WithHelp("=", "limit other branches to the current level")),
+	TreeLeft:             key.NewBinding(key.WithKeys("h", "ctrl+p", "left"), key.WithHelp("h/C-p/←", "collapse the branch or go to its parent")),
+	TreeRight:            key.NewBinding(key.WithKeys("l", "ctrl+n", "right"), key.WithHelp("l/C-n/→", "expand the branch or go to its first child")),
 }

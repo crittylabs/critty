@@ -215,6 +215,92 @@ func TestOutlineShortcut(t *testing.T) {
 	}
 }
 
+func TestOutlineFoldingAndLevelKeys(t *testing.T) {
+	app := outlineTestApp(t, "# First\n### Child\n#### Detail\n## Side\n### Aside\n# Second\n## Another\n### More\n")
+	app = pressAltKey(app, 'G')
+	app = pressKey(app, 'g')
+	check := func(line, active int, want string) {
+		t.Helper()
+		var labels []string
+		for _, row := range app.outline.rows {
+			labels = append(labels, row.label)
+		}
+		if got := strings.Join(labels, "/"); got != want {
+			t.Errorf("visible rows = %q, want %q", got, want)
+		}
+		if app.tab().cursorLine != line || app.outline.active != active || !app.outline.focused {
+			t.Errorf("source line = %d, active row = %d, focused = %v", app.tab().cursorLine, app.outline.active, app.outline.focused)
+		}
+	}
+
+	app = pressKey(app, ']')
+	check(1, 0, "First/Second/Another/More")
+	app = pressKey(app, '+')
+	check(2, 1, "First/Child/Side/Second/Another/More")
+	app = pressKey(app, '+')
+	check(3, 2, "First/Child/Detail/Side/Aside/Second/Another/More")
+	app = pressKey(app, '-')
+	check(2, 1, "First/Child/Detail/Side/Second/Another")
+	app = pressKey(app, '}')
+	check(2, 1, "First/Child/Detail/Side/Second")
+	app = pressKey(app, 'h')
+	check(2, 1, "First/Child/Side/Second")
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})
+	check(2, 1, "First/Child/Detail/Side/Second")
+	app = pressKey(app, 'g')
+	app = pressKey(app, '[')
+	check(1, 0, "First/Child/Detail/Side/Aside/Second")
+	app = pressKey(app, '{')
+	check(1, 0, "First/Child/Detail/Side/Aside/Second/Another/More")
+	app = pressKey(app, '=')
+	check(1, 0, "First/Child/Detail/Side/Aside/Second")
+}
+
+func TestOutlineMouseFoldAndSourceTracking(t *testing.T) {
+	app := outlineTestApp(t, "# First\n## Child\nbody\n# Second\n")
+	app.readOnly = true
+	app.recalculateLayout()
+	app.updateCommentSidebar()
+	left, top, _, _ := app.commentBounds()
+	// The triangle follows the pane padding and two cells for the cursor.
+	app = clickMouse(app, left+paneHorizontalPadding+2, top)
+	if got := ansi.Strip(app.outline.viewport.GetContent()); !strings.Contains(got, "▸ First") || strings.Contains(got, "Child") {
+		t.Fatalf("clicking the triangle did not fold the branch: %q", got)
+	}
+	app = pressKey(app, tea.KeyEnter)
+	app.tab().cursorLine = 3
+	app.rebuildContent()
+	if app.outline.active != 0 || len(app.outline.rows) != 2 {
+		t.Fatal("source tracking did not highlight the folded ancestor")
+	}
+	app = clickMouse(app, left+paneHorizontalPadding+2, top)
+	if got := ansi.Strip(app.outline.viewport.GetContent()); !strings.Contains(got, "▾ First") || !strings.Contains(got, "Child") {
+		t.Fatalf("clicking the triangle did not reopen the branch: %q", got)
+	}
+	if app.tab().cursorLine != 3 || app.outline.active != 1 {
+		t.Fatal("reopening the ancestor moved the source cursor")
+	}
+}
+
+func TestOutlineRetainsFoldsPerTab(t *testing.T) {
+	app := outlineTestApp(t, "# First\n## Child\n")
+	app.tabs = append(app.tabs, FileTab{
+		path: "other.md", cursorLine: 1, isMarkdown: true,
+		doc:   document.FromContent("other.md", []byte("# Second\n## Another\n")),
+		state: &fileReview{},
+	})
+	app = pressAltKey(app, 'G')
+	app = pressKey(app, ']')
+	app.selectTab(1)
+	if len(app.outline.rows) != 2 || app.outline.rows[0].label != "Second" {
+		t.Fatal("switching tabs carried a fold over to another document")
+	}
+	app.selectTab(0)
+	if len(app.outline.rows) != 1 || app.outline.rows[0].label != "First" {
+		t.Fatal("returning to the original tab lost its fold")
+	}
+}
+
 func TestOutlineLayoutScrollingAndResize(t *testing.T) {
 	var source strings.Builder
 	for i := range 40 {

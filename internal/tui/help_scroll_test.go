@@ -215,6 +215,23 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 	assertCursor(t, app, 3)
 }
 
+func TestHelpShowsReviewControlsFirst(t *testing.T) {
+	app := newISearchApp(t, 3)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 20})
+	app = pressAltKey(app, '?')
+	view := ansi.Strip(app.View().Content)
+	if !strings.Contains(view, "Review and forms") || !strings.Contains(view, "review submission") {
+		t.Fatalf("the first Help page is missing review controls:\n%s", view)
+	}
+	groups := app.helpGroups(app.modalInnerWidth())
+	for i := 1; i < len(groups); i++ {
+		if groups[i][0].title == "Tree controls" && groups[i-1][0].title == "Editing" {
+			return
+		}
+	}
+	t.Fatal("Tree controls should follow Editing")
+}
+
 func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
 	app := newISearchApp(t, 3)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})

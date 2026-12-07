@@ -103,6 +103,7 @@ type FileTab struct {
 	markdown          *markdownCache
 	goOutline         *goOutlineCache
 	codeOutline       *codeOutlineCache
+	outlineTree       *outlineTree
 	horizontalOffsets map[int]int // horizontal offsets keyed by block start line
 }
 

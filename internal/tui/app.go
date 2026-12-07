@@ -5296,7 +5296,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
 		navigation.items = append(navigation.items, helpItem{
-			keys: "↑/↓ · ←/→ · RET (outline)", desc: "jump to entry · parent/child · return to source",
+			keys: "↑/↓ · RET (Outline)", desc: "jump to entry · return to source",
 		})
 	}
 	if !m.singleFileView() {
@@ -5306,6 +5306,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 
 	reviewForms := helpGroup{"Review and forms", []helpItem{
+		{keys: "q/C-c", desc: "open the review submission dialog"},
 		{keys: "RET · click line number or +", desc: "comment on a line or selection, or unfold/open a thread"},
 		{keys: "f", desc: "comment on the whole file"},
 		{keys: "v/C-SPC/C-@ · drag gutter", desc: "select lines; move to extend, ESC to cancel"},
@@ -5318,7 +5319,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "F", desc: "open the answer list"},
 		{keys: "←/→ · h/l (thread)", desc: "fold/unfold the focused thread"},
 		{keys: "C-PgUp/C-PgDn", desc: "scroll the focused thread or editor reference"},
-		{keys: "q/C-c", desc: "open the review submission dialog"},
 		{keys: "]/} · [/{ (submit dialog)", desc: "jump to the first/last item; braces skip completed items"},
 		{keys: "tab · RET (dialog counts)", desc: "focus a count · jump to its first item"},
 		{keys: "r (form submission confirmation)", desc: "return to the first pending or unreviewed form"},
@@ -5401,16 +5401,23 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 		groups = [][]helpGroup{columns}
 	}
-	if !m.singleFileView() {
+	if !m.readOnly {
+		groups = append([][]helpGroup{{reviewForms}}, groups...)
+	}
+	groups = append(groups, []helpGroup{editing})
+	if !m.singleFileView() || len(m.outline.rows) > 0 {
 		treeControls := helpGroup{"Tree controls", nil, innerWidth}
 		for _, binding := range []key.Binding{
-			keys.TreeLeft, keys.TreeRight, keys.TreeDescendLevel, keys.TreeAscendLevel,
+			keys.TreeLeft, keys.TreeRight, keys.TreeDescendLevel, keys.TreeAscendLevel, keys.TreeLimitLevel,
 			keys.TreeExpandBranch, keys.TreeCollapseBranch, keys.TreeExpandAll, keys.TreeCollapseSiblings,
 		} {
 			help := binding.Help()
 			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
 		}
-		treeControls.items = append(treeControls.items, helpItem{keys: "C-b/C-f", desc: "scroll the focused row left or right"})
+		if !m.singleFileView() {
+			treeControls.items = append(treeControls.items, helpItem{keys: "C-b/C-f (Files)", desc: "scroll the focused row left or right"})
+		}
+		treeControls.items = append(treeControls.items, helpItem{keys: "click ▸ or ▾ (Outline)", desc: "toggle a branch"})
 		if !m.readOnly && m.session != nil && m.sidebarView == filesView {
 			treeControls.items = append(treeControls.items,
 				helpItem{keys: "space / click ☐ or ☑", desc: "toggle Viewed in Files without switching files"},
@@ -5419,10 +5426,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 		groups = append(groups, []helpGroup{treeControls})
 	}
-	if !m.readOnly {
-		groups = append(groups, []helpGroup{reviewForms})
-	}
-	groups = append(groups, []helpGroup{editing}, []helpGroup{search}, []helpGroup{view})
+	groups = append(groups, []helpGroup{search}, []helpGroup{view})
 	if len(m.comparison.commits) > 0 {
 		groups = append(groups, []helpGroup{{"Commits", []helpItem{
 			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
