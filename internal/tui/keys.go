@@ -81,6 +81,8 @@ type keyMap struct {
 	TreeExpandBranch     key.Binding
 	TreeCollapseBranch   key.Binding
 	TreeCollapseSiblings key.Binding
+	TreeDescendLevel     key.Binding
+	TreeAscendLevel      key.Binding
 	TreeLeft             key.Binding
 	TreeRight            key.Binding
 }
@@ -137,6 +139,8 @@ var keys = keyMap{
 	TreeExpandBranch:     key.NewBinding(key.WithKeys("["), key.WithHelp("[", "expand the focused folder and its subfolders")),
 	TreeCollapseBranch:   key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "collapse the focused folder and its subfolders; keep the project root open")),
 	TreeCollapseSiblings: key.NewBinding(key.WithKeys("}", "shift+]", "shift+}"), key.WithHelp("}", "collapse sibling branches of the focused row and its ancestors")),
+	TreeDescendLevel:     key.NewBinding(key.WithKeys("+", "shift+=", "shift++"), key.WithHelp("+", "show all branches through the next level and move to the first child")),
+	TreeAscendLevel:      key.NewBinding(key.WithKeys("-"), key.WithHelp("-", "move up one level and hide deeper rows in other branches")),
 	TreeLeft:             key.NewBinding(key.WithKeys("h", "ctrl+p", "left"), key.WithHelp("h/C-p/←", "collapse the folder or go to its parent")),
 	TreeRight:            key.NewBinding(key.WithKeys("l", "ctrl+n", "right"), key.WithHelp("l/C-n/→", "expand the folder or go to its first child")),
 }

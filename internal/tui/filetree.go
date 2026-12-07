@@ -480,6 +480,16 @@ func (tree *fileTree) setSubtreeCollapsed(node *treeNode, collapsed bool) {
 	}
 }
 
+func (tree *fileTree) expandTreeLevels(node *treeNode, levels int) {
+	if levels == 0 || !node.isDir {
+		return
+	}
+	delete(tree.collapsed, node.path)
+	for _, child := range node.children {
+		tree.expandTreeLevels(child, levels-1)
+	}
+}
+
 // collapseSiblingBranches folds siblings of the selected row and its ancestors.
 func (tree *fileTree) collapseSiblingBranches(node *treeNode, selected treeRow) bool {
 	if node.path == selected.path && node.isDir == selected.isDir && node.tabIndex == selected.tabIndex {
@@ -498,8 +508,7 @@ func (tree *fileTree) collapseSiblingBranches(node *treeNode, selected treeRow) 
 	return false
 }
 
-func (m *AppModel) refreshTreeRows(selected treeRow) {
-	tree := &m.fileTree
+func (tree *fileTree) rebuildRows(selected treeRow) {
 	tree.rows = visibleTreeRows(tree.root, tree.collapsed)
 	for i, row := range tree.rows {
 		if row.path == selected.path && row.isDir == selected.isDir && row.tabIndex == selected.tabIndex {
@@ -507,8 +516,41 @@ func (m *AppModel) refreshTreeRows(selected treeRow) {
 			break
 		}
 	}
+}
+
+func (m *AppModel) refreshTreeRows(selected treeRow) {
+	m.fileTree.rebuildRows(selected)
 	m.renderFileTree()
 	m.scrollToTreeCursor()
+}
+
+func (m *AppModel) descendTreeLevel(row treeRow) {
+	tree := &m.fileTree
+	for _, child := range tree.root.children {
+		tree.expandTreeLevels(child, row.depth+1)
+	}
+	if !row.isDir {
+		m.refreshTreeRows(row)
+		return
+	}
+	tree.rebuildRows(row)
+	m.setTreeCursor(tree.cursor + 1)
+}
+
+func (m *AppModel) ascendTreeLevel() {
+	tree := &m.fileTree
+	parent, ok := m.treeParentRow(tree.cursor)
+	if !ok {
+		return
+	}
+	row := tree.rows[parent]
+	for i, other := range tree.rows {
+		if i != parent && other.isDir && other.depth == row.depth {
+			tree.collapsed[other.path] = true
+		}
+	}
+	tree.hscroll = 0
+	m.refreshTreeRows(row)
 }
 
 // treeParentRow returns the row of the directory containing row i.
@@ -573,6 +615,10 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, keys.TreeCollapseSiblings):
 		tree.collapseSiblingBranches(tree.root, row)
 		m.refreshTreeRows(row)
+	case key.Matches(msg, keys.TreeDescendLevel):
+		m.descendTreeLevel(row)
+	case key.Matches(msg, keys.TreeAscendLevel):
+		m.ascendTreeLevel()
 	case key.Matches(msg, keys.Confirm):
 		if row.isDir {
 			m.toggleTreeDir(tree.cursor)

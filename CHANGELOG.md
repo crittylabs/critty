@@ -5,6 +5,7 @@
 ### Added
 
 - In the file tree, use <kbd>[</kbd> and <kbd>]</kbd> to expand or collapse the focused folder and its subfolders. Use <kbd>{</kbd> to expand all folders, or <kbd>}</kbd> to collapse sibling branches along the path to the focused row. Collapsing the project root with <kbd>]</kbd> keeps its top-level files and folders visible. See Keyboard Help for parent/child navigation and horizontal scrolling.
+- Compare branches at the same depth in the file tree. Press <kbd>+</kbd> to show all branches through the next level and move to the first child when one exists. Already open descendants stay visible. Press <kbd>-</kbd> to move up a level and hide deeper rows in other branches, leaving the parent's branch as it was.
 
 ### Fixed
 

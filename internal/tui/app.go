@@ -5403,7 +5403,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 	if !m.singleFileView() {
 		treeControls := helpGroup{"Tree controls", nil, innerWidth}
-		for _, binding := range []key.Binding{keys.TreeLeft, keys.TreeRight, keys.TreeExpandBranch, keys.TreeCollapseBranch, keys.TreeExpandAll, keys.TreeCollapseSiblings} {
+		for _, binding := range []key.Binding{
+			keys.TreeLeft, keys.TreeRight, keys.TreeDescendLevel, keys.TreeAscendLevel,
+			keys.TreeExpandBranch, keys.TreeCollapseBranch, keys.TreeExpandAll, keys.TreeCollapseSiblings,
+		} {
 			help := binding.Help()
 			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
 		}

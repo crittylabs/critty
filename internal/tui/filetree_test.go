@@ -324,6 +324,51 @@ func TestFileTreeBulkFoldingKeys(t *testing.T) {
 	check("", " a b root.go", "a", "a/side", "a/side/deep", "a/sub", "b", "b/deep")
 }
 
+func TestFileTreeLevelKeys(t *testing.T) {
+	t.Parallel()
+	app := newFileTreeTestApp()
+	for _, path := range []string{"b/side/deep/z.go", "c/hidden/deep/more/z.go"} {
+		app.tabs = append(app.tabs, FileTab{
+			path: path, cursorLine: 1,
+			doc:   &document.Document{Path: path, Content: "one", Lines: []string{"one"}},
+			state: &fileReview{},
+		})
+	}
+	app = pressKey(app, 's')
+	for _, path := range []string{"a", "c", "c/hidden", "c/hidden/deep", "c/hidden/deep/more"} {
+		app.fileTree.collapsed[path] = true
+	}
+	app.updateCommentSidebar()
+	app.setTreeCursor(slices.Index(treeRowPaths(app), "a"))
+	check := func(cursor, rows string) {
+		t.Helper()
+		if got := app.fileTree.rows[app.fileTree.cursor].path; got != cursor {
+			t.Errorf("cursor = %q, want %q", got, cursor)
+		}
+		if got := strings.Join(treeRowPaths(app), " "); got != rows {
+			t.Errorf("rows = %q, want %q", got, rows)
+		}
+	}
+
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: '=', ShiftedCode: '+', Mod: tea.ModShift})
+	const expanded = " a a/sub a/sub/z.go a/y.go b b/side b/side/deep b/side/deep/z.go b/x.go c c/hidden root.go"
+	check("a/sub", expanded)
+	app = pressKey(app, '-')
+	check("a", " a a/sub a/sub/z.go a/y.go b c root.go")
+	app = pressKey(app, '+')
+	check("a/sub", expanded)
+	app = pressKey(app, '+')
+	const deeper = " a a/sub a/sub/z.go a/y.go b b/side b/side/deep b/side/deep/z.go b/x.go c c/hidden c/hidden/deep root.go"
+	check("a/sub/z.go", deeper)
+	app = pressKey(app, '+')
+	check("a/sub/z.go", " a a/sub a/sub/z.go a/y.go b b/side b/side/deep b/side/deep/z.go b/x.go c c/hidden c/hidden/deep c/hidden/deep/more root.go")
+	app = pressKey(app, '-')
+	check("a/sub", " a a/sub a/sub/z.go a/y.go b b/side b/x.go c c/hidden root.go")
+	if app.fileTree.collapsed["b/side/deep"] || !app.fileTree.collapsed["c/hidden/deep/more"] {
+		t.Fatal("folding other branches changed their stored descendant state")
+	}
+}
+
 func TestFileTreeHighlightAcrossScrolling(t *testing.T) {
 	wasDark := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(wasDark) })
