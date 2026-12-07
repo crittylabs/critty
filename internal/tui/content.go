@@ -958,18 +958,22 @@ func inlineBackground(style lipgloss.Style, content string) string {
 // inlineColors applies style's background, and its foreground when
 // foreground is true, across content, restoring them after inner resets.
 func inlineColors(style lipgloss.Style, content string, foreground bool) string {
-	return inlineColorsWithOverride(style, content, foreground, false, false)
+	return paintInlineColors(style, content, inlineColorOptions{foreground: foreground})
 }
 
 // sourceLineHighlight replaces diff colors while preserving text attributes and links.
 func sourceLineHighlight(style lipgloss.Style, content string) string {
-	return inlineColorsWithOverride(style, content, true, true, false)
+	return paintInlineColors(style, content, inlineColorOptions{foreground: true, override: true})
 }
 
-func inlineColorsWithOverride(style lipgloss.Style, content string, foreground, override, adjustContrast bool) string {
+type inlineColorOptions struct {
+	foreground, override, adjustContrast, markdownDiffCursor bool
+}
+
+func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOptions) string {
 	bgAnsi := bgToAnsi(style.GetBackground())
 	fgAnsi := ""
-	if foreground {
+	if opts.foreground {
 		fgAnsi = fgToAnsi(style.GetForeground())
 	}
 	if bgAnsi == "" && fgAnsi == "" {
@@ -977,23 +981,42 @@ func inlineColorsWithOverride(style lipgloss.Style, content string, foreground, 
 	}
 	var patched strings.Builder
 	patched.Grow(len(content) + len(bgAnsi) + len(fgAnsi))
-	reapplyBg, reapplyFg := false, false
+	var nextBg, nextFg string
+	var focusedCode color.Color
+	var focusedCodeFg string
+	if opts.markdownDiffCursor {
+		focusedCode = focusedInlineCodeBackground()
+		focusedCodeFg = fgToAnsi(focusedCode)
+	}
 	var pen uv.Style
 	var contrastAnsi string
 	var wasAdjusted bool
+	var offset int
 	parser := ansi.GetParser()
 	defer ansi.PutParser(parser)
 	parser.SetHandler(ansi.Handler{HandleCsi: func(cmd ansi.Cmd, params ansi.Params) {
 		if cmd != 'm' {
 			return
 		}
-		if adjustContrast {
+		next := content[offset+1:]
+		codeEdge := (opts.adjustContrast || opts.markdownDiffCursor) &&
+			(strings.HasPrefix(next, inlineCodeOpenBlock) || strings.HasPrefix(next, inlineCodeCloseBlock))
+		if opts.adjustContrast {
 			uv.ReadStyle(params, &pen)
 			background := pen.Bg
-			if background == nil {
+			adjust := !codeEdge
+			if opts.markdownDiffCursor {
+				focused := focusedMarkdownDiffBackground(background, style.GetBackground(), focusedCode)
+				adjust = adjust && background != nil && focused != background
+				background = focused
+			} else if background == nil {
 				background = style.GetBackground()
 			}
-			foreground := readableDiffForeground(pen.Fg, background)
+			foreground := pen.Fg
+			// The fractional blocks use foreground as the fill of inline code.
+			if adjust {
+				foreground = readableDiffForeground(foreground, background)
+			}
 			adjusted := foreground != pen.Fg
 			if adjusted || wasAdjusted {
 				contrastAnsi = fgToAnsi(foreground)
@@ -1001,10 +1024,10 @@ func inlineColorsWithOverride(style lipgloss.Style, content string, foreground, 
 			wasAdjusted = adjusted
 		}
 		if len(params) == 0 {
-			reapplyBg, reapplyFg = true, true
+			nextBg, nextFg = bgAnsi, fgAnsi
 		}
-		if override {
-			reapplyBg, reapplyFg = true, true
+		if opts.override {
+			nextBg, nextFg = bgAnsi, fgAnsi
 			return
 		}
 		for i := 0; i < len(params); i++ {
@@ -1017,34 +1040,39 @@ func inlineColorsWithOverride(style lipgloss.Style, content string, foreground, 
 					i += n - 1
 					switch param {
 					case 38:
-						reapplyFg = false
+						nextFg = ""
+						if opts.markdownDiffCursor && codeEdge && mdCodeStyle.GetBackground() == color.RGBAModel.Convert(c) {
+							nextFg = focusedCodeFg
+						}
 					case 48:
-						reapplyBg = false
+						nextBg = ""
+						if opts.markdownDiffCursor {
+							if focused := focusedMarkdownDiffBackground(c, style.GetBackground(), focusedCode); focused != c {
+								nextBg = bgToAnsi(focused)
+							}
+						}
 					}
 				}
 			case param == 0:
-				reapplyBg, reapplyFg = true, true
+				nextBg, nextFg = bgAnsi, fgAnsi
 			case param == 49:
-				reapplyBg = true
+				nextBg = bgAnsi
 			case param == 39:
-				reapplyFg = true
+				nextFg = fgAnsi
 			case param >= 40 && param <= 47 || param >= 100 && param <= 107:
-				reapplyBg = false
+				nextBg = ""
 			case param >= 30 && param <= 37 || param >= 90 && param <= 97:
-				reapplyFg = false
+				nextFg = ""
 			}
 		}
 	}})
-	for i := range len(content) {
-		parser.Advance(content[i])
-		patched.WriteByte(content[i])
-		if reapplyBg {
-			patched.WriteString(bgAnsi)
-			reapplyBg = false
-		}
-		if reapplyFg {
-			patched.WriteString(fgAnsi)
-			reapplyFg = false
+	for offset = range len(content) {
+		parser.Advance(content[offset])
+		patched.WriteByte(content[offset])
+		if nextBg != "" || nextFg != "" {
+			patched.WriteString(nextBg)
+			patched.WriteString(nextFg)
+			nextBg, nextFg = "", ""
 		}
 		if contrastAnsi != "" {
 			patched.WriteString(contrastAnsi)

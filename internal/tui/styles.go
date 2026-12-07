@@ -359,11 +359,12 @@ var (
 	sidebarHighlightBg = lipgloss.NewStyle().
 				Reverse(true)
 
-	diffChangedLineBg = lipgloss.NewStyle()
-	diffDeletedLineBg = lipgloss.NewStyle()
-	diffCommonTextBg  = lipgloss.NewStyle()
-	diffAddedTextBg   = lipgloss.NewStyle()
-	diffDeletedTextBg = lipgloss.NewStyle()
+	diffChangedLineBg                            = lipgloss.NewStyle()
+	diffDeletedLineBg                            = lipgloss.NewStyle()
+	diffCommonTextBg                             = lipgloss.NewStyle()
+	diffAddedTextBg                              = lipgloss.NewStyle()
+	diffDeletedTextBg                            = lipgloss.NewStyle()
+	diffFocusedAddedText, diffFocusedDeletedText color.Color
 	// rankMovedUp and rankMovedDown tint the line numbers of ranked items
 	// displayed above or below their source position, in yellow and blue
 	// rather than the diff colors so a lower rank does not read as removal.
@@ -468,7 +469,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 
 	mdCodeStyle = lipgloss.NewStyle().
 		Foreground(textColors.brightYellow).
-		Background(ld(lipgloss.Color("#E8E8E8"), lipgloss.Color("#3a3a3a")))
+		Background(ld(lipgloss.Color("#E0E0E0"), lipgloss.Color("#3a3a3a")))
 
 	formChip = newFormChipPalette(ld)
 	progressColors = newProgressPalette()
@@ -491,6 +492,9 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 
 	diffDeletedTextBg = lipgloss.NewStyle().
 		Background(ld(tintedBackground(lipgloss.Color("#E8A8A8"), 50), tintedBackground(darkDeleted, 65)))
+
+	diffFocusedAddedText = ld(lipgloss.Color("#BFFAC8"), lipgloss.Color("#00431D"))
+	diffFocusedDeletedText = ld(lipgloss.Color("#FFE3E1"), lipgloss.Color("#681A16"))
 
 	rankMovedUp = lipgloss.NewStyle().Background(ld(lipgloss.Color("#EEDC9A"), lipgloss.Color("#5E5220")))
 	rankMovedDown = lipgloss.NewStyle().Background(ld(lipgloss.Color("#B8CCF0"), lipgloss.Color("#2A3F6E")))

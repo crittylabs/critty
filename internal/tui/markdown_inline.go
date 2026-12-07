@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -18,6 +19,10 @@ const (
 	inlineCodeOpenBlock  = "▍"
 	inlineCodeCloseBlock = "▋"
 )
+
+func focusedInlineCodeBackground() color.Color {
+	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#EFEFEF"), lipgloss.Color("#2B2B2B"))
+}
 
 func inlineCodeEdgeStyle(style lipgloss.Style, opening bool) lipgloss.Style {
 	// Reverse the opening block to color the right 5/8 with the code background.

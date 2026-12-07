@@ -7,9 +7,79 @@ import (
 
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
+
+func TestMarkdownDiffInlineCodeAndCursorBackground(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	const patch = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n" +
+		"@@ -1,3 +1,3 @@\n-Read `flag` from the old file.\n+Read `flag` from the new file.\n \n More notes.\n"
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		for _, split := range []bool{false, true} {
+			t.Run(fmt.Sprintf("dark=%t/split=%t", dark, split), func(t *testing.T) {
+				app := patchApp(t, patch)
+				app.focused = contentPane
+				app.split = split
+				for _, side := range []string{"old", ""} {
+					app.tab().cursorLine, app.tab().cursorSide = 1, side
+					app.rebuildContent()
+					row := app.contentLayout.lineRanges[1].start
+					if side == "old" {
+						row = app.contentLayout.oldRanges[1].start
+					}
+					line := strings.Split(app.contentViewport.GetContent(), "\n")[row]
+					if split {
+						column := app.contentLayout.columns[row].split
+						if side == "old" {
+							line = ansi.Cut(line, 0, column)
+						} else {
+							line = ansi.Cut(line, column+3, ansi.StringWidth(line))
+						}
+					}
+					runes, styles := renderedCells(line)
+					start := len([]rune(strings.SplitN(string(runes), "Read ▍flag▋", 2)[0]))
+					if start == len(runes) {
+						t.Fatalf("missing inline code on side %q: %q", side, runes)
+					}
+					if got := styles[start].Bg; !sameColor(got, buttonBackground) {
+						t.Errorf("side %q cursor row background = %v, want %v", side, got, buttonBackground)
+					}
+					open := start + len("Read ")
+					close := open + len("xflag")
+					fill := styles[open+1].Bg
+					cursor, normal := relativeLuminance(buttonBackground), relativeLuminance(terminalBackground)
+					if fill == nil || relativeLuminance(fill) <= min(cursor, normal) || relativeLuminance(fill) >= max(cursor, normal) {
+						t.Errorf("side %q code fill %v is outside the range between cursor and terminal backgrounds", side, fill)
+					}
+					for _, col := range []int{open, close} {
+						edge := styles[col]
+						if !sameColor(edge.Fg, fill) || !sameColor(edge.Bg, buttonBackground) ||
+							(edge.Attrs&uv.AttrReverse != 0) != (col == open) {
+							t.Errorf("side %q edge %q has style %+v", side, runes[col], edge)
+						}
+					}
+					if !split {
+						word, change := "new", diffAddedTextBg
+						if side == "old" {
+							word, change = "old", diffDeletedTextBg
+						}
+						got := sourceWordStyle(t, line, word)
+						original := change.GetBackground()
+						if got.Bg == nil || sameColor(got.Bg, original) ||
+							(relativeLuminance(got.Bg) > relativeLuminance(original)) == dark ||
+							(relativeLuminance(got.Bg) > relativeLuminance(buttonBackground)) == dark {
+							t.Errorf("side %q changed word %q has background %v, want a focused shade of %v", side, word, got.Bg, original)
+						}
+					}
+				}
+			})
+		}
+	}
+}
 
 func TestSourceFocusPreservesMarkdownFormatting(t *testing.T) {
 	previous := terminalIsDark
@@ -53,9 +123,12 @@ func TestSourceFocusPreservesMarkdownFormatting(t *testing.T) {
 							t.Fatalf("missing %s", label)
 						}
 						at = len([]rune(string(runes)[:at]))
-						diffBg, wordBg := diffChangedLineBg, diffAddedTextBg
+						background := diffFocusedAddedText
 						if side == "old" {
-							diffBg, wordBg = diffDeletedLineBg, diffDeletedTextBg
+							background = diffFocusedDeletedText
+						}
+						if split {
+							background = buttonBackground
 						}
 						for i := at; i < at+len(label); i++ {
 							switch focus {
@@ -64,8 +137,11 @@ func TestSourceFocusPreservesMarkdownFormatting(t *testing.T) {
 									t.Fatalf("%s lost the comment highlight while %s has focus", label, focus)
 								}
 							default:
-								if !sameColor(styles[i].Bg, diffBg.GetBackground()) && !sameColor(styles[i].Bg, wordBg.GetBackground()) {
-									t.Fatalf("%s lost diff colors while %s has focus", label, focus)
+								if !sameColor(styles[i].Bg, background) {
+									t.Fatalf("%s lost cursor colors while %s has focus", label, focus)
+								}
+								if fg := styles[i].Fg; fg != nil && contrastRatio(relativeLuminance(fg), relativeLuminance(background)) < diffTextContrast {
+									t.Fatalf("%s has low contrast while %s has focus", label, focus)
 								}
 							}
 							if styles[i].Attrs&uv.AttrBold == 0 {

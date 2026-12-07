@@ -186,7 +186,7 @@ func shadeReferenceHeading(heading string) string {
 	}
 	width := ansi.StringWidth(plain[:end])
 	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#EDEDED"), lipgloss.Color("#303030"))
-	quote := inlineColorsWithOverride(lipgloss.NewStyle().Background(background), ansi.Cut(heading, 0, width), false, true, true)
+	quote := paintInlineColors(lipgloss.NewStyle().Background(background), ansi.Cut(heading, 0, width), inlineColorOptions{override: true, adjustContrast: true})
 	var italic strings.Builder
 	for _, line := range uv.NewStyledString(quote).Lines(ansi.GraphemeWidth) {
 		for i := range line {

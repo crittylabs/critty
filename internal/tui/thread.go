@@ -85,7 +85,7 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			layout.lines = append(layout.lines, rows...)
 			return
 		}
-		title := left + inlineColorsWithOverride(threadHeaderStyle, ansi.Truncate(header, width-5, "…"), false, false, true) + right
+		title := left + paintInlineColors(threadHeaderStyle, ansi.Truncate(header, width-5, "…"), inlineColorOptions{adjustContrast: true}) + right
 		ruleWidth := width - 1 - lipgloss.Width(title) - len(headerGap)
 		top := title + headerGap + rail.Render(strings.Repeat(border.Top, ruleWidth)+border.TopRight)
 		padding := strings.Repeat(" ", threadPadding)

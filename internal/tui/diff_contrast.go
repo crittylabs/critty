@@ -62,5 +62,28 @@ func readableDiffForeground(foreground, background color.Color) color.Color {
 func inlineDiffBackground(style lipgloss.Style, content string) string {
 	// Kitty placeholders encode image IDs in their foreground colors.
 	adjust := !strings.ContainsRune(content, kitty.Placeholder)
-	return inlineColorsWithOverride(style, content, false, false, adjust)
+	return paintInlineColors(style, content, inlineColorOptions{adjustContrast: adjust})
+}
+
+func inlineMarkdownDiffCursor(style lipgloss.Style, content string) string {
+	adjust := !strings.ContainsRune(content, kitty.Placeholder)
+	return paintInlineColors(style, content, inlineColorOptions{adjustContrast: adjust, markdownDiffCursor: true})
+}
+
+func focusedMarkdownDiffBackground(fill, cursor, code color.Color) color.Color {
+	if fill == nil {
+		return cursor
+	}
+	switch color.RGBAModel.Convert(fill) {
+	case diffCommonTextBg.GetBackground(), diffChangedLineBg.GetBackground(), diffDeletedLineBg.GetBackground():
+		return cursor
+	case diffAddedTextBg.GetBackground():
+		return diffFocusedAddedText
+	case diffDeletedTextBg.GetBackground():
+		return diffFocusedDeletedText
+	case mdCodeStyle.GetBackground():
+		return code
+	default:
+		return fill
+	}
 }

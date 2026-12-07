@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- In formatted Markdown diffs, inline code edges match the code fill.  On the current line, inline code and word-level changes use distinct shades against the cursor background.  Light terminals use a slightly darker inline code fill in Markdown documents and diffs.
+
 ## 2.7.0
 
 ### Changed

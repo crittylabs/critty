@@ -546,8 +546,7 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	}
 	code := formChip.code
 	if current {
-		ld := lipgloss.LightDark(terminalIsDark)
-		code = code.Background(ld(lipgloss.Color("#F5F5F5"), lipgloss.Color("#262626")))
+		code = code.Background(focusedInlineCodeBackground())
 	}
 	if checkbox.Line != line {
 		label := highlightInlineReferences(strings.TrimSpace(raw), formChip.link, code, m.icons, m.linkFileReferences)

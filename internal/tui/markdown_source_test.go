@@ -115,7 +115,6 @@ func TestSplitMarkdownRendersBothVersions(t *testing.T) {
 		"+| Route | Km | Terrain |\n+| --- | --- | --- |\n+| **Ridge** | 3 | Easy |\n"
 	app := patchApp(t, patch)
 	app.split = true
-	app.tab().cursorLine, app.tab().cursorSide = 5, "old"
 	app.rebuildContent()
 	rendered := app.contentViewport.GetContent()
 	plain := ansi.Strip(rendered)

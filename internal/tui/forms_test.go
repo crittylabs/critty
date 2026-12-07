@@ -894,9 +894,9 @@ func TestRankCursorPreservesInlineCodeFill(t *testing.T) {
 				if !sameColor(cells[open].Fg, fill) || !sameColor(cells[close].Fg, fill) {
 					t.Errorf("line %d: code edge colors %v/%v do not match code background %v", line, cells[open].Fg, cells[close].Fg, fill)
 				}
-				lighter := relativeLuminance(fill) > relativeLuminance(buttonBackground)
-				if sameColor(fill, buttonBackground) || lighter == dark {
-					t.Errorf("line %d: code fill %v has insufficient distinction from cursor background %v", line, fill, buttonBackground)
+				cursor, normal := relativeLuminance(buttonBackground), relativeLuminance(terminalBackground)
+				if fill == nil || relativeLuminance(fill) <= min(cursor, normal) || relativeLuminance(fill) >= max(cursor, normal) {
+					t.Errorf("line %d: code fill %v is outside the range between cursor and terminal backgrounds", line, fill)
 				}
 			}
 		})

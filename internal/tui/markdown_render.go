@@ -146,6 +146,7 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 	}
 	var b strings.Builder
 	segmentIndex, segmentStart := 0, 0
+	diff := len(inline) > 0
 	for _, token := range linkedMarkdownTokens(tokens, links) {
 		if token.text == "" {
 			continue
@@ -163,40 +164,47 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 			style = style.Foreground(ink).Bold(style.GetBold() || headingStyle.GetBold())
 		}
 		uri := token.uri
-		write := func(value string, background lipgloss.Style) {
+		write := func(value string, isChanged bool) {
+			background := base
+			if isChanged {
+				background = changed
+			}
 			tokenStyle := style
-			if len(inline) > 0 {
-				bg := background.GetBackground()
+			edge := !source && token.style&markdownCodePadding != 0
+			if edge {
+				tokenStyle = inlineCodeEdgeStyle(style, value == inlineCodeOpenBlock)
+			} else if diff {
+				bg := tokenStyle.GetBackground()
+				if source || token.style&markdownCode == 0 || isChanged {
+					bg = background.GetBackground()
+				}
 				tokenStyle = tokenStyle.Background(bg)
 				if fg := tokenStyle.GetForeground(); fg != nil {
 					tokenStyle = tokenStyle.Foreground(readableDiffForeground(fg, bg))
 				}
 			}
-			if !source && token.style&markdownCodePadding != 0 {
-				tokenStyle = inlineCodeEdgeStyle(tokenStyle, value == inlineCodeOpenBlock)
-			}
 			value = tokenStyle.Render(displaySourceText(value))
-			if len(inline) > 0 {
+			if diff {
 				value = inlineBackground(background, value)
 			}
 			b.WriteString(linkedText(uri, value))
 		}
 		if len(inline) == 0 || token.decoration != noDecoration {
-			write(token.text, base)
+			write(token.text, false)
 			continue
 		}
 		if token.style&markdownAtomic != 0 {
-			background := base
+			isChanged := false
 			offset := 0
 			for _, segment := range inline {
 				end := offset + len(segment.Content)
 				if segment.Changed && offset < token.end && end > token.start {
-					background = changed
+					isChanged = true
 					break
 				}
 				offset = end
 			}
-			write(token.text, background)
+			write(token.text, isChanged)
 			continue
 		}
 		for segmentIndex < len(inline) && segmentStart+len(inline[segmentIndex].Content) <= token.start {
@@ -209,15 +217,11 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 			end := offset + len(segment.Content)
 			from, to := max(offset, token.start), min(end, token.end)
 			if from < to {
-				background := base
-				if segment.Changed {
-					background = changed
-				}
 				value := token.text
 				if len(value) == token.end-token.start {
 					value = value[from-token.start : to-token.start]
 				}
-				write(value, background)
+				write(value, segment.Changed)
 			}
 			offset = end
 		}
