@@ -430,9 +430,9 @@ func (m *AppModel) commitPanelKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			return false, nil
 		}
 		switch {
-		case key.Matches(msg, keys.NextTab) || msg.String() == "alt+right":
+		case key.Matches(msg, keys.NextTab) || msg.String() == "alt+right" || msg.String() == "alt+n":
 			return true, m.stepCommit(1)
-		case key.Matches(msg, keys.PrevTab) || msg.String() == "alt+left":
+		case key.Matches(msg, keys.PrevTab) || msg.String() == "alt+left" || msg.String() == "alt+p":
 			return true, m.stepCommit(-1)
 		case key.Matches(msg, keys.Up):
 			m.moveCommitCursor(-1)

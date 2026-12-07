@@ -13,6 +13,41 @@ import (
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
+func TestStepCommitFromRange(t *testing.T) {
+	dir := newGitRepo(t)
+	for _, subject := range []string{"Base", "Oldest", "Older", "Newer", "Newest"} {
+		runGitIn(t, dir, "commit", "--allow-empty", "-qm", subject)
+	}
+	source, err := gitpkg.ResolveRange("HEAD~4...HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := NewCodeReviewApp(nil, source.Base, AppConfig{Source: &source, ReadOnly: true})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	for _, tc := range []struct {
+		key  rune
+		want int
+	}{{'n', 3}, {'p', 0}} {
+		app, _ = updateApp(app, app.selectCommitSpan(commitSpan{1, 2})())
+		if app.focused != commitPane {
+			app = pressKey(app, 'c')
+		}
+		key := tea.KeyPressMsg{Code: tc.key, Mod: tea.ModAlt}
+		var cmd tea.Cmd
+		app, cmd = updateApp(app, key)
+		if cmd == nil {
+			t.Fatalf("Alt+%c did not start a commit load", tc.key)
+		}
+		app, _ = updateApp(app, cmd())
+		if app.comparison.commitSpan != singleCommit(tc.want) || app.focused != commitPane || app.source.Head != app.comparison.commits[tc.want].ID {
+			t.Fatalf("Alt+%c: got span %+v, focus %v and head %s", tc.key, app.comparison.commitSpan, app.focused, app.source.Head)
+		}
+		if _, cmd = updateApp(app, key); cmd != nil {
+			t.Fatalf("Alt+%c stepped past the end of the list", tc.key)
+		}
+	}
+}
+
 func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	dir := newGitRepo(t)
 	runGitIn(t, dir, "commit", "--allow-empty", "-qm", "Base")
@@ -91,7 +126,7 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	if move(tea.KeyTab, tea.ModShift) != nil {
 		t.Fatal("moved before first commit")
 	}
-	first := move(tea.KeyTab, 0)
+	first := move('n', tea.ModAlt)
 	last := move(tea.KeyRight, tea.ModAlt)
 	if first == nil || last == nil {
 		t.Fatal("consecutive keys did not start both loads")
@@ -101,9 +136,9 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	if app.comparison.index != 2 || app.focused != commitPane || move(tea.KeyTab, 0) != nil {
 		t.Fatal("lost target or focus at end of list")
 	}
-	back := move(tea.KeyLeft, tea.ModAlt)
+	back := move('p', tea.ModAlt)
 	if back == nil {
-		t.Fatal("Alt+Left did not select previous commit")
+		t.Fatal("Alt+p did not select previous commit")
 	}
 	app, _ = updateApp(app, back())
 	back = move(tea.KeyTab, tea.ModShift)

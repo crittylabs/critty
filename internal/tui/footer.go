@@ -101,7 +101,7 @@ func (m AppModel) footerFocusGuide() string {
 		return "ESC cancel text selection"
 	}
 	if m.focused == commitPane {
-		return "TAB/S-TAB switch commit · n/N jump to message"
+		return "M-n/M-p switch commit · n/N jump to message"
 	}
 	if len(m.tabs) == 0 {
 		return footerHelpPrompt

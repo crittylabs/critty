@@ -4,6 +4,7 @@
 
 ### Added
 
+- In the Commit panel, press <kbd>M-n</kbd> for the next older commit or <kbd>M-p</kbd> for the next newer one.  From a range, these keys select the adjacent single commit outside the range.
 - Follow local Markdown links to HTML elements with an `id` or legacy `<a name="...">` anchors in the viewer and in reviewed documents.
 - Expand and collapse branches in Files and Outline. Use <kbd>[</kbd> and <kbd>]</kbd> for the focused branch and its descendants, <kbd>{</kbd> to expand all branches, and <kbd>}</kbd> to fold sibling branches along the path to the focused row. Outline's top-level entries stay visible. Click the triangle beside an Outline entry to toggle its descendants. Collapsing the project root in Files with <kbd>]</kbd> keeps top-level files and folders visible.
 - Compare branches at the same depth in Files and Outline. Press <kbd>+</kbd> to show all branches through the next level and move to the first child when one exists. Already open descendants stay visible. Press <kbd>-</kbd> to move up a level and hide deeper rows in other branches, leaving the parent's branch as it was. Use <kbd>=</kbd> to limit other branches to the current level while staying on the focused row. See Tree controls in Keyboard Help.

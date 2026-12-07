@@ -25,11 +25,14 @@ type commitLoadedMsg struct {
 }
 
 func (m *AppModel) stepCommit(step int) tea.Cmd {
-	index := m.comparison.index
+	span := m.comparison.commitSpan
 	if m.commitRequest != nil {
-		index = m.commitRequest.index
+		span = m.commitRequest.commitSpan
 	}
-	index += step
+	index := span.index + step
+	if step > 0 {
+		index = span.last + step
+	}
 	if index < 0 || index >= len(m.comparison.commits) {
 		return nil
 	}

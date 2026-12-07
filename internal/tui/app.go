@@ -5229,7 +5229,6 @@ const tabCycleKeys = "tab/shift+tab"
 
 var (
 	switchFileHint        = helpItem{tabCycleKeys, "⇵ file"}
-	switchCommitHint      = helpItem{tabCycleKeys, "⇵ commit"}
 	jumpCommitMessageHint = helpItem{"n/N", "jump to commit message"}
 	viewCommitHint        = helpItem{"enter", "view commit"}
 	editCommitRangeHint   = helpItem{"space", "edit range"}
@@ -5430,7 +5429,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if len(m.comparison.commits) > 0 {
 		groups = append(groups, []helpGroup{{"Commits", []helpItem{
 			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
-			{keys: tabCycleKeys + " · M-→/←", desc: switchCommitHint.desc + " in focused commit log"},
+			{keys: tabCycleKeys + " · M-n/M-p · M-→/←", desc: "⇵ commit in focused log (older/newer, outside selected range)"},
 			jumpCommitMessageHint,
 			{keys: "M-↑/↓", desc: "scroll commit log"},
 			{keys: "v · drag gutter", desc: "select lines in the commit log"},
