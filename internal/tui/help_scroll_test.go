@@ -109,68 +109,66 @@ func TestHelpSearchAcrossWrappedDescription(t *testing.T) {
 	}
 }
 
-func helpThumbRow(app AppModel) int {
+func helpScrollControls(app AppModel) (thumbRow, controls int) {
 	screen, layout := app.renderReviewScreen()
 	rows := strings.Split(ansi.Strip(screen), "\n")
+	thumbRow = -1
 	for _, region := range layout.modalRegions {
+		if region.action.scrollable {
+			controls++
+		}
 		if !region.action.dialog {
 			continue
 		}
 		x := region.rect.right - 1
 		for y := region.rect.top + 1; y < min(region.rect.bottom-1, len(rows)); y++ {
 			if ansi.Cut(rows[y], x, x+1) == scrollThumbGlyph {
-				return y
+				thumbRow = y
+				break
 			}
 		}
 	}
-	return -1
+	return thumbRow, controls
 }
 
 func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		readOnly      bool
-		width, height int
-		scrollable    bool
+		fit, overflow tea.WindowSizeMsg
 	}{
-		{"view/fits", true, 120, 55, false},
-		{"view/overflow", true, 40, 12, true},
-		{"review/fits", false, 120, 120, false},
-		{"review/overflow", false, 80, 24, true},
+		{"view", true, tea.WindowSizeMsg{Width: 120, Height: 55}, tea.WindowSizeMsg{Width: 40, Height: 12}},
+		{"review", false, tea.WindowSizeMsg{Width: 120, Height: 120}, tea.WindowSizeMsg{Width: 80, Height: 24}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, "text\n")
+			app := setupPrivateAppWithDoc(t, "text\n")
 			app.readOnly = tc.readOnly
-			app, _ = updateApp(app, tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
+			app, _ = updateApp(app, tc.fit)
 			app = pressAltKey(app, '?')
+			checkControls := func(want int) {
+				t.Helper()
+				thumb, controls := helpScrollControls(app)
+				if visible := thumb >= 0; visible != (want > 0) || controls != want {
+					t.Fatalf("scroll thumb visible=%t, controls=%d, want visible=%t, controls=%d", visible, controls, want > 0, want)
+				}
+			}
 			app = pressKey(app, tea.KeyEnd)
-			if got := helpThumbRow(app) >= 0; got != tc.scrollable {
-				t.Fatalf("scroll thumb visible=%t, want %t", got, tc.scrollable)
+			checkControls(0)
+			if app.helpOffset != 0 {
+				t.Fatalf("End moved when Help fits: %d", app.helpOffset)
 			}
-			controls := 0
-			for _, region := range app.modalMouseRegions() {
-				if region.action.scrollable {
-					controls++
-				}
+			if !tc.readOnly {
+				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 20})
+				checkReviewHelpOrder(t, app)
 			}
-			want := 0
-			if tc.scrollable {
-				want = 2
+			app, _ = updateApp(app, tc.overflow)
+			app = pressKey(app, tea.KeyEnd)
+			checkControls(2)
+			if app.helpOffset == 0 {
+				t.Fatal("End did not move when Help overflows")
 			}
-			if controls != want {
-				t.Fatalf("scroll controls=%d, want %d", controls, want)
-			}
-			if (app.helpOffset > 0) != tc.scrollable {
-				t.Fatalf("End offset=%d, scrollable=%t", app.helpOffset, tc.scrollable)
-			}
-			if tc.scrollable {
-				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 120})
-				for _, region := range app.modalMouseRegions() {
-					if region.action.scrollable {
-						t.Fatal("scroll controls remain after resizing to fit all shortcuts")
-					}
-				}
-			}
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 120})
+			checkControls(0)
 		})
 	}
 }
@@ -180,7 +178,7 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
 	app = pressAltKey(app, '?')
 	page, last := app.helpScrollBounds()
-	top := helpThumbRow(app)
+	top, _ := helpScrollControls(app)
 	if top < 0 {
 		t.Fatal("missing scroll thumb")
 	}
@@ -204,7 +202,7 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 		if app.helpOffset != last {
 			t.Fatalf("%s reached %d, want last offset %d", key.String(), app.helpOffset, last)
 		}
-		if helpThumbRow(app) <= top {
+		if thumb, _ := helpScrollControls(app); thumb <= top {
 			t.Fatal("scroll thumb did not move down")
 		}
 		app = pressAltKey(app, '<')
@@ -215,10 +213,8 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 	assertCursor(t, app, 3)
 }
 
-func TestHelpShowsReviewControlsFirst(t *testing.T) {
-	app := newISearchApp(t, 3)
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 20})
-	app = pressAltKey(app, '?')
+func checkReviewHelpOrder(t *testing.T, app AppModel) {
+	t.Helper()
 	view := ansi.Strip(app.View().Content)
 	if !strings.Contains(view, "Review and forms") || !strings.Contains(view, "review submission") {
 		t.Fatalf("the first Help page is missing review controls:\n%s", view)
@@ -258,7 +254,7 @@ func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
 		t.Fatal("reversing direction did not scroll and redraw Help")
 	}
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 120})
-	if app.wheelFrame != nil || helpThumbRow(app) >= 0 {
+	if thumb, _ := helpScrollControls(app); app.wheelFrame != nil || thumb >= 0 {
 		t.Fatal("Help resize retained the old wheel frame or scrollbar")
 	}
 }

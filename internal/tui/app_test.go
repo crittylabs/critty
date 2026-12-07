@@ -497,14 +497,12 @@ func TestHelpModalScrollsToBottom(t *testing.T) {
 			break
 		}
 	}
-	for range 200 {
-		if strings.Contains(ansi.Strip(app.View().Content), "M-s i/c/w/r/m") {
-			break
+	for !strings.Contains(ansi.Strip(app.View().Content), "M-s i/c/w/r/m") {
+		previous := app.helpOffset
+		app = pressKey(app, tea.KeyPgDown)
+		if app.helpOffset == previous {
+			t.Fatal("scrolling did not reveal search mode shortcuts")
 		}
-		app = pressKey(app, tea.KeyDown)
-	}
-	if !strings.Contains(ansi.Strip(app.View().Content), "M-s i/c/w/r/m") {
-		t.Fatal("scrolling did not reveal search mode shortcuts")
 	}
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 40})
 	view := app.View()

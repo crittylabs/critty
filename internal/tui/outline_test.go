@@ -52,8 +52,6 @@ func outlineTestApp(t *testing.T, source string) AppModel {
 	app.sidebarView = filesView
 	app.tab().isMarkdown = true
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
-	app.rebuildContent()
-	app.updateCommentSidebar()
 	return app
 }
 
@@ -113,8 +111,9 @@ func TestCodeOutlineSharesDeclarationColors(t *testing.T) {
 		{"sample.kt", "fun serve() {}\n", "fun", []string{"serve"}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			app := outlineTestApp(t, tc.source)
+			app := setupAppWithDoc(t, tc.source)
 			app.tab().path = tc.path
+			app.sidebarView = filesView
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 150, Height: 30})
 			for _, dark := range []bool{false, true} {
 				initAdaptiveStyles(dark)

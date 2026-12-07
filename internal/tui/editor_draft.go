@@ -52,7 +52,7 @@ func (m *AppModel) newEditorItemID(modal modalType) string {
 	return review.RandomCommentID()
 }
 
-const editorDraftInterval = 2 * time.Second
+var editorDraftInterval = 2 * time.Second
 
 type editorDraftTick time.Time
 

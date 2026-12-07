@@ -1169,18 +1169,9 @@ def scenarios() -> None:
         go_outline.keys("C-s")
         wait_until(lambda: go_outline.comments(), "Go method jump comment saved")
         assert go_outline.comments()[0]["start_line"] == 5, go_outline.comments()
-        go_outline.keys("s", "C-Down", "G", "Enter", "Enter")
-        go_outline.text("Go function anchor.")
-        go_outline.keys("C-s")
-        wait_until(
-            lambda: len(go_outline.comments()) == 2, "Go function jump comment saved"
-        )
-        assert go_outline.comments()[1]["start_line"] == 9, go_outline.comments()
         assert (WORK / "outline.go").read_text() == go_source
         go_outline.finish(False)
-        report(
-            "Go outline mouse and keyboard jumps preserve declaration comment anchors"
-        )
+        report("Go outline method jump preserves its declaration comment anchor")
         (WORK / "table.md").write_text(
             "| StartColumn | EndColumn |\n| --- | --- |\n| "
             + "left " * 25

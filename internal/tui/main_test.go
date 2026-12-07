@@ -4,12 +4,16 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestMain(m *testing.M) {
 	// Tests size previews in cells only; the developer's terminal must not
 	// cap them at the test images' tiny pixel sizes.
 	cellPixelSize = func() cellSize { return cellSize{} }
+	// Commands inspected by tests can include a draft tick. Keep its delay
+	// short so checking for a quit message does not wait for real autosave.
+	editorDraftInterval = time.Millisecond
 	os.Exit(runIsolated(m))
 }
 
