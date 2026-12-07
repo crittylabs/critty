@@ -91,8 +91,6 @@ Run it in the terminal where you plan to use Critty.  It checks installed agent 
 
 ### Agent skills
 
-<a id="antigravity-cli"></a>
-
 Install the skills for your agent.  The table shows how to start a review; use `critty-approval` for approvals and choices:
 
 | Agent | Install for your user | Start a review |
@@ -143,8 +141,6 @@ Markdown math expressions in `$...$` and `$$...$$` can appear as images in docum
 Fenced `mermaid` blocks can appear as diagrams through the optional native Merman CLI, with mmdr as fallback.  The comment editor keeps the source with a preview below it.  Press <kbd>I</kbd> or <kbd>M-i</kbd> (<kbd>Alt+i</kbd>) outside input, use <kbd>M-i</kbd> while editing comments, or click **Images** to toggle image, math, and Mermaid previews together.  See [Mermaid setup and limits](docs/configuration.md#mermaid-previews).
 
 Attach images alongside review documents with `--attachment image.png`, including in attachment-only reviews.  Images are saved with the review, so resuming keeps the reviewed version even if the original changes or disappears.  Supported terminals show the image inline and in the lightbox; other terminals show its format and dimensions.  Image attachments are limited to 5 MiB and 16 megapixels.  Animated GIFs display their first frame.
-
-<a id="codex-with-a-background-server"></a>
 
 ### Using Codex in a multiplexer
 
@@ -201,8 +197,6 @@ critty review --scope=HEAD    # One commit
 critty review notes.md        # A document
 critty plan design.md         # A versioned plan
 ```
-
-<a id="review-navigation"></a>
 
 The right gutter marks comment ranges in yellow for unresolved threads and green for resolved ones.  A yellow checkbox in the left gutter marks the last line of each unresolved range.  A gold dot marks unanswered fields.
 
@@ -287,8 +281,6 @@ The agent prepares copies with `critty tmp`, edits them, and opens the proposed 
 The application request lists the destination and files to create, update, or delete before the permission checkbox.  Exact file states remain available as JSON at the end.
 
 See the [workflow for changes outside source control](internal/cli/skill/critty/references/temporary-tree.md) and `critty tmp --help` for details.
-
-<a id="approvals-and-choices"></a>
 
 ### Review changes and approve the next actions
 
