@@ -92,6 +92,9 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 		if app.err != nil || !app.comparison.active() {
 			t.Fatalf("opening commit: %v, %s", app.err, app.notice.text)
 		}
+		if app.focused != commitPane {
+			t.Fatal("confirming the picker did not focus the Commit panel")
+		}
 	}
 	choose()
 	screen := func() string { return ansi.Strip(app.View().Content) }
@@ -161,7 +164,6 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	if len(app.tabs) != 1 || app.tab().path != "temporary.txt" || app.tab().isDeleted || !strings.Contains(screen(), "intermediate content") {
 		t.Fatal(screen())
 	}
-	app = pressKey(app, 'c')
 	app = pressKey(app, tea.KeyEnd)
 	if app.focused != commitPane || !strings.Contains(screen(), "Last detail.") || app.contentViewport.YOffset() != 0 {
 		t.Fatal(screen())
@@ -171,6 +173,15 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	if app.focused != contentPane || app.comparison.offset != 0 {
 		t.Fatal("did not restore diff focus and message position")
 	}
+	app = pressKey(pressKey(app, 'C'), tea.KeyEsc)
+	if app.focused != contentPane {
+		t.Fatal("canceling the picker changed focus")
+	}
+	app = pressKey(pressKey(app, 'C'), tea.KeyEnter)
+	if app.focused != commitPane || app.commitRequest != nil {
+		t.Fatal("confirming the current commit should focus the panel without reloading")
+	}
+	app = pressKey(app, 'c')
 	app = wheelMouse(app, 5, app.headerHeight()-1, tea.MouseWheelDown)
 	if app.comparison.offset == 0 || app.contentViewport.YOffset() != 0 {
 		t.Fatal("wheel did not scroll just the message")

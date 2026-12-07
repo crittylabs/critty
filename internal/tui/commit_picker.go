@@ -157,7 +157,7 @@ func (m *AppModel) pickDiffItem() tea.Cmd {
 	i := m.pickerCursor
 	if m.modal == commitPickerModal {
 		m.modal = noModal
-		return m.selectCommit(i)
+		return m.applyCommitPicker(singleCommit(i))
 	}
 	scope := m.pickerLabel(i)
 	if scope == "commit" {
@@ -184,7 +184,17 @@ func (m *AppModel) savePickerRange() tea.Cmd {
 		m.leaveCommit()
 		return m.setRoundScope(false)
 	}
-	return m.selectCommitSpan(*m.pickerRange)
+	return m.applyCommitPicker(*m.pickerRange)
+}
+
+func (m *AppModel) applyCommitPicker(span commitSpan) tea.Cmd {
+	cmd := m.selectCommitSpan(span)
+	if m.commitRequest == nil {
+		m.focusCommitPanel()
+	} else {
+		m.commitRequest.focusPanel = true
+	}
+	return cmd
 }
 
 func (m AppModel) editingCommitRange() bool {

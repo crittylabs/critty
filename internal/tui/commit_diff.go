@@ -11,8 +11,9 @@ import (
 
 type commitLoad struct {
 	commitSpan
-	filePath string
-	draft    *editorDraft
+	filePath   string
+	draft      *editorDraft
+	focusPanel bool
 }
 
 type commitLoadedMsg struct {
@@ -123,6 +124,9 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	if m.focused == commitPane {
 		loaded.focused = commitPane
 		comparison.previousFocus = m.comparison.previousFocus
+	} else if msg.request.focusPanel {
+		comparison.previousFocus = loaded.focused
+		loaded.focused = commitPane
 	}
 	*m = loaded
 	m.comparison = comparison

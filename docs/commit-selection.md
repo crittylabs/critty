@@ -50,7 +50,8 @@ produces an empty diff for that file.
 
 The Commit panel lists every checked commit, newest first.  Its tab shows the
 endpoint IDs and quoted subjects.  Each entry has its own SHA copy button,
-author, date, message and file statistics against its first parent.  Click the panel or press `c` to focus it.
+author, date, message and file statistics against its first parent.
+Confirming a commit or range in the picker focuses the panel.  Press `c` to return to the diff, or click the panel to focus it again.
 
 - Press `M-n` to show the next older commit or `M-p` to show the next newer one.  Tab and Alt+Right go older, and Shift+Tab and Alt+Left go newer.  From a range, these keys select the single commit just outside the range in that direction.  At the end of the list, the current selection stays in place.
 - Scroll with the arrows, Page Up, Page Down or the mouse wheel; press `n` or `N` to place the next or previous entry's SHA at the top of the panel.
