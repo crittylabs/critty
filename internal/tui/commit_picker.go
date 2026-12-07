@@ -128,7 +128,12 @@ func (m AppModel) commitButton() string {
 	return commitIDStyle.Padding(0, 1).Render(span.label(m.comparison.commits) + " ▾")
 }
 
-func (m *AppModel) openCommitPicker() {
+const commitPickerUnavailable = "Commit selection requires a Git range with commits."
+
+func (m *AppModel) openCommitPicker() tea.Cmd {
+	if len(m.comparison.commits) == 0 {
+		return m.flashWarning(commitPickerUnavailable)
+	}
 	m.commitRequest = nil
 	m.modal, m.pickerCursor = commitPickerModal, m.comparison.index
 	m.pickerRange = nil
@@ -136,6 +141,7 @@ func (m *AppModel) openCommitPicker() {
 		draft := m.comparison.commitSpan
 		m.pickerRange = &draft
 	}
+	return nil
 }
 
 func (m AppModel) pickerCount() int {
@@ -161,8 +167,7 @@ func (m *AppModel) pickDiffItem() tea.Cmd {
 	}
 	scope := m.pickerLabel(i)
 	if scope == "commit" {
-		m.openCommitPicker()
-		return nil
+		return m.openCommitPicker()
 	}
 	m.modal = noModal
 	m.leaveCommit()

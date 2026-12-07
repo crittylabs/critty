@@ -1385,17 +1385,14 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return model, tea.Batch(cmd, next)
 	}
 	if m.modal == noModal && !m.isearch.active {
-		if key.Matches(msg, keys.CommitPicker) && len(m.comparison.commits) > 0 {
-			m.openCommitPicker()
-			return m, nil
+		if key.Matches(msg, keys.CommitPicker) {
+			return m, m.openCommitPicker()
 		}
 		if key.Matches(msg, keys.RoundScope) {
 			return m, m.openDiffScope()
 		}
-		if m.comparison.active() {
-			if handled, cmd := m.commitPanelKey(msg); handled {
-				return m, cmd
-			}
+		if handled, cmd := m.commitPanelKey(msg); handled {
+			return m, cmd
 		}
 		switch {
 		case key.Matches(msg, keys.Reload):
@@ -4151,8 +4148,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 	if imageLayout.commitButton.contains(mouse) {
-		m.openCommitPicker()
-		return m, nil
+		return m, m.openCommitPicker()
 	}
 	if imageLayout.scopeButton.contains(mouse) {
 		return m, m.openDiffScope()

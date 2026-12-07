@@ -13,6 +13,23 @@ import (
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
+func TestCommitShortcutsWithoutRange(t *testing.T) {
+	for _, app := range []AppModel{
+		NewCodeReviewApp(nil, "", AppConfig{ReadOnly: true}),
+		setupAppWithDoc(t, "Example\n"),
+	} {
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 25})
+		for _, shortcut := range []rune{'C', 'c'} {
+			next := pressKey(app, shortcut)
+			if next.modal != noModal || next.focused != app.focused || !next.notice.warning ||
+				!strings.Contains(ansi.Strip(next.View().Content), "Commit selection requires a Git range with commits.") {
+				t.Fatalf("%c in view with %d tabs: modal %v, focus %v, notice %+v\n%s",
+					shortcut, len(app.tabs), next.modal, next.focused, next.notice, ansi.Strip(next.renderFooter()))
+			}
+		}
+	}
+}
+
 func TestStepCommitFromRange(t *testing.T) {
 	dir := newGitRepo(t)
 	for _, subject := range []string{"Base", "Oldest", "Older", "Newer", "Newest"} {
@@ -80,6 +97,10 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	app = pressKey(app, tea.KeyEsc)
 	if app.scopeName() != "all" || app.commitButton() != "" {
 		t.Fatal("cancel changed the comparison")
+	}
+	hint := pressKey(app, 'c')
+	if hint.modal != noModal || !hint.notice.warning || !strings.Contains(ansi.Strip(hint.View().Content), "Press C to choose a commit") {
+		t.Fatal("c did not explain how to open the Commit panel")
 	}
 	app = pressKey(app, 'C')
 	choose := func() {

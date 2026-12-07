@@ -411,7 +411,11 @@ func (m *AppModel) dragCommitSelection(mouse tea.Mouse, release bool) bool {
 }
 
 func (m *AppModel) commitPanelKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
-	switch msg.String() {
+	shortcut := msg.String()
+	if !m.comparison.active() && shortcut != "c" {
+		return false, nil
+	}
+	switch shortcut {
 	case "alt+up":
 		m.scrollMessage(-1)
 	case "alt+down":
@@ -419,6 +423,12 @@ func (m *AppModel) commitPanelKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	case "c":
 		if m.story.selection.hasText() || (m.focused == commentPane && m.sidebarView == storyView && m.story.document != nil) {
 			return false, nil
+		}
+		if !m.comparison.active() {
+			if len(m.comparison.commits) == 0 {
+				return true, m.flashWarning(commitPickerUnavailable)
+			}
+			return true, m.flashWarning("Press C to choose a commit and open the Commit panel.")
 		}
 		if m.focused == commitPane {
 			m.leaveCommitPanel()
