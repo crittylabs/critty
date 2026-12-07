@@ -89,8 +89,10 @@ func TestCommentMarkdownPreservesAuthorColors(t *testing.T) {
 				start = len([]rune(plain[:start]))
 				want := app.commentAuthorStyle(author).GetForeground()
 				switch label {
-				case "code", "Enter":
+				case "code":
 					want = mdCodeStyle.GetForeground()
+				case "Enter":
+					want = keyboardStyle().GetForeground()
 				case "link":
 					want = mdLinkStyle.GetForeground()
 				}

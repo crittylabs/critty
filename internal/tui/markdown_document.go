@@ -457,11 +457,11 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				return
 			}
 			style |= markdownKeyboard
-			decorate(node.contentStart, "⟦", style, uri, openingDecoration)
+			decorate(node.contentStart, keyboardOpenBracket, style, uri, openingDecoration)
 			for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 				render(child, style, uri)
 			}
-			decorate(node.contentEnd, "⟧", style, uri, closingDecoration)
+			decorate(node.contentEnd, keyboardCloseBracket, style, uri, closingDecoration)
 			return
 		case *mathNode:
 			emit(node.start, node.end, "", style, uri)

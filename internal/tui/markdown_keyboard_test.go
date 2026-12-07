@@ -107,6 +107,56 @@ func TestKeyboardLinksAndWordDiff(t *testing.T) {
 	}
 }
 
+func TestMarkdownKeyboardCursorColors(t *testing.T) {
+	previousDark, previousBackground := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
+	const patch = "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,3 +1,3 @@\n" +
+		"-Hold <kbd>Ctrl</kbd> and press <kbd>Backspace</kbd> to clear the draft.\n" +
+		"+Hold <kbd>Ctrl</kbd> and press <kbd>Delete</kbd> to clear the draft.\n \n More notes.\n"
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		key := keyboardStyle()
+		doc := setupPrivateAppWithDoc(t, "Press <kbd>Ctrl</kbd>.\nMore notes.\n")
+		diff := patchApp(t, patch)
+		diff.split = false
+		for _, app := range []*AppModel{&doc, &diff} {
+			app.focused = contentPane
+			app.width, app.height = 120, 24
+			app.recalculateLayout()
+			for _, current := range []int{2, 1} {
+				app.tab().cursorLine, app.tab().cursorSide = current, ""
+				app.rebuildContent()
+				row := app.contentLayout.lineRanges[1].start
+				line := strings.Split(app.contentViewport.GetContent(), "\n")[row]
+				wordFill := diffAddedTextBg.GetBackground()
+				if current == 1 {
+					wordFill = diffFocusedAddedText
+				}
+				for _, label := range []string{"⟦", "Ctrl", "⟧"} {
+					cell := sourceWordStyle(t, line, label)
+					ink := key.GetForeground()
+					if label != "Ctrl" {
+						ink = keyboardBracketColor()
+					}
+					if app == &diff {
+						ink = readableDiffForeground(ink, key.GetBackground())
+					}
+					if !sameColor(cell.Bg, key.GetBackground()) || !sameColor(cell.Fg, ink) {
+						t.Errorf("dark=%t, diff=%t, cursor=%d: %q has colors %+v", dark, app == &diff, current, label, cell)
+					}
+				}
+				if app == &diff {
+					cell := sourceWordStyle(t, line, "Delete")
+					if !sameColor(cell.Bg, wordFill) || cell.Fg == nil ||
+						contrastRatio(relativeLuminance(cell.Fg), relativeLuminance(wordFill)) < diffTextContrast {
+						t.Errorf("dark=%t, cursor=%d: changed key has colors %+v", dark, current, cell)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestKeyboardSearchOffsets(t *testing.T) {
 	t.Parallel()
 	const source = "Press <kbd>Enter</kbd> then <kbd>X</kbd>."

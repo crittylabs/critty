@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"io"
 	"strings"
 
@@ -10,6 +11,11 @@ import (
 )
 
 var keyboardKind = ast.NewNodeKind("Keyboard")
+
+const (
+	keyboardOpenBracket  = "⟦"
+	keyboardCloseBracket = "⟧"
+)
 
 type keyboardNode struct {
 	ast.BaseInline
@@ -81,5 +87,12 @@ func containsKeyboard(n ast.Node) bool {
 }
 
 func keyboardStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(mdCodeStyle.GetForeground())
+	ld := lipgloss.LightDark(terminalIsDark)
+	return lipgloss.NewStyle().
+		Foreground(ld(lipgloss.Color("#263548"), lipgloss.Color("#D9E1EB"))).
+		Background(ld(lipgloss.Color("#DDE4ED"), lipgloss.Color("#242A33")))
+}
+
+func keyboardBracketColor() color.Color {
+	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#586A81"), lipgloss.Color("#8695AA"))
 }

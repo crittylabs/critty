@@ -90,6 +90,9 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	}
 	if token.style&markdownKeyboard != 0 {
 		style = keyboardStyle().Inherit(style)
+		if token.decoration != noDecoration && (token.text == keyboardOpenBracket || token.text == keyboardCloseBracket) {
+			style = style.Foreground(keyboardBracketColor())
+		}
 	}
 	if token.style&markdownHTML != 0 {
 		style = markdownHTMLStyle(style, token.syntax)
@@ -158,7 +161,10 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 		style := markdownTokenStyle(token, line.quoted && !line.calloutBody && !line.codeBlock, foreground)
 		if !source && line.headingLevel > 0 {
 			ink := headingStyle.GetForeground()
-			if token.style&markdownHeadingMarker != 0 {
+			switch {
+			case token.style&markdownKeyboard != 0:
+				ink = style.GetForeground()
+			case token.style&markdownHeadingMarker != 0:
 				ink = headingMarkerColor(line.headingLevel)
 			}
 			style = style.Foreground(ink).Bold(style.GetBold() || headingStyle.GetBold())
@@ -175,7 +181,7 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 				tokenStyle = inlineCodeEdgeStyle(style, value == inlineCodeOpenBlock)
 			} else if diff {
 				bg := tokenStyle.GetBackground()
-				if source || token.style&markdownCode == 0 || isChanged {
+				if source || token.style&(markdownCode|markdownKeyboard) == 0 || isChanged {
 					bg = background.GetBackground()
 				}
 				tokenStyle = tokenStyle.Background(bg)

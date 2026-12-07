@@ -10,6 +10,7 @@
 ### Changed
 
 - Keyboard Help opens with review and form shortcuts, starting with the key for submitting a review. Tree controls follow Editing.
+- Markdown key labels use blue-gray shades for the text, brackets, and background in light and dark terminals. Edits inside a key label keep the word diff colors.
 
 ### Fixed
 

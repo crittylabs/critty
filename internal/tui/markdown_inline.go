@@ -60,6 +60,9 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 		return b.String()
 	}
 	render = func(n ast.Node, style lipgloss.Style) string {
+		if keyboardDepth > 0 {
+			style = keyboardStyle().Inherit(style)
+		}
 		switch n := n.(type) {
 		case *keyboardNode:
 			if containsKeyboard(n) {
@@ -72,7 +75,8 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			keyboardDepth++
 			label := children(n, keyStyle)
 			keyboardDepth--
-			return keyStyle.Render("⟦") + label + keyStyle.Render("⟧")
+			bracketStyle := keyStyle.Foreground(keyboardBracketColor())
+			return bracketStyle.Render(keyboardOpenBracket) + label + bracketStyle.Render(keyboardCloseBracket)
 		case *mathNode:
 			return style.Render(string(source[n.start:n.end]))
 		case *ast.Text:
