@@ -1,23 +1,21 @@
 # Changelog
 
-## Unreleased
+## 2.8.0
 
 ### Added
 
-- Choosing a commit or range focuses the Commit panel.  Press <kbd>M-n</kbd> for the next older commit or <kbd>M-p</kbd> for the next newer one.  From a range, these keys select the adjacent single commit outside the range.
+- Move through a Git range one commit at a time.  Choosing a commit or range focuses the Commit panel, where <kbd>M-n</kbd> and <kbd>M-p</kbd> select the next older or newer commit.  From a range, they select the adjacent commit outside the range.  The terminal bell and footer explain when a shortcut is unavailable.
 - Follow local Markdown links to HTML elements with an `id` or legacy `<a name="...">` anchors in the viewer and in reviewed documents.
-- Expand and collapse branches in Files and Outline. Use <kbd>[</kbd> and <kbd>]</kbd> for the focused branch and its descendants, <kbd>{</kbd> to expand all branches, and <kbd>}</kbd> to fold sibling branches along the path to the focused row. Outline's top-level entries stay visible. Click the triangle beside an Outline entry to toggle its descendants. Collapsing the project root in Files with <kbd>]</kbd> keeps top-level files and folders visible.
-- Compare branches at the same depth in Files and Outline. Press <kbd>+</kbd> to show all branches through the next level and move to the first child when one exists. Already open descendants stay visible. Press <kbd>-</kbd> to move up a level and hide deeper rows in other branches, leaving the parent's branch as it was. Use <kbd>=</kbd> to limit other branches to the current level while staying on the focused row. See Tree controls in Keyboard Help.
+- Focus on the parts of a project or document you want to review.  In Files and Outline, you can expand or collapse whole branches, fold siblings to isolate the current branch, and compare branches at the same depth using <kbd>+</kbd>, <kbd>-</kbd>, and <kbd>=</kbd>.  Click the triangle beside an Outline entry to toggle its descendants.  See Tree controls in Keyboard Help.
 
 ### Changed
 
-- Word diffs use punctuation to narrow highlights inside changed words. In a unified diff with formatted Markdown, a changed inline link destination highlights the entire link. When the destination stays the same, only the edited label words are highlighted.
-- Keyboard Help opens with review and form shortcuts, starting with the key for submitting a review. Tree controls follow Editing.
-- Markdown key labels use blue-gray shades for the text, brackets, and background in light and dark terminals. Edits inside a key label keep the word diff colors.
+- Word diffs use punctuation to narrow highlights inside changed words.  In a unified diff with formatted Markdown, a changed inline link destination highlights the entire link.  When the destination stays the same, only the edited label words are highlighted.
+- Keyboard Help opens with review and form shortcuts, starting with the key for submitting a review.
+- Markdown key labels use blue-gray shades for the text, brackets, and background in light and dark terminals.  Edits inside a key label keep the word diff colors.
 
 ### Fixed
 
-- Commit shortcuts ring the terminal bell and explain when the review has no Git range with commits or when there is no adjacent commit in the requested direction.  If commits are available and the Commit panel is closed, <kbd>c</kbd> rings the bell and points to <kbd>C</kbd> to choose a commit.
 - In formatted Markdown diffs, inline code edges match the code fill.  On the current line, inline code and word-level changes use distinct shades against the cursor background.  Light terminals use a slightly darker inline code fill in Markdown documents and diffs.
 
 ## 2.7.0
