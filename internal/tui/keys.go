@@ -76,6 +76,13 @@ type keyMap struct {
 	FormList         key.Binding
 	Help             key.Binding
 	FileTree         key.Binding
+
+	TreeExpandAll        key.Binding
+	TreeExpandBranch     key.Binding
+	TreeCollapseBranch   key.Binding
+	TreeCollapseSiblings key.Binding
+	TreeLeft             key.Binding
+	TreeRight            key.Binding
 }
 
 var keys = keyMap{
@@ -125,4 +132,11 @@ var keys = keyMap{
 	FormList:         key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "answer list")),
 	Help:             key.NewBinding(key.WithKeys("alt+?", "alt+shift+/", "alt+shift+?"), key.WithHelp("M-?", "help")),
 	FileTree:         key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "switch sidebar view")),
+
+	TreeExpandAll:        key.NewBinding(key.WithKeys("{", "shift+[", "shift+{"), key.WithHelp("{", "expand all folders")),
+	TreeExpandBranch:     key.NewBinding(key.WithKeys("["), key.WithHelp("[", "expand the focused folder and its subfolders")),
+	TreeCollapseBranch:   key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "collapse the focused folder and its subfolders; keep the project root open")),
+	TreeCollapseSiblings: key.NewBinding(key.WithKeys("}", "shift+]", "shift+}"), key.WithHelp("}", "collapse sibling branches of the focused row and its ancestors")),
+	TreeLeft:             key.NewBinding(key.WithKeys("h", "ctrl+p", "left"), key.WithHelp("h/C-p/←", "collapse the folder or go to its parent")),
+	TreeRight:            key.NewBinding(key.WithKeys("l", "ctrl+n", "right"), key.WithHelp("l/C-n/→", "expand the folder or go to its first child")),
 }

@@ -299,7 +299,7 @@ func TestFileTreeReviewKeysMatchContentNavigation(t *testing.T) {
 		app.selectComment(1, app.reviewTargets(1)[0])
 		return app
 	}
-	for _, key := range "nN[]{}" {
+	for _, key := range "nN" {
 		t.Run(string(key), func(t *testing.T) {
 			content := pressKey(setup(t), key)
 			files := setup(t)
@@ -320,9 +320,9 @@ func TestFileTreeReviewKeysMatchContentNavigation(t *testing.T) {
 		last := len(app.tabs) - 1
 		app.selectComment(last, app.reviewTargets(last)[1])
 		app.focused, app.sidebarView = commentPane, filesView
-		app = pressKey(app, ']')
+		app = pressKey(app, 'q')
 		if app.modal != finishModal {
-			t.Fatal("forward from the last item did not open Submit")
+			t.Fatal("q did not open Submit from the file tree")
 		}
 		app = pressKey(app, '[')
 		if app.modal != noModal || !app.fileTreeFocused() || app.activeTab != last || app.tab().cursorAnnoIdx != 1 {

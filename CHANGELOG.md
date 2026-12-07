@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- In the file tree, use <kbd>[</kbd> and <kbd>]</kbd> to expand or collapse the focused folder and its subfolders. Use <kbd>{</kbd> to expand all folders, or <kbd>}</kbd> to collapse sibling branches along the path to the focused row. Collapsing the project root with <kbd>]</kbd> keeps its top-level files and folders visible. See Keyboard Help for parent/child navigation and horizontal scrolling.
+
 ### Fixed
 
 - In formatted Markdown diffs, inline code edges match the code fill.  On the current line, inline code and word-level changes use distinct shades against the cursor background.  Light terminals use a slightly darker inline code fill in Markdown documents and diffs.

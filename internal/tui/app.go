@@ -5401,6 +5401,21 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 		groups = [][]helpGroup{columns}
 	}
+	if !m.singleFileView() {
+		treeControls := helpGroup{"Tree controls", nil, innerWidth}
+		for _, binding := range []key.Binding{keys.TreeLeft, keys.TreeRight, keys.TreeExpandBranch, keys.TreeCollapseBranch, keys.TreeExpandAll, keys.TreeCollapseSiblings} {
+			help := binding.Help()
+			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
+		}
+		treeControls.items = append(treeControls.items, helpItem{keys: "C-b/C-f", desc: "scroll the focused row left or right"})
+		if !m.readOnly && m.session != nil && m.sidebarView == filesView {
+			treeControls.items = append(treeControls.items,
+				helpItem{keys: "space / click ☐ or ☑", desc: "toggle Viewed in Files without switching files"},
+				helpItem{keys: "↓ at end · enter", desc: "focus / toggle Viewed and advance when checked"},
+			)
+		}
+		groups = append(groups, []helpGroup{treeControls})
+	}
 	if !m.readOnly {
 		groups = append(groups, []helpGroup{reviewForms})
 	}
@@ -5427,13 +5442,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			items = append(items, helpItem{keys: "c / click + · f", desc: "comment on a Story line / the whole walkthrough"})
 		}
 		groups = append(groups, []helpGroup{{"Story", items, innerWidth}})
-	}
-	if !m.readOnly && m.session != nil && m.sidebarView == filesView {
-		groups = append(groups, []helpGroup{{"Files", []helpItem{
-			{keys: "space / click ☐ or ☑", desc: "toggle Viewed in Files without switching files"},
-			{keys: "↓ at end · enter", desc: "focus / toggle Viewed and advance when checked"},
-			{keys: "n/N · [/] · {/}", desc: "review navigation with Files focused"},
-		}, innerWidth}})
 	}
 	return append(groups, []helpGroup{hostHelpGroup(reviewHost(), innerWidth)})
 }

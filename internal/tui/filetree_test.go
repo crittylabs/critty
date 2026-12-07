@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -242,7 +243,7 @@ func TestFileTreeCursorSelectsFilesAndKeysFoldDirectories(t *testing.T) {
 	if app.activeTab != 2 {
 		t.Fatalf("k onto b/x.go: tab = %d", app.activeTab)
 	}
-	app = pressKey(app, 'h') // to parent b/
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) // to parent b/
 	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != "b" || app.activeTab != 2 {
 		t.Fatalf("h: cursor = %q, tab = %d", row.path, app.activeTab)
 	}
@@ -250,10 +251,15 @@ func TestFileTreeCursorSelectsFilesAndKeysFoldDirectories(t *testing.T) {
 	if !app.fileTree.collapsed["b"] {
 		t.Fatal("h on an open directory did not fold it")
 	}
-	app = pressKey(app, 'l') // unfold b/
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl}) // unfold b/
 	if app.fileTree.collapsed["b"] {
 		t.Fatal("l on a folded directory did not unfold it")
 	}
+	app = pressKey(app, tea.KeyRight)
+	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != "b/x.go" {
+		t.Fatalf("right on an open directory: cursor = %q, want b/x.go", row.path)
+	}
+	app = pressKey(app, tea.KeyLeft)
 	app = pressKey(app, tea.KeyEnter) // fold again
 	if !app.fileTree.collapsed["b"] {
 		t.Fatal("enter on a directory did not toggle it")
@@ -263,6 +269,59 @@ func TestFileTreeCursorSelectsFilesAndKeysFoldDirectories(t *testing.T) {
 	if app.focused != contentPane || app.activeTab != 3 {
 		t.Fatalf("enter on a file: focus = %v, tab = %d", app.focused, app.activeTab)
 	}
+}
+
+func TestFileTreeBulkFoldingKeys(t *testing.T) {
+	t.Parallel()
+	app := newFileTreeTestApp()
+	for _, path := range []string{"a/side/deep/z.go", "b/deep/z.go"} {
+		app.tabs = append(app.tabs, FileTab{
+			path: path, cursorLine: 1,
+			doc:   &document.Document{Path: path, Content: "one", Lines: []string{"one"}},
+			state: &fileReview{},
+		})
+	}
+	app.fileTree = newFileTree()
+	app.updateCommentSidebar()
+	app = pressKey(app, 's')
+	check := func(cursor, rows string, folded ...string) {
+		t.Helper()
+		if got := app.fileTree.rows[app.fileTree.cursor].path; got != cursor {
+			t.Errorf("cursor = %q, want %q", got, cursor)
+		}
+		if got := strings.Join(treeRowPaths(app), " "); got != rows {
+			t.Errorf("rows = %q, want %q", got, rows)
+		}
+		want := map[string]bool{attachmentHistoryPath: true}
+		for _, path := range folded {
+			want[path] = true
+		}
+		if !maps.Equal(app.fileTree.collapsed, want) {
+			t.Errorf("folded = %v, want %v", app.fileTree.collapsed, want)
+		}
+		if app.activeTab != 0 || app.focused != commentPane {
+			t.Errorf("active tab = %d, focus = %v", app.activeTab, app.focused)
+		}
+	}
+
+	app = pressKey(app, '}')
+	check("a/sub/z.go", " a a/side a/sub a/sub/z.go a/y.go b root.go", "a/side", "a/side/deep", "b", "b/deep")
+	app = pressKey(app, 'h')
+	app = pressKey(app, 'h')
+	app = pressKey(app, 'h')
+	app = pressKey(app, ']')
+	check("a", " a b root.go", "a", "a/side", "a/side/deep", "a/sub", "b", "b/deep")
+	app = pressKey(app, '[')
+	check("a", " a a/side a/side/deep a/side/deep/z.go a/sub a/sub/z.go a/y.go b root.go", "b", "b/deep")
+	app = pressKey(app, 'h')
+	app = pressKey(app, 'j')
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: '[', ShiftedCode: '{', Mod: tea.ModShift})
+	check("b", " a a/side a/side/deep a/side/deep/z.go a/sub a/sub/z.go a/y.go b b/deep b/deep/z.go b/x.go root.go")
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: ']', ShiftedCode: '}', Mod: tea.ModShift})
+	check("b", " a b b/deep b/deep/z.go b/x.go root.go", "a", "a/side", "a/side/deep", "a/sub")
+	app = pressKey(app, 'g')
+	app = pressKey(app, ']')
+	check("", " a b root.go", "a", "a/side", "a/side/deep", "a/sub", "b", "b/deep")
 }
 
 func TestFileTreeHighlightAcrossScrolling(t *testing.T) {
@@ -406,34 +465,34 @@ func TestFileTreeScrollsTruncatedCursorRow(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimRight(row(), " "), "…") {
 		t.Fatalf("long row = %q, want truncated", row())
 	}
-	app = pressKey(app, tea.KeyRight)
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
 	if app.fileTree.hscroll == 0 || !strings.HasPrefix(row(), "  …") {
-		t.Fatalf("right: scroll = %d, row = %q", app.fileTree.hscroll, row())
+		t.Fatalf("Ctrl+F: scroll = %d, row = %q", app.fileTree.hscroll, row())
 	}
 	for range 10 {
-		app = pressKey(app, tea.KeyRight)
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
 	}
 	if !strings.HasSuffix(strings.TrimRight(row(), " "), "file.go") {
 		t.Fatalf("scrolled row = %q, want its end visible", row())
 	}
 	cursor := app.fileTree.cursor
 	offset := app.fileTree.hscroll
-	app = pressKey(app, 'h')
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if app.fileTree.cursor != cursor || app.fileTree.hscroll >= offset {
-		t.Fatalf("h while scrolled moved the cursor to %d (scroll %d)", app.fileTree.cursor, app.fileTree.hscroll)
+		t.Fatalf("Ctrl+B while scrolled moved the cursor to %d (scroll %d)", app.fileTree.cursor, app.fileTree.hscroll)
 	}
 	for app.fileTree.hscroll > 0 {
-		app = pressKey(app, 'h')
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	}
 	if app.fileTree.hscroll != 0 {
 		t.Fatalf("scroll = %d after scrolling back", app.fileTree.hscroll)
 	}
-	app = pressKey(app, 'h') // now climbs to b/
+	app = pressKey(app, 'h') // climbs to b/
 	if got := app.fileTree.rows[app.fileTree.cursor].path; got != "b" {
-		t.Fatalf("h at the left edge moved to %q, want b/", got)
+		t.Fatalf("h moved to %q, want b/", got)
 	}
 	app = pressKey(app, 'h') // folds b/
-	app = pressKey(app, 'l') // unfolds it rather than scrolling
+	app = pressKey(app, 'l') // unfolds it
 	if app.fileTree.collapsed["b"] || app.fileTree.hscroll != 0 {
 		t.Fatalf("l on a folded directory: folded = %t, scroll = %d", app.fileTree.collapsed["b"], app.fileTree.hscroll)
 	}

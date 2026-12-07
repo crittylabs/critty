@@ -436,19 +436,7 @@ func (m *AppModel) toggleTreeDir(i int) {
 		return
 	}
 	row := tree.rows[i]
-	var find func(*treeNode) *treeNode
-	find = func(node *treeNode) *treeNode {
-		if node.isDir && node.path == row.path {
-			return node
-		}
-		for _, child := range node.children {
-			if found := find(child); found != nil {
-				return found
-			}
-		}
-		return nil
-	}
-	for node := find(tree.root); node != nil; {
+	for node := findTreeDir(tree.root, row.path); node != nil; {
 		if row.collapsed {
 			delete(tree.collapsed, node.path)
 		} else {
@@ -461,6 +449,66 @@ func (m *AppModel) toggleTreeDir(i int) {
 	}
 	tree.cursor = i
 	m.updateCommentSidebar()
+}
+
+func findTreeDir(node *treeNode, path string) *treeNode {
+	if !node.isDir {
+		return nil
+	}
+	if node.path == path {
+		return node
+	}
+	for _, child := range node.children {
+		if found := findTreeDir(child, path); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+func (tree *fileTree) setSubtreeCollapsed(node *treeNode, collapsed bool) {
+	if !node.isDir {
+		return
+	}
+	if collapsed {
+		tree.collapsed[node.path] = true
+	} else {
+		delete(tree.collapsed, node.path)
+	}
+	for _, child := range node.children {
+		tree.setSubtreeCollapsed(child, collapsed)
+	}
+}
+
+// collapseSiblingBranches folds siblings of the selected row and its ancestors.
+func (tree *fileTree) collapseSiblingBranches(node *treeNode, selected treeRow) bool {
+	if node.path == selected.path && node.isDir == selected.isDir && node.tabIndex == selected.tabIndex {
+		return true
+	}
+	for _, child := range node.children {
+		if tree.collapseSiblingBranches(child, selected) {
+			for _, sibling := range node.children {
+				if sibling != child {
+					tree.setSubtreeCollapsed(sibling, true)
+				}
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func (m *AppModel) refreshTreeRows(selected treeRow) {
+	tree := &m.fileTree
+	tree.rows = visibleTreeRows(tree.root, tree.collapsed)
+	for i, row := range tree.rows {
+		if row.path == selected.path && row.isDir == selected.isDir && row.tabIndex == selected.tabIndex {
+			tree.cursor = i
+			break
+		}
+	}
+	m.renderFileTree()
+	m.scrollToTreeCursor()
 }
 
 // treeParentRow returns the row of the directory containing row i.
@@ -483,6 +531,20 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	}
 	row := tree.rows[tree.cursor]
 	switch {
+	case key.Matches(msg, keys.TreeLeft):
+		if row.isDir && !row.collapsed {
+			tree.collapsed[row.path] = true
+			m.refreshTreeRows(row)
+		} else if parent, ok := m.treeParentRow(tree.cursor); ok {
+			m.setTreeCursor(parent)
+		}
+	case key.Matches(msg, keys.TreeRight):
+		if row.isDir && row.collapsed {
+			delete(tree.collapsed, row.path)
+			m.refreshTreeRows(row)
+		} else if row.isDir {
+			m.setTreeCursor(tree.cursor + 1)
+		}
 	case key.Matches(msg, keys.Down):
 		m.setTreeCursor(tree.cursor + 1)
 	case key.Matches(msg, keys.Up):
@@ -495,6 +557,22 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 		m.setTreeCursor(0)
 	case key.Matches(msg, keys.Bottom):
 		m.setTreeCursor(len(tree.rows) - 1)
+	case key.Matches(msg, keys.TreeExpandAll):
+		for _, child := range tree.root.children {
+			tree.setSubtreeCollapsed(child, false)
+		}
+		m.refreshTreeRows(row)
+	case key.Matches(msg, keys.TreeExpandBranch, keys.TreeCollapseBranch):
+		if row.isDir {
+			tree.setSubtreeCollapsed(findTreeDir(tree.root, row.path), key.Matches(msg, keys.TreeCollapseBranch))
+			if row.path == "" {
+				delete(tree.collapsed, row.path) // Keep the project root open for a recursive fold.
+			}
+			m.refreshTreeRows(row)
+		}
+	case key.Matches(msg, keys.TreeCollapseSiblings):
+		tree.collapseSiblingBranches(tree.root, row)
+		m.refreshTreeRows(row)
 	case key.Matches(msg, keys.Confirm):
 		if row.isDir {
 			m.toggleTreeDir(tree.cursor)
@@ -503,26 +581,10 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 			m.updateCommentSidebar()
 			m.rebuildContent()
 		}
-	case msg.String() == "h" || msg.String() == "left":
-		// Scroll a shifted row back first; at the left edge, fold or climb.
-		if m.scrollTreeRow(tree.cursor, -m.treeScrollStep()) {
-			break
-		}
-		if row.isDir && !row.collapsed {
-			m.toggleTreeDir(tree.cursor)
-		} else if parent, ok := m.treeParentRow(tree.cursor); ok {
-			m.setTreeCursor(parent)
-		}
-	case msg.String() == "l" || msg.String() == "right":
-		// Unfold a folded directory first; then reveal a truncated row's
-		// tail; then enter an open directory.
-		if row.isDir && row.collapsed {
-			m.toggleTreeDir(tree.cursor)
-		} else if m.scrollTreeRow(tree.cursor, m.treeScrollStep()) {
-			break
-		} else if row.isDir {
-			m.setTreeCursor(tree.cursor + 1)
-		}
+	case msg.String() == "ctrl+b":
+		m.scrollTreeRow(tree.cursor, -m.treeScrollStep())
+	case msg.String() == "ctrl+f":
+		m.scrollTreeRow(tree.cursor, m.treeScrollStep())
 	default:
 		return false
 	}
