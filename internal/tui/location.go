@@ -82,6 +82,11 @@ func (m *AppModel) sourcePath(path string) string {
 	return abs
 }
 
+func (m *AppModel) tabMatchesSourcePath(tab *FileTab, path string) bool {
+	return m.sourcePath(tab.path) == path ||
+		tab.attachment != nil && m.sourcePath(tab.attachment.Source) == path
+}
+
 func regularFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
@@ -137,11 +142,7 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 	path := m.sourcePath(location.path)
 	for i := range m.tabs {
 		t := &m.tabs[i]
-		matches := m.sourcePath(t.path) == path
-		if t.attachment != nil {
-			matches = matches || m.sourcePath(t.attachment.Source) == path
-		}
-		if !matches || (t.outsideChanges && location.line > 0) {
+		if !m.tabMatchesSourcePath(t, path) || (t.outsideChanges && location.line > 0) {
 			continue
 		}
 		if location.line > 0 && (t.doc == nil || !t.doc.HasLine(location.line)) {

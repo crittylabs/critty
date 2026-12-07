@@ -142,12 +142,12 @@ func followViewTestLink(t *testing.T, app *AppModel, destination string) {
 }
 
 func TestViewNavigationHistory(t *testing.T) {
-	app := newViewNavigationApp(t, "[Next](next.md#details)\n"+strings.Repeat("start\n", 100))
+	app := newViewNavigationApp(t, "[Next](next.md#details%26actions)\n"+strings.Repeat("start\n", 100))
 	start := app.tab().path
 	dir := filepath.Dir(start)
 	next := filepath.Join(dir, "next.md")
 	for name, content := range map[string]string{
-		"next.md":  "# Next\n\n## Details\n" + strings.Repeat("next\n", 100),
+		"next.md":  "# Next\n\n<a name=\"details&amp;actions\"></a>\n\n" + strings.Repeat("next\n", 100),
 		"other.md": "# Other\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
@@ -156,7 +156,7 @@ func TestViewNavigationHistory(t *testing.T) {
 	}
 	app.tab().cursorLine = 45
 	app.contentViewport.SetYOffset(35)
-	followViewTestLink(t, &app, "next.md#details")
+	followViewTestLink(t, &app, "next.md#details%26actions")
 	if app.tab().path != next || app.tab().cursorLine != 3 || len(app.tabs) != 1 || app.session != nil {
 		t.Fatalf("navigation: path=%s line=%d tabs=%d", app.tab().path, app.tab().cursorLine, len(app.tabs))
 	}
@@ -285,7 +285,58 @@ func TestViewHeadingFragments(t *testing.T) {
 		{"hello-world", 4}, {"hello-world-1", 6}, {"日本語", 8}, {"user-content-hello-world", 4}, {"hidden", 0}, {"L4junk", 0},
 	} {
 		t.Run(tc.fragment, func(t *testing.T) {
-			line, ok := viewFragmentLine(&tab, tc.fragment)
+			line, ok := sourceFragmentLine(&tab, tc.fragment)
+			if ok != (tc.line > 0) || line != tc.line {
+				t.Fatalf("line=%d ok=%t, want %d", line, ok, tc.line)
+			}
+		})
+	}
+}
+
+func TestViewHTMLFragments(t *testing.T) {
+	content := strings.Join([]string{
+		"---",
+		"sample: '<span id=\"metadata\">'",
+		"---",
+		"# Start",
+		"",
+		"Use <kbd id=\"key\">Enter</kbd> or <span ID='M&amp;M'>this label</span>.",
+		"",
+		"> <div id=block>",
+		"> <a name='legacy'></a>",
+		"> </div>",
+		"",
+		"<a name=shared></a>",
+		"",
+		"<div",
+		"  id=shared name=other>",
+		"</div>",
+		"",
+		"<div id=shared></div>",
+		"",
+		"<!-- <a id=comment></a> -->",
+		"",
+		"<script id=script>",
+		"'<span id=raw-text>'",
+		"</script>",
+		"",
+		"Example <script>'<span id=inline-raw>'</script> and `<a id=inline-code>`.",
+		"",
+		"```html",
+		"<a id=fenced></a>",
+		"```",
+	}, "\n")
+	tab := FileTab{path: "notes.md", doc: document.FromContent("notes.md", []byte(content))}
+	for _, tc := range []struct {
+		fragment string
+		line     int
+	}{
+		{"key", 6}, {"M&M", 6}, {"block", 8}, {"legacy", 9}, {"user-content-legacy", 9},
+		{"shared", 14}, {"script", 22}, {"other", 0}, {"m&m", 0}, {"metadata", 0},
+		{"comment", 0}, {"raw-text", 0}, {"inline-raw", 0}, {"inline-code", 0}, {"fenced", 0},
+	} {
+		t.Run(tc.fragment, func(t *testing.T) {
+			line, ok := sourceFragmentLine(&tab, tc.fragment)
 			if ok != (tc.line > 0) || line != tc.line {
 				t.Fatalf("line=%d ok=%t, want %d", line, ok, tc.line)
 			}

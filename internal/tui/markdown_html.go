@@ -8,8 +8,62 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/text"
 	"golang.org/x/net/html"
 )
+
+func appendInlineHTMLSegments(segments []text.Segment, node ast.Node) []text.Segment {
+	if raw, ok := node.(*ast.RawHTML); ok {
+		if indices := raw.Value.Indices(); len(indices) != 0 {
+			segments = append(segments, text.Segment{Start: indices[0].Start, Stop: indices[len(indices)-1].Stop})
+		}
+		return segments
+	}
+	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+		segments = appendInlineHTMLSegments(segments, child)
+	}
+	return segments
+}
+
+func indexMarkdownAnchor(anchors *map[string]int, key string, line int) {
+	if key == "" {
+		return
+	}
+	if *anchors == nil {
+		*anchors = make(map[string]int)
+	}
+	if previous := (*anchors)[key]; previous == 0 || line < previous {
+		(*anchors)[key] = line
+	}
+}
+
+func (m *markdownSource) indexHTMLAnchors(source string, lineAt func(int) int) {
+	z := html.NewTokenizer(strings.NewReader(source))
+	offset := 0
+	for {
+		kind := z.Next()
+		if kind == html.ErrorToken {
+			return
+		}
+		start := offset
+		offset += len(z.Raw())
+		if kind != html.StartTagToken && kind != html.SelfClosingTagToken {
+			continue
+		}
+		tag, more := z.TagName()
+		isLink := string(tag) == "a"
+		for more {
+			key, value, next := z.TagAttr()
+			more = next
+			switch {
+			case string(key) == "id":
+				indexMarkdownAnchor(&m.anchors, string(value), lineAt(start))
+			case isLink && string(key) == "name":
+				indexMarkdownAnchor(&m.namedAnchors, string(value), lineAt(start))
+			}
+		}
+	}
+}
 
 func markdownHTMLBreak(source string) bool {
 	if len(source) < len("<br>") || !strings.EqualFold(source[:3], "<br") || strings.ContainsAny(source, "\r\n") {

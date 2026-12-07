@@ -290,6 +290,9 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 	if m.readOnly {
 		return m.followViewLink(destination)
 	}
+	if cmd, followed := m.followReviewFragment(destination); followed {
+		return cmd, true
+	}
 	if path, ok := m.localLinkPath(destination, false); ok {
 		if m.focusSource(sourceLocation{path: path}) {
 			return nil, true
@@ -302,6 +305,34 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 	}
 	cmd := m.openLink(destination, false)
 	return cmd, cmd != nil
+}
+
+func (m *AppModel) followReviewFragment(destination string) (tea.Cmd, bool) {
+	u, err := url.Parse(destination)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.Fragment == "" || len(m.tabs) == 0 {
+		return nil, false
+	}
+	index := m.activeTab
+	if u.Path != "" {
+		path, ok := m.localLinkPath(destination, false)
+		if !ok {
+			return nil, false
+		}
+		index = slices.IndexFunc(m.tabs, func(tab FileTab) bool {
+			return !tab.outsideChanges && m.tabMatchesSourcePath(&tab, path)
+		})
+		if index < 0 {
+			return nil, false
+		}
+	}
+	tab := &m.tabs[index]
+	line, ok := sourceFragmentLine(tab, u.Fragment)
+	if !ok {
+		return m.reportLocationError("Anchor not found: " + u.Fragment), true
+	}
+	m.setSourceJump(tab, sourceLocation{line: line})
+	m.focusSourceRef(index, lineRef{line: line})
+	return nil, true
 }
 
 func (m *AppModel) openUnreviewedLink(destination, path string) tea.Cmd {

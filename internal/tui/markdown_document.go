@@ -121,7 +121,8 @@ type markdownSource struct {
 	fences          []markdownFence
 	headings        []outlineSymbol
 	headingText     []string
-	headingAnchors  map[string]int
+	anchors         map[string]int
+	namedAnchors    map[string]int
 	suggestionLexer chroma.Lexer
 	fenceLexers     map[string]chroma.Lexer
 	syntax          *syntax.Rules
@@ -160,10 +161,9 @@ func parseMarkdownWithSyntax(lines []string, known map[int]bool, rules *syntax.R
 	result.fenceLexers = nil
 	result.prepareWrapping()
 	ids := parser.NewIDs(parser.WithIDGenerator(markdownHeadingIDs{}))
-	result.headingAnchors = make(map[string]int, len(result.headings))
 	for i, heading := range result.headings {
 		id := string(ids.Generate([]byte(result.headingText[i]), ast.KindHeading))
-		result.headingAnchors[id] = heading.line
+		indexMarkdownAnchor(&result.anchors, id, heading.line)
 	}
 	result.headingText = nil
 	return result
@@ -307,6 +307,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				return
 			}
 			projection := projectMarkdownSegments(data, segments)
+			m.indexHTMLAnchors(projection.text, func(offset int) int {
+				return start + lineAt(projection.sourceOffset(offset)) + 1
+			})
 			if raw := strings.TrimSpace(projection.text); first == last && markdownHTMLBreak(raw) {
 				from := projection.sourceOffset(strings.Index(projection.text, raw)) - offsets[first]
 				to := from + len(raw)
@@ -575,6 +578,13 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	context := parser.NewContext()
 	context.Set(markdownSourceRanges, ranges)
 	root := markdownInlineParser.Parse(input, parser.WithContext(context))
+	// Keep the tokenizer's raw-text state across inline HTML nodes.
+	if segments := appendInlineHTMLSegments(nil, root); len(segments) != 0 {
+		raw := projectMarkdownSegments(input, segments)
+		m.indexHTMLAnchors(raw.text, func(offset int) int {
+			return base + lineAt(projection.sourceOffset(raw.sourceOffset(offset))) + 1
+		})
+	}
 	groupKeyboardNodes(root, input)
 	collectMarkdownMarkup(root, input, ranges)
 	project := func(offset int) int {

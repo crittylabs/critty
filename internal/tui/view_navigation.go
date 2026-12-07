@@ -84,10 +84,10 @@ func (m *AppModel) followViewLink(destination string) (tea.Cmd, bool) {
 	}
 	for i := range m.tabs {
 		tab := &m.tabs[i]
-		if m.sourcePath(tab.path) == path || tab.attachment != nil && m.sourcePath(tab.attachment.Source) == path {
-			line, ok := viewFragmentLine(tab, u.Fragment)
+		if m.tabMatchesSourcePath(tab, path) {
+			line, ok := sourceFragmentLine(tab, u.Fragment)
 			if !ok {
-				return m.reportLocationError("Heading not found: " + u.Fragment), true
+				return m.reportLocationError("Anchor not found: " + u.Fragment), true
 			}
 			origin := m.currentViewVisit()
 			m.activateTab(i)
@@ -150,9 +150,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if !tab.isBinary {
 		tab.ensureHighlightCache()
 	}
-	line, ok := viewFragmentLine(&tab, msg.fragment)
+	line, ok := sourceFragmentLine(&tab, msg.fragment)
 	if !ok {
-		return m.reportLocationError("Heading not found: " + msg.fragment)
+		return m.reportLocationError("Anchor not found: " + msg.fragment)
 	}
 	origin := m.currentViewVisit()
 	if !msg.reload {
@@ -286,19 +286,21 @@ func (m AppModel) viewHistoryButton(forward bool) string {
 	return renderBarButton(m.icons.Label(kind, label), "")
 }
 
-func viewFragmentLine(tab *FileTab, fragment string) (int, bool) {
+func sourceFragmentLine(tab *FileTab, fragment string) (int, bool) {
 	if fragment == "" {
 		return 0, true
 	}
 	tab.ensureHighlightCache()
 	if tab.isMarkdown && tab.doc != nil {
 		tab.ensureMarkdownCache()
-		anchors := tab.markdown.after.headingAnchors
-		if line, ok := anchors[fragment]; ok {
-			return line, true
-		}
-		if line, ok := anchors[strings.TrimPrefix(fragment, "user-content-")]; ok {
-			return line, true
+		source := tab.markdown.after
+		for _, target := range []string{fragment, strings.TrimPrefix(fragment, "user-content-")} {
+			if line, ok := source.anchors[target]; ok {
+				return line, true
+			}
+			if line, ok := source.namedAnchors[target]; ok {
+				return line, true
+			}
 		}
 	}
 	line, err := strconv.Atoi(strings.TrimPrefix(fragment, "L"))

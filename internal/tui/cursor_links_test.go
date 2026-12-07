@@ -212,7 +212,8 @@ func TestBrokenMarkdownLinkFeedback(t *testing.T) {
 	}{
 		{name: "missing file", destination: "missing.md", reason: "File does not exist on disk."},
 		{name: "unsupported scheme", destination: "custom:page", reason: "unsupported or invalid destination"},
-		{name: "missing heading in view", destination: "#missing", reason: "Heading not found: missing", readOnly: true},
+		{name: "missing anchor in view", destination: "#missing", reason: "Anchor not found: missing", readOnly: true},
+		{name: "missing anchor in review", destination: "#missing", reason: "Anchor not found: missing"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			body := "[Link](" + tt.destination + ")\n"
@@ -419,6 +420,48 @@ func TestFollowLocalMarkdownLinks(t *testing.T) {
 			default:
 				if app.activeTab != 0 || app.modal != noModal || app.locationError == "" {
 					t.Fatal("missing file must report an error without changing tabs")
+				}
+			}
+		})
+	}
+}
+
+func TestReviewAttachmentHTMLAnchorLinks(t *testing.T) {
+	for _, tc := range []struct {
+		link string
+		tab  int
+		line int
+	}{
+		{"#element-id", 0, 3},
+		{"guide.md#legacy-anchor", 2, 2},
+	} {
+		t.Run(tc.link, func(t *testing.T) {
+			content := "[Jump](" + tc.link + ")\n\n<div id=element-id>Target</div>\n"
+			app, _ := formTestAppWithContent(t, content)
+			attachment := review.AttachedDocument{Source: "/missing/guide.md"}
+			app.tabs = append(app.tabs, FileTab{
+				path: "saved.md", attachment: &attachment,
+				doc:   document.FromContent("saved.md", []byte("# Guide\n<a name=legacy-anchor></a>\n")),
+				state: &fileReview{},
+			})
+			cells, _ := linkCells(app.contentViewport.GetContent(), tc.link)
+			if len(cells) == 0 || app.tab().attachment == nil {
+				t.Fatal("attachment link is missing")
+			}
+			left, top, _, _ := app.contentBounds()
+			for _, mouse := range []bool{false, true} {
+				result := app
+				if mouse {
+					result = clickMouse(result, left+cells[0].X, top+cells[0].Y)
+				} else {
+					result = pressKey(result, 'o')
+				}
+				if result.activeTab != tc.tab || result.tab().cursorLine != tc.line {
+					t.Fatalf("mouse=%t: tab=%d line=%d", mouse, result.activeTab, result.tab().cursorLine)
+				}
+				result.stepViewHistory(false)
+				if result.tab().attachment == nil || result.activeTab != 0 || result.tab().cursorLine != 1 {
+					t.Fatal("Back did not restore the link position")
 				}
 			}
 		})
