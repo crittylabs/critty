@@ -7,10 +7,12 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/aymanbagabas/go-udiff/lcs"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
+	"github.com/rivo/uniseg"
 )
 
 // ChangeStatus represents the type of change to a file.
@@ -312,6 +314,71 @@ func appendInlineSegment(segments []InlineSegment, content string, changed bool)
 		return segments
 	}
 	return append(segments, InlineSegment{Content: content, Changed: changed})
+}
+
+// Refine replacements between shared runs. Keep the coarse alignment so
+// repeated punctuation in an insertion cannot steal a match from a neighbor.
+func refineInlineDiff(before, after []InlineSegment, work *int) ([]InlineSegment, []InlineSegment) {
+	var oldSegments, newSegments []InlineSegment
+	for len(before) != 0 || len(after) != 0 {
+		var oldText, newText string
+		if len(before) != 0 && before[0].Changed {
+			oldText, before = before[0].Content, before[1:]
+		}
+		if len(after) != 0 && after[0].Changed {
+			newText, after = after[0].Content, after[1:]
+		}
+		oldParts, newParts := compareInlineWord(oldText, newText, work)
+		for _, part := range oldParts {
+			oldSegments = appendInlineSegment(oldSegments, part.Content, part.Changed)
+		}
+		for _, part := range newParts {
+			newSegments = appendInlineSegment(newSegments, part.Content, part.Changed)
+		}
+		if len(before) != 0 {
+			oldSegments = appendInlineSegment(oldSegments, before[0].Content, false)
+			before = before[1:]
+		}
+		if len(after) != 0 {
+			newSegments = appendInlineSegment(newSegments, after[0].Content, false)
+			after = after[1:]
+		}
+	}
+	return oldSegments, newSegments
+}
+
+func compareInlineWord(before, after string, work *int) ([]InlineSegment, []InlineSegment) {
+	if *work > 0 && before != after && before != "" && after != "" &&
+		strings.IndexFunc(before, unicode.IsSpace) < 0 && strings.IndexFunc(after, unicode.IsSpace) < 0 {
+		oldTokens, newTokens := splitInlineWord(before), splitInlineWord(after)
+		if len(oldTokens)+1 <= *work/(len(newTokens)+1) && (len(oldTokens) > 1 || len(newTokens) > 1) {
+			*work -= (len(oldTokens) + 1) * (len(newTokens) + 1)
+			return inlineDiffTokens(oldTokens, newTokens)
+		}
+	}
+	return []InlineSegment{{Content: before, Changed: true}}, []InlineSegment{{Content: after, Changed: true}}
+}
+
+func splitInlineWord(word string) []string {
+	var tokens []string
+	run := 0
+	graphemes := uniseg.NewGraphemes(word)
+	for graphemes.Next() {
+		r, _ := utf8.DecodeRuneInString(graphemes.Str())
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || r == '_' {
+			continue
+		}
+		start, end := graphemes.Positions()
+		if run < start {
+			tokens = append(tokens, word[run:start])
+		}
+		tokens = append(tokens, word[start:end])
+		run = end
+	}
+	if run < len(word) {
+		tokens = append(tokens, word[run:])
+	}
+	return tokens
 }
 
 // parseNameStatusZ parses NUL-separated `git diff --name-status -z` output:

@@ -178,8 +178,11 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 			tokenStyle := style
 			edge := !source && token.style&markdownCodePadding != 0
 			if edge {
-				tokenStyle = inlineCodeEdgeStyle(style, value == inlineCodeOpenBlock)
-			} else if diff {
+				if isChanged {
+					tokenStyle = tokenStyle.Background(background.GetBackground())
+				}
+				tokenStyle = inlineCodeEdgeStyle(tokenStyle, value == inlineCodeOpenBlock)
+			} else if diff || isChanged {
 				bg := tokenStyle.GetBackground()
 				if source || token.style&(markdownCode|markdownKeyboard) == 0 || isChanged {
 					bg = background.GetBackground()
@@ -190,10 +193,14 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 				}
 			}
 			value = tokenStyle.Render(displaySourceText(value))
-			if diff {
+			if diff || isChanged {
 				value = inlineBackground(background, value)
 			}
 			b.WriteString(linkedText(uri, value))
+		}
+		if !source && token.style&markdownLink != 0 && line.linkChanged(token) {
+			write(token.text, true)
+			continue
 		}
 		if len(inline) == 0 || token.decoration != noDecoration {
 			write(token.text, false)

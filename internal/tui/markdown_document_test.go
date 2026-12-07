@@ -456,6 +456,64 @@ func TestMarkdownCodeWordDiffHighlightsChangedText(t *testing.T) {
 	}
 }
 
+func TestFormattedMarkdownLinkWordDiff(t *testing.T) {
+	previousDark, previousBackground := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
+	initAdaptiveStyles(true)
+	for _, tc := range []struct {
+		name, before, after, oldChanged, newChanged string
+	}{
+		{"destination only",
+			"See [launcher requirements](https://example.org/SKILL.md#review-launchers) and the rest of the guide.",
+			"See [launcher requirements](https://example.org/references/terminals.md#review-launchers) and the rest of the guide.",
+			"launcherrequirements↗", "launcherrequirements↗"},
+		{"label only",
+			"Read [the old guide](https://example.org/guide) before continuing with the remaining steps.",
+			"Read [the new guide](https://example.org/guide) before continuing with the remaining steps.",
+			"old", "new"},
+		{"one word link",
+			"[old](guide.md)", "[new](guide.md)", "old", "new"},
+		{"several links",
+			"See [installation](install.md) and [usage](old.md) for help with running the program.",
+			"See [installation](install.md) and [usage](new.md) for help with running the program.",
+			"usage", "usage"},
+		{"title only",
+			"See [the guide](guide.md \"old title\") before continuing.",
+			"See [the guide](guide.md \"new title\") before continuing.", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			patch := fmt.Sprintf("diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,3 +1,3 @@\n-%s\n+%s\n \n More notes.\n", tc.before, tc.after)
+			app := patchApp(t, patch)
+			tab := app.tab()
+			old := tab.deletedAfter[0][0]
+			for _, side := range []struct {
+				source, want string
+				inline       []gitpkg.InlineSegment
+				old          bool
+				background   lipgloss.Style
+			}{
+				{tc.before, tc.oldChanged, old.Inline, true, diffDeletedTextBg},
+				{tc.after, tc.newChanged, tab.inlineChanges[1], false, diffAddedTextBg},
+			} {
+				if len(side.inline) == 0 {
+					t.Fatal("test line was not paired")
+				}
+				view := tab.markdownDisplayLine(1, side.old, side.source, side.inline, nil)
+				chars, cells := renderedCells(view)
+				var changed strings.Builder
+				for i, char := range chars {
+					if char != ' ' && sameColor(cells[i].Bg, side.background.GetBackground()) {
+						changed.WriteRune(char)
+					}
+				}
+				if changed.String() != side.want {
+					t.Errorf("old=%t: highlighted %q, want %q (line %q)", side.old, changed.String(), side.want, chars)
+				}
+			}
+		})
+	}
+}
+
 func TestMarkdownThematicBreaks(t *testing.T) {
 	for _, marker := range []string{"---", "***", "___", "- - -", "* * *", "> ---", "  ***"} {
 		t.Run(marker, func(t *testing.T) {

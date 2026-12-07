@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -304,6 +305,37 @@ func TestDiffFileLineAnnotations(t *testing.T) {
 		if deleted[i].OldLineNum != i+1 || deleted[i].Content != want {
 			t.Errorf("deleted[%d] = %+v, want line %d %q", i, deleted[i], i+1, want)
 		}
+	}
+}
+
+func TestRefinedWordDiff(t *testing.T) {
+	for _, tc := range []struct{ old, new, oldChange, newChange string }{
+		{"See [launcher requirements](https://example.org/SKILL.md#review-launchers).", "See [launcher requirements](https://example.org/references/terminals.md#review-launchers).", "SKILL", "references/terminals"},
+		{"設定: café=old; 次へ。", "設定: café=new; 次へ。", "old", "new"},
+		{"State: 👩🏽‍💻.", "State: 👨🏽‍💻.", "👩🏽‍💻", "👨🏽‍💻"},
+		{"[old](guide.md)", "[new](guide.md)", "old", "new"},
+	} {
+		t.Run(tc.old, func(t *testing.T) {
+			info := diffInfo(alignmentPatch(t, []string{tc.old}, []string{tc.new}))
+			for _, side := range []struct {
+				segments     []InlineSegment
+				line, change string
+			}{
+				{info.DeletedAfter[0][0].Inline, tc.old, tc.oldChange},
+				{info.InlineChanges[1], tc.new, tc.newChange},
+			} {
+				var original, changed strings.Builder
+				for _, segment := range side.segments {
+					original.WriteString(segment.Content)
+					if segment.Changed {
+						changed.WriteString(segment.Content)
+					}
+				}
+				if original.String() != side.line || changed.String() != side.change {
+					t.Fatalf("source=%q change=%q, want %q and %q", original.String(), changed.String(), side.line, side.change)
+				}
+			}
+		})
 	}
 }
 

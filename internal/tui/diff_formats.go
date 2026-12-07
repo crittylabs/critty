@@ -808,7 +808,11 @@ func (m *AppModel) diffMarkdownTableRows(source *markdownSource, ref lineRef, ta
 	if line.tableSep {
 		return []string{formatTableSep(table.colWidths)}, row
 	}
-	cells := line.renderTableCells(nil, lipgloss.Style{}, lipgloss.Style{}, m.documentLinkSpans(ref.line, before))
+	changed := diffAddedTextBg
+	if before {
+		changed = diffDeletedTextBg
+	}
+	cells := line.renderTableCells(nil, lipgloss.Style{}, changed, m.documentLinkSpans(ref.line, before))
 	m.highlightTableCells(source, ref, cells)
 	row.columns = wrapTableCells(cells, table.colWidths, line)
 	rows := make([]string, tableRowHeight(row.columns))

@@ -382,7 +382,7 @@ func (line *markdownLine) renderPreview(inline []gitpkg.InlineSegment, base, cha
 			used += size
 			continue
 		}
-		part := markdownLine{source: line.source, literal: true, headingLevel: line.headingLevel, tokens: []markdownToken{token}}
+		part := markdownLine{source: line.source, literal: true, headingLevel: line.headingLevel, tokens: []markdownToken{token}, changedLinks: line.changedLinks}
 		content := part.render(inline, base, changed, links)
 		consumed := 0
 		for ansi.StringWidth(content) > 0 {

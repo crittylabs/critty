@@ -33,6 +33,7 @@ func (info *DiffInfo) annotateReplacement(deleted []*DeletedLine, added []replac
 		}
 	}
 	next, comparisons, work := 0, 0, maxAlignmentWork
+	refinementWork := maxAlignmentWork
 	for _, old := range deleted {
 		if len(old.Content) > maxInlineBytes {
 			continue
@@ -59,16 +60,23 @@ func (info *DiffInfo) annotateReplacement(deleted []*DeletedLine, added []replac
 					break
 				}
 			}
-			if !shared && (len(words) > 0 || strings.TrimSpace(added[j].content) != "") {
+			singleWord := len(oldTokens) == 1 && len(tokens[j]) == 1 && !ignoreWhitespace
+			if !shared && !singleWord && (len(words) > 0 || strings.TrimSpace(added[j].content) != "") {
 				continue
 			}
 			work -= (len(oldTokens) + 1) * (len(tokens[j]) + 1)
 			oldSegments, newSegments := inlineDiffTokens(oldTokens, tokens[j])
-			if lineDistance(oldSegments, newSegments) > maxLineDistance {
-				continue
-			}
+			coarseDistance := lineDistance(oldSegments, newSegments)
 			if ignoreWhitespace {
+				if coarseDistance > maxLineDistance {
+					continue
+				}
 				oldSegments, newSegments = whitespaceInlineDiff(old.Content, added[j].content)
+			} else {
+				oldSegments, newSegments = refineInlineDiff(oldSegments, newSegments, &refinementWork)
+				if coarseDistance > maxLineDistance && lineDistance(oldSegments, newSegments) > maxLineDistance {
+					continue
+				}
 			}
 			info.PairedLines[added[j].line] = old.OldLineNum
 			old.Inline = oldSegments

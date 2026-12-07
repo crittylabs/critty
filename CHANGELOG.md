@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Word diffs use punctuation to narrow highlights inside changed words. In a unified diff with formatted Markdown, a changed inline link destination highlights the entire link. When the destination stays the same, only the edited label words are highlighted.
 - Keyboard Help opens with review and form shortcuts, starting with the key for submitting a review. Tree controls follow Editing.
 - Markdown key labels use blue-gray shades for the text, brackets, and background in light and dark terminals. Edits inside a key label keep the word diff colors.
 

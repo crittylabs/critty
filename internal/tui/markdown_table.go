@@ -301,7 +301,7 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 func (parsed *markdownLine) renderTableCells(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan) []string {
 	var cells []string
 	for _, span := range parsed.cells {
-		cell := markdownLine{literal: true, source: parsed.source}
+		cell := markdownLine{literal: true, source: parsed.source, changedLinks: parsed.changedLinks}
 		for _, token := range parsed.displayTokens() {
 			if token.decoration != noDecoration && token.start >= span[0] && token.start <= span[1] {
 				cell.tokens = append(cell.tokens, token)

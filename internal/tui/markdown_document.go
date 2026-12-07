@@ -76,6 +76,8 @@ type markdownLine struct {
 	headingTail   bool
 	setextRule    *markdownSetextRule
 	tokens        []markdownToken
+	diffLinks     []linkSpan
+	changedLinks  []linkSpan
 	cells         [][2]int
 	tableRow      bool
 	tableSep      bool
@@ -403,6 +405,18 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	projection := projectMarkdownSegments(data, segments)
 	input := []byte(projection.text)
 	output := make(map[int][]markdownToken)
+	recordLink := func(span markdownMarkup, uri string) {
+		from, to := projection.sourceOffset(span.start), projection.sourceOffset(span.end)
+		if to <= from {
+			return
+		}
+		for row := lineAt(from); row <= lineAt(to-1); row++ {
+			line, offset := &m.lines[base+row], offsets[row]
+			line.diffLinks = append(line.diffLinks, linkSpan{
+				start: max(0, from-offset), end: min(len(line.source), to-offset), uri: uri,
+			})
+		}
+	}
 	emitSyntax := func(from, to int, value string, style markdownStyle, uri string, kind chroma.TokenType) {
 		for from < to {
 			p := projection.spanAt(from)
@@ -521,6 +535,9 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 					style: style | markdownAtomic, uri: uri,
 				})
 			} else {
+				if span, ok := ranges[node]; ok {
+					recordLink(span, uri)
+				}
 				suffix = externalLinkSuffix(uri, m.symbols)
 			}
 			style |= markdownLink
@@ -547,6 +564,9 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 		case *ast.AutoLink:
 			i := node.Label.Index()
 			uri = node.Destination.Str(input)
+			if span, ok := ranges[node]; ok {
+				recordLink(span, uri)
+			}
 			emit(i.Start, i.Stop, node.Label.Str(input), style|markdownLink, uri)
 			if suffix := externalLinkSuffix(uri, m.symbols); suffix != "" {
 				decorate(i.Stop, suffix, style|markdownLink, uri, closingDecoration)

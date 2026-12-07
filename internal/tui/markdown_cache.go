@@ -40,6 +40,7 @@ func (t *FileTab) ensureMarkdownCache() {
 			}
 		}
 		cache.before = parseMarkdownWithSyntax(lines, known, t.syntax, t.symbols)
+		cache.markLinkChanges(info)
 	}
 	t.markdown = cache
 }
