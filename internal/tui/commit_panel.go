@@ -426,9 +426,9 @@ func (m *AppModel) commitPanelKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		if !m.comparison.active() {
 			if len(m.comparison.commits) == 0 {
-				return true, m.flashWarning(commitPickerUnavailable)
+				return true, m.warnCommitShortcut(commitPickerUnavailable)
 			}
-			return true, m.flashWarning("Press C to choose a commit and open the Commit panel.")
+			return true, m.warnCommitShortcut("Press C to choose a commit and open the Commit panel.")
 		}
 		if m.focused == commitPane {
 			m.leaveCommitPanel()

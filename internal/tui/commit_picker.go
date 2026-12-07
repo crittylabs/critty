@@ -130,9 +130,13 @@ func (m AppModel) commitButton() string {
 
 const commitPickerUnavailable = "Commit selection requires a Git range with commits."
 
+func (m *AppModel) warnCommitShortcut(message string) tea.Cmd {
+	return tea.Batch(tea.Raw("\a"), m.flashWarning(message))
+}
+
 func (m *AppModel) openCommitPicker() tea.Cmd {
 	if len(m.comparison.commits) == 0 {
-		return m.flashWarning(commitPickerUnavailable)
+		return m.warnCommitShortcut(commitPickerUnavailable)
 	}
 	m.commitRequest = nil
 	m.modal, m.pickerCursor = commitPickerModal, m.comparison.index
