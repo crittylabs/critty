@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -19,8 +20,9 @@ import (
 )
 
 func newPRCommand(client github.Client) *cobra.Command {
+	var noFetch bool
 	open := &cobra.Command{
-		Use:   "review [number | URL]",
+		Use:   "review [number | URL | snapshot]",
 		Short: "Review a GitHub pull request in the terminal",
 		Long: "Open a saved review of a github.com pull request using the account authenticated in gh. " +
 			"With no argument, use the PR for the current branch. A PR URL works outside a checkout. " +
@@ -30,17 +32,19 @@ func newPRCommand(client github.Client) *cobra.Command {
 		PreRunE: validateScopeFlags,
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return openPR(cmd.Context(), client, args)
+			return openPR(cmd.Context(), client, args, noFetch)
 		},
 	}
 
 	shorthand := *open
-	shorthand.Use = "pr [number | URL]"
+	shorthand.Use = "pr [number | URL | snapshot]"
 	shorthand.Long += "\n\ncritty pr [number | URL] is shorthand for critty pr review [number | URL]."
 
 	for _, cmd := range []*cobra.Command{open, &shorthand} {
 		addDocumentInputFlags(cmd)
 		addFocusFlag(cmd)
+		addTerminalRequestFlag(cmd)
+		cmd.Flags().BoolVar(&noFetch, "no-fetch", false, "Open a previously fetched PR or snapshot ID without contacting GitHub")
 	}
 
 	var opts prSubmitOptions
@@ -58,7 +62,19 @@ func newPRCommand(client github.Client) *cobra.Command {
 	submit.Flags().StringVar(&opts.Event, "event", "", "override the saved review verdict: comment, approve, or request-changes")
 	submit.Flags().BoolVar(&opts.Viewed, "viewed", false, "sync local changes to GitHub's Viewed marks")
 	submit.Flags().BoolVar(&opts.DryRun, "dry-run", false, "show outgoing changes without publishing")
-	shorthand.AddCommand(open, submit)
+	fetch := &cobra.Command{
+		Use:   "fetch [number | URL]",
+		Short: "Fetch a PR and its source for review without opening the TUI",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, result, err := fetchPR(cmd.Context(), client, args)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+		},
+	}
+	shorthand.AddCommand(open, fetch, submit)
 	return &shorthand
 }
 
@@ -73,26 +89,21 @@ func init() {
 	rootCmd.AddCommand(cmd)
 }
 
-func openPR(ctx context.Context, client github.Client, args []string) error {
-	fmt.Fprintln(os.Stderr, "Resolving GitHub pull request...")
-	ref, err := client.Resolve(ctx, args)
-	if err != nil {
-		return err
-	}
+func openPR(ctx context.Context, client github.Client, args []string, noFetch bool) error {
 	cfg, err := config.LoadCurrent()
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "Loading diff and metadata for %s...\n", ref.URL())
-	pr, err := client.Load(ctx, ref)
+	var pr github.PullRequest
+	if noFetch {
+		pr, err = loadFetchedPR(args)
+	} else {
+		pr, _, err = fetchPR(ctx, client, args)
+	}
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "Loading the PR commit list...")
-	pr.Snapshot.Commits, err = client.Commits(ctx, pr.Snapshot)
-	if err != nil {
-		return fmt.Errorf("loading PR commits: %w", err)
-	}
+	ref := pr.Snapshot.Ref
 	overview, err := newPROverview(pr)
 	if err != nil {
 		return err
@@ -118,11 +129,6 @@ func openPR(ctx context.Context, client github.Client, args []string) error {
 	if err != nil {
 		return err
 	}
-	store := prCommitStore(ctx, sess, ref)
-	fmt.Fprintf(os.Stderr, "Fetching %d PR commits into %s...\n", len(pr.Snapshot.Commits), store.Dir)
-	if err := store.Prepare(ctx, pr.Snapshot.Commits); err != nil {
-		return errors.Join(err, sess.Clear())
-	}
 	project := ref.Owner + "/" + ref.Repo
 	topic := fmt.Sprintf("PR #%d", ref.Number)
 	sess.Meta.Project, sess.Meta.Topic = &project, &topic
@@ -144,8 +150,7 @@ func openPR(ctx context.Context, client github.Client, args []string) error {
 	return runReviewFlow(cfg, sess, mode)
 }
 
-func prCommitStore(ctx context.Context, sess *review.Session, ref github.Ref) *git.RemoteCommits {
-	workdir := sess.Meta.WorkingDirectory()
+func prCommitStore(ctx context.Context, workdir string, ref github.Ref) *git.RemoteCommits {
 	store := &git.RemoteCommits{URL: fmt.Sprintf("https://github.com/%s/%s.git", ref.Owner, ref.Repo)}
 	store.Dir = git.MatchingGitDir(ctx, workdir, ref.MatchesGitRemote)
 	if store.Dir == "" {

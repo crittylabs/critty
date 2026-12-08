@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,6 +55,43 @@ func (r *RemoteCommits) Prepare(ctx context.Context, commits []Commit) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.fetchMissing(ctx, commits)
+}
+
+// PrepareSources materializes changed blobs in a partial clone so the walkthrough
+// can read full source at the pinned revision without further network access.
+func (r *RemoteCommits) PrepareSources(ctx context.Context, revision string, paths map[string]bool) error {
+	if !FullCommitID(revision) {
+		return fmt.Errorf("invalid PR source revision")
+	}
+	tree, err := runRemoteGit(ctx, r.Dir, "ls-tree", "-rz", revision)
+	if err != nil {
+		return err
+	}
+	var ids strings.Builder
+	count := 0
+	for entry := range strings.SplitSeq(tree, "\x00") {
+		header, path, ok := strings.Cut(entry, "\t")
+		if !ok || !paths[path] {
+			continue
+		}
+		fields := strings.Fields(header)
+		if len(fields) == 3 && fields[1] == "blob" {
+			ids.WriteString(fields[2])
+			ids.WriteByte('\n')
+			count++
+		}
+	}
+	if count == 0 {
+		return nil
+	}
+	out, err := runRemoteGitInput(ctx, r.Dir, strings.NewReader(ids.String()), "cat-file", "--batch-check=%(objecttype)")
+	if err != nil {
+		return err
+	}
+	if strings.Count(out, "blob\n") != count {
+		return fmt.Errorf("missing source blobs for PR revision %s", revision)
+	}
+	return nil
 }
 
 func commitRef(id string) string {
@@ -210,9 +248,14 @@ func (r *RemoteCommits) View(ctx context.Context, id string) (*Patch, CommitDeta
 }
 
 func runRemoteGit(ctx context.Context, dir string, args ...string) (string, error) {
+	return runRemoteGitInput(ctx, dir, nil, args...)
+}
+
+func runRemoteGitInput(ctx context.Context, dir string, input io.Reader, args ...string) (string, error) {
 	options := []string{"-c", "credential.https://github.com.helper=", "-c", "credential.https://github.com.helper=!gh auth git-credential"}
 	cmd := exec.CommandContext(ctx, "git", append(options, args...)...)
 	cmd.Dir = dir
+	cmd.Stdin = input
 	for _, value := range cmd.Environ() {
 		key, _, _ := strings.Cut(value, "=")
 		switch key {

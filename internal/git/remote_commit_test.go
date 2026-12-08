@@ -37,6 +37,25 @@ func TestRemoteCommitsFetchAndViewWithoutCheckout(t *testing.T) {
 	base := addCommit("First\n", "Initial note")
 	head := addCommit("Second\n", "Update note")
 	cache := &RemoteCommits{Dir: filepath.Join(t.TempDir(), "commits.git"), URL: "file://" + remoteDir, Standalone: true}
+	t.Run("read fetched source offline", func(t *testing.T) {
+		store := &RemoteCommits{Dir: filepath.Join(t.TempDir(), "source.git"), URL: cache.URL, Standalone: true}
+		if err := store.Prepare(t.Context(), []Commit{{ID: head}, {ID: base}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, rev := range []string{base, head} {
+			if err := store.PrepareSources(t.Context(), rev, map[string]bool{"notes.txt": true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := runRemoteGit(t.Context(), store.Dir, "config", "remote.origin.url", "file:///missing"); err != nil {
+			t.Fatal(err)
+		}
+		for rev, want := range map[string]string{base: "First\n", head: "Second\n"} {
+			if got, err := runRemoteGit(t.Context(), store.Dir, "show", rev+":notes.txt"); err != nil || got != want {
+				t.Fatalf("source: %q, %v", got, err)
+			}
+		}
+	})
 	t.Run("bare fallback", func(t *testing.T) {
 		checkRemoteCommit(t, cache, head, base)
 		if _, err := os.Stat(filepath.Join(cache.Dir, "notes.txt")); !os.IsNotExist(err) {

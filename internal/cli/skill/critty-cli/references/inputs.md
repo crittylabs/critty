@@ -22,6 +22,8 @@ The full diff of a committed comparison displays the right endpoint, which may d
 
 Open a pull request with `critty pr review [number | URL]` or the shorthand `critty pr [number | URL]`.  Omit the argument to use the PR for the current branch.
 
+Use `critty pr fetch [number | URL]` to prepare a review without launching the TUI. Its JSON result names the metadata and unified diff files, the Git directory for reading source, the base and head SHAs, and a snapshot ID. `critty pr review SNAPSHOT --no-fetch` opens those exact inputs even after another fetch. Use the same number or current branch from the fetch directory, or the PR URL, with `--no-fetch` to select cached inputs. A cache miss reports an error. Opening a PR normally refreshes it. Submission always checks the reviewed revision and GitHub account.
+
 An agent can write a Markdown walkthrough with references to the PR diff and open it beside a selected file with `critty pr review 42 --story walkthrough.md --focus src/main.go:12`.  Add supporting files in order with repeated `--attachment FILE`.  Use the original attachment path with `--focus` to open it in the main pane.  The PR and CI overviews stay first.  Comments on attachments, including the Story, are published in the review body under the attachment name.
 
 Press `C` to select an individual commit, and `D` then `a` to return to the full PR diff to leave feedback.  Critty fetches the commits into the matching local clone, or into a bare repository under `.critty` when no matching clone is available.  The checked-out branch and working files stay in place.

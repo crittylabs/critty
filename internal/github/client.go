@@ -237,7 +237,7 @@ func (c Client) CheckAuthor(ctx context.Context, snapshot Snapshot) (string, err
 type PullRequest struct {
 	Snapshot Snapshot
 	Overview Overview
-	Patch    *git.Patch
+	Patch    *git.Patch `json:"-"`
 	Comments []Comment
 	Threads  map[string]ReviewThread
 }
