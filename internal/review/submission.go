@@ -68,13 +68,13 @@ func (s *Session) SubmissionComment() *Comment {
 // Submit validates the final review state before publishing the verdict or
 // resolving any threads.  The validator sees the same comments as the agent.
 func (s *Session) Submit(verdict Verdict, draft, author string, validate func(*Session) error) error {
-	approved := verdict == VerdictApprove
+	resolveAll := verdict == VerdictApprove && s.CJ.GitHub == nil
 	var unresolved []ListedComment
-	if approved {
+	if resolveAll {
 		unresolved = s.CJ.ListComments(true)
 	}
 	return s.Update(func(current *Session) error {
-		if approved && !reflect.DeepEqual(unresolved, current.CJ.ListComments(true)) {
+		if resolveAll && !reflect.DeepEqual(unresolved, current.CJ.ListComments(true)) {
 			return fmt.Errorf("new feedback arrived while approving; review it before retrying")
 		}
 		// Disk-backed updates already work on a separately loaded state.
@@ -95,7 +95,7 @@ func (s *Session) Submit(verdict Verdict, draft, author string, validate func(*S
 		}
 		current.SetSubmission(verdict, draft, author)
 		current.CJ.RoundState.ReviewCommentDraft = draft
-		if approved {
+		if resolveAll {
 			current.resolveAllForSubmission()
 		}
 		if validate != nil {

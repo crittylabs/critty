@@ -3,9 +3,11 @@ package review
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"strings"
 	"time"
 
 	"github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/github"
 )
 
 // The types in this file mirror the review.json ("CritJSON") format of
@@ -15,6 +17,7 @@ import (
 
 // Reply represents a single reply in a comment thread.
 type Reply struct {
+	GitHubID  int64  `json:"github_id,omitempty"`
 	ID        string `json:"id"`
 	Body      string `json:"body"`
 	Author    string `json:"author,omitempty"`
@@ -24,6 +27,10 @@ type Reply struct {
 	ReviewRound int `json:"review_round,omitempty"`
 	// ResolvedRound mirrors Comment.ResolvedRound for per-reply resolution.
 	ResolvedRound int `json:"resolved_round,omitempty"`
+}
+
+func (r Reply) ImportedFromGitHub() bool {
+	return r.GitHubID != 0 || strings.HasPrefix(r.ID, "github-reply-")
 }
 
 // Comment represents a single review comment: line-level, file-level, or
@@ -59,8 +66,10 @@ type Comment struct {
 	ReviewRound    int     `json:"review_round,omitempty"`
 	Replies        []Reply `json:"replies,omitempty"`
 
-	// Forge-sync fields written by crit; Critty preserves but never sets them.
+	// Forge-sync fields shared with crit.
 	GitHubID           int64  `json:"github_id,omitempty"`
+	GitHubThreadID     string `json:"github_thread_id,omitempty"`
+	GitHubResolved     *bool  `json:"github_resolved,omitempty"`
 	GitLabNoteID       int64  `json:"gitlab_note_id,omitempty"`
 	GitLabDiscussionID string `json:"gitlab_discussion_id,omitempty"`
 	GitLabResolved     *bool  `json:"gitlab_resolved,omitempty"`
@@ -78,6 +87,11 @@ type Comment struct {
 	// Working-tree filters such as staged and unstaged intentionally leave it empty.
 	DiffScope string `json:"diff_scope,omitempty"`
 	FocusKey  string `json:"focus_key,omitempty"`
+}
+
+// GitHubResolutionChanged reports a local change to an imported thread.
+func (c Comment) GitHubResolutionChanged() bool {
+	return c.GitHubThreadID != "" && c.GitHubResolved != nil && c.Resolved != *c.GitHubResolved
 }
 
 // CommitRef identifies the Git comparison used for this comment.
@@ -106,6 +120,7 @@ type CritJSONFile struct {
 
 // CritJSON is the top-level review.json document.
 type CritJSON struct {
+	GitHub         *github.Snapshot        `json:"critty_github,omitempty"`
 	RoundState     RoundState              `json:"critty_state,omitempty"`
 	Branch         string                  `json:"branch"`
 	BaseRef        string                  `json:"base_ref"`
@@ -126,6 +141,25 @@ type CritJSON struct {
 	// ActiveDiffScope mirrors Crit's current range focus ("layer" or
 	// "full_stack").  It is empty for working-tree reviews, including staged.
 	ActiveDiffScope string `json:"active_diff_scope,omitempty"`
+}
+
+// GitHubViewedChanges compares the saved GitHub baseline with the local marks.
+func (cj *CritJSON) GitHubViewedChanges() map[string]bool {
+	changes := make(map[string]bool)
+	if cj.GitHub != nil {
+		for path, before := range cj.GitHub.Viewed {
+			after := cj.RoundState.Viewed[path] == cj.GitHub.ViewedRevision()
+			if before != after {
+				changes[path] = after
+			}
+		}
+	}
+	return changes
+}
+
+// SentInPriorPRRound reports whether a prior round published this comment.
+func (cj *CritJSON) SentInPriorPRRound(id string, round int) bool {
+	return cj.GitHub != nil && round > 0 && round < cj.ReviewRound && cj.GitHub.SentComments[id]
 }
 
 // NewCritJSON returns an empty review document at round 1.

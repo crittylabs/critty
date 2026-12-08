@@ -405,8 +405,10 @@ func (w *archiveWriter) session(main *strings.Builder, session *review.Session) 
 	w.links = map[string]string{}
 	documentPaths := map[string]bool{}
 	for _, doc := range docs.Documents {
-		target := filepath.Join("attachments", session.Key, safeName(doc.ID), safeName(filepath.Base(doc.Source)))
-		w.links[doc.Source] = target
+		target := filepath.Join("attachments", session.Key, safeName(doc.ID), safeName(doc.Filename()))
+		if doc.Source != "" {
+			w.links[doc.Source] = target
+		}
 		w.links[filepath.Join(session.Dir, filepath.FromSlash(doc.Path()))] = target
 		documentPaths[doc.Path()] = true
 	}
@@ -476,7 +478,7 @@ func (w *archiveWriter) session(main *strings.Builder, session *review.Session) 
 		return err
 	}
 	for _, doc := range docs.Documents {
-		target := w.links[doc.Source]
+		target := w.links[filepath.Join(session.Dir, filepath.FromSlash(doc.Path()))]
 		body := doc.Content
 		if ext := strings.ToLower(filepath.Ext(doc.Source)); ext == ".md" || ext == ".markdown" {
 			body, err = w.markdown(body, filepath.Dir(doc.Source), filepath.Dir(target))

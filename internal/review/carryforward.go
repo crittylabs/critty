@@ -103,6 +103,8 @@ func carryForwardComment(old Comment, now string) Comment {
 		Replies:         old.Replies,
 
 		GitHubID:           old.GitHubID,
+		GitHubThreadID:     old.GitHubThreadID,
+		GitHubResolved:     old.GitHubResolved,
 		GitLabNoteID:       old.GitLabNoteID,
 		GitLabDiscussionID: old.GitLabDiscussionID,
 		GitLabResolved:     old.GitLabResolved,
