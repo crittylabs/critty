@@ -17,6 +17,7 @@ import (
 
 // Reply represents a single reply in a comment thread.
 type Reply struct {
+	AskAI     bool   `json:"ask_ai,omitempty"`
 	GitHubID  int64  `json:"github_id,omitempty"`
 	ID        string `json:"id"`
 	Body      string `json:"body"`
@@ -36,13 +37,18 @@ func (r Reply) ImportedFromGitHub() bool {
 // Comment represents a single review comment: line-level, file-level, or
 // review-level depending on Scope.
 type Comment struct {
-	ID          string `json:"id"`
-	StartLine   int    `json:"start_line"`
-	EndLine     int    `json:"end_line"`
-	Side        string `json:"side,omitempty"`
-	Body        string `json:"body"`
-	Quote       string `json:"quote,omitempty"`
-	QuoteOffset *int   `json:"quote_offset,omitempty"`
+	// AIOnly keeps the whole discussion, including future replies, local.
+	AskAI          bool   `json:"ask_ai,omitempty"`
+	AIOnly         bool   `json:"ai_only,omitempty"`
+	ContextID      string `json:"context_id,omitempty"`
+	ContextReplyID string `json:"context_reply_id,omitempty"`
+	ID             string `json:"id"`
+	StartLine      int    `json:"start_line"`
+	EndLine        int    `json:"end_line"`
+	Side           string `json:"side,omitempty"`
+	Body           string `json:"body"`
+	Quote          string `json:"quote,omitempty"`
+	QuoteOffset    *int   `json:"quote_offset,omitempty"`
 	// Anchor is the full text of lines StartLine..EndLine at authoring time,
 	// used to re-locate the comment when line numbers drift across rounds.
 	Anchor string `json:"anchor,omitempty"`
@@ -141,6 +147,15 @@ type CritJSON struct {
 	// ActiveDiffScope mirrors Crit's current range focus ("layer" or
 	// "full_stack").  It is empty for working-tree reviews, including staged.
 	ActiveDiffScope string `json:"active_diff_scope,omitempty"`
+}
+
+// LocalPRThread also protects comments in older attachment snapshots.
+func (cj *CritJSON) LocalPRThread(path string, c Comment) bool {
+	if cj.GitHub == nil {
+		return false
+	}
+	_, inDiff := cj.GitHub.Viewed[path]
+	return c.AIOnly || (!inDiff && strings.HasPrefix(path, "attachments/"))
 }
 
 // GitHubViewedChanges compares the saved GitHub baseline with the local marks.

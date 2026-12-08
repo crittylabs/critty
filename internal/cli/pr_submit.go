@@ -163,6 +163,9 @@ func buildPRDraft(s *review.Session, patch *git.Patch, opts prSubmitOptions) (pr
 	var summaries []string
 	state := s.CJ.RoundState
 	for _, comment := range s.CJ.ReviewComments {
+		if s.CJ.LocalPRThread("", comment) {
+			continue
+		}
 		if !state.Finished && comment.ID == state.ReviewCommentID {
 			continue
 		}
@@ -179,32 +182,13 @@ func buildPRDraft(s *review.Session, patch *git.Patch, opts prSubmitOptions) (pr
 			summaries = append(summaries, body)
 		}
 	}
-	overview := review.AttachedDocument{ID: prOverviewID, Name: review.GitHubOverviewName}
-	legacyOverview := review.AttachedDocument{ID: prOverviewID, Name: "PR overview.md"}
-	ci := review.AttachedDocument{ID: ciOverviewID, Name: review.GitHubCIOverviewName}
-	attachmentHeadings := map[string]string{
-		overview.Path(): "PR overview", legacyOverview.Path(): "PR overview", ci.Path(): "CI overview",
-	}
-	documents, err := s.LoadDocuments()
-	if err != nil {
-		return draft, err
-	}
-	for _, d := range documents.Documents {
-		if _, exists := attachmentHeadings[d.Path()]; !exists {
-			attachmentHeadings[d.Path()] = prMarkdownText(d.Filename())
-		}
-	}
 	for _, path := range s.SortedFiles() {
 		file := patch.File(path)
 		for _, comment := range s.FileComments(path) {
+			if s.CJ.LocalPRThread(path, comment) {
+				continue
+			}
 			if comment.GitHubID == 0 && !s.CJ.SentInPriorPRRound(comment.ID, comment.ReviewRound) {
-				if heading := attachmentHeadings[path]; file == nil && heading != "" {
-					if body := strings.TrimSpace(prThreadBody(comment)); body != "" {
-						summaries = append(summaries, "**"+heading+"**\n\n"+body)
-						draft.reviewCommentIDs = append(draft.reviewCommentIDs, prThreadIDs(comment)...)
-					}
-					continue
-				}
 				if err := draft.addThread(file, path, comment, &batch, snapshot.Version.HeadRefOID); err != nil {
 					return draft, err
 				}

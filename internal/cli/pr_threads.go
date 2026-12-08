@@ -250,7 +250,7 @@ func legacyPRCommentID(s *review.Session, remote []github.Comment, reviews []git
 func prResolutionChanges(s *review.Session) map[string]bool {
 	changes := make(map[string]bool)
 	for _, c := range s.CJ.ListComments(false) {
-		if c.GitHubResolutionChanged() {
+		if !c.AIOnly && c.GitHubResolutionChanged() {
 			changes[c.GitHubThreadID] = c.Resolved
 		}
 	}

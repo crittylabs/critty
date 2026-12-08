@@ -164,6 +164,9 @@ func (m AppModel) footerActions() []string {
 		buttons := []string{m.copyTextButton()}
 		if !m.readOnly {
 			buttons = append(buttons, m.quoteCommentButton())
+			if m.canAskAI() {
+				buttons = append(buttons, renderFooterAction("Ask AI"))
+			}
 		}
 		return buttons
 	case m.height < footerMinHeight || m.modal == commitPickerModal:
@@ -173,7 +176,11 @@ func (m AppModel) footerActions() []string {
 	case len(m.tabs) == 0:
 		return nil
 	}
-	return []string{m.lineNumbersButton(), m.caretButton(), m.imagesButton()}
+	buttons := []string{m.lineNumbersButton(), m.caretButton(), m.imagesButton()}
+	if m.modal == noModal && m.canAskAI() {
+		buttons = append([]string{renderFooterAction("Ask AI")}, buttons...)
+	}
+	return buttons
 }
 
 func renderFooterAction(label string) string {

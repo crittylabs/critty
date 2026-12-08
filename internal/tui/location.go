@@ -41,6 +41,7 @@ func (m *AppModel) focusStartupLocation() {
 	location := *m.initialFocus
 	m.initialFocus = nil
 	m.previousReplyIDs = nil
+	m.resumeAIThread = ""
 	for i := range m.tabs {
 		t := &m.tabs[i]
 		if m.sourcePath(t.path) != m.sourcePath(location.path) {

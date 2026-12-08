@@ -99,7 +99,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	annosByEndLine := make(map[int][]annotation)
 	oldAnnosByEndLine := make(map[int][]annotation)
 	if t.state != nil {
-		for _, c := range t.state.Comments {
+		for _, c := range m.visibleThreads(t) {
 			if isGeneralCommentScope(c.Scope) {
 				continue
 			}
@@ -578,9 +578,19 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	}
 
 	border := lipgloss.RoundedBorder()
-	borderColor := commentBorderColor
+	showLocalBadge := false
+	var borderColor color.Color = commentBorderColor
 	if focused {
 		borderColor = commentFocusedBorderColor
+	}
+	if m.isPRReview() {
+		if c, _ := m.driftedComment(ann.id); m.session.CJ.LocalPRThread(m.tab().path, c) {
+			showLocalBadge = collapsed
+			borderColor = aiThreadStyle().GetForeground()
+			if focused {
+				border.Top, border.Bottom = "━", "━"
+			}
+		}
 	}
 	rail := lipgloss.NewStyle().Foreground(borderColor)
 	if collapsed {
@@ -592,7 +602,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	if maxWidth < 4 {
 		return strings.Repeat(" ", m.sourceGutterWidth()) + rail.Render(border.TopLeft) + "\n", commentHeaderRegion{}
 	}
-	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel), ann, focused, collapsed, maxWidth, border, rail)
+	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel, showLocalBadge), ann, focused, collapsed, maxWidth, border, rail)
 	box := header
 	if !collapsed {
 		key := threadViewKey{path: m.tab().path, id: ann.id}
@@ -632,7 +642,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	return b.String(), button
 }
 
-func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string {
+func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string, showLocalBadge bool) []string {
 	ld := lipgloss.LightDark(terminalIsDark)
 	style := lipgloss.NewStyle().
 		Foreground(ld(lipgloss.Color("#34485B"), lipgloss.Color("#B6C5D3"))).
@@ -652,6 +662,9 @@ func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string
 		start += style.Render(" ")
 	}
 	end := m.headerRightDivider(style, lipgloss.NewStyle())
+	if showLocalBadge {
+		end = m.localCommentBadge(style)
+	}
 	lineText := style.Render(lineLabel)
 	if ann.hasQuote && !ann.drifted {
 		color := readableDiffForeground(quoteLinkColor(), style.GetBackground())

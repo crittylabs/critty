@@ -18,6 +18,7 @@ import (
 type DraftExit string
 
 const (
+	DraftAskedAI   DraftExit = "ask-ai"
 	DraftSaved     DraftExit = "draft-saved"
 	DraftDiscarded DraftExit = "draft-discarded"
 )
@@ -30,6 +31,7 @@ const (
 	finishSubmit
 	finishBack
 	finishAbort
+	finishSendAI
 	finishProgressStart
 )
 
@@ -121,12 +123,13 @@ func (m *AppModel) openFinishModal() {
 	m.finishVerdict = m.defaultFinishVerdict()
 	if m.session != nil {
 		m.finishDraft = m.session.CJ.RoundState.ReviewCommentDraft
+		m.finishAIQuestions = len(m.session.CJ.UnansweredAIQuestions())
 	}
 	m.resetTextarea()
 	m.modalTextarea.SetValue(m.finishDraft)
 	m.modalTextarea.Placeholder = "Overall comment (optional)..."
 	m.modalTextarea.Blur()
-	m.modalFocus = m.finishVerdictFocus()
+	m.modalFocus = m.defaultFinishFocus()
 	m.modalReferenceOffset = -1
 	m.clipboardStatus = ""
 	m.recalculateLayout()
@@ -182,6 +185,8 @@ func (m *AppModel) finishFocusedAction() (tea.Model, tea.Cmd) {
 		return m.doFinish()
 	case finishSubmit:
 		return m.doFinish()
+	case finishSendAI:
+		return m.sendAIQuestions()
 	case finishBack:
 		m.closeFinishModal()
 	case finishAbort:
@@ -200,6 +205,9 @@ func (m *AppModel) finishFocusOrder() []int {
 		if count.total > 0 {
 			order = append(order, finishProgressStart+int(count.kind))
 		}
+	}
+	if m.finishAIQuestions > 0 {
+		order = append(order, finishSendAI)
 	}
 	return append(order, finishBack, finishAbort, finishSubmit)
 }
@@ -247,7 +255,7 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.err != nil {
 				return m, nil
 			}
-			m.modalFocus = m.finishVerdictFocus()
+			m.modalFocus = m.defaultFinishFocus()
 			m.modalTextarea.Blur()
 		}
 		return m, nil
@@ -275,7 +283,14 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "space", " ":
 		m.selectFinishVerdict(m.modalFocus)
 	case "y", "Y":
+		if m.modalFocus == finishSendAI {
+			return m.sendAIQuestions()
+		}
 		return m.doFinish()
+	case "i", "I":
+		if m.finishAIQuestions > 0 {
+			return m.sendAIQuestions()
+		}
 	case "n", "N":
 		m.closeFinishModal()
 	case "q":
@@ -498,6 +513,13 @@ func (m AppModel) isPRReview() bool {
 	return m.session != nil && m.session.CJ.GitHub != nil
 }
 
+func (m AppModel) defaultFinishFocus() int {
+	if m.finishAIQuestions > 0 {
+		return finishSendAI
+	}
+	return m.finishVerdictFocus()
+}
+
 func (m AppModel) finishButtons(width, top int) (string, []modalMouseRegion) {
 	exit := m.renderDangerModalButton(m.icons.Label(icons.Close, "Abort"), "q", m.modalFocus == finishAbort)
 	if m.session != nil && m.session.HasPRDraft() {
@@ -511,6 +533,11 @@ func (m AppModel) finishButtons(width, top int) (string, []modalMouseRegion) {
 		{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Send, submit), "enter", m.modalFocus == finishSubmit), action: modalMouseAction{focus: finishSubmit}},
 		{rendered: m.renderModalButton(m.icons.Label(icons.Back, "Back"), "esc", m.modalFocus == finishBack), action: modalMouseAction{focus: finishBack}},
 		{rendered: exit, action: modalMouseAction{focus: finishAbort}},
+	}
+	if m.finishAIQuestions > 0 {
+		label := m.icons.Join(m.icons.Glyph(icons.LocalDiscussion, "💭"), fmt.Sprintf("Ask AI (%d)", m.finishAIQuestions))
+		buttons[0].rendered = m.renderModalButton(m.icons.Label(icons.Send, submit), "", m.modalFocus == finishSubmit)
+		buttons = slices.Insert(buttons, 0, modalButtonSpec{rendered: m.renderPrimaryModalButton(label, "I", m.modalFocus == finishSendAI), action: modalMouseAction{focus: finishSendAI}})
 	}
 	return layoutModalActions(buttons, width, top)
 }

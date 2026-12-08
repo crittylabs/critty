@@ -40,6 +40,7 @@ func (s *Session) AppendFileComment(path, body, author, userID string) {
 		UpdatedAt:   now,
 		ReviewRound: s.CJ.ReviewRound,
 	}
+	c.AIOnly = s.CJ.LocalPRThread(NormalizePath(path), c)
 	s.SetFileComments(path, "", append(s.FileComments(path), c))
 }
 
@@ -63,6 +64,7 @@ func (s *Session) AppendLineComment(path string, startLine, endLine int, body, a
 	if c.Anchor != "" {
 		c.AnchorStartLine = startLine
 	}
+	c.AIOnly = s.CJ.LocalPRThread(NormalizePath(path), c)
 	s.SetFileComments(path, "", append(s.FileComments(path), c))
 }
 

@@ -483,6 +483,17 @@ func runReviewCycle(cfg *config.Config, sess *review.Session, sock string, mode 
 
 func finishReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode, payload *ipc.FinishPayload) error {
 	switch tui.DraftExit(payload.Type) {
+	case tui.DraftAskedAI:
+		var batch strings.Builder
+		for _, q := range payload.AIQuestions {
+			fmt.Fprintf(&batch, "Ask AI: %s", q.ThreadID)
+			if q.ReplyID != "" {
+				fmt.Fprintf(&batch, " (reply %s)", q.ReplyID)
+			}
+			batch.WriteByte('\n')
+		}
+		_, err := fmt.Fprintf(os.Stderr, "%sReview session: %s\nRead the queued messages with `critty comments --session %s --json --all`. Answer each question in its local thread, then resume with `critty sessions resume %s`.\napproved: false\n", batch.String(), sess.Key, sess.Key, sess.Key)
+		return err
 	case tui.DraftSaved:
 		_, err := fmt.Fprintf(os.Stderr, "PR draft saved. Resume with `critty sessions resume %s`.\nReview session: %s\napproved: false\n", sess.Key, sess.Key)
 		return err

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -17,11 +18,14 @@ import (
 
 // One editor can be open per review. Keep its unpublished text outside review.json.
 type editorDraft struct {
+	Other                     *editorDraft `json:",omitempty"`
+	Ask                       *aiQuestion  `json:",omitempty"`
 	RoundDiff                 bool
 	Verdict                   review.Verdict
 	Kind, Path                string
 	FirstCommit, LastCommit   string
 	CommentID, ReplyID, NewID string
+	ContextID                 string `json:",omitempty"`
 	Start, End                int
 	Side, Anchor, Quote       string
 	QuoteOffset               int
@@ -43,6 +47,9 @@ func (m *AppModel) hasDraftStorage() bool {
 }
 
 func (m *AppModel) newEditorItemID(modal modalType) string {
+	if m.askAI != nil && m.askAI.ItemID != "" {
+		return m.askAI.ItemID
+	}
 	if d := m.editorDraft; d != nil && d.NewID != "" && d.Kind == draftKinds[modal] {
 		return d.NewID
 	}
@@ -86,21 +93,45 @@ func (m *AppModel) saveEditorDraft() error {
 	if m.modal == finishModal {
 		modal, initial = finishModal, m.finishDraft
 	}
-	kind, ok := draftKinds[modal]
+	_, ok := draftKinds[modal]
 	if !ok || !m.hasDraftStorage() {
 		return nil
 	}
 	snap := m.textareaSnapshot()
-	if snap.value == initial {
+	if snap.value == initial && (m.otherEditor == nil || m.otherEditor.Body == m.otherEditor.Initial) {
+		current := m.editorDraft
 		m.clearEditorDraft()
+		if m.otherEditor != nil {
+			// The other tab can already refer to this unsaved comment's reserved ID.
+			m.editorDraft = current
+		}
 		return m.err
 	}
+	d := m.captureEditorTab(modal, initial)
+	d.Other = m.otherEditor
+	if reflect.DeepEqual(m.editorDraft, &d) {
+		if _, err := os.Stat(m.draftPath()); err == nil {
+			return nil
+		}
+	}
+	path := m.draftPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("saving editor draft: %w", err)
+	}
+	if err := review.WriteJSON(path, &d); err != nil {
+		return fmt.Errorf("saving editor draft: %w", err)
+	}
+	m.editorDraft = &d
+	return nil
+}
+
+func (m *AppModel) captureEditorTab(modal modalType, initial string) editorDraft {
+	kind := draftKinds[modal]
+	snap := m.textareaSnapshot()
 	var d editorDraft
 	if m.editorDraft != nil {
 		d = *m.editorDraft
-		if snap.value == d.Body && snap.line == d.Line && snap.col == d.Column && (modal != finishModal || d.Verdict == m.finishVerdict) {
-			return nil
-		}
+		d.Other = nil
 	} else if modal == finishModal {
 		d.Kind, d.Initial = kind, initial
 	} else {
@@ -117,23 +148,17 @@ func (m *AppModel) saveEditorDraft() error {
 			d.FirstCommit, d.LastCommit = c.commits[c.index].ID, c.commits[c.last].ID
 		}
 	}
+	d.Ask = m.askAI
 	d.Body, d.Line, d.Column = snap.value, snap.line, snap.col
 	if modal == finishModal {
 		d.Verdict = m.finishVerdict
 	}
-	path := m.draftPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("saving editor draft: %w", err)
-	}
-	if err := review.WriteJSON(path, &d); err != nil {
-		return fmt.Errorf("saving editor draft: %w", err)
-	}
-	m.editorDraft = &d
-	return nil
+	return d
 }
 
 func (m *AppModel) clearEditorDraft() {
-	if m.editorDraft == nil {
+	if m.editorDraft == nil || !m.hasDraftStorage() {
+		m.editorDraft = nil
 		return
 	}
 	if err := os.Remove(m.draftPath()); err != nil && !os.IsNotExist(err) {
@@ -159,6 +184,7 @@ func (m *AppModel) resumeEditorDraft() tea.Cmd {
 		return m.keepUnmatchedDraft(err.Error())
 	}
 	m.initialFocus, m.previousReplyIDs = nil, nil
+	m.resumeAIThread = ""
 	if d.FirstCommit != "" {
 		span := commitSpan{-1, -1}
 		for i, c := range m.comparison.commits {
@@ -215,6 +241,10 @@ func (m *AppModel) reopenEditor(d *editorDraft) tea.Cmd {
 		}
 	}
 	m.selectTab(index)
+	if d.Ask != nil && m.isPRReview() {
+		m.openAIComposer(d.Ask)
+		return m.restoreEditorText(d)
+	}
 	switch d.Kind {
 	case "line":
 		if !d.matchesLines(t) {
@@ -259,6 +289,7 @@ func (d *editorDraft) matchesLines(t *FileTab) bool {
 
 func (m *AppModel) restoreEditorText(d *editorDraft) tea.Cmd {
 	m.editorDraft = d
+	m.otherEditor = d.Other
 	m.setTextareaValueAt(d.Body, d.Line, d.Column)
 	return m.modalTextarea.Focus()
 }

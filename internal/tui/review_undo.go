@@ -128,6 +128,7 @@ func (m *AppModel) redoReview() bool {
 
 // focusComment places the cursor on a thread and shows it.
 func (m *AppModel) focusComment(tabIndex int, id string) {
+	id = m.discussions(&m.tabs[tabIndex]).visibleID(id)
 	for _, target := range m.reviewTargets(tabIndex) {
 		if target.id == id {
 			m.selectCommentTarget(tabIndex, target, 0)

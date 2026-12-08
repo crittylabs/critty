@@ -129,3 +129,8 @@ Scope is inferred as follows: `reply_to` makes a reply; no path and no line make
 ## Duplicate comment IDs
 
 Line and file comment IDs are unique within one file, so the same ID can exist in two files.  If `critty comment` reports that a reply target was found in multiple files, add `--path <file>`; in bulk JSON, set `file` on that entry.  Review-level IDs (`r_…`) never collide.
+
+
+## Private PR discussions and delegated drafts
+
+An Ask AI handoff prints the session ID and one `Ask AI:` line per unanswered question. Each line names the local thread and, for a follow-up, its reply ID. Answer all listed questions before resuming. In the JSON listing, `ai_only: true` applies to the root and all replies. A question about another thread identifies it with `context_id` and, when applicable, `context_reply_id`. Reply with `--reply-to QUESTION` and resume the same session. A source question can anchor a separate GitHub draft with `--draft-for QUESTION`. Replace an unpublished PR comment or reply by ID with `--edit-draft ID`. Both draft actions require `--session` and print the saved draft ID. Inspect the result in the TUI or the PR submission preview.

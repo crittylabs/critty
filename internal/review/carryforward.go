@@ -80,7 +80,7 @@ func carryForwardComment(old Comment, now string) Comment {
 		old.AnchorStartLine = old.StartLine
 	}
 	return Comment{
-		ID:              old.ID,
+		ID: old.ID, AIOnly: old.AIOnly, AskAI: old.AskAI, ContextID: old.ContextID, ContextReplyID: old.ContextReplyID,
 		StartLine:       old.StartLine,
 		EndLine:         old.EndLine,
 		Side:            old.Side,

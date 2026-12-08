@@ -173,6 +173,7 @@ func (m AppModel) editorImageBlocks() map[int][]string {
 // editorView renders the editor with previews under the visible rows of
 // their references, and returns each view row's text row, -1 for previews.
 func (m AppModel) editorView() (string, []int) {
+	m.modalTextarea.SetStyles(m.commentTextareaStyles())
 	view := m.highlightEditor(m.modalTextarea.View())
 	blocks := m.editorImageBlocks()
 	rows := strings.Split(view, "\n")

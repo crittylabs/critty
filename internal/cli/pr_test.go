@@ -91,6 +91,7 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 		}
 		c[0].Replies = append(c[0].Replies, review.Reply{ID: "rp_new", Body: "New reply"})
 		s.SetFileComments("note.txt", "", append(c,
+			review.Comment{ID: "c_ask", AIOnly: true, ContextID: "c_new", Body: "Private question", Replies: []review.Reply{{ID: "ai_answer", Body: "Private answer"}}},
 			review.Comment{ID: "c_new", StartLine: 1, EndLine: 2, Body: "New range"},
 			review.Comment{ID: "c_old", Side: "old", StartLine: 1, Body: "Deleted line"},
 			review.Comment{ID: "c_file", Scope: "file", Body: "File comment"},
@@ -189,7 +190,7 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 				}
 				batch.Comments[i].Body = stripPRMarker(batch.Comments[i].Body)
 			}
-			if batch.CommitID != "head" || batch.Event != "COMMENT" || stripPRMarker(batch.Body) != "**story\\.md**\n\nExpand this step.\n\n**CI overview**\n\nConfirm the skipped check.\n\n**PR overview**\n\nAdd an example.\n\n**PR overview**\n\nClarify the motivation." ||
+			if batch.CommitID != "head" || batch.Event != "COMMENT" || stripPRMarker(batch.Body) != "" ||
 				!slices.Equal(batch.Comments, []github.Inline{
 					{Path: "note.txt", Line: 2, Side: "RIGHT", StartLine: 1, StartSide: "RIGHT", Body: "New range"},
 					{Path: "note.txt", Line: 1, Side: "LEFT", Body: "Deleted line"},
@@ -280,7 +281,12 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := readSent()
-	for _, id := range []string{"c_story", "c_overview", "c_ci", "c_legacy", "c_new", "c_old", "c_file", "rp_new"} {
+	for _, id := range []string{"c_story", "c_overview", "c_ci", "c_legacy", "c_ask", "ai_answer"} {
+		if sent[id] {
+			t.Fatalf("private comment %s marked sent", id)
+		}
+	}
+	for _, id := range []string{"c_new", "c_old", "c_file", "rp_new"} {
 		if !sent[id] {
 			t.Errorf("successful submission did not mark %s as sent", id)
 		}

@@ -9,6 +9,7 @@ func (m *AppModel) restoreRound() error {
 	if m.session.CJ.RoundState.Finished {
 		m.previousReplyIDs = m.session.CJ.RoundState.SubmittedReplies
 	}
+	m.resumeAIThread = m.session.CJ.RoundState.AIThread
 	files := make(map[string]review.SnapshotFile, len(m.tabs))
 	for _, tab := range m.tabs {
 		if tab.loadErr != nil {
@@ -61,7 +62,7 @@ func (m *AppModel) restoreRound() error {
 }
 
 func (m *AppModel) focusNewReply() {
-	if m.initialFocus != nil || m.previousReplyIDs == nil || m.width <= 0 || m.height <= 0 {
+	if m.initialFocus != nil || (m.previousReplyIDs == nil && m.resumeAIThread == "") || m.width <= 0 || m.height <= 0 {
 		return
 	}
 	seen := make(map[string]bool, len(m.previousReplyIDs))
@@ -69,6 +70,8 @@ func (m *AppModel) focusNewReply() {
 		seen[id] = true
 	}
 	m.previousReplyIDs = nil
+	aiThread := m.resumeAIThread
+	m.resumeAIThread = ""
 	for i := range m.tabs {
 		tab := &m.tabs[i]
 		comments := make(map[string]review.Comment)
@@ -77,12 +80,19 @@ func (m *AppModel) focusNewReply() {
 				comments[comment.ID] = comment
 			}
 		}
+		groupID := m.discussions(tab).visibleID(aiThread)
 		for _, target := range m.commentTargets(i) {
+			if aiThread != "" && target.id != groupID {
+				continue
+			}
 			comment := comments[target.id]
+			if aiThread != "" {
+				comment = comments[aiThread]
+			}
 			replies := comment.Replies
 			for j := len(replies) - 1; j >= 0; j-- {
 				reply := replies[j]
-				if seen[reply.ID] || reply.Author == m.author {
+				if aiThread == "" && (seen[reply.ID] || reply.Author == m.author) {
 					continue
 				}
 				if !isGeneralCommentScope(target.scope) && m.visualLineIndex(tab, lineRef{line: target.line, side: target.side}) < 0 {

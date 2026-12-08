@@ -48,6 +48,7 @@ func (m *AppModel) submissionItems(overallDraft string) []submissionItem {
 			})
 		}
 		if cj.GitHub != nil {
+ if c.AIOnly { continue }
 			if c.GitHubID == 0 && c.ID != cj.RoundState.ReviewCommentID && !cj.SentInPriorPRRound(c.ID, c.ReviewRound) {
 				appendItem("Comment")
 			}

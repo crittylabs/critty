@@ -380,7 +380,7 @@ func TestRenderAnnotationBoxCollapsesResolvedThread(t *testing.T) {
 func TestInlineCommentHeaderUsesDividersAndClosesWithTriangle(t *testing.T) {
 	app := AppModel{icons: icons.Nerd}
 	ann := annotation{line: 5, round: 1}
-	labels := app.inlineCommentLabels(ann, "L5")
+	labels := app.inlineCommentLabels(ann, "L5", false)
 	const want = "  L5  Round 1 "
 	if got := ansi.Strip(labels[0]); got != want {
 		t.Fatalf("comment header = %q, want %q", got, want)
@@ -403,7 +403,7 @@ func TestInlineCommentHeaderShowsThreadSizeBesideLabel(t *testing.T) {
 		{icons.Plain, "▐💬 (2) › L5 › Round 2 ▌"},
 	} {
 		app := AppModel{icons: tt.symbols}
-		if got := ansi.Strip(app.inlineCommentLabels(ann, "L5")[0]); got != tt.want {
+		if got := ansi.Strip(app.inlineCommentLabels(ann, "L5", false)[0]); got != tt.want {
 			t.Errorf("header = %q, want %q", got, tt.want)
 		}
 	}

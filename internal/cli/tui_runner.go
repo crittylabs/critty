@@ -310,7 +310,7 @@ func (s *tuiServer) handleConn(conn net.Conn) {
 func (s *tuiServer) handleFinish(event tui.FinishEvent) {
 	if event.DraftExit != "" {
 		s.mu.Lock()
-		s.lastPayload = &ipc.FinishPayload{Type: string(event.DraftExit)}
+		s.lastPayload = &ipc.FinishPayload{Type: string(event.DraftExit), AIQuestions: event.AIQuestions}
 		s.mu.Unlock()
 		return
 	}
