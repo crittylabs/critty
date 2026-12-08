@@ -5246,7 +5246,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if !m.readOnly {
 		basics.items = append(basics.items, helpItem{keys: "C-//M-_ · M-z/M-Z · C-z/C-y", desc: "Undo / Redo"})
 	}
-	basics.items = append(basics.items, helpItem{keys: "M-? · q", desc: "open/close Help"})
+	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help"})
 
 	jumps := helpGroup{"Search and jumps", []helpItem{
 		{keys: "//? · C-s/C-r", desc: "search forward/backward in the file or Help"},
@@ -5260,9 +5260,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		helpItem{keys: "M-b/M-f", desc: "move by word in caret mode"},
 		helpItem{keys: "M-B/M-F · M-←/M-→", desc: "go back/forward in navigation history (also M-b/M-f outside caret mode)"},
 	)
-	if m.multiFile {
-		jumps.items = append(jumps.items, helpItem{keys: "M-p", desc: "open the file picker"})
-	}
 
 	navigation := helpGroup{"Navigation", nil, innerWidth}
 	if !m.readOnly {
@@ -5276,6 +5273,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		navigation.items = append(navigation.items,
 			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: switchFileHint.desc},
 			helpItem{keys: "1-9", desc: "switch file by number"},
+			helpItem{keys: "M-p", desc: "open the file picker"},
 		)
 	}
 	if !m.singleFileView() {
@@ -5295,35 +5293,36 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		})
 	}
 	if !m.singleFileView() {
-		navigation.items = append(navigation.items, helpItem{
-			keys: "C-↑/↓ · C-S-↑/↓ (Files)", desc: "focus tree/outline · grow/shrink outline; drag the divider to resize",
-		})
+		navigation.items = append(navigation.items,
+			helpItem{keys: "C-↑/C-↓ (Files)", desc: "focus tree/outline"},
+			helpItem{keys: "C-S-↑/C-S-↓ (Files)", desc: "grow/shrink outline"},
+		)
 	}
 
 	reviewForms := helpGroup{"Review and forms", []helpItem{
 		{keys: "q/C-c", desc: "open the review submission dialog"},
 		{keys: "RET · click line number or +", desc: "comment on a line or selection, or unfold/open a thread"},
 		{keys: "f", desc: "comment on the whole file"},
-		{keys: "v/C-SPC/C-@ · drag gutter", desc: "select lines; move to extend, ESC to cancel"},
-		{keys: "drag text · M-h", desc: "select text or a paragraph/block"},
+		{keys: "v/C-SPC/C-@ · drag gutter", desc: "select lines and move to extend the selection"},
+		{keys: "drag text", desc: "select text"},
+		{keys: "M-h", desc: "select a paragraph/block"},
 		{keys: "r/space · R", desc: "resolve/unresolve · resolve and go to next"},
 		{keys: "d", desc: "delete a comment"},
 		{keys: "space (forms)", desc: "answer a form control; on selected lines, toggle the controls in range"},
-		{keys: "drag rank · M-↑/M-↓", desc: "move a ranked branch"},
-		{keys: "drag sideways · M-←/→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
+		{keys: "drag ↑/↓ · M-↑/M-↓", desc: "move a ranked branch"},
+		{keys: "drag ←/→ · M-←/M-→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
 		{keys: "F", desc: "open the answer list"},
 		{keys: "←/→ · h/l (thread)", desc: "fold/unfold the focused thread"},
 		{keys: "C-PgUp/C-PgDn", desc: "scroll the focused thread or editor reference"},
 		{keys: "]/} · [/{ (submit dialog)", desc: "jump to the first/last item; braces skip completed items"},
 		{keys: "tab · RET (dialog counts)", desc: "focus a count · jump to its first item"},
-		{keys: "r (form submission confirmation)", desc: "return to the first pending or unreviewed form"},
 	}, innerWidth}
 
 	editing := helpGroup{"Editing", []helpItem{
 		{keys: "C-s", desc: "save the edit"},
 		{keys: "C-o · M-E", desc: "edit a comment in the external editor"},
 		{keys: "M-s", desc: "insert a suggestion when available"},
-		{keys: "tab/shift+tab · RET/ESC", desc: "move focus · activate a button or close the editor"},
+		{keys: "tab/shift+tab · RET", desc: "move focus · activate a button"},
 		{keys: "C-SPC/C-@ · drag/S-arrows (editors)", desc: "toggle mark or select directly; M-w copies"},
 		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
 		{keys: "@", desc: "copy a source reference or comment ID"},
@@ -5334,7 +5333,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}, innerWidth}
 	if m.readOnly {
 		editing.items = []helpItem{
-			{keys: "v/C-SPC/C-@ · M-h · ESC", desc: "select lines or text · select a paragraph/block · cancel"},
+			{keys: "v/C-SPC/C-@", desc: "select lines or text"},
+			{keys: "M-h", desc: "select a paragraph/block"},
 			{keys: "M-w/Y", desc: "copy selected text or lines"},
 			{keys: "@", desc: "copy a file/line reference"},
 		}
@@ -5355,7 +5355,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "S · ←/→", desc: "toggle split diff · switch sides"},
 		{keys: "w · click Diff", desc: "toggle whitespace filtering"},
 		{keys: keys.Images.Help().Key, desc: "toggle image, math, and Mermaid previews (M-i also works in editors)"},
-		{keys: "SPC/BS · M-o · RET/ESC (image)", desc: "zoom · next image · open or close"},
+		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
 		{keys: keys.Watch.Help().Key, desc: "toggle file watching (default off)"},
 		{keys: keys.Reload.Help().Key, desc: "reload sources"},
 		{keys: "M-e", desc: "open the source in the external editor"},
@@ -5425,9 +5425,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if len(m.comparison.commits) > 0 {
 		groups = append(groups, []helpGroup{{"Commits", []helpItem{
 			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
-			{keys: tabCycleKeys + " · M-n/M-p · M-→/←", desc: "⇵ commit in focused log (older/newer, outside selected range)"},
+			{keys: tabCycleKeys + " · M-n/M-p · M-→/M-←", desc: "⇵ commit in focused log (older/newer, outside selected range)"},
 			jumpCommitMessageHint,
-			{keys: "M-↑/↓", desc: "scroll commit log"},
+			{keys: "M-↑/M-↓", desc: "scroll commit log"},
 			{keys: "v · drag gutter", desc: "select lines in the commit log"},
 			{keys: "o/M-o · click", desc: "open a file from commit statistics"},
 			{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
@@ -5471,9 +5471,9 @@ func hostHelpGroup(host string, width int) helpGroup {
 			title = "Herdr controls (default macOS keys)"
 			items = []helpItem{
 				{keys: "cmd+shift+enter", desc: "toggle pane zoom"},
-				{keys: "cmd+alt+←/↓/↑/→", desc: "focus pane left/down/up/right"},
-				{keys: "cmd+shift+[ / ]", desc: "⇅ tab"},
-				{keys: "cmd+[ / ]", desc: "⇅ agent"},
+				{keys: "cmd+alt+←/cmd+alt+↓/cmd+alt+↑/cmd+alt+→", desc: "focus pane left/down/up/right"},
+				{keys: "cmd+shift+[/cmd+shift+]", desc: "⇅ tab"},
+				{keys: "cmd+[/cmd+]", desc: "⇅ agent"},
 				{keys: "cmd+/", desc: "show Herdr keys"},
 			}
 			break
@@ -5481,9 +5481,9 @@ func hostHelpGroup(host string, width int) helpGroup {
 		title = "Herdr controls (default keys)"
 		items = []helpItem{
 			{keys: "ctrl+shift+z", desc: "toggle pane zoom"},
-			{keys: "alt+h/j/k/l", desc: "focus pane left/down/up/right"},
-			{keys: "alt+[ / ]", desc: "⇅ tab"},
-			{keys: "alt+↑/↓", desc: "⇅ agent"},
+			{keys: "alt+h/alt+j/alt+k/alt+l", desc: "focus pane left/down/up/right"},
+			{keys: "alt+[/alt+]", desc: "⇅ tab"},
+			{keys: "alt+↑/alt+↓", desc: "⇅ agent"},
 			{keys: "ctrl+shift+/", desc: "show Herdr keys"},
 		}
 	case "Zellij":
@@ -5494,16 +5494,16 @@ func hostHelpGroup(host string, width int) helpGroup {
 			{keys: "C-p f", desc: "toggle pane fullscreen"},
 			{keys: "C-p ; esc", desc: "return to previous pane"},
 			{keys: "M-f", desc: "show / hide floating panes"},
-			{keys: "M-←/↓/↑/→", desc: "move focus (left/right can switch tabs)"},
+			{keys: "M-←/M-↓/M-↑/M-→", desc: "move focus (left/right can switch tabs)"},
 			{keys: "C-g p", desc: "Unlock First preset: then e/f/; as above; esc locks"},
 		}
 	case "cmux":
 		title = "cmux controls (default bindings)"
 		items = []helpItem{
 			{keys: "cmd+shift+enter", desc: "toggle pane zoom"},
-			{keys: "cmd+alt+←/↓/↑/→", desc: "focus pane left/down/up/right"},
+			{keys: "cmd+alt+←/cmd+alt+↓/cmd+alt+↑/cmd+alt+→", desc: "focus pane left/down/up/right"},
 			{keys: "cmd+[ / cmd+]", desc: "focus back / forward"},
-			{keys: "cmd+shift+[ / ]", desc: "⇅ tab in pane"},
+			{keys: "cmd+shift+[/cmd+shift+]", desc: "⇅ tab in pane"},
 		}
 	default:
 		return helpGroup{}
@@ -5663,7 +5663,7 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 }
 
 func (m AppModel) helpHeader(innerWidth int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help  (q / M-? / ESC to close)"), innerWidth)
+	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help"), innerWidth)
 	legend := helpLegendStyle.Render("C-: ctrl+, M-: meta/alt+, S-: shift+, RET: enter, DEL: backspace")
 	regions := []modalMouseRegion{closeRegion}
 	if m.isearch.target != searchHelp {
