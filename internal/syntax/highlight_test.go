@@ -90,3 +90,28 @@ func TestYAMLTimestampStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestYAMLFlowHighlighting(t *testing.T) {
+	t.Parallel()
+	source := "config: {界: 9, text: plain, sequence: [false, 1.5], nested: {name: 'it''s ok', value: 2}}\r\n" +
+		"---\r\nconfig: {quoted: \"a\\\"b, c\", missing: null, last: 6}\r\n"
+	want := map[string]chroma.TokenType{
+		"9": chroma.LiteralNumber, "1.5": chroma.LiteralNumber, "2": chroma.LiteralNumber,
+		"6": chroma.LiteralNumber, "plain": chroma.Literal, "false": chroma.KeywordConstant,
+		"null": chroma.KeywordConstant, "'it''s ok'": chroma.LiteralString,
+		"\"a\\\"b, c\"": chroma.LiteralString,
+	}
+	var plain strings.Builder
+	NewHighlighter(lexers.Get("yaml"), styles.Fallback, func(token chroma.Token) {
+		plain.WriteString(token.Value)
+		if want[token.Value] == token.Type {
+			delete(want, token.Value)
+		}
+	})(source)
+	if plain.String() != source {
+		t.Errorf("tokenized text = %q, want %q", plain.String(), source)
+	}
+	if len(want) != 0 {
+		t.Errorf("values missing their YAML styles: %v", want)
+	}
+}
