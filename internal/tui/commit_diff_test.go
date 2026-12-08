@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
 	"github.com/crittylabs/critty/v2/internal/review"
@@ -28,6 +29,48 @@ func TestCommitShortcutsWithoutRange(t *testing.T) {
 					shortcut, len(app.tabs), next.modal, next.focused, next.notice, ansi.Strip(next.renderFooter()))
 			}
 		}
+	}
+}
+
+func TestMouseResizesCommitPanelWithoutCrowdingFile(t *testing.T) {
+	dir := newGitRepo(t)
+	runGitIn(t, dir, "commit", "--allow-empty", "-qm", "Base")
+	for _, content := range []string{"first\n", "second\n"} {
+		if err := os.WriteFile("note.txt", []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		runGitIn(t, dir, "add", "note.txt")
+		runGitIn(t, dir, "commit", "-qm", "Update note", "-m", strings.Repeat("Commit detail.\n", 20))
+	}
+	source, err := gitpkg.ResolveRange("HEAD~2..HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := NewCodeReviewApp(nil, source.Base, AppConfig{Source: &source, ReadOnly: true})
+	const rows = 32
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: rows})
+	app, _ = updateApp(app, app.selectCommit(0)())
+	originalRows, originalFocus := app.visibleCommitRows(), app.focused
+	y := app.headerHeight() - 1
+	x := app.width / 2
+	app = pressMouse(app, x, y)
+	app = dragPaneTo(t, app, x, y+4)
+	if got := app.visibleCommitRows(); got != originalRows+4 {
+		t.Fatalf("drag grew Commit to %d rows, want %d", got, originalRows+4)
+	}
+	app = dragPaneTo(t, app, x, 0)
+	if got := app.visibleCommitRows(); got != minCommitRows {
+		t.Fatalf("drag shrank Commit to %d rows, want %d", got, minCommitRows)
+	}
+	app = dragPaneTo(t, app, x, rows-1)
+	if got := app.contentViewport.Height(); got != minFilePaneRows || app.commentViewport.Height() != got || lipgloss.Height(app.View().Content) != rows {
+		t.Fatalf("maximized Commit left file height %d, sidebar height %d, and screen height %d",
+			got, app.commentViewport.Height(), lipgloss.Height(app.View().Content))
+	}
+	app = releaseMouse(app, x, y+4)
+	app, _ = updateApp(app, app.selectCommit(1)())
+	if got := app.visibleCommitRows(); got != originalRows+4 || app.focused != originalFocus {
+		t.Fatalf("changed commit with %d rows and focus %v, want %d rows and focus %v", got, app.focused, originalRows+4, originalFocus)
 	}
 }
 

@@ -117,6 +117,7 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	}
 	next := msg.model
 	next.width, next.height = m.width, m.height
+	next.paneSizes = m.paneSizes
 	next.remoteImages, next.math, next.mermaid, next.svg = m.remoteImages, m.math, m.mermaid, m.svg
 	next.images = m.images
 	next.searchHistory = m.searchHistory
@@ -164,9 +165,12 @@ func (m *AppModel) leaveCommit() {
 		return
 	}
 	width, height := m.width, m.height
+	sizes := m.paneSizes
 	parent.comparison = commitComparison{commits: m.comparison.commits, commitSpan: singleCommit(m.comparison.index)}
 	*m = *parent
 	m.width, m.height = width, height
+	m.paneSizes = sizes
+	m.paneResize = paneResizeDrag{}
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.updateCommentSidebar()

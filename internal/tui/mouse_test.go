@@ -30,6 +30,75 @@ func TestMouseClickSelectsFileTab(t *testing.T) {
 	}
 }
 
+func TestMouseResizesFileAndSidebarAtSharedBorder(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 30))
+	const columns = 120
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: columns, Height: 30})
+	_, top, border, _ := app.contentBounds()
+	y := top + 1
+	width := app.commentPanelWidth()
+	focus := app.focused
+	check := func(sidebarWidth int) {
+		t.Helper()
+		fileWidth := columns - sidebarWidth
+		if app.commentPanelWidth() != sidebarWidth || app.contentViewport.Width() != fileWidth-2 ||
+			app.commentViewport.Width() != sidebarWidth-2-2*paneHorizontalPadding {
+			t.Fatalf("sidebar %d, file viewport %d, sidebar viewport %d; want widths %d and %d including borders",
+				app.commentPanelWidth(), app.contentViewport.Width(), app.commentViewport.Width(), fileWidth, sidebarWidth)
+		}
+		row := strings.Split(ansi.Strip(app.View().Content), "\n")[y]
+		if ansi.StringWidth(row) != columns || ansi.Cut(row, fileWidth, fileWidth+1) != "│" || app.focused != focus {
+			t.Fatalf("frame or focus changed unexpectedly: %q, focus %v", row, app.focused)
+		}
+	}
+	app = pressMouse(app, border, y)
+	before := app.View().Content
+	app, frame := updateApp(app, tea.MouseMotionMsg{X: border - 1, Y: y, Button: tea.MouseLeft})
+	app, duplicateFrame := updateApp(app, tea.MouseMotionMsg{X: border - 12, Y: y, Button: tea.MouseLeft})
+	if frame == nil || duplicateFrame != nil || app.View().Content != before {
+		t.Fatal("mouse motions should share a single frame without redrawing intermediate widths")
+	}
+	app, _ = updateApp(app, frame())
+	check(width + 12)
+	app = dragPaneTo(t, app, 0, y)
+	check(columns - minFilePaneWidth)
+	app = dragPaneTo(t, app, columns-1, y)
+	check(app.sidebarMinimumWidth())
+	app, frame = updateApp(app, tea.MouseMotionMsg{X: 0, Y: y, Button: tea.MouseLeft})
+	app = releaseMouse(app, border-12, y)
+	check(width + 12)
+	app, _ = updateApp(app, frame())
+	check(width + 12)
+	app = moveMouse(app, 0, y)
+	check(width + 12)
+
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 50, Height: 30})
+	if got := app.contentPaneWidth(); got != minFilePaneWidth {
+		t.Fatalf("file width after terminal resize = %d, want %d", got, minFilePaneWidth)
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 45, Height: 30})
+	_, top, border, _ = app.contentBounds()
+	compactWidth := app.commentPanelWidth()
+	app = pressMouse(app, border, top)
+	app = releaseMouse(app, 0, top)
+	if got := app.commentPanelWidth(); got != compactWidth {
+		t.Fatalf("drag resized sidebar without room for both panes: %d, want %d", got, compactWidth)
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: columns, Height: 30})
+	check(width + 12)
+}
+
+func dragPaneTo(t *testing.T, app AppModel, x, y int) AppModel {
+	t.Helper()
+	app, frame := updateApp(app, tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if frame == nil {
+		t.Fatal("mouse motion did not schedule a pane resize")
+	}
+	app, _ = updateApp(app, frame())
+	return app
+}
+
 func TestMouseWheelScrollsCodePane(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, strings.Repeat("line\n", 20))

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Give the commit log, file content, or sidebar more room by dragging the borders between them.  The borders stop at each pane's minimum size.
+
 ### Changed
 
 - Reorganized Keyboard Help.
