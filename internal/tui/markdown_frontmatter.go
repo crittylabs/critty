@@ -1,11 +1,16 @@
 package tui
 
 import (
+	"net/url"
 	"strings"
+
+	"charm.land/lipgloss/v2"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/lexers"
 
+	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/syntax"
 )
 
@@ -45,6 +50,7 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	}
 	m.lines[0].fenceEdge.label = "frontmatter"
 	stop := m.offsets[end-1] + len(m.lines[end-1].source)
+	defer m.decorateFrontmatter(end, stop)
 	iterator, err := syntax.Tokenise(lexers.Get("yaml"), m.source[:stop])
 	if err != nil {
 		return end
@@ -78,4 +84,193 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 		m.lines[i].tokens = tokens[i]
 	}
 	return end
+}
+
+func (m *markdownSource) decorateFrontmatter(end, stop int) {
+	var doc yaml.Node
+	var root *yaml.Node
+	if err := yaml.Unmarshal([]byte(m.source[:stop]), &doc); err == nil && len(doc.Content) == 1 {
+		root = doc.Content[0]
+	}
+	address := frontmatterDocumentURL(root)
+	github := address != nil && strings.EqualFold(address.Hostname(), "github.com")
+	if root != nil {
+		issue := false
+		if github {
+			parts := strings.Split(strings.Trim(address.Path, "/"), "/")
+			issue = len(parts) == 4 && parts[2] == "issues"
+		}
+		issueReason := frontmatterScalar(root, "state_reason")
+		if issueReason == "" {
+			issueReason = frontmatterScalar(root, "stateReason")
+		}
+		m.decorateYAMLStates(root, end, issue, strings.ToLower(issueReason))
+	}
+}
+
+// The document's top-level URL identifies the forge. A URL elsewhere in
+// the YAML can still be opened, but does not determine where mentions point.
+func frontmatterDocumentURL(root *yaml.Node) *url.URL {
+	for _, key := range []string{"url", "link", "permalink"} {
+		u, err := url.Parse(frontmatterScalar(root, key))
+		if err == nil && u.User == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http") {
+			return u
+		}
+	}
+	return nil
+}
+
+func frontmatterScalar(root *yaml.Node, name string) string {
+	if root != nil && root.Kind == yaml.MappingNode {
+		for i := 0; i < len(root.Content); i += 2 {
+			key, value := root.Content[i], root.Content[i+1]
+			if key.Value == name && value.Kind == yaml.ScalarNode {
+				return value.Value
+			}
+		}
+	}
+	return ""
+}
+
+func (m *markdownSource) decorateYAMLStates(node *yaml.Node, end int, issue bool, reason string) {
+	switch node.Kind {
+	case yaml.MappingNode:
+		for i := 0; i < len(node.Content); i += 2 {
+			key, value := node.Content[i], node.Content[i+1]
+			isState := key.Value == "state" || issue && (key.Value == "state_reason" || key.Value == "stateReason")
+			if isState && value.Kind == yaml.ScalarNode && value.Tag == "!!str" &&
+				value.Value != "" && value.Line >= 2 && value.Line < end {
+				state := strings.ToLower(value.Value)
+				if issue {
+					switch state {
+					case "closed":
+						state = "issue_completed"
+						if reason == "not_planned" || reason == "duplicate" {
+							state = reason
+						}
+					case "completed":
+						state = "issue_completed"
+					}
+				}
+				m.lines[value.Line-1].markYAMLState(value.Column, value.Value, state, m.symbols)
+			}
+			m.decorateYAMLStates(value, end, false, "")
+		}
+	case yaml.SequenceNode:
+		for _, child := range node.Content {
+			m.decorateYAMLStates(child, end, false, "")
+		}
+	}
+}
+
+func (line *markdownLine) yamlColumnOffset(column int) int {
+	for i := range line.source {
+		if column == 1 {
+			return i
+		}
+		column--
+	}
+	return -1
+}
+
+func hideYAMLQuote(token *markdownToken) { token.text = "" }
+
+func (line *markdownLine) editYAMLTokens(start, end int, edit func(*markdownToken)) {
+	if start >= end {
+		return
+	}
+	var tokens []markdownToken
+	for _, token := range line.tokens {
+		if token.end <= start || token.start >= end {
+			tokens = append(tokens, token)
+			continue
+		}
+		for _, part := range [][2]int{{token.start, start}, {max(start, token.start), min(end, token.end)}, {end, token.end}} {
+			from, to := part[0], part[1]
+			if from < to {
+				piece := token
+				piece.start, piece.end, piece.text = from, to, line.source[from:to]
+				if from >= start && to <= end {
+					edit(&piece)
+				}
+				tokens = append(tokens, piece)
+			}
+		}
+	}
+	line.tokens = tokens
+}
+
+func (line *markdownLine) markYAMLState(column int, value, state string, symbols icons.Set) {
+	start := line.yamlColumnOffset(column)
+	if start < 0 {
+		return
+	}
+	quote := line.source[start]
+	quoted := quote == '"' || quote == '\''
+	if quoted {
+		start++
+	}
+	if !strings.HasPrefix(line.source[start:], value) {
+		return
+	}
+	end := start + len(value)
+	if quoted && end < len(line.source) && line.source[end] == quote {
+		line.editYAMLTokens(start-1, start, hideYAMLQuote)
+		line.editYAMLTokens(end, end+1, hideYAMLQuote)
+	}
+	line.markYAMLBadge(start, end, state, symbols)
+}
+
+func (line *markdownLine) markYAMLBadge(start, end int, state string, symbols icons.Set) {
+	edge := func(offset int, glyph icons.Kind, decoration markdownDecoration, uri string) markdownToken {
+		return markdownToken{start: offset, end: offset, text: symbols.Edge(glyph), uri: uri, yamlState: state, decoration: decoration}
+	}
+	tokens := make([]markdownToken, 0, len(line.tokens)+4)
+	for _, token := range line.tokens {
+		if token.end <= start || token.start >= end {
+			tokens = append(tokens, token)
+			continue
+		}
+		for _, part := range [][2]int{{token.start, start}, {max(start, token.start), min(end, token.end)}, {end, token.end}} {
+			from, to := part[0], part[1]
+			if from < to {
+				piece := token
+				piece.start, piece.end, piece.text = from, to, line.source[from:to]
+				if from >= start && to <= end {
+					if from == start {
+						tokens = append(tokens, edge(start, icons.PillLeft, openingDecoration, piece.uri))
+					}
+					piece.yamlState = state
+				}
+				tokens = append(tokens, piece)
+				if piece.yamlState != "" && to == end {
+					tokens = append(tokens, edge(end, icons.PillRight, closingDecoration, piece.uri))
+				}
+			}
+		}
+	}
+	line.tokens = tokens
+}
+
+// GitHub's standard light and dark themes use white on StateLabel's
+// emphasis backgrounds. The same colors distinguish check results.
+func yamlStateStyle(state string) lipgloss.Style {
+	var light, dark string
+	switch state {
+	case "open", "reopened", "success", "approved":
+		light, dark = "#1F883D", "#238636"
+	case "closed", "failure", "error", "action_required", "timed_out", "startup_failure", "changes_requested":
+		light, dark = "#CF222E", "#DA3633"
+	case "merged", "issue_completed":
+		light, dark = "#8250DF", "#8957E5"
+	case "pending", "expected", "queued", "in_progress", "waiting", "requested":
+		light, dark = "#9A6700", "#9E6A03"
+	// Draft, unavailable, not-planned, duplicate and inconclusive checks
+	// share the neutral background with any unrecognized states.
+	default:
+		light, dark = "#59636E", "#656C76"
+	}
+	pick := lipgloss.LightDark(terminalIsDark)
+	return lipgloss.NewStyle().Foreground(lipgloss.Color("#FFFFFF")).
+		Background(pick(lipgloss.Color(light), lipgloss.Color(dark)))
 }

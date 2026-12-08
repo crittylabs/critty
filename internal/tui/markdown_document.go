@@ -67,6 +67,7 @@ type markdownToken struct {
 	syntax     chroma.TokenType
 	decoration markdownDecoration
 	callout    calloutKind
+	yamlState  string
 }
 
 type markdownLine struct {
