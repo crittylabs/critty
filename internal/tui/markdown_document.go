@@ -71,32 +71,34 @@ type markdownToken struct {
 }
 
 type markdownLine struct {
-	source        string
-	headingLevel  int
-	headingEdge   *markdownLine
-	headingTail   bool
-	setextRule    *markdownSetextRule
-	tokens        []markdownToken
-	diffLinks     []linkSpan
-	changedLinks  []linkSpan
-	cells         [][2]int
-	tableRow      bool
-	tableSep      bool
-	thematicBreak bool
-	ruleStart     int
-	literal       bool
-	codeBlock     bool
-	quoted        bool
-	calloutBody   bool
-	wrapStart     int
-	wrapExtra     int
-	wrapIndent    int
-	previewTokens []markdownToken
-	previewHidden bool
-	previewMap    []previewDisplaySpan
-	previewBands  []previewDisplayBand
-	previewWidth  int
-	previewScroll *horizontalBlockViewport
+	source           string
+	headingLevel     int
+	headingEdge      *markdownLine
+	headingTail      bool
+	setextRule       *markdownSetextRule
+	tokens           []markdownToken
+	frontmatter      bool
+	frontmatterLinks []linkSpan
+	diffLinks        []linkSpan
+	changedLinks     []linkSpan
+	cells            [][2]int
+	tableRow         bool
+	tableSep         bool
+	thematicBreak    bool
+	ruleStart        int
+	literal          bool
+	codeBlock        bool
+	quoted           bool
+	calloutBody      bool
+	wrapStart        int
+	wrapExtra        int
+	wrapIndent       int
+	previewTokens    []markdownToken
+	previewHidden    bool
+	previewMap       []previewDisplaySpan
+	previewBands     []previewDisplayBand
+	previewWidth     int
+	previewScroll    *horizontalBlockViewport
 
 	markdownSuggestion bool
 	mark, listItem     *markdownMark

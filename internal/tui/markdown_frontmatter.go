@@ -37,6 +37,7 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	m.markMarkdownRows(0, end-1, nil, true)
 	for i := range end {
 		m.lines[i].fenceOpening = 1
+		m.lines[i].frontmatter = true
 	}
 	if end > 2 {
 		mark := m.markMarkdownRows(1, end-2, nil, true)
@@ -94,6 +95,7 @@ func (m *markdownSource) decorateFrontmatter(end, stop int) {
 	}
 	address := frontmatterDocumentURL(root)
 	github := address != nil && strings.EqualFold(address.Hostname(), "github.com")
+	m.decorateFrontmatterLinks(root, end, github)
 	if root != nil {
 		issue := false
 		if github {
@@ -255,6 +257,9 @@ func (line *markdownLine) markYAMLBadge(start, end int, state string, symbols ic
 // GitHub's standard light and dark themes use white on StateLabel's
 // emphasis backgrounds. The same colors distinguish check results.
 func yamlStateStyle(state string) lipgloss.Style {
+	if state == yamlGitHubMention {
+		return yamlMentionStyle()
+	}
 	var light, dark string
 	switch state {
 	case "open", "reopened", "success", "approved":
