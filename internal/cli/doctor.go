@@ -198,6 +198,7 @@ func newDoctorCommand() *cobra.Command {
 		Use: "doctor", Aliases: []string{"check"},
 		Short: "Diagnose integrations, review history, launchers and previews",
 		Long: `Check project and global integrations against this build, Git 2.31+,
+GitHub CLI availability for pull request reviews,
 Python and MCP requirements for restricted AI reviews, desktop terminal launchers, and multiplexer
 image settings. Math checks locate RaTeX and LaTeX/dvipng on PATH.
 RaTeX autodetection reads PNG CLI help; no formulas are rendered and TeX
@@ -227,6 +228,7 @@ warnings or informational results. The former check command remains an alias.`,
 			r := doctorReport{Version: versionString()}
 			r.checkIntegrations(integrations())
 			r.checkGit()
+			r.checkGitHubCLI()
 			r.checkAI(python)
 			r.checkImages()
 			r.checkSVG()
@@ -262,6 +264,16 @@ warnings or informational results. The former check command remains an alias.`,
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print a structured diagnostic report")
 	cmd.Flags().StringVar(&python, "python", "python3", "Python executable used for restricted AI reviews")
 	return cmd
+}
+
+func (r *doctorReport) checkGitHubCLI() {
+	const check = "github/gh"
+	path, err := lookPath("gh")
+	if err != nil {
+		r.add(check, "warn", "gh not found on PATH", "Install GitHub CLI to review pull requests with `critty pr`.")
+		return
+	}
+	r.add(check, "ok", "GitHub CLI found at "+path, "")
 }
 
 func (r *doctorReport) checkWorkspaceHosts() {
