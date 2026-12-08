@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/crittylabs/critty/v2/internal/config"
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/ipc"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
@@ -198,5 +199,19 @@ func TestSummaryPathProtectsReviewedInputAndSession(t *testing.T) {
 	resultPath = summaryPath
 	if err := validateSummaryPath(&reviewMode{}, sess); err == nil {
 		t.Fatal("summary and form result may overwrite each other")
+	}
+}
+
+func TestPRFinishPrintsSessionIDWithoutFeedbackBodies(t *testing.T) {
+	sess := newPayloadSession(t)
+	sess.CJ.GitHub = &github.Snapshot{}
+	payload := &ipc.FinishPayload{Verdict: review.VerdictComment, Prompt: "Expanded comment and attachment content"}
+	stdout, stderr, err := captureFinish(t, payload, sess, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Review session: " + sess.Key + "\nverdict: comment\napproved: false\n"
+	if stdout != "" || stderr != want {
+		t.Fatalf("PR finish stdout = %q, stderr = %q, want only %q", stdout, stderr, want)
 	}
 }

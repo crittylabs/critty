@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +20,7 @@ import (
 	"github.com/crittylabs/critty/v2/internal/config"
 	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/history"
 	"github.com/crittylabs/critty/v2/internal/ipc"
 	"github.com/crittylabs/critty/v2/internal/review"
@@ -108,6 +111,7 @@ type reviewMode struct {
 	focusLine         int
 	focusColumn       int
 	launch            *launchSummary
+	newPR             bool
 }
 
 func (m *reviewMode) code() bool { return m.docPath == "" }
@@ -245,6 +249,13 @@ func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (
 	if ipc.Alive(sock) {
 		return fmt.Errorf("review %s is already active; stop it before resuming", sess.Key)
 	}
+	if sess.CJ.GitHub != nil && !mode.newPR {
+		if imported, err := refreshPRComments(context.Background(), github.NewClient(), sess, mode.patch); err != nil {
+			fmt.Fprintf(os.Stderr, "critty: warning: could not refresh GitHub review comments: %v\n", err)
+		} else {
+			fmt.Fprintln(os.Stderr, imported)
+		}
+	}
 	applyHeaderFlags(sess)
 	if err := saveReviewMode(sess, mode); err != nil {
 		return err
@@ -281,7 +292,7 @@ func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (
 		}
 		fmt.Fprintf(os.Stderr, "launcher: %s\n", launcher.name)
 		mode.launch.Launcher = launcher.name
-		return runReviewCycle(cfg, sess, sock, mode.launch)
+		return runReviewCycle(cfg, sess, sock, mode)
 	}
 
 	if tui.InteractiveTerminal() && (term.IsTerminal(int(os.Stdin.Fd())) || mode.patch != nil) {
@@ -295,13 +306,7 @@ func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (
 			fmt.Fprintln(os.Stderr, "approved: false")
 			return fmt.Errorf("review ended without finishing")
 		}
-		if err := printFinish(payload, sess, mode.launch); err != nil {
-			return err
-		}
-		if payload.Approved {
-			cleanupOnApprove(cfg, sess)
-		}
-		return nil
+		return finishReviewFlow(cfg, sess, mode, payload)
 	}
 
 	return withCodexWrapperHint(fmt.Errorf("%w; no terminal to open the TUI in; run inside a supported multiplexer, or have the reviewer run `critty%s` in a terminal", err, reviewArgSuffix(mode)))
@@ -467,19 +472,54 @@ func saveReviewMode(sess *review.Session, mode *reviewMode) error {
 
 // runReviewCycle blocks on the session socket until the reviewer finishes,
 // then prints the agent-facing result and applies approval cleanup.
-func runReviewCycle(cfg *config.Config, sess *review.Session, sock string, launch *launchSummary) error {
+func runReviewCycle(cfg *config.Config, sess *review.Session, sock string, mode *reviewMode) error {
 	payload, err := ipc.ReviewCycle(sock)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "approved: false")
 		return err
 	}
-	if err := printFinish(payload, sess, launch); err != nil {
+	return finishReviewFlow(cfg, sess, mode, payload)
+}
+
+func finishReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode, payload *ipc.FinishPayload) error {
+	switch tui.DraftExit(payload.Type) {
+	case tui.DraftSaved:
+		_, err := fmt.Fprintf(os.Stderr, "PR draft saved. Resume with `critty sessions resume %s`.\nReview session: %s\napproved: false\n", sess.Key, sess.Key)
+		return err
+	case tui.DraftDiscarded:
+		if mode.newPR {
+			if err := sess.DiscardInitialPR(); err != nil {
+				return fmt.Errorf("discarding new PR review: %w", err)
+			}
+		}
+		_, err := fmt.Fprint(os.Stderr, "PR review changes discarded.\napproved: false\n")
+		return err
+	}
+	if sess.CJ.GitHub != nil {
+		if err := publishFinishedPR(context.Background(), github.NewClient(), sess, mode.patch, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "Review session: %s\napproved: false\n", sess.Key)
+			return fmt.Errorf("GitHub submission failed; local review saved. Retry with `critty pr submit %s`: %w", sess.Key, err)
+		}
+	}
+	if err := printFinish(payload, sess, mode.launch); err != nil {
 		return err
 	}
 	if payload.Approved {
 		cleanupOnApprove(cfg, sess)
 	}
 	return nil
+}
+
+// The launching process still holds the session's run lock while publishing.
+func publishFinishedPR(ctx context.Context, client github.Client, sess *review.Session, patch *git.Patch, out io.Writer) error {
+	saved, err := review.OpenSessionAt(sess.Key, sess.Dir)
+	if err != nil {
+		return err
+	}
+	if saved.CJ.GitHub == nil || !saved.CJ.RoundState.Finished {
+		return fmt.Errorf("the completed GitHub review could not be loaded")
+	}
+	return submitPRSession(ctx, client, saved, patch, prSubmitOptions{}, out)
 }
 
 // printFinish writes the agent contract: the rendered prompt on stdout and
@@ -508,8 +548,15 @@ func printFinish(payload *ipc.FinishPayload, sess *review.Session, launch *launc
 			return fmt.Errorf("saving finish summary: %w", err)
 		}
 	}
-	if payload.Prompt != "" {
+	// The GitHub operations are reported by the publisher. Keep full feedback
+	// available in the saved session and the optional structured summary.
+	if payload.Prompt != "" && (sess.CJ.GitHub == nil || payload.Result != nil) {
 		if _, err := fmt.Fprintln(os.Stdout, payload.Prompt); err != nil {
+			return err
+		}
+	}
+	if sess.CJ.GitHub != nil {
+		if _, err := fmt.Fprintf(os.Stderr, "Review session: %s\n", sess.Key); err != nil {
 			return err
 		}
 	}
@@ -523,7 +570,7 @@ func printFinish(payload *ipc.FinishPayload, sess *review.Session, launch *launc
 }
 
 func cleanupOnApprove(cfg *config.Config, sess *review.Session) {
-	if !cfg.CleanupOnApprove || sess.HasAttachments() {
+	if !cfg.CleanupOnApprove || sess.CJ.GitHub != nil || sess.HasAttachments() {
 		return
 	}
 	forms, err := sess.LoadForms()
