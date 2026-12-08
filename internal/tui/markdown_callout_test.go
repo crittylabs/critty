@@ -24,7 +24,7 @@ func TestMarkdownCallouts(t *testing.T) {
 		{"indented code", "    > [!NOTE]\n    > Example", "    > [!NOTE]\n    > Example"},
 		{"inline example", "Text > [!NOTE]", "Text > [!NOTE]"},
 		{"later marker", "> Ordinary quote\n> [!NOTE]", "▎ Ordinary quote\n▎ [!NOTE]"},
-		{"escaped marker", "> \\[!NOTE]\n> Example", "▎ \\[!NOTE]\n▎ Example"},
+		{"escaped marker", "> \\[!NOTE]\n> Example", "▎ [!NOTE]\n▎ Example"},
 		{"malformed", "> [!bad name]\n> Example", "▎ [!bad name]\n▎ Example"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

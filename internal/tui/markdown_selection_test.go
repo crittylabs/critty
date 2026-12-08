@@ -35,7 +35,7 @@ func TestCopyMarkdownSource(t *testing.T) {
 		{"multiline prefix", "**first\nsecond**", "**first\nsec**", 1, 0, 2, 3},
 		{"multiline code", "`first\nsecond`", "`first\nsecond`", 1, len("▍"), 2, 6},
 		{"entity", "a &amp; b", "&amp;", 1, 2, 1, 7},
-		{"escape", "a \\* b", "\\*", 1, 2, 1, 4},
+		{"escape", "a \\* b", "\\*", 1, 2, 1, 3},
 		{"tab", "a\tb", "\t", 1, 1, 1, 5},
 		{"empty link label", "[](https://example.org/path)", "[example](<https://example.org/path>)", 1, 8, 1, 15},
 		{"fence prefix", "```go\nfirst\nsecond\n```", "```go\nfirst\n```", 1, 0, 2, 5},

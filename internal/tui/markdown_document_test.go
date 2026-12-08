@@ -33,6 +33,7 @@ func TestMarkdownParagraphSourceLines(t *testing.T) {
 		{"> *first\n> second*", []string{"▎ first", "▎ second"}, 0, ""},
 		{"`first\n\nsecond`", []string{"`first", "", "second`"}, 0, ""},
 		{"- **first\n- second**", []string{"- **first", "- second**"}, 0, ""},
+		{"# Add \\[item] (ABC-1): a_b", []string{"█ Add [item] (ABC-1): a_b"}, 0, ""},
 		{"**first\n# second**", []string{"**first", "█ second**"}, 0, ""},
 		{"```md\n**literal**\n```", []string{"``` md", "**literal**", "```"}, 0, ""},
 		{"| **first | second** |\n| --- | --- |", []string{"| **first | second** |", "| --- | --- |"}, 0, ""},

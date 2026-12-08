@@ -4,8 +4,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
-	"github.com/yuin/goldmark/v2/util"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/extension"
+	"github.com/yuin/goldmark/v2/parser"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/crittylabs/critty/v2/internal/github"
@@ -71,7 +75,7 @@ func newPROverview(pr github.PullRequest) (review.AttachedDocument, error) {
 	if title == "" {
 		title = fmt.Sprintf("PR #%d", ref.Number)
 	}
-	fmt.Fprintf(&content, "---\n\n# %s\n", prMarkdownText(title))
+	fmt.Fprintf(&content, "---\n\n# %s\n", prMarkdownText(title, overview.Body))
 	if strings.TrimSpace(overview.Body) != "" {
 		content.WriteString("\n")
 		content.WriteString(overview.Body)
@@ -124,17 +128,52 @@ func prChecks(checks *github.CheckSummary) (yaml.Node, error) {
 	return rollup, nil
 }
 
+var prTitleParser = parser.New(parser.WithExtensions(extension.NewStrikethroughParser()))
+
 // Render plain GitHub metadata safely within the Markdown body.
-func prMarkdownText(value string) string {
+func prMarkdownText(value, description string) string {
 	var escaped strings.Builder
-	for _, r := range value {
-		switch {
-		case r == '\n' || r == '\r':
-			escaped.WriteByte(' ')
-			continue
-		case r < 32 || r == 127:
-			continue
-		case r < 128 && util.IsPunct(byte(r)):
+	value = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' {
+			return ' '
+		}
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, value))
+	// Keep plain titles verbatim, including bracketed ticket numbers. A link
+	// reference in the PR description can give a title label a destination.
+	if strings.Count(value, "$") < 2 {
+		input := "# " + value
+		if strings.Contains(value, "[") && strings.Contains(description, "]:") {
+			input += "\n\n" + description
+		}
+		source := []byte(input)
+		heading, ok := prTitleParser.Parse(source).FirstChild().(*ast.Heading)
+		if ok {
+			var plain strings.Builder
+			for node := heading.FirstChild(); node != nil; node = node.NextSibling() {
+				literal, ok := node.(*ast.Text)
+				if !ok {
+					break
+				}
+				plain.WriteString(literal.Value.Value(source))
+			}
+			if plain.String() == value {
+				return value
+			}
+		}
+	}
+	// An ATX heading treats a final, space-delimited run of hashes as a closing marker.
+	hashes := len(strings.TrimRight(value, "#"))
+	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for i, r := range value {
+		prev, _ := utf8.DecodeLastRuneInString(value[:i])
+		next, _ := utf8.DecodeRuneInString(value[i+utf8.RuneLen(r):])
+		if strings.ContainsRune("\\`[*<$~", r) || r == '&' && (word(next) || next == '#') ||
+			r == '_' && !(word(prev) && word(next)) ||
+			r == '#' && i == hashes && (i == 0 || unicode.IsSpace(prev)) {
 			escaped.WriteByte('\\')
 		}
 		escaped.WriteRune(r)

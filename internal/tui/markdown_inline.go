@@ -30,6 +30,24 @@ func inlineCodeEdgeStyle(style lipgloss.Style, opening bool) lipgloss.Style {
 	return style.Foreground(style.GetBackground()).UnsetBackground().Bold(false).Reverse(opening)
 }
 
+// Formatted prose hides backslash escapes. Keep entity spellings available in
+// review text, where literal examples and their source offsets matter.
+func markdownPunctuation(raw string) string {
+	i := strings.IndexByte(raw, '\\')
+	if i < 0 {
+		return raw
+	}
+	var b strings.Builder
+	b.WriteString(raw[:i])
+	for ; i < len(raw); i++ {
+		if raw[i] == '\\' && i+1 < len(raw) && util.IsPunct(raw[i+1]) {
+			i++
+		}
+		b.WriteByte(raw[i])
+	}
+	return b.String()
+}
+
 func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style, symbols icons.Set, references func(string) string) string {
 	if strings.TrimSpace(line) == "" {
 		return line
@@ -80,7 +98,7 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 		case *mathNode:
 			return style.Render(string(source[n.start:n.end]))
 		case *ast.Text:
-			text := n.Value.Str(source)
+			text := markdownPunctuation(n.Value.Str(source))
 			if keyboardDepth > 0 {
 				text = n.Value.Value(source)
 			}

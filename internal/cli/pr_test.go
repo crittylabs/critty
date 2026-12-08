@@ -152,7 +152,7 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 	if !reflect.DeepEqual(header, wantHeader) {
 		t.Fatalf("got frontmatter %+v, want %+v", header, wantHeader)
 	}
-	if want := "\n# Update \\[notes\\]\\: \\#1\n\n## Motivation\n\n- Keep this list.\n"; body != want {
+	if want := "\n# Update [notes]: #1\n\n## Motivation\n\n- Keep this list.\n"; body != want {
 		t.Fatalf("got Markdown body %q, want %q", body, want)
 	}
 
@@ -565,5 +565,19 @@ func TestPRImportSummaryReportsBoundedIDs(t *testing.T) {
 	const want = "GitHub comments imported: 5 new threads (#1, #2, #3, #4, …), 1 new reply (#6), 0 resolved, 1 reopened (#2)."
 	if got := summary.String(); got != want {
 		t.Fatalf("import summary = %q, want %q", got, want)
+	}
+}
+
+func TestPRMarkdownTitle(t *testing.T) {
+	for _, tt := range []struct{ title, description, want string }{
+		{"feat(core): update api_v2 (#42) [ABC-1]", "", "feat(core): update api_v2 (#42) [ABC-1]"},
+		{"See [docs]", "[docs]: https://example.org", "See \\[docs]"},
+		{"End ##", "", "End \\##"},
+		{"Save ~$10 (ABC-1)", "", "Save ~$10 (ABC-1)"},
+		{`Keep \* literally`, "", `Keep \\\* literally`},
+	} {
+		if got := prMarkdownText(tt.title, tt.description); got != tt.want {
+			t.Errorf("heading for %q: got %q, want %q", tt.title, got, tt.want)
+		}
 	}
 }
