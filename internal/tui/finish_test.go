@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
@@ -895,5 +896,89 @@ func TestAnswerModeSubmitLabel(t *testing.T) {
 	app = pressKey(app, 'c')
 	if app.finishVerdict != review.VerdictComment {
 		t.Fatal("c did not select Confirm answers")
+	}
+}
+
+func TestPRSubmitWithOpenThreads(t *testing.T) {
+	comment := testComment()
+	comment.GitHubID = 42
+	app, ch := newFinishTestApp(t, []review.Comment{comment})
+	saved := app.session
+	if err := saved.Update(func(s *review.Session) error {
+		s.CJ.GitHub = &github.Snapshot{}
+		s.SetFileComments(app.tab().path, "modified", []review.Comment{comment})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	draft, err := saved.StartPRDraft()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := draft.ClosePRDraft(); err != nil {
+			t.Error(err)
+		}
+	})
+	app.session = draft
+	app.openFinishModal()
+	app.selectFinishVerdict(finishApprove)
+	rect := finishRegion(t, app, finishSubmit)
+	app, cmd := clickMouseCmd(app, rect.left, rect.top)
+	if !isQuit(cmd) || app.err != nil || !takeEvent(t, ch).Approved {
+		t.Fatalf("PR approval did not finish: %v", app.err)
+	}
+	threads := saved.FileComments(app.tab().path)
+	if len(threads) != 1 || threads[0].Resolved {
+		t.Fatalf("saved thread state = %+v", threads)
+	}
+}
+
+func TestPRReviewRequiresSelectingApproval(t *testing.T) {
+	app, _ := newFinishTestApp(t, nil)
+	app.session.CJ.GitHub = &github.Snapshot{}
+	app.session.CJ.RoundState.Verdict = review.VerdictApprove
+	app.width, app.height = 100, 30
+	app.recalculateLayout()
+	app.openFinishModal()
+	if app.finishVerdict != review.VerdictComment || app.modalFocus != finishComment ||
+		!strings.Contains(ansi.Strip(app.View().Content), "Request Changes") {
+		t.Fatalf("PR verdict %q, focus %d, UI %q", app.finishVerdict, app.modalFocus, ansi.Strip(app.View().Content))
+	}
+	app = pressKey(app, tea.KeyLeft)
+	if app.modalFocus != finishApprove || app.finishVerdict != review.VerdictComment {
+		t.Fatal("focusing Approve changed the verdict")
+	}
+	app, cmd := pressKeyCmd(app, tea.KeyEnter)
+	if isQuit(cmd) || app.finishVerdict != review.VerdictApprove {
+		t.Fatal("selecting Approve should select the verdict without submitting")
+	}
+}
+
+func TestPRSubmissionPreviewListsChanges(t *testing.T) {
+	comment := testComment()
+	comment.Body = "Private inline text"
+	remote := review.Comment{
+		ID: "remote", Scope: "file", Body: "Existing thread",
+		GitHubID: 42, GitHubThreadID: "thread", GitHubResolved: new(bool), Resolved: true,
+		Replies: []review.Reply{{ID: "reply", Body: "Private reply text"}},
+	}
+	app, _ := newFinishTestApp(t, []review.Comment{comment, remote})
+	snapshot := &github.Snapshot{Viewed: map[string]bool{"test.go": false}}
+	app.session.CJ.GitHub = snapshot
+	app.session.CJ.RoundState.Viewed = map[string]string{"test.go": snapshot.ViewedRevision()}
+	app.width, app.height = 100, 40
+	app.openFinishModal()
+	content, _ := app.finishModalContent(88)
+	plain := ansi.Strip(content)
+	for _, want := range []string{"Changes to submit", "Comment · test.go:", "Reply · test.go (file)", "Resolve · test.go (file)", "Mark viewed · test.go"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("missing %q in %s", want, plain)
+		}
+	}
+	for _, unwanted := range []string{comment.Body, remote.Body, remote.Replies[0].Body, "Resolve all"} {
+		if strings.Contains(plain, unwanted) {
+			t.Fatalf("unexpected %q in %s", unwanted, plain)
+		}
 	}
 }

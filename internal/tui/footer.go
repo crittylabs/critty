@@ -89,6 +89,9 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 	case m.modal == commitPickerModal && m.editingCommitRange():
 		return "RET save range · ESC cancel", footerStyle, false
 	case m.modal == commitPickerModal:
+		if m.reviewModel().comparison.loadRemote != nil {
+			return "RET view commit · ESC cancel", footerStyle, false
+		}
 		return "RET view commit · SPC edit range", footerStyle, false
 	case m.modal != noModal:
 		return footerHelpPrompt, footerStyle, false

@@ -15,6 +15,13 @@ import (
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
+type DraftExit string
+
+const (
+	DraftSaved     DraftExit = "draft-saved"
+	DraftDiscarded DraftExit = "draft-discarded"
+)
+
 const (
 	finishText = iota
 	finishApprove
@@ -33,6 +40,9 @@ const (
 )
 
 func (m *AppModel) defaultFinishVerdict() review.Verdict {
+	if m.isPRReview() {
+		return review.VerdictComment
+	}
 	if m.answerMode || len(m.missingForms()) > 0 {
 		return review.VerdictComment
 	}
@@ -135,7 +145,7 @@ func (m *AppModel) saveFinishDraft() {
 // SaveUnsubmittedDraft preserves the editor when the program is stopped
 // externally rather than through the modal's own controls.
 func (m *AppModel) SaveUnsubmittedDraft() error {
-	if m.session == nil || m.session.CJ.RoundState.Finished {
+	if m.session == nil || m.prDraftExit != "" || m.session.CJ.RoundState.Finished {
 		return nil
 	}
 	if m.modal != finishModal && m.modal != finishResolveModal && m.modal != finishAbortModal && m.modal != finishFormsModal {
@@ -164,7 +174,13 @@ func (m *AppModel) finishFocusedAction() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch m.modalFocus {
-	case finishApprove, finishReject, finishComment, finishSubmit:
+	case finishApprove, finishReject, finishComment:
+		if m.isPRReview() && m.modalFocus != m.finishVerdictFocus() {
+			m.selectFinishVerdict(m.modalFocus)
+			return m, nil
+		}
+		return m.doFinish()
+	case finishSubmit:
 		return m.doFinish()
 	case finishBack:
 		m.closeFinishModal()
@@ -175,7 +191,11 @@ func (m *AppModel) finishFocusedAction() (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) finishFocusOrder() []int {
-	order := []int{finishText, m.finishVerdictFocus()}
+	verdictFocus := m.finishVerdictFocus()
+	if m.isPRReview() && m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
+		verdictFocus = m.modalFocus
+	}
+	order := []int{finishText, verdictFocus}
 	for _, count := range m.progressCounts() {
 		if count.total > 0 {
 			order = append(order, finishProgressStart+int(count.kind))
@@ -267,21 +287,29 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "left", "h":
 		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
 			m.modalFocus = finishApprove + (m.modalFocus-finishApprove+2)%3
-			m.selectFinishVerdict(m.modalFocus)
+			if !m.isPRReview() {
+				m.selectFinishVerdict(m.modalFocus)
+			}
 			break
 		}
 		order := m.finishFocusOrder()
 		m.modalFocus = order[max(0, slices.Index(order, m.modalFocus)-1)]
-		m.selectFinishVerdict(m.modalFocus)
+		if !m.isPRReview() {
+			m.selectFinishVerdict(m.modalFocus)
+		}
 	case "right", "l":
 		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
 			m.modalFocus = finishApprove + (m.modalFocus-finishApprove+1)%3
-			m.selectFinishVerdict(m.modalFocus)
+			if !m.isPRReview() {
+				m.selectFinishVerdict(m.modalFocus)
+			}
 			break
 		}
 		order := m.finishFocusOrder()
 		m.modalFocus = order[min(len(order)-1, slices.Index(order, m.modalFocus)+1)]
-		m.selectFinishVerdict(m.modalFocus)
+		if !m.isPRReview() {
+			m.selectFinishVerdict(m.modalFocus)
+		}
 	case "up":
 		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
 			m.modalFocus = finishText
@@ -365,7 +393,7 @@ func (m AppModel) finishAttentionColor() color.Color {
 	if len(m.pendingForms()) > 0 {
 		return progressColors.pending
 	}
-	if m.unresolvedTotal() > 0 {
+	if m.unresolvedTotal() > 0 && !m.isPRReview() {
 		return lipgloss.Cyan
 	}
 	return success
@@ -376,7 +404,7 @@ func (m AppModel) finishNotices(width int) string {
 		return ""
 	}
 	var notices []string
-	if m.unresolvedTotal() > 0 {
+	if m.unresolvedTotal() > 0 && !m.isPRReview() {
 		notices = append(notices, "Unresolved threads remain.")
 	}
 	if len(m.missingForms()) > 0 {
@@ -403,7 +431,12 @@ func (m AppModel) finishModalContent(width int) (string, []modalMouseRegion) {
 	reference.WriteString(strings.TrimSpace(m.formSummary(max(1, width-4))))
 	var latestThread threadLayout
 	latestThreadStart := 0
-	if m.session != nil {
+	if m.isPRReview() {
+		if reference.Len() > 0 {
+			reference.WriteString("\n\n")
+		}
+		reference.WriteString(m.prSubmissionSummary(max(1, width-4)))
+	} else if m.session != nil {
 		for _, c := range m.session.CJ.ReviewComments {
 			if c.ID == m.session.CJ.RoundState.ReviewCommentID {
 				continue
@@ -461,12 +494,25 @@ func (m AppModel) finishModalContent(width int) (string, []modalMouseRegion) {
 	return content, regions
 }
 
+func (m AppModel) isPRReview() bool {
+	return m.session != nil && m.session.CJ.GitHub != nil
+}
+
 func (m AppModel) finishButtons(width, top int) (string, []modalMouseRegion) {
-	return layoutModalActions([]modalButtonSpec{
-		{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Send, "Submit"), "enter", m.modalFocus == finishSubmit), action: modalMouseAction{focus: finishSubmit}},
+	exit := m.renderDangerModalButton(m.icons.Label(icons.Close, "Abort"), "q", m.modalFocus == finishAbort)
+	if m.session != nil && m.session.HasPRDraft() {
+		exit = m.renderModalButton(m.icons.Label(icons.Close, "Exit…"), "q", m.modalFocus == finishAbort)
+	}
+	submit := "Submit"
+	if m.isPRReview() {
+		submit = "Submit to GitHub"
+	}
+	buttons := []modalButtonSpec{
+		{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Send, submit), "enter", m.modalFocus == finishSubmit), action: modalMouseAction{focus: finishSubmit}},
 		{rendered: m.renderModalButton(m.icons.Label(icons.Back, "Back"), "esc", m.modalFocus == finishBack), action: modalMouseAction{focus: finishBack}},
-		{rendered: m.renderDangerModalButton(m.icons.Label(icons.Close, "Abort"), "q", m.modalFocus == finishAbort), action: modalMouseAction{focus: finishAbort}},
-	}, width, top)
+		{rendered: exit, action: modalMouseAction{focus: finishAbort}},
+	}
+	return layoutModalActions(buttons, width, top)
 }
 
 func (m *AppModel) failSubmission(err error) {
@@ -522,6 +568,10 @@ func (m AppModel) commentLabel() string {
 }
 
 func (m AppModel) finishChoices(width, top int) (string, []modalMouseRegion) {
+	reject := "Reject"
+	if m.isPRReview() {
+		reject = "Request Changes"
+	}
 	var choices []modalButtonSpec
 	for i, option := range []struct {
 		verdict review.Verdict
@@ -529,7 +579,7 @@ func (m AppModel) finishChoices(width, top int) (string, []modalMouseRegion) {
 	}{
 		{review.VerdictApprove, "Approve"},
 		{review.VerdictComment, m.commentLabel()},
-		{review.VerdictReject, "Reject"},
+		{review.VerdictReject, reject},
 	} {
 		selected := m.finishVerdict == option.verdict
 		symbol := "○"
@@ -557,7 +607,7 @@ func (m *AppModel) confirmFormApproval() (tea.Model, tea.Cmd) {
 		m.clipboardStatus = "Complete required items before approving."
 		return m, nil
 	}
-	if m.unresolvedTotal() > 0 {
+	if m.unresolvedTotal() > 0 && !m.isPRReview() {
 		m.modal, m.modalFocus = finishResolveModal, 0
 		m.modalTextarea.Blur()
 		return m, nil
@@ -702,6 +752,9 @@ func (m *AppModel) confirmFinishAction() (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) handleFinishConfirmationKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.modal == finishAbortModal && m.session != nil && m.session.HasPRDraft() {
+		return m.handlePRDraftExitKey(msg)
+	}
 	switch msg.String() {
 	case "y", "Y":
 		return m.confirmFinishAction()
@@ -760,6 +813,9 @@ func (m *AppModel) handleFinishConfirmationMouse(mouse tea.Mouse) (tea.Model, te
 			m.jumpToProgress(progressKind(region.action.focus - finishProgressStart))
 			return m, nil
 		}
+		if m.modal == finishAbortModal && m.session != nil && m.session.HasPRDraft() {
+			return m.choosePRDraftExit(region.action.focus)
+		}
 		if region.action.focus == 0 {
 			return m.confirmFinishAction()
 		}
@@ -787,6 +843,9 @@ func (m AppModel) finishResolveContent(width int) (string, []modalMouseRegion) {
 }
 
 func (m AppModel) finishAbortContent(width int) (string, []modalMouseRegion) {
+	if m.session != nil && m.session.HasPRDraft() {
+		return m.prDraftExitContent(width)
+	}
 	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Foreground(finishColor(review.VerdictReject)).Render("Abort review?"), width)
 	prefix := lipgloss.Wrap(title+"\nExit without submitting?  Your comments and draft will be kept.\n\n", width, "")
 	buttons, regions := layoutModalActions([]modalButtonSpec{

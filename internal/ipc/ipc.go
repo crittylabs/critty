@@ -25,7 +25,7 @@ type Request struct {
 type FinishPayload struct {
 	Round         int                    `json:"round,omitempty"`
 	Result        *review.FormResult     `json:"result,omitempty"`
-	Type          string                 `json:"type"` // "finish"
+	Type          string                 `json:"type"` // "finish", "draft-saved", "draft-discarded", or "stopped"
 	Approved      bool                   `json:"approved"`
 	Verdict       review.Verdict         `json:"verdict,omitempty"`
 	ReviewComment *review.Comment        `json:"review_comment,omitempty"`

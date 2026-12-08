@@ -26,6 +26,9 @@ func (m *AppModel) isCommentPending(id string, round int, imported bool) bool {
 	if id == "" || imported || m.session == nil {
 		return false
 	}
+	if pr := m.session.CJ.GitHub; pr != nil {
+		return !pr.SentComments[id]
+	}
 	return round > 0 && round == m.reviewRound() && !m.session.CJ.RoundState.Finished
 }
 
@@ -172,7 +175,7 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			continue
 		}
 		appendComment(reply.Author, reply.CreatedAt, reply.ReviewRound, reply.Body, nil,
-			m.isCommentPending(reply.ID, reply.ReviewRound, false),
+			m.isCommentPending(reply.ID, reply.ReviewRound, reply.ImportedFromGitHub()),
 			m.authoredThisRound(reply.Author, reply.ReviewRound), reply.ID)
 	}
 	return layout

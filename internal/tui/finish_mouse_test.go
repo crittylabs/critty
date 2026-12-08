@@ -158,3 +158,57 @@ func TestFinishTabOrderFollowsLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestPRDraftExitActions(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action int
+		want   DraftExit
+	}{
+		{"save with keyboard", prSaveDraft, DraftSaved},
+		{"discard with mouse", prDiscardDraft, DraftDiscarded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, ch := newFinishTestApp(t, nil)
+			app.width, app.height = 90, 30
+			app.recalculateLayout()
+			saved := app.session
+			draft, err := saved.StartPRDraft()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := draft.ClosePRDraft(); err != nil {
+					t.Error(err)
+				}
+			}()
+			app.session = draft
+			app = pressKey(app, 'q')
+			app.modalTextarea.SetValue("Local review draft")
+			app = pressKey(app, 'q')
+			if app.modal != finishAbortModal || !strings.Contains(app.View().Content, "Save & exit") {
+				t.Fatalf("missing PR exit options: %v", app.modal)
+			}
+			var cmd tea.Cmd
+			if tc.action == prDiscardDraft {
+				button := finishRegion(t, app, prDiscardDraft)
+				app, cmd = clickMouseCmd(app, button.left, button.top)
+			} else {
+				app, cmd = updateApp(app, tea.KeyPressMsg{Code: 's', Text: "s"})
+			}
+			if !isQuit(cmd) || app.err != nil {
+				t.Fatalf("did not exit after choosing %v: %v", tc.action, app.err)
+			}
+			if event := takeEvent(t, ch); event.DraftExit != tc.want || event.Approved {
+				t.Fatalf("exit event = %+v", event)
+			}
+			wantDraft := ""
+			if tc.action == prSaveDraft {
+				wantDraft = "Local review draft"
+			}
+			if got := saved.CJ.RoundState; got.ReviewCommentDraft != wantDraft || got.Finished {
+				t.Fatalf("saved state: draft %q, finished %t", got.ReviewCommentDraft, got.Finished)
+			}
+		})
+	}
+}

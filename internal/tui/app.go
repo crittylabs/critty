@@ -76,10 +76,11 @@ const (
 // FinishEvent is emitted on the finish channel when the reviewer finishes a
 // round.  The runner turns it into a payload for blocked agent clients.
 type FinishEvent struct {
-	Approved bool
-	Prompt   string
-	Result   *review.FormResult
-	Files    []gitpkg.FileChange
+	DraftExit DraftExit
+	Approved  bool
+	Prompt    string
+	Result    *review.FormResult
+	Files     []gitpkg.FileChange
 }
 
 // AppConfig carries the cross-cutting dependencies of the TUI.
@@ -104,13 +105,15 @@ type AppConfig struct {
 	Split         bool
 	Watch         bool
 	// Staged reads code-review files and diffs from the Git index.
-	Staged      bool
-	Patch       *gitpkg.Patch
-	Source      *gitpkg.ReviewSource
-	FinishCh    chan<- FinishEvent
-	FocusPath   string
-	FocusLine   int
-	FocusColumn int
+	Staged           bool
+	Patch            *gitpkg.Patch
+	Source           *gitpkg.ReviewSource
+	Commits          []gitpkg.Commit
+	LoadRemoteCommit func(string) (*gitpkg.Patch, gitpkg.CommitDetails, error)
+	FinishCh         chan<- FinishEvent
+	FocusPath        string
+	FocusLine        int
+	FocusColumn      int
 	// Answers labels Comment as Confirm answers and selects it by default.
 	Answers                    bool
 	MathRaTeX                  string
@@ -264,6 +267,7 @@ type AppModel struct {
 	newFeedback          bool // true after adding or editing a comment in this round
 	finishSaveFailed     bool
 	finishDraft          string
+	prDraftExit          DraftExit
 	finishVerdict        review.Verdict
 	lineInput            lineEditor
 	pendingLocation      sourceLocation
@@ -503,7 +507,10 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 // NewCodeReviewApp creates a multi-file code review TUI.
 func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppModel {
 	m := newCodeReviewApp(files, ref, cfg)
-	if cfg.Source != nil && cfg.Source.IsCommitRange() {
+	if cfg.LoadRemoteCommit != nil {
+		m.comparison.commits = cfg.Commits
+		m.comparison.loadRemote = cfg.LoadRemoteCommit
+	} else if cfg.Source != nil && cfg.Source.IsCommitRange() {
 		m.comparison.commits, m.err = cfg.Source.Commits()
 	}
 	return m
@@ -2701,7 +2708,7 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 	var result *review.FormResult
 	if m.forms != nil && m.forms.HasForms() {
 		value := m.forms.Result(approved, m.session.CJ.ReviewRound)
-		value.Session, value.ImageBase = m.session.Key, m.session.Dir
+		value.Session, value.ImageBase = m.session.Key, m.session.SavedDir()
 		value.Verdict = verdict
 		value.ReviewComment = m.session.SubmissionComment()
 		if err := m.session.SaveFormResult(value); err != nil {
@@ -2709,6 +2716,12 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		result = &value
+	}
+	if m.session != nil {
+		if err := m.session.SavePRDraft(); err != nil {
+			m.failSubmission(err)
+			return m, nil
+		}
 	}
 	if m.finishCh != nil {
 		files := make([]gitpkg.FileChange, 0, len(m.tabs))
@@ -3240,7 +3253,10 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	displayPath := t.displayPath()
 	pathNote := ""
 	if t.attachment != nil {
-		displayPath = t.attachment.Source
+		displayPath = t.attachment.Name
+		if t.attachment.Source != "" {
+			displayPath = t.attachment.Source
+		}
 		if t.attachment.Removed {
 			pathNote = " (history, read-only)"
 		}
@@ -5335,13 +5351,19 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "space (forms)", desc: "answer a form control; on selected lines, toggle the controls in range"},
 		{keys: "drag rank · M-↑/M-↓", desc: "move a ranked branch"},
 		{keys: "drag sideways · M-←/→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
-		{keys: "F", desc: "open the answer list"},
+		{keys: "F", desc: "list form answers and new comment locations"},
 		{keys: "←/→ · h/l (thread)", desc: "fold/unfold the focused thread"},
 		{keys: "C-PgUp/C-PgDn", desc: "scroll the focused thread or editor reference"},
 		{keys: "]/} · [/{ (submit dialog)", desc: "jump to the first/last item; braces skip completed items"},
 		{keys: "tab · RET (dialog counts)", desc: "focus a count · jump to its first item"},
 		{keys: "r (form submission confirmation)", desc: "return to the first pending or unreviewed form"},
 	}, innerWidth}
+	if m.session != nil && m.session.HasPRDraft() {
+		reviewForms.items = slices.Insert(reviewForms.items, 1,
+			helpItem{keys: "q (submit dialog)", desc: "open the PR exit dialog"},
+			helpItem{keys: "s/d (PR exit dialog)", desc: "save a draft for later or discard this round's changes"},
+		)
+	}
 
 	editing := helpGroup{"Editing", []helpItem{
 		{keys: "C-s", desc: "save the edit"},
@@ -5447,15 +5469,21 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 	groups = append(groups, []helpGroup{search}, []helpGroup{view})
 	if len(m.comparison.commits) > 0 {
-		groups = append(groups, []helpGroup{{"Commits", []helpItem{
-			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
+		items := []helpItem{viewCommitHint}
+		if m.reviewModel().comparison.loadRemote == nil {
+			items = append(items, editCommitRangeHint, saveCommitRangeHint)
+		} else {
+			items = append(items, helpItem{keys: "D · a", desc: "return to the full PR diff to add feedback"})
+		}
+		items = append(items, []helpItem{
 			{keys: tabCycleKeys + " · M-n/M-p · M-→/←", desc: "⇵ commit in focused log (older/newer, outside selected range)"},
 			jumpCommitMessageHint,
 			{keys: "M-↑/↓", desc: "scroll commit log"},
 			{keys: "v · drag gutter", desc: "select lines in the commit log"},
 			{keys: "o/M-o · click", desc: "open a file from commit statistics"},
 			{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
-		}, innerWidth}})
+		}...)
+		groups = append(groups, []helpGroup{{"Commits", items, innerWidth}})
 	}
 	if m.story.document != nil {
 		items := []helpItem{
@@ -6100,7 +6128,9 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		modalContent = frameStyle.Width(modalWidth).Render(prefix + buttons)
 
 	case finishAbortModal:
-		frameStyle = frameStyle.BorderForeground(finishColor(review.VerdictReject))
+		if m.session == nil || !m.session.HasPRDraft() {
+			frameStyle = frameStyle.BorderForeground(finishColor(review.VerdictReject))
+		}
 		content, abortRegions := m.finishAbortContent(innerWidth)
 		regions = append(regions, abortRegions...)
 		modalContent = frameStyle.Width(modalWidth).Render(content)

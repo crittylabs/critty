@@ -6,7 +6,7 @@
 
 - Recognize comment deletion controls by their trash can icon, including the Delete button in the confirmation dialog.
 - Open web links and read color-coded status labels in Markdown frontmatter.  When the document URL points to GitHub, linked user and team badges open their GitHub pages.
-- See unsent comments and replies at a glance.  Their headers show a Pending badge, and each unsent comment has an amber dashed frame.  Delete your draft comments and replies from their headers.
+- See unsent comments and replies in Critty and GitHub PR reviews at a glance.  Their headers show a Pending badge, and each unsent comment has an amber dashed frame.  Delete your draft comments and replies from their headers.
 
 ## 2.8.0
 

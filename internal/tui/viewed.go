@@ -25,6 +25,9 @@ func (m *AppModel) canMarkViewed(tab *FileTab) bool {
 		form := m.forms.Document(tab.path)
 		return !tab.attachment.Removed && (form == nil || len(form.Items) == 0)
 	}
+	if m.session.IsGitHubFile(tab.path) {
+		return true
+	}
 	if tab.isBinary && m.patch != nil {
 		file := m.patch.File(tab.path)
 		return file != nil && file.BinaryRevision != ""
@@ -34,6 +37,9 @@ func (m *AppModel) canMarkViewed(tab *FileTab) bool {
 
 // Compare source and the original diff, independent of display options.
 func (m *AppModel) viewedRevision(tab *FileTab) (string, error) {
+	if m.session != nil && m.session.IsGitHubFile(tab.path) && tab.attachment == nil {
+		return m.session.CJ.GitHub.ViewedRevision(), nil
+	}
 	revision := struct {
 		Content       [32]byte
 		Known         map[int]bool
@@ -125,7 +131,7 @@ func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {
 	path := tab.path
 	var revision string
 	if !m.isViewed(path) {
-		if tab.state != nil && unresolvedCommentCount(tab.state.Comments) > 0 {
+		if !m.session.IsGitHubFile(path) && tab.state != nil && unresolvedCommentCount(tab.state.Comments) > 0 {
 			return m.flashWarning("Resolve this file's open threads before marking it Viewed")
 		}
 		var err error
@@ -138,7 +144,7 @@ func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {
 		if revision == "" {
 			delete(s.CJ.RoundState.Viewed, path)
 		} else {
-			if unresolvedCommentCount(s.FileComments(path)) > 0 {
+			if !s.IsGitHubFile(path) && unresolvedCommentCount(s.FileComments(path)) > 0 {
 				return fmt.Errorf("resolve this file's open threads first")
 			}
 			if s.CJ.RoundState.Viewed == nil {

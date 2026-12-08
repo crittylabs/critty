@@ -1464,3 +1464,27 @@ func TestRankHandlesAndGutter(t *testing.T) {
 		})
 	}
 }
+
+func TestFormListJumpsToNewCommentWithoutForm(t *testing.T) {
+	comment := testComment()
+	app, _ := newFinishTestApp(t, []review.Comment{comment})
+	app.tab().state.Comments[0].Author = app.author
+	app.tab().state.Comments[0].ReviewRound = app.reviewRound()
+	if !app.persist() {
+		t.Fatal(app.err)
+	}
+
+	app = pressKey(app, 'F')
+	if app.modal != formListModal {
+		t.Fatal("F did not open the review changes list")
+	}
+	content, _, _ := app.formListModalContent(80, 10)
+	plain := ansi.Strip(content)
+	if !strings.Contains(plain, "Comment · test.go:") || strings.Contains(plain, comment.Body) {
+		t.Fatalf("unexpected review changes list: %s", plain)
+	}
+	app = pressKey(app, tea.KeyEnter)
+	if app.modal != noModal || app.selectedCommentID() != comment.ID {
+		t.Fatalf("Enter did not select the comment: modal %v, comment %q", app.modal, app.selectedCommentID())
+	}
+}

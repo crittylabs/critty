@@ -10,6 +10,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
@@ -636,6 +637,37 @@ func TestResolvedThreadsOpenWithEnter(t *testing.T) {
 				t.Fatal("opening changed expansion or resolution")
 			}
 		})
+	}
+}
+
+func TestGitHubDraftThreadFrames(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "Text")
+	app.session = &review.Session{CJ: review.NewCritJSON()}
+	app.session.CJ.GitHub = &github.Snapshot{SentComments: map[string]bool{"sent-reply": true}}
+	thread := review.Comment{ID: "new-root", Body: "New comment", Replies: []review.Reply{
+		{ID: "new-reply", Body: "New reply"},
+		{ID: "sent-reply", Body: "Published reply"},
+		{ID: "github-reply-1", Body: "Imported reply"},
+	}}
+	layout := app.layoutThread(thread, 60, nil)
+	for i, pending := range []bool{true, true, false, false} {
+		if row := ansi.Strip(layout.lines[layout.starts[i]]); strings.Contains(row, "╌") != pending || strings.Contains(row, "● Pending") != pending {
+			t.Errorf("row %d has wrong draft frame: %q", i, row)
+		}
+	}
+	app.tab().state.Comments = []review.Comment{thread}
+	box, _ := app.renderAnnotationBox(newAnnotation(thread), 60, false)
+	if header, _, _ := strings.Cut(ansi.Strip(box), "\n"); !strings.Contains(header, "─") || strings.Contains(header, "╌") {
+		t.Errorf("pending thread lost its solid outer frame: %q", header)
+	}
+	for _, published := range []review.Comment{
+		{ID: "new-root", GitHubID: 1, Body: "Imported comment"},
+		{ID: "sent-reply", Body: "Published comment"},
+	} {
+		layout := app.layoutThread(published, 60, nil)
+		if row := ansi.Strip(layout.lines[0]); strings.Contains(row, "● Pending") || strings.Contains(row, "╌") {
+			t.Errorf("published comment is marked pending: %q", row)
+		}
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
@@ -329,4 +330,34 @@ func TestFileTreeReviewKeysMatchContentNavigation(t *testing.T) {
 			t.Fatal("returning from Submit did not restore the last item and Files focus")
 		}
 	})
+}
+
+func TestGitHubViewedKeepsOpenThreads(t *testing.T) {
+	const path = "note.txt"
+	app := patchApp(t, "diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1 +1 @@\n-old\n+new\n")
+	snapshot := github.Snapshot{
+		Version: github.Version{BaseRefOID: "base", HeadRefOID: "head"},
+		Viewed:  map[string]bool{path: true},
+	}
+	if err := app.session.Update(func(s *review.Session) error {
+		s.CJ.GitHub = &snapshot
+		s.CJ.RoundState.Viewed = map[string]string{path: snapshot.ViewedRevision()}
+		s.SetFileComments(path, "", []review.Comment{{ID: "github-1", GitHubID: 1, StartLine: 1, Body: "Open thread"}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.restoreRound(); err != nil {
+		t.Fatal(err)
+	}
+	tab := app.tab()
+	if tab.path != path || !app.isViewed(path) {
+		t.Fatalf("imported Viewed mark was lost: %v", app.session.CJ.RoundState.Viewed)
+	}
+	for _, want := range []bool{false, true} {
+		app.toggleViewed(tab)
+		if app.isViewed(path) != want {
+			t.Fatalf("Viewed after toggle = %t, want %t", app.isViewed(path), want)
+		}
+	}
 }

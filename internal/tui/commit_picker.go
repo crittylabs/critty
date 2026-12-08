@@ -43,6 +43,7 @@ type commitComparison struct {
 	commitSpan
 	review        *AppModel
 	commits       []gitpkg.Commit
+	loadRemote    func(string) (*gitpkg.Patch, gitpkg.CommitDetails, error)
 	log           *commitLog
 	selection     contentTextSelection
 	lineSelecting bool
@@ -137,7 +138,7 @@ func (m *AppModel) openCommitPicker() tea.Cmd {
 	m.commitRequest = nil
 	m.modal, m.pickerCursor = commitPickerModal, m.comparison.index
 	m.pickerRange = nil
-	if m.comparison.active() {
+	if m.comparison.active() && m.reviewModel().comparison.loadRemote == nil {
 		draft := m.comparison.commitSpan
 		m.pickerRange = &draft
 	}
@@ -239,7 +240,7 @@ func (m *AppModel) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.pickDiffItem()
 		}
 	case "space", " ":
-		if m.modal == commitPickerModal {
+		if m.modal == commitPickerModal && m.reviewModel().comparison.loadRemote == nil {
 			m.togglePickerRow()
 			return nil
 		}
