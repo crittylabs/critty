@@ -69,11 +69,13 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := session.ReplaceDocuments([]review.AttachedDocument{overview, ci}); err != nil {
+	story := review.AttachedDocument{ID: "a_story", Source: "story.md", Name: "story.md", Content: "Private walkthrough", Story: true}
+	if err := session.ReplaceDocuments([]review.AttachedDocument{overview, ci, story}); err != nil {
 		t.Fatal(err)
 	}
 	if err := session.Update(func(s *review.Session) error {
 		s.CJ.GitHub = &github.Snapshot{Ref: ref, Version: version, Viewed: map[string]bool{"note.txt": true}}
+		s.SetFileComments(story.Path(), "", []review.Comment{{ID: "c_story", StartLine: 1, Body: "Expand this step."}})
 		s.SetFileComments(overview.Path(), "", []review.Comment{{ID: "c_overview", StartLine: 1, Body: "Clarify the motivation."}})
 		s.SetFileComments(ci.Path(), "", []review.Comment{{ID: "c_ci", StartLine: 2, Body: "Confirm the skipped check."}})
 		legacyOverview := review.AttachedDocument{ID: prOverviewID, Name: "PR overview.md"}
@@ -102,7 +104,7 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(restored.documents) != 2 || restored.documents[0].Name != review.GitHubOverviewName || !reflect.DeepEqual(restored.documents[1], ci) {
+	if len(restored.documents) != 3 || restored.documents[0].Name != review.GitHubOverviewName || !reflect.DeepEqual(restored.documents[1], ci) {
 		t.Fatalf("restored document order = %+v", restored.documents)
 	}
 	var ciHeader ciFrontmatter
@@ -187,7 +189,7 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 				}
 				batch.Comments[i].Body = stripPRMarker(batch.Comments[i].Body)
 			}
-			if batch.CommitID != "head" || batch.Event != "COMMENT" || stripPRMarker(batch.Body) != "**CI overview**\n\nConfirm the skipped check.\n\n**PR overview**\n\nAdd an example.\n\n**PR overview**\n\nClarify the motivation." ||
+			if batch.CommitID != "head" || batch.Event != "COMMENT" || stripPRMarker(batch.Body) != "**story\\.md**\n\nExpand this step.\n\n**CI overview**\n\nConfirm the skipped check.\n\n**PR overview**\n\nAdd an example.\n\n**PR overview**\n\nClarify the motivation." ||
 				!slices.Equal(batch.Comments, []github.Inline{
 					{Path: "note.txt", Line: 2, Side: "RIGHT", StartLine: 1, StartSide: "RIGHT", Body: "New range"},
 					{Path: "note.txt", Line: 1, Side: "LEFT", Body: "Deleted line"},
@@ -278,7 +280,7 @@ func TestPRSubmissionRetryAndVersionCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent := readSent()
-	for _, id := range []string{"c_overview", "c_ci", "c_legacy", "c_new", "c_old", "c_file", "rp_new"} {
+	for _, id := range []string{"c_story", "c_overview", "c_ci", "c_legacy", "c_new", "c_old", "c_file", "rp_new"} {
 		if !sent[id] {
 			t.Errorf("successful submission did not mark %s as sent", id)
 		}

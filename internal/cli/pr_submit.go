@@ -185,6 +185,15 @@ func buildPRDraft(s *review.Session, patch *git.Patch, opts prSubmitOptions) (pr
 	attachmentHeadings := map[string]string{
 		overview.Path(): "PR overview", legacyOverview.Path(): "PR overview", ci.Path(): "CI overview",
 	}
+	documents, err := s.LoadDocuments()
+	if err != nil {
+		return draft, err
+	}
+	for _, d := range documents.Documents {
+		if _, exists := attachmentHeadings[d.Path()]; !exists {
+			attachmentHeadings[d.Path()] = prMarkdownText(d.Filename())
+		}
+	}
 	for _, path := range s.SortedFiles() {
 		file := patch.File(path)
 		for _, comment := range s.FileComments(path) {

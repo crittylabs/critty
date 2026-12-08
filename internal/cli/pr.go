@@ -27,7 +27,8 @@ func newPRCommand(client github.Client) *cobra.Command {
 			"Critty loads the diff, commits, PR and CI overviews, review comments, replies, and Viewed marks. " +
 			"Choose Exit in the TUI submission dialog to save a draft for later or discard your changes. " +
 			"Submit publishes the review and saved changes to GitHub. Use critty pr submit SESSION to publish a saved draft from the CLI.",
-		Args: cobra.MaximumNArgs(1),
+		PreRunE: validateScopeFlags,
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return openPR(cmd.Context(), client, args)
 		},
@@ -36,6 +37,11 @@ func newPRCommand(client github.Client) *cobra.Command {
 	shorthand := *open
 	shorthand.Use = "pr [number | URL]"
 	shorthand.Long += "\n\ncritty pr [number | URL] is shorthand for critty pr review [number | URL]."
+
+	for _, cmd := range []*cobra.Command{open, &shorthand} {
+		addDocumentInputFlags(cmd)
+		addFocusFlag(cmd)
+	}
 
 	var opts prSubmitOptions
 	submit := &cobra.Command{
@@ -98,6 +104,12 @@ func openPR(ctx context.Context, client github.Client, args []string) error {
 	mode := &reviewMode{
 		patch: pr.Patch, files: pr.Patch.Changes(), newPR: true,
 		documents: []review.AttachedDocument{overview, ci}, replaceDocuments: true,
+	}
+	if err := prepareDocuments(mode); err != nil {
+		return err
+	}
+	if err := resolveFocus(mode); err != nil {
+		return err
 	}
 	if err := mode.validateTarget(); err != nil {
 		return err
