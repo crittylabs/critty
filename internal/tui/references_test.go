@@ -224,7 +224,7 @@ func TestAttachmentReferences(t *testing.T) {
 		path       string
 	}{
 		{name: "wrapped prose", body: strings.Repeat("日本語 é ", 4) + "@target.md L2 and c_abcdef"},
-		{name: "inline code", body: "See `@target.md L2` and `c_abcdef`"},
+		{name: "inline comment ID", body: "See @target.md L2 and `c_abcdef`"},
 		{name: "explicit link", body: "[c_abcdef](https://example.org) @target.md L2 and c_abcdef"},
 		{name: "table", body: "| File | Comment |\n| --- | --- |\n| @target.md L2 | c_abcdef |"},
 		{name: "form", body: "- [ ] Check @target.md L2 and `c_abcdef` <!-- form: id=check -->"},
@@ -285,10 +285,62 @@ func TestAttachmentReferences(t *testing.T) {
 	}
 }
 
+func TestMarkdownCodeKeepsFileReferencesLiteral(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("target.md", []byte("one\ntwo\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const literal = "@target.md#L1"
+	const active = "@target.md#L2"
+	const literalURI = "critty://source?line=1&path=target.md"
+	const activeURI = "critty://source?line=2&path=target.md"
+	for _, tt := range []struct {
+		name, body string
+		codeLine   int
+	}{
+		{"inline", "`" + literal + "` and " + active, 1},
+		{"fenced", "```text\n" + literal + "\n```\n\n" + active, 2},
+		{"indented", "    " + literal + "\n\n" + active, 1},
+		{"multiline span", "``begin\n" + literal + "``\n\n" + active, 2},
+		{"form label", "- [ ] `" + literal + "` and " + active + " <!-- form: id=check -->", 1},
+		{"multiline form label", "- [ ] ``begin\n      " + literal + "`` and " + active + " <!-- form: id=check -->", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			app, _ := formTestAppWithContent(t, tt.body+"\n")
+			app.tabs[1].doc = document.FromContent("target.md", []byte("one\ntwo\n"))
+			app.width, app.height = 90, 30
+			app.recalculateLayout()
+			checkLinks := func(rendered string) {
+				t.Helper()
+				literalCells, _ := linkCells(rendered, literalURI)
+				activeCells, _ := linkCells(rendered, activeURI)
+				if len(literalCells) != 0 || len(activeCells) == 0 || !strings.Contains(ansi.Strip(rendered), literal) {
+					t.Fatalf("code link cells = %d, prose link cells = %d in %q", len(literalCells), len(activeCells), ansi.Strip(rendered))
+				}
+			}
+			for _, source := range []bool{false, true} {
+				app.tab().markdownSourceView = source
+				app.rebuildContent()
+				checkLinks(app.contentViewport.GetContent())
+				for _, choice := range app.markdownDestinations(tt.codeLine, false) {
+					if choice.uri == literalURI {
+						t.Fatal("code appeared in the keyboard link menu")
+					}
+				}
+			}
+			checkLinks(app.renderCommentContent("Tester", tt.body, "", 90))
+			backlinks := app.explicitBacklinks(&app.tabs[1])
+			if len(backlinks[lineRef{line: 1}]) != 0 || len(backlinks[lineRef{line: 2}]) == 0 {
+				t.Fatalf("incorrect backlinks: %+v", backlinks)
+			}
+		})
+	}
+}
+
 func TestMarkdownSourceDestination(t *testing.T) {
 	const destination = "@target.md#L2:2-3"
 	for _, mouse := range []bool{false, true} {
-		app, _ := formTestAppWithContent(t, "[sample thread]("+destination+")\n")
+		app, _ := formTestAppWithContent(t, "[`sample thread`]("+destination+")\n")
 		app.tabs[1].doc = document.FromContent("target.md", []byte("one\ntwo\n"))
 		if mouse {
 			cells, _ := linkCells(app.contentViewport.GetContent(), destination)
@@ -444,7 +496,9 @@ func TestAttachmentReferenceSourceRanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := "@" + escapeReferencePath(path) + " L1"
-	app, _ := formTestAppWithContent(t, "before `"+ref+"` after @missing.go c_000000\n")
+	app, _ := formTestAppWithContent(t, "before "+ref+" after @missing.go c_000000\n")
+	app.tab().markdownSourceView = true
+	app.rebuildContent()
 	spans := app.documentLinkSpans(1, false)
 	if len(spans) != 1 {
 		t.Fatalf("spans=%+v", spans)
@@ -531,7 +585,7 @@ func TestCommentReferenceNavigation(t *testing.T) {
 			app.multiFile = true
 			app.tabs[1].state.Comments = []review.Comment{{ID: "c_abcdef", Scope: scope, StartLine: 1, EndLine: 1, Body: "target", Resolved: true}}
 			body := "see `c_abcdef` and c_000000 and xc_abcdef and c_abcdef0"
-			rendered := app.linkFileReferences(body)
+			rendered := app.linkReferences(body, nil)
 			if ansi.Strip(rendered) != body || strings.Count(rendered, "critty://comment") != 1 {
 				t.Fatalf("unexpected reference rendering: %q", rendered)
 			}
@@ -591,7 +645,7 @@ func TestAmbiguousCommentReference(t *testing.T) {
 	for i := range app.tabs {
 		app.tabs[i].state.Comments = []review.Comment{{ID: "c_abcdef", Scope: "file", Body: "same ID"}}
 	}
-	if app.linkFileReferences("c_abcdef") != "c_abcdef" || app.navigateCommentReference("critty://comment?id=c_abcdef") {
+	if app.linkReferences("c_abcdef", nil) != "c_abcdef" || app.navigateCommentReference("critty://comment?id=c_abcdef") {
 		t.Fatal("ambiguous reference must not select an arbitrary thread")
 	}
 }
@@ -631,7 +685,7 @@ func TestFileReferenceSyntax(t *testing.T) {
 		{"@. L40", 0, false},
 	} {
 		t.Run(tt.body, func(t *testing.T) {
-			rendered := app.linkFileReferences(tt.body)
+			rendered := app.linkReferences(tt.body, nil)
 			if ansi.Strip(rendered) != tt.body {
 				t.Fatalf("reference rendering changed text: %q", rendered)
 			}
@@ -724,7 +778,7 @@ func TestEscapedFileReferences(t *testing.T) {
 			if err := os.WriteFile(tt.path, []byte("x"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			rendered := app.linkFileReferences(tt.reference)
+			rendered := app.linkReferences(tt.reference, nil)
 			if ansi.Strip(rendered) != tt.reference {
 				t.Fatal("display must preserve escapes as written")
 			}
@@ -741,7 +795,7 @@ func TestEscapedFileReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, body := range []string{"@prefix\\", "@prefix\\\nnext"} {
-		if strings.Contains(app.linkFileReferences(body), "critty://") {
+		if strings.Contains(app.linkReferences(body, nil), "critty://") {
 			t.Fatal("incomplete escape linked a shorter filename")
 		}
 	}
@@ -782,7 +836,7 @@ func TestFileReferenceFollowedByProse(t *testing.T) {
 		{"@main.goの L3", "main.go"},
 		{"@missing.goを参照", ""},
 	} {
-		rendered := app.linkFileReferences(tt.body)
+		rendered := app.linkReferences(tt.body, nil)
 		if ansi.Strip(rendered) != tt.body {
 			t.Fatalf("rendering changed text: %q", rendered)
 		}

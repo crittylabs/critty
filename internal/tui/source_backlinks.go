@@ -93,9 +93,15 @@ func (m *AppModel) indexSourceBacklinks(origins []sourceBacklinkOrigin) map[stri
 			markdown = parseMarkdownSource(lines, nil)
 		}
 		for i, line := range lines {
-			for _, span := range m.referenceSpans(line) {
+			var refs []linkSpan
+			if markdown != nil {
+				refs = m.markdownReferenceSpans(&markdown.lines[i])
+			} else {
+				refs = m.referenceSpans(line)
+			}
+			for _, span := range refs {
 				target, ok := sourceLink(span.uri)
-				if !ok || markdown != nil && markdown.lines[i].hasLinkOverlap(span) {
+				if !ok {
 					continue
 				}
 				from := commentNavigationURI("comment", origin.commentID)

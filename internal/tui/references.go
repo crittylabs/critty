@@ -3,6 +3,7 @@ package tui
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -169,10 +170,13 @@ func unescapeReferencePath(path string) string {
 	return out.String()
 }
 
-func (m *AppModel) linkFileReferences(body string) string {
+func (m *AppModel) linkReferences(body string, omitFile func(start, end int) bool) string {
 	var out strings.Builder
 	end := 0
 	for _, span := range m.referenceSpans(body) {
+		if omitFile != nil && strings.HasPrefix(span.uri, "critty://source?") && omitFile(span.start, span.end) {
+			continue
+		}
 		out.WriteString(body[end:span.start])
 		out.WriteString(linkedText(span.uri, "\x1b[4m"+body[span.start:span.end]+"\x1b[24m"))
 		end = span.end
@@ -231,6 +235,23 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 	return result
 }
 
+func (m *AppModel) markdownReferenceSpans(line *markdownLine) []linkSpan {
+	return slices.DeleteFunc(m.referenceSpans(line.source), func(ref linkSpan) bool {
+		if strings.HasPrefix(ref.uri, "critty://source?") && line.intersectsCode(ref.start, ref.end) {
+			return true
+		}
+		return slices.ContainsFunc(line.tokens, func(token markdownToken) bool {
+			return token.uri != "" && ref.start < token.end && ref.end > token.start
+		})
+	})
+}
+
+func (line *markdownLine) intersectsCode(start, end int) bool {
+	return line.codeBlock || slices.ContainsFunc(line.tokens, func(token markdownToken) bool {
+		return token.style&markdownCode != 0 && start < token.end && end > token.start
+	})
+}
+
 func (m *AppModel) documentLinkSpans(line int, before bool) []linkSpan {
 	t := m.tab()
 	if t.isCode {
@@ -240,33 +261,22 @@ func (m *AppModel) documentLinkSpans(line int, before bool) []linkSpan {
 	if t.attachment == nil || before || t.doc == nil || !t.doc.HasLine(line) {
 		return spans
 	}
-	for _, ref := range m.referenceSpans(t.doc.Lines[line-1]) {
-		overlaps := false
-		if t.isMarkdown {
-			t.ensureMarkdownCache()
-			overlaps = t.markdown.after.lines[line-1].hasLinkOverlap(ref)
-		}
-		for _, span := range spans {
-			if ref.start < span.end && ref.end > span.start {
-				overlaps = true
-				break
-			}
-		}
-		if !overlaps {
+	var refs []linkSpan
+	if t.isMarkdown {
+		t.ensureMarkdownCache()
+		refs = m.markdownReferenceSpans(&t.markdown.after.lines[line-1])
+	} else {
+		refs = m.referenceSpans(t.doc.Lines[line-1])
+	}
+	for _, ref := range refs {
+		if !slices.ContainsFunc(spans, func(span linkSpan) bool {
+			return ref.start < span.end && ref.end > span.start
+		}) {
 			spans = append(spans, ref)
 		}
 	}
 	sort.SliceStable(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
 	return spans
-}
-
-func (line *markdownLine) hasLinkOverlap(span linkSpan) bool {
-	for _, token := range line.tokens {
-		if token.uri != "" && span.start < token.end && span.end > token.start {
-			return true
-		}
-	}
-	return false
 }
 
 func fileReferenceLocation(text, path string, match []int) (sourceLocation, bool) {

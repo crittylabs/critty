@@ -8,7 +8,7 @@ description: Author a walkthrough beside a Critty diff for consequential decisio
 ## Author the story
 
 1. Use the user's review scope for both the walkthrough and `critty review`. For a branch, use its base-to-head comparison. For staged or working-tree reviews, inspect the changes in that scope, including new files. Keep the source stable while writing the story and recheck the scope before opening the review.
-2. Create a scratch directory with `critty tmp create`. Write a Markdown walkthrough in the reviewer's language. Open with the change's purpose and visible behavior. Use headings in reading order and group code by what it does, even across files. For a choice, explain what you decided and why it matters. For an implementation detail, connect the relevant parts of the code. Give each chapter a compact set of verified references, one per list item, such as `@internal/store.go#L42`. A deleted file can be referenced by path alone. In a later round, explain the new or revised work and keep earlier context only where it helps the reader follow it.
+2. Create a scratch directory with `critty tmp create`.  Write a Markdown walkthrough in the reviewer's language.  Open with the change's purpose and visible behavior.  Use headings in reading order and group code by what it does, even across files.  For a choice, explain what you decided and why it matters.  For an implementation detail, connect the relevant parts of the code.  Give each chapter a compact set of verified references.  Write one bare reference per list item, such as @internal/store.go#L42.  A deleted file can be referenced by path alone.  In a later round, explain the new or revised work and keep earlier context only where it helps the reader follow it.
 
 ## Present and continue
 

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"sort"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -26,6 +27,17 @@ type formRow struct {
 	offset int
 	item   *form.Item
 	hidden []form.Span
+}
+
+// sourceColumn restores metadata removed before rendering the label.
+func (r formRow) sourceColumn(column int) int {
+	for _, span := range r.hidden {
+		if column < span.Start {
+			break
+		}
+		column += span.End - span.Start
+	}
+	return column
 }
 
 type formReviewItem struct {
@@ -541,15 +553,27 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 		span := row.hidden[i]
 		raw = raw[:span.Start] + raw[span.End:]
 	}
+	parsed := m.tab().markdownParsedLine(line, false)
+	refs := func(text string, offset int, inCode bool) string {
+		return m.linkReferences(text, func(start, end int) bool {
+			return inCode || parsed != nil && parsed.intersectsCode(row.sourceColumn(offset+start), row.sourceColumn(offset+end))
+		})
+	}
 	if checkbox == nil {
-		return formDisplay{content: m.linkFileReferences(strings.TrimRight(raw, " \t\r")), controlX: -1}, true
+		return formDisplay{content: refs(strings.TrimRight(raw, " \t\r"), 0, false), controlX: -1}, true
 	}
 	code := formChip.code
 	if current {
 		code = code.Background(focusedInlineCodeBackground())
 	}
+	labelAt := func(start int) string {
+		text := strings.TrimLeftFunc(raw[start:], unicode.IsSpace)
+		offset := len(raw) - len(text)
+		return highlightInlineReferences(strings.TrimRightFunc(text, unicode.IsSpace), formChip.link, code, m.icons,
+			func(text string, column int, inCode bool) string { return refs(text, offset+column, inCode) })
+	}
 	if checkbox.Line != line {
-		label := highlightInlineReferences(strings.TrimSpace(raw), formChip.link, code, m.icons, m.linkFileReferences)
+		label := labelAt(0)
 		if checkbox.Required {
 			label = lipgloss.NewStyle().Bold(true).Render(label)
 		}
@@ -567,7 +591,7 @@ func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Sty
 	// Preserve nesting without treating an ordered-list marker as indentation.
 	prefix := raw[:column]
 	indent := expandDisplayTabs(prefix[:len(prefix)-len(strings.TrimLeft(prefix, " \t"))]) + "  "
-	label := highlightInlineReferences(strings.TrimSpace(raw[column+3:]), formChip.link, code, m.icons, m.linkFileReferences)
+	label := labelAt(column + 3)
 	if checkbox.SelectAll != nil {
 		return m.selectAllDisplay(d, checkbox, label, background).indented(indent), true
 	}

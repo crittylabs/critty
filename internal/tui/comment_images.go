@@ -95,7 +95,7 @@ func (m *AppModel) renderMarkdownWithReferences(author, body, prefix string, wid
 		if parsed.previewHidden {
 			continue
 		}
-		links := m.referenceSpans(parsed.source)
+		links := m.markdownReferenceSpans(parsed)
 		var blocks []imagePreviewBlock
 		// Image references are sorted by source line. Skip any hidden rows.
 		for len(refs) > 0 && refs[0].line <= i+1 {
