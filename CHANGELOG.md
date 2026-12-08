@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Recognize comment deletion controls by their trash can icon, including the Delete button in the confirmation dialog.
+- Open web links and read color-coded status labels in Markdown frontmatter.  When the document URL points to GitHub, linked user and team badges open their GitHub pages.
+
 ## 2.8.0
 
 ### Added

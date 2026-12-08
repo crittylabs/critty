@@ -204,6 +204,10 @@ func IsTabEdge(glyph string) bool {
 	return glyph == Nerd.Edge(TabLeft) || glyph == Nerd.Edge(TabRight) || glyph == Nerd.Edge(PillLeft) || glyph == Nerd.Edge(PillRight) || glyph == Plain.Edge(TabLeft) || glyph == Plain.Edge(TabRight)
 }
 
+func (s Set) Trash() string {
+	return s.Glyph(Delete, "🗑️")
+}
+
 func (s Set) Label(kind Kind, label string) string {
 	if !s {
 		return label

@@ -685,7 +685,7 @@ func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, fo
 	}
 	up := pill(navStyle.Render("↑"))
 	down := pill(navStyle.Render("↓"))
-	deleteButton := pill(deleteStyle.Render("x"))
+	deleteButton := pill(deleteStyle.Render(m.icons.Trash()))
 	resolution := resolve("Resolve")
 	actionsWidth := lipgloss.Width(resolution) + 1 + lipgloss.Width(deleteButton)
 	arrowsWidth := 2 + lipgloss.Width(up) + lipgloss.Width(down)
@@ -783,7 +783,7 @@ func renderResolutionWithStyle(resolved bool, label string, accessKey, focused b
 
 // renderCommentHeader appends the right-aligned action group
 // "☐ Resolve  ↑ / ↓  x" to label.  Both resolution states reserve the same
-// width, and the x slot stays blank on comments that cannot be deleted, so
+// width, and the delete slot stays blank on comments that cannot be deleted, so
 // the buttons line up across threads.  When the label row is too narrow,
 // the arrows go first; the rest moves to its own row only when it does not
 // fit either.
@@ -804,12 +804,12 @@ func renderCommentHeader(label string, resolved, deletable, focused bool, width 
 			region.down = mouseRect{left: end + 5, right: end + 7, bottom: 1}
 			end += 7
 		}
-		deleteButton := closeButtonStyle.Render("x")
+		deleteButton := closeButtonStyle.Render(symbols.Trash())
 		if deletable {
-			actions += "  " + deleteButton
-			region.delete = mouseRect{left: end + 2, right: end + 2 + lipgloss.Width(deleteButton), bottom: 1}
+			actions += " " + deleteButton
+			region.delete = mouseRect{left: end + 1, right: end + 1 + lipgloss.Width(deleteButton), bottom: 1}
 		} else {
-			actions += strings.Repeat(" ", 2+lipgloss.Width(deleteButton))
+			actions += strings.Repeat(" ", 1+lipgloss.Width(deleteButton))
 		}
 		return actions, region
 	}

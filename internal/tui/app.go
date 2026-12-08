@@ -6020,7 +6020,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			for i, target := range m.modalDeleteTargets() {
 				content += "\n"
 				deleteRow, deleteRegions := layoutModalActions([]modalButtonSpec{{
-					rendered: m.renderDangerModalButton(m.icons.Label(icons.Delete, target.label), "", m.modalFocus == i+deleteStart),
+					rendered: m.renderDangerModalButton(m.icons.Join(m.icons.Trash(), target.label), "", m.modalFocus == i+deleteStart),
 					action:   modalMouseAction{focus: i + deleteStart, deleteIndex: i},
 				}}, innerWidth, buttonY)
 				content += deleteRow
@@ -6068,7 +6068,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		info := "You can undo the deletion with M-z."
 		prefix := lipgloss.Wrap(title+"\n"+info+"\n\n", innerWidth, "")
 		buttons, buttonRegions := layoutModalActions([]modalButtonSpec{
-			{rendered: m.renderDangerModalButton("Delete", "y", m.modalFocus == 0), action: modalMouseAction{focus: 0}},
+			{rendered: m.renderDangerModalButton(m.icons.Join(m.icons.Trash(), "Delete"), "y", m.modalFocus == 0), action: modalMouseAction{focus: 0}},
 			{rendered: m.renderModalButton("Keep", "n / esc", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 		}, innerWidth, strings.Count(prefix, "\n"))
 		regions = append(regions, buttonRegions...)

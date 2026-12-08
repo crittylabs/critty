@@ -608,16 +608,17 @@ func TestCommentHeaderActionsAlignRight(t *testing.T) {
 					} else if region.up.left != region.up.right || region.down.left != region.down.right || strings.ContainsAny(row, "↑↓") {
 						t.Fatalf("arrows should be omitted: row %q, region %+v", row, region)
 					}
-					slot := ansi.Cut(row, last+2, last+3)
+					end := last + 1 + lipgloss.Width(symbols.Trash())
+					slot := ansi.Cut(row, last+1, end)
 					if tc.deletable {
-						if got := ansi.Cut(row, region.delete.left, region.delete.right); got != "x" || region.delete.left != last+2 {
-							t.Fatalf("delete region %+v contains %q, want x after %d", region.delete, got, last)
+						if got := ansi.Cut(row, region.delete.left, region.delete.right); got != symbols.Trash() || region.delete.left != last+1 {
+							t.Fatalf("delete region %+v contains %q, want trash glyph after %d", region.delete, got, last)
 						}
-					} else if region.delete.left != region.delete.right || slot != " " {
-						t.Fatalf("undeletable header should keep a blank x slot: region %+v, slot %q", region.delete, slot)
+					} else if region.delete.left != region.delete.right || strings.TrimSpace(slot) != "" {
+						t.Fatalf("undeletable header should keep a blank delete slot: region %+v, slot %q", region.delete, slot)
 					}
-					if last+3 != tc.width {
-						t.Fatalf("actions end at %d, want right edge %d", last+3, tc.width)
+					if end != tc.width {
+						t.Fatalf("actions end at %d, want right edge %d", end, tc.width)
 					}
 					if state {
 						resolved = region
@@ -731,7 +732,7 @@ func TestMouseClickHeaderDelete(t *testing.T) {
 						button.left, button.right = button.left+left, button.right+left
 						button.top, button.bottom = button.top+top, button.bottom+top
 						rows := strings.Split(ansi.Strip(app.View().Content), "\n")
-						want := "x"
+						want := app.icons.Trash()
 						if location == "inline" {
 							want = app.icons.Edge(icons.PillLeft) + want + app.icons.Edge(icons.PillRight)
 						}

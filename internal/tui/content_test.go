@@ -424,7 +424,7 @@ func TestInlineCommentHeaderButtonsShareBackground(t *testing.T) {
 			if (relativeLuminance(background) < 0.5) != dark {
 				t.Errorf("dark=%t: heading has background %v", dark, background)
 			}
-			for _, label := range []string{"Resolve", "↑", "↓", "x"} {
+			for _, label := range []string{"Resolve", "↑", "↓", app.icons.Trash()} {
 				style := sourceWordStyle(t, header, label)
 				if !sameColor(style.Bg, background) {
 					t.Errorf("dark=%t, resolved=%t: %q has background %v, want %v", dark, resolved, label, style.Bg, background)
