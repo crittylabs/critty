@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Reorganized Keyboard Help.
+
+### Fixed
+
+- After dragging a ranked branch to another row, move left or right to adjust its nesting before releasing the mouse button.
+
 ## 2.8.0
 
 ### Added

@@ -1320,6 +1320,62 @@ func TestRankHorizontalDragOutdentsPastRemainingSiblings(t *testing.T) {
 		map[string]string{"leaf": "branch", "sibling": "parent"})
 }
 
+func TestRankDragChangesDepthAfterReordering(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name                      string
+		from, to, horizontal      int
+		movedOrder, adjustedOrder []string
+		movedParent, newParent    string
+	}{
+		{"down then right", 3, 4, rankIndentWidth,
+			[]string{"a", "child", "c", "b"}, []string{"a", "child", "c", "b"}, "", "c"},
+		{"up then left", 4, 2, -rankIndentWidth,
+			[]string{"a", "c", "child", "b"}, []string{"a", "child", "c", "b"}, "a", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			app, _ := formTestAppWithContent(t, `- [ ] Alpha <!-- form: id=r rank value=a -->
+  - [ ] Child <!-- form: id=r rank value=child -->
+- [ ] Beta <!-- form: id=r rank value=b -->
+- [ ] Gamma <!-- form: id=r rank value=c -->
+`)
+			doc := app.forms.Document(app.tab().path)
+			start, target := rankControlRect(t, app, tt.from), rankControlRect(t, app, tt.to)
+			x, y := contentScreenPoint(app, start.left, start.top)
+			_, ty := contentScreenPoint(app, target.left, target.top)
+			value := app.formRows[doc.Path()][tt.from].item.Value
+			checkPreview := func(order []string, parent string) {
+				t.Helper()
+				parents := map[string]string{"child": "a"}
+				if parent != "" {
+					parents[value] = parent
+				}
+				preview := rankAnswer(app.rankLayout(doc, "r").nodes)
+				if !slices.Equal(preview.Value.([]string), order) || !maps.Equal(preview.RankParents, parents) {
+					t.Fatalf("preview = %+v, want order %v with parents %v", preview, order, parents)
+				}
+				if doc.Answers["r"].Human {
+					t.Fatal("drag saved before release")
+				}
+			}
+			app = pressMouse(app, x, y)
+			app = moveMouse(app, x, ty)
+			checkPreview(tt.movedOrder, tt.movedParent)
+			app = moveMouse(app, x+tt.horizontal, ty)
+			checkPreview(tt.adjustedOrder, tt.newParent)
+			app = moveMouse(app, x, ty)
+			checkPreview(tt.movedOrder, tt.movedParent)
+			app = moveMouse(app, x+tt.horizontal, ty)
+			app = releaseMouse(app, x+tt.horizontal, ty)
+			parents := map[string]string{"child": "a"}
+			if tt.newParent != "" {
+				parents[value] = tt.newParent
+			}
+			assertRankAnswer(t, doc, "r", tt.adjustedOrder, parents)
+		})
+	}
+}
+
 func TestRankFixedAndDepthLimits(t *testing.T) {
 	t.Parallel()
 	app, _ := formTestAppWithContent(t, `- [ ] Inbox <!-- form: id=r rank value=inbox fixed max-depth=1 -->
