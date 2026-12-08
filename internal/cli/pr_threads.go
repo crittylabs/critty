@@ -16,14 +16,19 @@ import (
 
 type prImportSummary struct {
 	threads, replies, resolved, reopened []int64
+	pending                              []int64
 }
 
 func (s prImportSummary) String() string {
-	return fmt.Sprintf("GitHub comments imported: %s, %s, %s, %s.",
+	text := fmt.Sprintf("GitHub comments imported: %s, %s, %s, %s.",
 		formatPRImport(s.threads, "new thread", "new threads"),
 		formatPRImport(s.replies, "new reply", "new replies"),
 		formatPRImport(s.resolved, "resolved", "resolved"),
 		formatPRImport(s.reopened, "reopened", "reopened"))
+	if len(s.pending) > 0 {
+		text += " " + formatPRImport(s.pending, "pending comment", "pending comments") + "."
+	}
+	return text
 }
 
 func formatPRImport(ids []int64, singular, plural string) string {
@@ -48,11 +53,11 @@ func formatPRImport(ids []int64, singular, plural string) string {
 
 func refreshPRComments(ctx context.Context, client github.Client, s *review.Session, patch *git.Patch) (prImportSummary, error) {
 	snapshot := *s.CJ.GitHub
-	comments, err := client.Comments(ctx, snapshot.Ref)
+	_, pending, err := client.CheckReview(ctx, snapshot)
 	if err != nil {
 		return prImportSummary{}, err
 	}
-	threads, err := client.ReviewThreads(ctx, snapshot)
+	comments, threads, err := client.Discussion(ctx, snapshot, pending)
 	if err != nil {
 		return prImportSummary{}, err
 	}
@@ -65,6 +70,10 @@ func refreshPRComments(ctx context.Context, client github.Client, s *review.Sess
 	}
 	var summary prImportSummary
 	err = s.Update(func(current *review.Session) error {
+		if _, err := pendingEditTargets(pendingEdits(current), comments, true); err != nil {
+			return err
+		}
+		current.CJ.GitHub.PendingReviewID = pending.ID
 		legacy := legacyPRCommentID(current, comments, legacyReviews)
 		summary = mergePRComments(current, patch, comments, threads, legacy)
 		return nil
@@ -84,6 +93,22 @@ func mergePRComments(s *review.Session, patch *git.Patch, remote []github.Commen
 			replies[item.InReplyTo] = append(replies[item.InReplyTo], item)
 		}
 	}
+	// GitHub removes a pending root when its author discards the draft. Keep
+	// local replies to a removed root available for recovery.
+	present := make(map[int64]bool, len(remote))
+	for _, item := range remote {
+		present[item.ID] = true
+	}
+	prune := func(comments []review.Comment) []review.Comment {
+		return slices.DeleteFunc(comments, func(c review.Comment) bool {
+			return c.GitHubPending && !present[c.GitHubID] && !slices.ContainsFunc(c.Replies, func(r review.Reply) bool { return !r.ImportedFromGitHub() })
+		})
+	}
+	s.CJ.ReviewComments = prune(s.CJ.ReviewComments)
+	for path, file := range s.CJ.Files {
+		file.Comments = prune(file.Comments)
+		s.CJ.Files[path] = file
+	}
 	for _, item := range remote {
 		if item.InReplyTo != 0 || item.ID == 0 {
 			continue
@@ -100,7 +125,7 @@ func mergePRComments(s *review.Session, patch *git.Patch, remote []github.Commen
 			ID: fmt.Sprintf("github-%d", item.ID), GitHubID: item.ID,
 			Body: stripPRMarker(item.Body), StartLine: start, EndLine: end,
 			Author: item.User.Login, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
-			Drifted: drifted,
+			Drifted: drifted, GitHubPending: item.Pending,
 		}
 		if thread, ok := threads[item.NodeID]; ok {
 			comment.GitHubThreadID = thread.ID
@@ -122,9 +147,13 @@ func mergePRComments(s *review.Session, patch *git.Patch, remote []github.Commen
 			continue
 		}
 		comment.Scope = "review"
-		comment.Body = fmt.Sprintf("GitHub thread on %q\n\n%s", item.Path, comment.Body)
-		if item.DiffHunk != "" {
-			comment.Body += "\n\n> " + strings.ReplaceAll(item.DiffHunk, "\n", "\n> ")
+		if comment.GitHubPending {
+			comment.Anchor = fmt.Sprintf("GitHub thread on %q\n%s", item.Path, item.DiffHunk)
+		} else {
+			comment.Body = fmt.Sprintf("GitHub thread on %q\n\n%s", item.Path, comment.Body)
+			if item.DiffHunk != "" {
+				comment.Body += "\n\n> " + strings.ReplaceAll(item.DiffHunk, "\n", "\n> ")
+			}
 		}
 		s.CJ.ReviewComments = mergePRComment(s, s.CJ.ReviewComments, comment, replies[item.ID], prBodyMarker(item.Body), legacy[item.ID], &summary)
 	}
@@ -144,11 +173,18 @@ func mergePRComment(s *review.Session, comments []review.Comment, incoming revie
 	var bundledReplies, previouslyResolved bool
 	if index < 0 {
 		summary.threads = append(summary.threads, incoming.GitHubID)
+		if incoming.GitHubPending {
+			summary.pending = append(summary.pending, incoming.GitHubID)
+		}
 	}
 	if index >= 0 {
 		old := comments[index]
+		if old.PendingEditBase != nil && incoming.GitHubPending {
+			incoming.SetBody(old.Body)
+		}
 		previouslyResolved = old.Resolved
 		incoming.ID, incoming.ReviewRound = old.ID, old.ReviewRound
+		incoming.ContextID, incoming.ContextReplyID = old.ContextID, old.ContextReplyID
 		incoming.CarriedForward = old.CarriedForward
 		switch {
 		case incoming.GitHubResolved == nil:
@@ -168,7 +204,7 @@ func mergePRComment(s *review.Session, comments []review.Comment, incoming revie
 	matched := make(map[string]bool)
 	for _, item := range replies {
 		reply := review.Reply{
-			ID: fmt.Sprintf("github-reply-%d", item.ID), GitHubID: item.ID,
+			ID: fmt.Sprintf("github-reply-%d", item.ID), GitHubID: item.ID, GitHubPending: item.Pending,
 			Author: item.User.Login, Body: stripPRMarker(item.Body), CreatedAt: item.CreatedAt,
 		}
 		published := prBodyMarker(item.Body)
@@ -177,6 +213,9 @@ func mergePRComment(s *review.Session, comments []review.Comment, incoming revie
 			if old.GitHubID == item.ID || old.ID == reply.ID ||
 				item.User.Login == s.CJ.GitHub.Version.Viewer &&
 					strings.HasPrefix(published, prReceiptPrefix(s.Key, "comment", old.ID)) {
+				if old.PendingEditBase != nil && reply.GitHubPending {
+					reply.SetBody(old.Body)
+				}
 				reply.ID, reply.ReviewRound = old.ID, old.ReviewRound
 				matched[old.ID] = true
 				newReply = !old.ImportedFromGitHub()
@@ -185,6 +224,9 @@ func mergePRComment(s *review.Session, comments []review.Comment, incoming revie
 		}
 		if newReply {
 			summary.replies = append(summary.replies, item.ID)
+			if item.Pending {
+				summary.pending = append(summary.pending, item.ID)
+			}
 		}
 		incoming.Replies = append(incoming.Replies, reply)
 	}

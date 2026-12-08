@@ -18,9 +18,10 @@ import (
 type DraftExit string
 
 const (
-	DraftAskedAI   DraftExit = "ask-ai"
-	DraftSaved     DraftExit = "draft-saved"
-	DraftDiscarded DraftExit = "draft-discarded"
+	DraftAskedAI     DraftExit = "ask-ai"
+	DraftSavePending DraftExit = "save-pending"
+	DraftSaved       DraftExit = "draft-saved"
+	DraftDiscarded   DraftExit = "draft-discarded"
 )
 
 const (
@@ -28,6 +29,7 @@ const (
 	finishApprove
 	finishComment
 	finishReject
+	finishPending
 	finishSubmit
 	finishBack
 	finishAbort
@@ -40,6 +42,23 @@ const (
 	finishSubmitForms
 	finishCancelForms
 )
+
+// Pending is a PR dialog choice. Only final verdicts belong to the local round.
+const pendingVerdict review.Verdict = "pending"
+
+func (m AppModel) publicVerdict() review.Verdict {
+	if m.finishVerdict == pendingVerdict {
+		return ""
+	}
+	return m.finishVerdict
+}
+
+func (m AppModel) lastVerdictFocus() int {
+	if m.isPRReview() {
+		return finishPending
+	}
+	return finishReject
+}
 
 func (m *AppModel) defaultFinishVerdict() review.Verdict {
 	if m.isPRReview() {
@@ -177,7 +196,7 @@ func (m *AppModel) finishFocusedAction() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch m.modalFocus {
-	case finishApprove, finishReject, finishComment:
+	case finishApprove, finishReject, finishComment, finishPending:
 		if m.isPRReview() && m.modalFocus != m.finishVerdictFocus() {
 			m.selectFinishVerdict(m.modalFocus)
 			return m, nil
@@ -197,7 +216,7 @@ func (m *AppModel) finishFocusedAction() (tea.Model, tea.Cmd) {
 
 func (m *AppModel) finishFocusOrder() []int {
 	verdictFocus := m.finishVerdictFocus()
-	if m.isPRReview() && m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
+	if m.isPRReview() && m.modalFocus >= finishApprove && m.modalFocus <= m.lastVerdictFocus() {
 		verdictFocus = m.modalFocus
 	}
 	order := []int{finishText, verdictFocus}
@@ -280,6 +299,11 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.selectFinishVerdict(focus)
 		m.modalFocus = focus
+	case "p", "P":
+		if m.isPRReview() {
+			m.modalFocus = finishPending
+			m.selectFinishVerdict(finishPending)
+		}
 	case "space", " ":
 		m.selectFinishVerdict(m.modalFocus)
 	case "y", "Y":
@@ -300,8 +324,9 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "[", "{":
 		m.jumpFromFinish(-1, msg.String() == "[")
 	case "left", "h":
-		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
-			m.modalFocus = finishApprove + (m.modalFocus-finishApprove+2)%3
+		if m.modalFocus >= finishApprove && m.modalFocus <= m.lastVerdictFocus() {
+			count := m.lastVerdictFocus() - finishApprove + 1
+			m.modalFocus = finishApprove + (m.modalFocus-finishApprove+count-1)%count
 			if !m.isPRReview() {
 				m.selectFinishVerdict(m.modalFocus)
 			}
@@ -313,8 +338,9 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.selectFinishVerdict(m.modalFocus)
 		}
 	case "right", "l":
-		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
-			m.modalFocus = finishApprove + (m.modalFocus-finishApprove+1)%3
+		if m.modalFocus >= finishApprove && m.modalFocus <= m.lastVerdictFocus() {
+			count := m.lastVerdictFocus() - finishApprove + 1
+			m.modalFocus = finishApprove + (m.modalFocus-finishApprove+1)%count
 			if !m.isPRReview() {
 				m.selectFinishVerdict(m.modalFocus)
 			}
@@ -326,7 +352,7 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.selectFinishVerdict(m.modalFocus)
 		}
 	case "up":
-		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
+		if m.modalFocus >= finishApprove && m.modalFocus <= m.lastVerdictFocus() {
 			m.modalFocus = finishText
 			return m, m.modalTextarea.Focus()
 		}
@@ -338,7 +364,7 @@ func (m *AppModel) handleFinishModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "k":
 		m.scrollFinishReference(-1)
 	case "down":
-		if m.modalFocus >= finishApprove && m.modalFocus <= finishReject {
+		if m.modalFocus >= finishApprove && m.modalFocus <= m.lastVerdictFocus() {
 			order := m.finishFocusOrder()
 			m.modalFocus = order[2]
 			break
@@ -525,18 +551,21 @@ func (m AppModel) finishButtons(width, top int) (string, []modalMouseRegion) {
 	if m.session != nil && m.session.HasPRDraft() {
 		exit = m.renderModalButton(m.icons.Label(icons.Close, "Exit…"), "q", m.modalFocus == finishAbort)
 	}
-	submit := "Submit"
+	submit := m.icons.Label(icons.Send, "Submit")
 	if m.isPRReview() {
-		submit = "Submit to GitHub"
+		submit = m.icons.Label(icons.Send, "Submit to GitHub")
+		if m.finishVerdict == pendingVerdict {
+			submit = m.icons.Join(m.icons.Glyph(icons.Save, "💾"), "Save on GitHub")
+		}
 	}
 	buttons := []modalButtonSpec{
-		{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Send, submit), "enter", m.modalFocus == finishSubmit), action: modalMouseAction{focus: finishSubmit}},
+		{rendered: m.renderPrimaryModalButton(submit, "enter", m.modalFocus == finishSubmit), action: modalMouseAction{focus: finishSubmit}},
 		{rendered: m.renderModalButton(m.icons.Label(icons.Back, "Back"), "esc", m.modalFocus == finishBack), action: modalMouseAction{focus: finishBack}},
 		{rendered: exit, action: modalMouseAction{focus: finishAbort}},
 	}
 	if m.finishAIQuestions > 0 {
 		label := m.icons.Join(m.icons.Glyph(icons.LocalDiscussion, "💭"), fmt.Sprintf("Ask AI (%d)", m.finishAIQuestions))
-		buttons[0].rendered = m.renderModalButton(m.icons.Label(icons.Send, submit), "", m.modalFocus == finishSubmit)
+		buttons[0].rendered = m.renderModalButton(submit, "", m.modalFocus == finishSubmit)
 		buttons = slices.Insert(buttons, 0, modalButtonSpec{rendered: m.renderPrimaryModalButton(label, "I", m.modalFocus == finishSendAI), action: modalMouseAction{focus: finishSendAI}})
 	}
 	return layoutModalActions(buttons, width, top)
@@ -553,6 +582,8 @@ func (m *AppModel) failSubmission(err error) {
 
 func (m *AppModel) selectFinishVerdict(focus int) {
 	switch focus {
+	case finishPending:
+		m.finishVerdict = pendingVerdict
 	case finishApprove:
 		m.finishVerdict = review.VerdictApprove
 	case finishReject:
@@ -564,6 +595,8 @@ func (m *AppModel) selectFinishVerdict(focus int) {
 
 func (m AppModel) finishVerdictFocus() int {
 	switch m.finishVerdict {
+	case pendingVerdict:
+		return finishPending
 	case review.VerdictComment:
 		return finishComment
 	case review.VerdictReject:
@@ -575,6 +608,8 @@ func (m AppModel) finishVerdictFocus() int {
 
 func finishColor(verdict review.Verdict) color.Color {
 	switch verdict {
+	case pendingVerdict:
+		return progressColors.pending
 	case review.VerdictApprove:
 		return success
 	case review.VerdictReject:
@@ -600,14 +635,16 @@ func (m AppModel) finishChoices(width, top int) (string, []modalMouseRegion) {
 		reject = "Request Changes"
 	}
 	var choices []modalButtonSpec
-	for i, option := range []struct {
+	options := []struct {
 		verdict review.Verdict
 		label   string
 	}{
 		{review.VerdictApprove, "Approve"},
 		{review.VerdictComment, m.commentLabel()},
 		{review.VerdictReject, reject},
-	} {
+		{pendingVerdict, "Pending"},
+	}
+	for i, option := range options[:m.lastVerdictFocus()-finishApprove+1] {
 		selected := m.finishVerdict == option.verdict
 		symbol := "○"
 		if selected {

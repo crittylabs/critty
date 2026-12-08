@@ -12,6 +12,7 @@ type User struct {
 }
 
 type Comment struct {
+	Pending           bool `json:"pending,omitempty"`
 	ID                int64
 	NodeID            string `json:"node_id"`
 	InReplyTo         int64  `json:"in_reply_to_id"`
@@ -31,9 +32,10 @@ type Comment struct {
 }
 
 type Review struct {
-	ID   int64
-	Body string
-	User User
+	NodeID string `json:"node_id"`
+	ID     int64
+	Body   string
+	User   User
 }
 
 type Inline struct {
@@ -47,7 +49,7 @@ type Inline struct {
 
 type ReviewDraft struct {
 	CommitID string   `json:"commit_id"`
-	Event    string   `json:"event"`
+	Event    string   `json:"event,omitempty"`
 	Body     string   `json:"body,omitempty"`
 	Comments []Inline `json:"comments,omitempty"`
 }

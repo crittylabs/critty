@@ -334,7 +334,7 @@ type renderedContentLayout struct {
 }
 
 type commentHeaderRegion struct {
-	threadDeletes []threadDeleteRegion
+	threadActions []threadActionRegion
 	resolve       mouseRect
 	up            mouseRect
 	down          mouseRect
@@ -346,8 +346,8 @@ func (r *commentHeaderRegion) translate(x, y int) {
 	for _, rect := range []*mouseRect{&r.resolve, &r.up, &r.down, &r.delete} {
 		rect.translate(x, y)
 	}
-	for i := range r.threadDeletes {
-		r.threadDeletes[i].rect.translate(x, y)
+	for i := range r.threadActions {
+		r.threadActions[i].rect.translate(x, y)
 	}
 }
 
@@ -1918,28 +1918,54 @@ func (m *AppModel) openCommentThread(id string) {
 		if c.ID != id {
 			continue
 		}
-		m.editingID = c.ID
-		m.editingReplyID = ""
-		m.modalReferenceOffset = -1
-		m.modalFocus = 0
-		m.resetTextarea()
-		if reply := m.latestOwnReply(c); reply != nil {
+		reply := m.latestOwnReply(c)
+		edit := reply != nil || (len(c.Replies) == 0 || c.GitHubPending) && m.canEditMessage(*c, nil)
+		m.openThreadEditor(c, reply, edit)
+		return
+	}
+}
+
+func (m *AppModel) openPendingMessage(threadID, replyID string) {
+	if m.readOnly || m.tab().state == nil {
+		return
+	}
+	for i := range m.tab().state.Comments {
+		c := &m.tab().state.Comments[i]
+		if c.ID != threadID {
+			continue
+		}
+		if replyID == "" && c.GitHubPending {
+			m.openThreadEditor(c, nil, true)
+			return
+		}
+		for j := range c.Replies {
+			r := &c.Replies[j]
+			if r.ID == replyID && r.GitHubPending {
+				m.openThreadEditor(c, r, true)
+				return
+			}
+		}
+	}
+}
+
+func (m *AppModel) openThreadEditor(c *review.Comment, reply *review.Reply, edit bool) {
+	m.editingID, m.editingReplyID = c.ID, ""
+	m.modalReferenceOffset, m.modalFocus = -1, 0
+	m.resetTextarea()
+	m.modal, m.modalTextarea.Placeholder = replyModal, "Write a reply..."
+	if edit {
+		m.modal = editModal
+		if reply != nil {
 			m.editingReplyID = reply.ID
-			m.modal = editModal
 			m.modalTextarea.SetValue(reply.Body)
 			m.modalTextarea.Placeholder = "Edit reply..."
-		} else if len(c.Replies) > 0 || !m.canEditMessage(*c, nil) {
-			m.modal = replyModal
-			m.modalTextarea.Placeholder = "Write a reply..."
 		} else {
-			m.modal = editModal
 			m.modalTextarea.SetValue(c.Body)
 			m.modalTextarea.Placeholder = "Edit comment..."
 		}
-		m.modalInitial = m.modalTextarea.Value()
-		m.modalTextarea.Focus()
-		return
 	}
+	m.modalInitial = m.modalTextarea.Value()
+	m.modalTextarea.Focus()
 }
 
 func (m *AppModel) selectedCommentID() string {
@@ -1971,7 +1997,7 @@ func (m *AppModel) canDeleteComment(id string) bool {
 	}
 	for _, c := range m.tab().state.Comments {
 		if c.ID == id {
-			return len(c.Replies) == 0 && m.authoredThisRound(c.Author, c.ReviewRound)
+			return !c.GitHubPending && len(c.Replies) == 0 && m.authoredThisRound(c.Author, c.ReviewRound)
 		}
 	}
 	return false
@@ -2135,11 +2161,18 @@ func (m *AppModel) applyTextComment(body string) (savedID string, addedLineComme
 				continue
 			}
 			if m.editingReplyID == "" {
-				c.Body, c.CreatedAt = body, now
+				c.SetBody(body)
+				if !c.GitHubPending {
+					c.CreatedAt = now
+				}
 			} else {
 				for j := range c.Replies {
 					if c.Replies[j].ID == m.editingReplyID {
-						c.Replies[j].Body, c.Replies[j].CreatedAt = body, now
+						r := &c.Replies[j]
+						r.SetBody(body)
+						if !r.GitHubPending {
+							r.CreatedAt = now
+						}
 						break
 					}
 				}
@@ -2271,7 +2304,7 @@ func (m *AppModel) modalDeleteTargets() []modalDeleteTarget {
 			return nil
 		}
 		for _, reply := range c.Replies {
-			if reply.ID == m.editingReplyID && m.authoredThisRound(reply.Author, reply.ReviewRound) {
+			if reply.ID == m.editingReplyID && !reply.GitHubPending && m.authoredThisRound(reply.Author, reply.ReviewRound) {
 				return []modalDeleteTarget{{
 					replyID: reply.ID,
 					label:   "Delete this reply",
@@ -2662,6 +2695,9 @@ func (m *AppModel) doFinish() (tea.Model, tea.Cmd) {
 		m.err, m.finishSaveFailed = nil, false
 	}
 	verdict := m.finishVerdict
+	if verdict == pendingVerdict && m.isPRReview() {
+		return m.choosePRDraftExit(prSavePending)
+	}
 	if !verdict.Valid() {
 		verdict = m.defaultFinishVerdict()
 	}
@@ -3062,14 +3098,15 @@ func (m *AppModel) annotationsAfterLine(lineNum int, side string) []annotation {
 }
 
 type commentTarget struct {
-	id       string
-	scope    string
-	resolved bool
-	line     int
-	side     string
-	annoIdx  int
-	formID   string
-	first    bool
+	messageID string // Individual message to reveal within a grouped PR discussion.
+	id        string
+	scope     string
+	resolved  bool
+	line      int
+	side      string
+	annoIdx   int
+	formID    string
+	first     bool
 }
 
 // sidebarItem represents a comment in the sidebar list.
@@ -3237,10 +3274,10 @@ func (m *AppModel) updateCommentSidebar() {
 
 		thread := m.renderThread(threadViewKey{id: it.id, sidebar: true}, it.author, it.body, it.replies,
 			max(1, m.commentViewport.Width()-1), isSelected)
-		for i := range thread.deletes {
-			thread.deletes[i].rect.translate(1, row+lipgloss.Height(header))
+		for i := range thread.actions {
+			thread.actions[i].rect.translate(1, row+lipgloss.Height(header))
 		}
-		button.threadDeletes = thread.deletes
+		button.threadActions = thread.actions
 		m.sidebarActions = append(m.sidebarActions, button)
 		item.WriteString(" " + strings.ReplaceAll(thread.text, "\n", "\n "))
 
@@ -4410,9 +4447,13 @@ func (m *AppModel) handleCommentHeaderClick(region commentHeaderRegion, point te
 	case region.delete.contains(point):
 		m.openCommentDelete(region.id)
 	default:
-		for _, button := range region.threadDeletes {
+		for _, button := range region.threadActions {
 			if button.rect.contains(point) {
-				m.openThreadDelete(button.threadID, button.replyID)
+				if button.edit {
+					m.openPendingMessage(button.threadID, button.replyID)
+				} else {
+					m.openThreadDelete(button.threadID, button.replyID)
+				}
 				return true
 			}
 		}
@@ -5410,7 +5451,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "space (forms)", desc: "answer a form control; on selected lines, toggle the controls in range"},
 		{keys: "drag rank · M-↑/M-↓", desc: "move a ranked branch"},
 		{keys: "drag sideways · M-←/→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
-		{keys: "F", desc: "list form answers and new comment locations"},
+		{keys: "F", desc: "list form answers and comment locations; edit pending PR feedback"},
 		{keys: "←/→ · h/l (thread)", desc: "fold/unfold the focused thread"},
 		{keys: "C-PgUp/C-PgDn", desc: "scroll the focused thread or editor reference"},
 		{keys: "]/} · [/{ (submit dialog)", desc: "jump to the first/last item; braces skip completed items"},
@@ -5421,6 +5462,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		reviewForms.items = slices.Insert(reviewForms.items, 1,
 			helpItem{keys: "M-a", desc: "ask about a line or thread; switch PR comment / Ask AI editor tabs"},
 			helpItem{keys: "i (submit dialog)", desc: "send unanswered questions together; Enter sends the focused action"},
+			helpItem{keys: "d (PR submit dialog)", desc: "save feedback as a pending GitHub review"},
 			helpItem{keys: "q (submit dialog)", desc: "open the PR exit dialog"},
 			helpItem{keys: "s/d (PR exit dialog)", desc: "save a draft for later or discard this round's changes"},
 		)

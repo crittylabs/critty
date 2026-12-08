@@ -494,6 +494,16 @@ func finishReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode
 		}
 		_, err := fmt.Fprintf(os.Stderr, "%sReview session: %s\nRead the queued messages with `critty comments --session %s --json --all`. Answer each question in its local thread, then resume with `critty sessions resume %s`.\napproved: false\n", batch.String(), sess.Key, sess.Key, sess.Key)
 		return err
+	case tui.DraftSavePending:
+		saved, err := review.OpenSessionAt(sess.Key, sess.Dir)
+		if err == nil {
+			err = submitPRSession(context.Background(), github.NewClient(), saved, mode.patch, prSubmitOptions{Event: "draft"}, os.Stderr)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Review session: %s\napproved: false\n", sess.Key)
+			return fmt.Errorf("local PR draft saved; retry with `critty pr submit %s --event draft`: %w", sess.Key, err)
+		}
+		fallthrough
 	case tui.DraftSaved:
 		_, err := fmt.Fprintf(os.Stderr, "PR draft saved. Resume with `critty sessions resume %s`.\nReview session: %s\napproved: false\n", sess.Key, sess.Key)
 		return err

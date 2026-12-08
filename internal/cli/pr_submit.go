@@ -19,10 +19,11 @@ import (
 )
 
 type prSubmitOptions struct {
-	Event  string
-	Viewed bool
-	DryRun bool
-	ownPR  bool
+	Event   string
+	Viewed  bool
+	DryRun  bool
+	ownPR   bool
+	pending github.PendingReview
 }
 
 type prPost struct {
@@ -34,8 +35,11 @@ type prPost struct {
 }
 
 type prDraft struct {
+	PendingReview    string              `json:"pending_review,omitempty"`
+	SaveDraft        bool                `json:"save_draft,omitempty"`
 	PullRequest      string              `json:"pull_request"`
 	Review           *github.ReviewDraft `json:"review,omitempty"`
+	Edits            []prPendingEdit     `json:"pending_comment_edits,omitempty"`
 	Posts            []prPost            `json:"comments_and_replies,omitempty"`
 	Viewed           map[string]bool     `json:"viewed,omitempty"`
 	Resolved         map[string]bool     `json:"resolved,omitempty"`
@@ -48,7 +52,7 @@ type prDraft struct {
 
 func submitPR(cmd *cobra.Command, client github.Client, key string, opts prSubmitOptions) error {
 	switch opts.Event {
-	case "", "comment", "approve", "request-changes":
+	case "", "comment", "approve", "request-changes", "draft":
 	default:
 		return fmt.Errorf("unknown GitHub review event %q", opts.Event)
 	}
@@ -59,14 +63,38 @@ func submitPR(cmd *cobra.Command, client github.Client, key string, opts prSubmi
 
 func submitPRSession(ctx context.Context, client github.Client, s *review.Session, patch *git.Patch, opts prSubmitOptions, out io.Writer) error {
 	snapshot := *s.CJ.GitHub
-	author, err := client.CheckAuthor(ctx, snapshot)
+	author, pending, err := client.CheckReview(ctx, snapshot)
 	if err != nil {
 		return err
 	}
+	previous := snapshot.PendingReviewID
+	recoverPending := previous != "" && previous != pending.ID && (opts.Event != "" || !opts.Viewed)
+	if recoverPending {
+		if pending.ID != "" || opts.Event == "draft" {
+			return fmt.Errorf("your pending GitHub review changed; resume the session to refresh it")
+		}
+		pending.ID = previous
+	}
+	opts.pending = pending
 	opts.ownPR = author != "" && strings.EqualFold(author, snapshot.Version.Viewer)
 	draft, err := buildPRDraft(s, patch, opts)
 	if err != nil {
 		return err
+	}
+	if recoverPending {
+		reviews, err := client.Reviews(ctx, snapshot.Ref)
+		if err != nil {
+			return err
+		}
+		marker, err := pendingReceipt(s.Key, draft)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(reviews, func(r github.Review) bool {
+			return r.NodeID == previous && r.User.Login == snapshot.Version.Viewer && prBodyMarker(r.Body) == marker
+		}) {
+			return fmt.Errorf("your pending GitHub review changed; resume the session to refresh it")
+		}
 	}
 	if opts.DryRun {
 		enc := json.NewEncoder(out)
@@ -96,7 +124,30 @@ func submitPRSession(ctx context.Context, client github.Client, s *review.Sessio
 			return err
 		}
 	}
-	if err := publishPRDraft(ctx, client, snapshot, s.Key, draft, recordSent, out); err != nil {
+	if (draft.PendingReview != "" || draft.SaveDraft) && (draft.Review != nil || len(draft.Posts) != 0) {
+		if !recoverPending {
+			if err := syncPendingReview(ctx, client, s, draft, pending, out); err != nil {
+				return err
+			}
+		} else if _, err := fmt.Fprintln(out, "Pending GitHub review was already submitted."); err != nil {
+			return err
+		}
+		ids := slices.Clone(draft.reviewCommentIDs)
+		for _, post := range draft.Posts {
+			ids = append(ids, post.commentIDs...)
+		}
+		if err := recordSent(ids); err != nil {
+			return err
+		}
+		if draft.SaveDraft {
+			imported, err := refreshPRComments(ctx, client, s, patch)
+			if err != nil {
+				return fmt.Errorf("draft saved on GitHub; refreshing comments: %w", err)
+			}
+			_, err = fmt.Fprintln(out, imported)
+			return err
+		}
+	} else if err := publishPRDraft(ctx, client, snapshot, s.Key, draft, recordSent, out); err != nil {
 		return err
 	}
 	for _, path := range slices.Sorted(maps.Keys(draft.Viewed)) {
@@ -128,15 +179,22 @@ func submitPRSession(ctx context.Context, client github.Client, s *review.Sessio
 
 func buildPRDraft(s *review.Session, patch *git.Patch, opts prSubmitOptions) (prDraft, error) {
 	snapshot := s.CJ.GitHub
-	draft := prDraft{PullRequest: snapshot.Ref.URL(), Resolved: prResolutionChanges(s)}
+	draft := prDraft{PullRequest: snapshot.Ref.URL(), SaveDraft: opts.Event == "draft", PendingReview: opts.pending.ID}
+	if !draft.SaveDraft {
+		draft.Resolved = prResolutionChanges(s)
+	}
 	if s.CJ.ReviewRound > 1 {
 		draft.reviewReceiptID = strconv.Itoa(s.CJ.ReviewRound)
 	}
-	if opts.Viewed || opts.Event == "" {
+	if !draft.SaveDraft && (opts.Viewed || opts.Event == "") {
 		draft.Viewed = s.CJ.GitHubViewedChanges()
 	}
 	if opts.Viewed && opts.Event == "" {
 		return draft, nil
+	}
+	draft.Edits = pendingEdits(s)
+	if len(draft.Edits) != 0 && draft.PendingReview == "" {
+		return draft, fmt.Errorf("the pending review for your edited comments is no longer available")
 	}
 	verdict := s.CJ.RoundState.Verdict
 	switch opts.Event {
@@ -144,7 +202,7 @@ func buildPRDraft(s *review.Session, patch *git.Patch, opts prSubmitOptions) (pr
 		verdict = review.VerdictApprove
 	case "request-changes":
 		verdict = review.VerdictReject
-	case "comment":
+	case "draft", "comment":
 		verdict = review.VerdictComment
 	}
 	if !verdict.Valid() {
@@ -197,13 +255,16 @@ func buildPRDraft(s *review.Session, patch *git.Patch, opts prSubmitOptions) (pr
 		}
 	}
 	batch.Body = strings.Join(summaries, "\n\n")
-	if event == "REQUEST_CHANGES" && batch.Body == "" {
+	if event == "REQUEST_CHANGES" && batch.Body == "" && strings.TrimSpace(opts.pending.Body) == "" {
 		return draft, fmt.Errorf("add a review summary before requesting changes on GitHub")
 	}
-	if event != "COMMENT" || batch.Body != "" || len(batch.Comments) > 0 {
+	if draft.SaveDraft {
+		batch.Event = ""
+	}
+	if draft.PendingReview != "" || event != "COMMENT" || batch.Body != "" || len(batch.Comments) > 0 {
 		draft.Review = &batch
 	}
-	if opts.Event != "" && draft.Review == nil && len(draft.Posts) == 0 && len(draft.Resolved) == 0 {
+	if opts.Event != "" && !draft.SaveDraft && draft.Review == nil && len(draft.Posts) == 0 && len(draft.Resolved) == 0 {
 		return draft, fmt.Errorf("the review has no GitHub comments or resolution changes to publish")
 	}
 	return draft, nil

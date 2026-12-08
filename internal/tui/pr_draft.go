@@ -12,6 +12,7 @@ const (
 	prSaveDraft    = 0
 	prKeepEditing  = 1 // Existing exit confirmation starts on Back.
 	prDiscardDraft = 2
+	prSavePending  = 3
 )
 
 func (m *AppModel) handlePRDraftExitKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -39,8 +40,8 @@ func (m *AppModel) handlePRDraftExitKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd
 func (m *AppModel) choosePRDraftExit(action int) (tea.Model, tea.Cmd) {
 	var exit DraftExit
 	switch action {
-	case prSaveDraft:
-		m.session.CJ.RoundState.Verdict = m.finishVerdict
+	case prSaveDraft, prSavePending:
+		m.session.CJ.RoundState.Verdict = m.publicVerdict()
 		m.saveFinishDraft()
 		if m.err == nil {
 			m.err = m.session.SavePRDraft()
@@ -49,6 +50,9 @@ func (m *AppModel) choosePRDraftExit(action int) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		exit = DraftSaved
+		if action == prSavePending {
+			exit = DraftSavePending
+		}
 	case prDiscardDraft:
 		exit = DraftDiscarded
 	default:

@@ -58,7 +58,7 @@ func (m *AppModel) formListRows() []formListRow {
 		rows = append(rows, row)
 	}
 	if m.session != nil && !m.readOnly {
-		for _, item := range m.submissionItems(m.session.CJ.RoundState.ReviewCommentDraft) {
+		for _, item := range m.submissionItems(m.session.CJ.RoundState.ReviewCommentDraft, false) {
 			rows = append(rows, formListRow{change: &item})
 		}
 	}

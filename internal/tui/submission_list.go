@@ -14,6 +14,8 @@ import (
 type submissionItem struct {
 	action, location string
 	path, threadID   string
+	pending          bool
+	replyID          string
 }
 
 func (item submissionItem) label() string {
@@ -23,7 +25,7 @@ func (item submissionItem) label() string {
 	return item.action + " · " + item.location
 }
 
-func (m *AppModel) submissionItems(overallDraft string) []submissionItem {
+func (m *AppModel) submissionItems(overallDraft string, pendingOnly bool) []submissionItem {
 	if m.session == nil {
 		return nil
 	}
@@ -48,16 +50,27 @@ func (m *AppModel) submissionItems(overallDraft string) []submissionItem {
 			})
 		}
 		if cj.GitHub != nil {
- if c.AIOnly { continue }
+			if c.AIOnly {
+				continue
+			}
+			appendPending := func(kind string, id int64, replyID string) {
+				items = append(items, submissionItem{action: fmt.Sprintf("Pending %s #%d", kind, id), location: submissionLocation(displayPath, c), path: path, threadID: c.ID, replyID: replyID, pending: true})
+			}
+			if c.GitHubPending {
+				appendPending("comment", c.GitHubID, "")
+			}
 			if c.GitHubID == 0 && c.ID != cj.RoundState.ReviewCommentID && !cj.SentInPriorPRRound(c.ID, c.ReviewRound) {
 				appendItem("Comment")
 			}
 			for _, reply := range c.Replies {
+				if reply.GitHubPending {
+					appendPending("reply", reply.GitHubID, reply.ID)
+				}
 				if c.GitHubID != 0 && !reply.ImportedFromGitHub() && !cj.SentInPriorPRRound(reply.ID, reply.ReviewRound) && strings.TrimSpace(reply.Body) != "" {
 					appendItem("Reply")
 				}
 			}
-			if c.GitHubResolutionChanged() {
+			if !pendingOnly && c.GitHubResolutionChanged() {
 				action := "Unresolve"
 				if c.Resolved {
 					action = "Resolve"
@@ -78,7 +91,7 @@ func (m *AppModel) submissionItems(overallDraft string) []submissionItem {
 	if strings.TrimSpace(overallDraft) != "" {
 		items = append(items, submissionItem{action: "Overall comment"})
 	}
-	if cj.GitHub != nil {
+	if cj.GitHub != nil && !pendingOnly {
 		viewed := cj.GitHubViewedChanges()
 		for _, path := range slices.Sorted(maps.Keys(viewed)) {
 			action := "Mark unviewed"
@@ -128,6 +141,12 @@ func (m *AppModel) jumpToSubmissionItem(item submissionItem) {
 		if tab.path != item.path {
 			continue
 		}
+		if item.pending {
+			m.selectTab(i)
+			m.focusComment(i, item.threadID)
+			m.openPendingMessage(item.threadID, item.replyID)
+			return
+		}
 		for _, target := range m.commentTargets(i) {
 			if target.id == item.threadID {
 				m.tabs[i].selecting = false
@@ -142,9 +161,16 @@ func (m *AppModel) jumpToSubmissionItem(item submissionItem) {
 
 func (m *AppModel) prSubmissionSummary(width int) string {
 	var summary strings.Builder
-	summary.WriteString(helpHeadingStyle.Render("Changes to submit"))
-	items := m.submissionItems(m.modalTextarea.Value())
-	if len(items) == 0 {
+	pendingOnly := m.finishVerdict == pendingVerdict
+	heading := "Changes to submit"
+	if pendingOnly {
+		heading = "Changes to save on GitHub"
+	}
+	summary.WriteString(helpHeadingStyle.Render(heading))
+	items := m.submissionItems(m.modalTextarea.Value(), pendingOnly)
+	if m.session.CJ.GitHub.PendingReviewID != "" {
+		summary.WriteString("\nIncludes your pending GitHub review.")
+	} else if len(items) == 0 {
 		summary.WriteString("\n" + footerStyle.Render("No comments or state changes"))
 	}
 	for _, item := range items {

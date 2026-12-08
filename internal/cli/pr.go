@@ -28,7 +28,7 @@ func newPRCommand(client github.Client) *cobra.Command {
 			"With no argument, use the PR for the current branch. A PR URL works outside a checkout. " +
 			"Critty loads the diff, commits, PR and CI overviews, review comments, replies, and Viewed marks. " +
 			"Choose Exit in the TUI submission dialog to save a draft for later or discard your changes. " +
-			"Submit publishes the review and saved changes to GitHub. Use critty pr submit SESSION to publish a saved draft from the CLI.",
+			"Choose Pending to save a draft on GitHub. A final verdict publishes the review and saved changes to GitHub. Use critty pr submit SESSION to publish a saved draft from the CLI.",
 		PreRunE: validateScopeFlags,
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -59,7 +59,7 @@ func newPRCommand(client github.Client) *cobra.Command {
 			return submitPR(cmd, client, args[0], opts)
 		},
 	}
-	submit.Flags().StringVar(&opts.Event, "event", "", "override the saved review verdict: comment, approve, or request-changes")
+	submit.Flags().StringVar(&opts.Event, "event", "", "override the saved review verdict: comment, approve, request-changes, or draft")
 	submit.Flags().BoolVar(&opts.Viewed, "viewed", false, "sync local changes to GitHub's Viewed marks")
 	submit.Flags().BoolVar(&opts.DryRun, "dry-run", false, "show outgoing changes without publishing")
 	fetch := &cobra.Command{

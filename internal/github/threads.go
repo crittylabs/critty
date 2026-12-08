@@ -8,15 +8,17 @@ import (
 )
 
 type ReviewThread struct {
-	ID         string
-	IsResolved bool
-	Comments   struct{ Nodes []struct{ ID string } }
+	ID          string
+	IsResolved  bool
+	DiffSide    string
+	SubjectType string
+	Comments    struct{ Nodes []struct{ ID string } }
 }
 
 // ReviewThreads maps the first review comment's node ID to its thread.
 func (c Client) ReviewThreads(ctx context.Context, snapshot Snapshot) (map[string]ReviewThread, error) {
 	query := "query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) { viewer { login } repository(owner: $owner, name: $repo) { pullRequest(number: $number) { " +
-		versionFields + " reviewThreads(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved comments(first: 1) { nodes { id } } } } } } }"
+		versionFields + " reviewThreads(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved diffSide subjectType comments(first: 1) { nodes { id } } } } } } }"
 	ref := snapshot.Ref
 	out, err := c.api(ctx, nil, "graphql", "-f", "query="+query, "-f", "owner="+ref.Owner, "-f", "repo="+ref.Repo, "-F", "number="+strconv.Itoa(ref.Number), "--paginate", "--slurp")
 	if err != nil {

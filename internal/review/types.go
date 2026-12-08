@@ -17,13 +17,15 @@ import (
 
 // Reply represents a single reply in a comment thread.
 type Reply struct {
-	AskAI     bool   `json:"ask_ai,omitempty"`
-	GitHubID  int64  `json:"github_id,omitempty"`
-	ID        string `json:"id"`
-	Body      string `json:"body"`
-	Author    string `json:"author,omitempty"`
-	UserID    string `json:"user_id,omitempty"`
-	CreatedAt string `json:"created_at"`
+	PendingEditBase *string `json:"github_pending_edit_base,omitempty"`
+	GitHubPending   bool    `json:"github_pending,omitempty"`
+	AskAI           bool    `json:"ask_ai,omitempty"`
+	GitHubID        int64   `json:"github_id,omitempty"`
+	ID              string  `json:"id"`
+	Body            string  `json:"body"`
+	Author          string  `json:"author,omitempty"`
+	UserID          string  `json:"user_id,omitempty"`
+	CreatedAt       string  `json:"created_at"`
 	// ReviewRound is the review round during which this reply was authored.
 	ReviewRound int `json:"review_round,omitempty"`
 	// ResolvedRound mirrors Comment.ResolvedRound for per-reply resolution.
@@ -37,6 +39,8 @@ func (r Reply) ImportedFromGitHub() bool {
 // Comment represents a single review comment: line-level, file-level, or
 // review-level depending on Scope.
 type Comment struct {
+	PendingEditBase *string `json:"github_pending_edit_base,omitempty"`
+	GitHubPending   bool    `json:"github_pending,omitempty"`
 	// AIOnly keeps the whole discussion, including future replies, local.
 	AskAI          bool   `json:"ask_ai,omitempty"`
 	AIOnly         bool   `json:"ai_only,omitempty"`

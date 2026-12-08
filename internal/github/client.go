@@ -92,11 +92,12 @@ func (v Version) Check(current Version) error {
 }
 
 type Snapshot struct {
-	Ref          Ref             `json:"ref"`
-	Version      Version         `json:"version"`
-	Viewed       map[string]bool `json:"viewed,omitempty"`
-	Commits      []git.Commit    `json:"commits,omitempty"`
-	SentComments map[string]bool `json:"sent_comments,omitempty"`
+	PendingReviewID string          `json:"pending_review_id,omitempty"`
+	Ref             Ref             `json:"ref"`
+	Version         Version         `json:"version"`
+	Viewed          map[string]bool `json:"viewed,omitempty"`
+	Commits         []git.Commit    `json:"commits,omitempty"`
+	SentComments    map[string]bool `json:"sent_comments,omitempty"`
 }
 
 func (s Snapshot) ViewedRevision() string {
@@ -164,8 +165,9 @@ type reviewThreadConnection struct {
 type pullRequestData struct {
 	Version
 	Overview
-	ReviewThreads reviewThreadConnection
-	Files         struct {
+	PendingReviews struct{ Nodes []PendingReview }
+	ReviewThreads  reviewThreadConnection
+	Files          struct {
 		TotalCount int
 		PageInfo   struct{ HasNextPage bool }
 		Nodes      []changedFile
@@ -199,7 +201,7 @@ func (c Client) query(ctx context.Context, ref Ref, paginated bool) ([]byte, err
 		vars = ", $endCursor: String"
 		fields += overviewFields + " files(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor } nodes { path viewerViewedState additions deletions } }"
 	} else {
-		fields += " author { login }"
+		fields += " author { login } pendingReviews: reviews(first: 1, states: [PENDING]) { nodes { id body author { login } } }"
 	}
 	query := "query($owner: String!, $repo: String!, $number: Int!" + vars + ") { viewer { login } repository(owner: $owner, name: $repo) { pullRequest(number: $number) { " + fields + " } } }"
 	args := []string{"graphql", "-f", "query=" + query, "-f", "owner=" + ref.Owner, "-f", "repo=" + ref.Repo, "-F", "number=" + strconv.Itoa(ref.Number)}
@@ -210,28 +212,33 @@ func (c Client) query(ctx context.Context, ref Ref, paginated bool) ([]byte, err
 }
 
 func (c Client) Check(ctx context.Context, snapshot Snapshot) error {
-	_, err := c.CheckAuthor(ctx, snapshot)
+	_, _, err := c.CheckReview(ctx, snapshot)
 	return err
 }
 
-// CheckAuthor checks the saved diff and returns the current PR author.
-func (c Client) CheckAuthor(ctx context.Context, snapshot Snapshot) (string, error) {
+// CheckReview checks the saved diff and identifies the viewer's pending review.
+func (c Client) CheckReview(ctx context.Context, snapshot Snapshot) (string, PendingReview, error) {
 	out, err := c.query(ctx, snapshot.Ref, false)
 	if err != nil {
-		return "", err
+		return "", PendingReview{}, err
 	}
 	var result queryResult
 	if err := json.Unmarshal(out, &result); err != nil {
-		return "", err
+		return "", PendingReview{}, err
 	}
 	pr, err := result.pullRequest()
 	if err != nil {
-		return "", err
+		return "", PendingReview{}, err
 	}
 	if err := snapshot.Version.Check(pr.Version); err != nil {
-		return "", err
+		return "", PendingReview{}, err
 	}
-	return pr.Author.Login, nil
+	for _, pending := range pr.PendingReviews.Nodes {
+		if strings.EqualFold(pending.Author.Login, pr.Viewer) {
+			return pr.Author.Login, pending, nil
+		}
+	}
+	return pr.Author.Login, PendingReview{}, nil
 }
 
 type PullRequest struct {
@@ -268,13 +275,14 @@ func (c Client) Load(ctx context.Context, ref Ref) (PullRequest, error) {
 			return PullRequest{}, fmt.Errorf("GitHub returned an incomplete diff for %q", file.Change.Path)
 		}
 	}
-	comments, err := c.Comments(ctx, ref)
+	_, pending, err := c.CheckReview(ctx, snapshot)
 	if err != nil {
 		return PullRequest{}, err
 	}
-	threads, err := c.ReviewThreads(ctx, snapshot)
+	snapshot.PendingReviewID = pending.ID
+	comments, threads, err := c.Discussion(ctx, snapshot, pending)
 	if err != nil {
-		return PullRequest{}, fmt.Errorf("loading GitHub review threads: %w", err)
+		return PullRequest{}, fmt.Errorf("loading GitHub review comments: %w", err)
 	}
 	pr := PullRequest{Snapshot: snapshot, Overview: overview, Patch: patch, Comments: comments, Threads: threads}
 	if err := c.completeChecks(ctx, pr); err != nil {

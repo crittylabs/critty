@@ -26,12 +26,12 @@ const askAIFocus = -2
 
 // The reviewer owns unpublished PR drafts, including ones written by the agent.
 func (m *AppModel) canEditMessage(c review.Comment, r *review.Reply) bool {
-	id, author, round, imported := c.ID, c.Author, c.ReviewRound, c.GitHubID != 0
+	id, author, round, imported, pending := c.ID, c.Author, c.ReviewRound, c.GitHubID != 0, c.GitHubPending
 	if r != nil {
-		id, author, round, imported = r.ID, r.Author, r.ReviewRound, r.ImportedFromGitHub()
+		id, author, round, imported, pending = r.ID, r.Author, r.ReviewRound, r.ImportedFromGitHub(), r.GitHubPending
 	}
 	if m.isPRReview() && !m.session.CJ.LocalPRThread(m.tab().path, c) {
-		return !imported && !m.session.CJ.GitHub.SentComments[id]
+		return pending || !imported && !m.session.CJ.GitHub.SentComments[id]
 	}
 	return m.authoredThisRound(author, round)
 }
@@ -393,7 +393,7 @@ func (m *AppModel) storeAIQuestion(q *aiQuestion, body string) bool {
 }
 
 func (m *AppModel) sendAIQuestions() (tea.Model, tea.Cmd) {
-	m.session.CJ.RoundState.Verdict = m.finishVerdict
+	m.session.CJ.RoundState.Verdict = m.publicVerdict()
 	m.saveFinishDraft()
 	state := &m.session.CJ.RoundState
 	questions := m.session.CJ.UnansweredAIQuestions()

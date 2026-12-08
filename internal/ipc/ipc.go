@@ -26,7 +26,7 @@ type FinishPayload struct {
 	AIQuestions   []review.AIQuestionRef `json:"ai_questions,omitempty"`
 	Round         int                    `json:"round,omitempty"`
 	Result        *review.FormResult     `json:"result,omitempty"`
-	Type          string                 `json:"type"` // "finish", "draft-saved", "draft-discarded", "ask-ai", or "stopped"
+	Type          string                 `json:"type"` // "finish", "draft-saved", "draft-discarded", "save-pending", "ask-ai", or "stopped"
 	Approved      bool                   `json:"approved"`
 	Verdict       review.Verdict         `json:"verdict,omitempty"`
 	ReviewComment *review.Comment        `json:"review_comment,omitempty"`

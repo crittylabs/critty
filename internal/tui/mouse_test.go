@@ -797,10 +797,10 @@ func TestMouseClickPendingCommentDelete(t *testing.T) {
 				top -= app.commentViewport.YOffset()
 				regions = app.sidebarActions
 			}
-			if len(regions) != 1 || len(regions[0].threadDeletes) != 1 {
+			if len(regions) != 1 || len(regions[0].threadActions) != 1 {
 				t.Fatalf("expected one pending delete button, got %+v", regions)
 			}
-			deleteButton := regions[0].threadDeletes[0]
+			deleteButton := regions[0].threadActions[0]
 			rect := deleteButton.rect
 			rows := strings.Split(ansi.Strip(app.View().Content), "\n")
 			row := rows[top+rect.top]

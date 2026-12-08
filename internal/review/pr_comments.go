@@ -54,6 +54,27 @@ func (c Comment) AtAnchor(body, author string, round int) Comment {
 	}
 }
 
+// SetBody retains the imported pending text until the edit is synchronized.
+func (c *Comment) SetBody(body string) {
+	c.PendingEditBase = pendingEditBase(c.GitHubPending, c.PendingEditBase, c.Body, body)
+	c.Body = body
+}
+
+func (r *Reply) SetBody(body string) {
+	r.PendingEditBase = pendingEditBase(r.GitHubPending, r.PendingEditBase, r.Body, body)
+	r.Body = body
+}
+
+func pendingEditBase(pending bool, base *string, before, after string) *string {
+	if pending && base == nil && before != after {
+		return &before
+	}
+	if base != nil && *base == after {
+		return nil
+	}
+	return base
+}
+
 // WritePRDraft creates a publishable draft from a private question or updates
 // an existing unsent comment or reply in place. Run inside Session.Update.
 func (s *Session) WritePRDraft(id, body, author string, edit bool) (string, error) {
@@ -81,21 +102,21 @@ func (s *Session) WritePRDraft(id, body, author string, edit bool) (string, erro
 			comments = s.FileComments(path)
 		}
 		if edit {
-			if item.AIOnly || s.CJ.GitHub.SentComments[id] {
+			if item.AIOnly {
 				return "", fmt.Errorf("%s is not an unsent PR draft", id)
 			}
 			i := slices.IndexFunc(comments, func(c Comment) bool { return c.ID == item.ID })
 			c := &comments[i]
 			if reply >= 0 {
-				if c.Replies[reply].ImportedFromGitHub() {
+				if !c.Replies[reply].GitHubPending && (c.Replies[reply].ImportedFromGitHub() || s.CJ.GitHub.SentComments[id]) {
 					return "", fmt.Errorf("%s is already published", id)
 				}
-				c.Replies[reply].Body = body
+				c.Replies[reply].SetBody(body)
 			} else {
-				if c.GitHubID != 0 {
+				if !c.GitHubPending && (c.GitHubID != 0 || s.CJ.GitHub.SentComments[id]) {
 					return "", fmt.Errorf("%s is already published", id)
 				}
-				c.Body = body
+				c.SetBody(body)
 			}
 			c.UpdatedAt = Now()
 			return id, nil

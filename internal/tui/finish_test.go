@@ -982,3 +982,29 @@ func TestPRSubmissionPreviewListsChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestEditImportedPendingMessage(t *testing.T) {
+	c := testComment()
+	c.Author, c.GitHubID, c.GitHubPending = "viewer", 12, true
+	c.Replies = []review.Reply{{ID: "earlier", GitHubID: 13, GitHubPending: true, Author: "viewer", Body: "Earlier"}, {ID: "last", GitHubID: 14, Body: "Published"}}
+	app, _ := newFinishTestApp(t, []review.Comment{c})
+	app.session.CJ.GitHub = &github.Snapshot{Viewed: map[string]bool{"test.go": false}, SentComments: map[string]bool{c.ID: true, "earlier": true}}
+	app.session.SetFileComments("test.go", "", []review.Comment{c})
+	app.openCommentThread(c.ID)
+	if app.modal != editModal || app.editingReplyID != "" || app.modalInitial != c.Body {
+		t.Fatal("could not edit pending root")
+	}
+	items := app.submissionItems("", false)
+	if len(items) != 2 || items[1].replyID != "earlier" {
+		t.Fatalf("pending messages: %+v", items)
+	}
+	app.jumpToSubmissionItem(items[1])
+	if app.modal != editModal || app.modalInitial != "Earlier" || app.editingReplyID != "earlier" {
+		t.Fatal("could not select pending reply")
+	}
+	app.applyTextComment("Updated")
+	r := app.tab().state.Comments[0].Replies[0]
+	if r.GitHubID != 13 || r.PendingEditBase == nil || *r.PendingEditBase != "Earlier" || r.Body != "Updated" {
+		t.Fatalf("edited reply: %+v", r)
+	}
+}
