@@ -302,6 +302,13 @@ func (r mouseRect) contains(mouse tea.Mouse) bool {
 	return mouse.X >= r.left && mouse.X < r.right && mouse.Y >= r.top && mouse.Y < r.bottom
 }
 
+func (r *mouseRect) translate(x, y int) {
+	r.left += x
+	r.right += x
+	r.top += y
+	r.bottom += y
+}
+
 type renderedContentLayout struct {
 	gutter           int
 	horizontalBlocks []horizontalBlockViewport
@@ -318,19 +325,20 @@ type renderedContentLayout struct {
 }
 
 type commentHeaderRegion struct {
-	resolve mouseRect
-	up      mouseRect
-	down    mouseRect
-	delete  mouseRect
-	id      string
+	threadDeletes []threadDeleteRegion
+	resolve       mouseRect
+	up            mouseRect
+	down          mouseRect
+	delete        mouseRect
+	id            string
 }
 
 func (r *commentHeaderRegion) translate(x, y int) {
 	for _, rect := range []*mouseRect{&r.resolve, &r.up, &r.down, &r.delete} {
-		rect.left += x
-		rect.right += x
-		rect.top += y
-		rect.bottom += y
+		rect.translate(x, y)
+	}
+	for i := range r.threadDeletes {
+		r.threadDeletes[i].rect.translate(x, y)
 	}
 }
 
@@ -1953,13 +1961,17 @@ func (m *AppModel) canDeleteComment(id string) bool {
 }
 
 func (m *AppModel) openCommentDelete(id string) {
-	if id == "" {
+	m.openThreadDelete(id, "")
+}
+
+func (m *AppModel) openThreadDelete(id, replyID string) {
+	if id == "" || m.readOnly {
 		return
 	}
 	m.editingID = id
-	m.editingReplyID = ""
+	m.editingReplyID = replyID
 	if len(m.modalDeleteTargets()) == 0 {
-		m.editingID = ""
+		m.editingID, m.editingReplyID = "", ""
 		return
 	}
 	m.openDeleteConfirmation(0)
@@ -3139,11 +3151,12 @@ func (m *AppModel) updateCommentSidebar() {
 		}
 		prefix := cursor + status + " "
 		header, button := renderCommentHeader(prefix+lineInfo, it.resolved, m.canDeleteComment(it.id), isSelected && !m.readOnly, max(1, m.commentViewport.Width()), m.icons)
-		button.translate(0, len(m.sidebarTargets))
+		row := len(m.sidebarTargets)
+		button.translate(0, row)
 		button.id = it.id
-		m.sidebarActions = append(m.sidebarActions, button)
 
 		if collapsed {
+			m.sidebarActions = append(m.sidebarActions, button)
 			item.WriteString(header)
 			wrapped := lipgloss.Wrap(expandDisplayTabs(item.String()), max(m.commentViewport.Width(), 1), "")
 			for _, row := range strings.Split(wrapped, "\n") {
@@ -3160,7 +3173,12 @@ func (m *AppModel) updateCommentSidebar() {
 
 		thread := m.renderThread(threadViewKey{id: it.id, sidebar: true}, it.author, it.body, it.replies,
 			max(1, m.commentViewport.Width()-1), isSelected)
-		item.WriteString(" " + strings.ReplaceAll(thread, "\n", "\n "))
+		for i := range thread.deletes {
+			thread.deletes[i].rect.translate(1, row+lipgloss.Height(header))
+		}
+		button.threadDeletes = thread.deletes
+		m.sidebarActions = append(m.sidebarActions, button)
+		item.WriteString(" " + strings.ReplaceAll(thread.text, "\n", "\n "))
 
 		wrapped := lipgloss.Wrap(expandDisplayTabs(item.String()), max(m.commentViewport.Width(), 1), "")
 		for _, row := range strings.Split(wrapped, "\n") {
@@ -4319,6 +4337,12 @@ func (m *AppModel) handleCommentHeaderClick(region commentHeaderRegion, point te
 	case region.delete.contains(point):
 		m.openCommentDelete(region.id)
 	default:
+		for _, button := range region.threadDeletes {
+			if button.rect.contains(point) {
+				m.openThreadDelete(region.id, button.replyID)
+				return true
+			}
+		}
 		return false
 	}
 	return true
@@ -5971,7 +5995,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 					referenceContent = m.renderContextPreview(c.Side, start, end, innerWidth-4, 0)
 				}
 				if m.hasModalResolution() {
-					thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, original)
+					thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, false, original)
 					if referenceContent != "" {
 						referenceContent = lipgloss.Wrap(referenceContent, max(1, innerWidth-4), "")
 						threadStart = strings.Count(referenceContent, "\n") + 2

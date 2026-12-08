@@ -186,10 +186,10 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 	replies := []review.Reply{{ID: "r1", Author: "Codex", Body: "latest first\n" + strings.Repeat("new\n", 20) + "latest last"}}
 	app.session.CJ.ReviewRound = 2
 	app.tab().state.Comments = []review.Comment{{ID: key.id, StartLine: 1, ReviewRound: 1, Anchor: "original source"}}
-	if preview := app.renderThread(key, "Reviewer", body, replies, 40, false); !strings.Contains(preview, "latest first") {
+	if preview := app.renderThread(key, "Reviewer", body, replies, 40, false).text; !strings.Contains(preview, "latest first") {
 		t.Fatalf("unfocused thread did not show the latest reply: %q", preview)
 	}
-	render := func() string { return ansi.Strip(app.renderThread(key, "Reviewer", body, replies, 40, true)) }
+	render := func() string { return ansi.Strip(app.renderThread(key, "Reviewer", body, replies, 40, true).text) }
 	first := render()
 	if !strings.Contains(first, "latest first") || strings.Contains(first, "latest last") || strings.Contains(first, "old first") {
 		t.Fatalf("initial viewport = %q", first)
@@ -224,7 +224,7 @@ func TestUnfocusedSidebarThreadShrinksToLatestComment(t *testing.T) {
 	body := strings.Repeat("history\n", 30)
 	replies := []review.Reply{{Author: "Bob", Body: "short reply"}}
 	for _, focused := range []bool{false, true, false} {
-		view := app.renderThread(key, "Reviewer", body, replies, 40, focused)
+		view := app.renderThread(key, "Reviewer", body, replies, 40, focused).text
 		if focused {
 			if lipgloss.Height(view) != maxThreadLines+1 {
 				t.Fatalf("focused thread did not expand: %q", view)
@@ -234,7 +234,7 @@ func TestUnfocusedSidebarThreadShrinksToLatestComment(t *testing.T) {
 		}
 	}
 	replies[0].Body = strings.Repeat("long reply\n", 30)
-	if got := app.renderThread(key, "Reviewer", body, replies, 40, false); lipgloss.Height(got) > maxThreadLines+1 || !strings.Contains(got, "↓") {
+	if got := app.renderThread(key, "Reviewer", body, replies, 40, false).text; lipgloss.Height(got) > maxThreadLines+1 || !strings.Contains(got, "↓") {
 		t.Fatalf("long unfocused reply = %q", got)
 	}
 }
@@ -283,7 +283,7 @@ func TestDriftedThreadFocusStartsAtLatestReply(t *testing.T) {
 		app.tab().state.Comments = []review.Comment{c}
 		key := threadViewKey{path: app.tab().path, id: c.ID, sidebar: sidebar}
 		for _, focused := range []bool{false, true, false, true} {
-			view := ansi.Strip(app.renderThread(key, c.Author, c.Body, c.Replies, 40, focused))
+			view := ansi.Strip(app.renderThread(key, c.Author, c.Body, c.Replies, 40, focused).text)
 			if !strings.Contains(view, "latest reply") {
 				t.Fatalf("sidebar=%v focused=%v: latest reply missing: %q", sidebar, focused, view)
 			}
@@ -291,7 +291,7 @@ func TestDriftedThreadFocusStartsAtLatestReply(t *testing.T) {
 		scroll := app.threadScrolls[key]
 		scroll.manual, scroll.offset = true, 0
 		app.threadScrolls[key] = scroll
-		view := ansi.Strip(app.renderThread(key, c.Author, c.Body, c.Replies, 40, true))
+		view := ansi.Strip(app.renderThread(key, c.Author, c.Body, c.Replies, 40, true).text)
 		if !strings.Contains(view, "original source") {
 			t.Fatalf("original quote is not accessible: %q", view)
 		}
@@ -637,4 +637,27 @@ func TestResolvedThreadsOpenWithEnter(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLocalReviewPendingThreads(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "Text")
+	app.session = &review.Session{CJ: review.NewCritJSON()}
+	app.session.CJ.ReviewRound = 2
+	thread := review.Comment{ID: "root", Author: "Sam", ReviewRound: 1, Body: "Comment",
+		Replies: []review.Reply{{ID: "reply", Author: "Sam", ReviewRound: 2, Body: "Reply"}}}
+	check := func(wantRoot, wantReply bool) {
+		t.Helper()
+		layout := app.layoutThread(thread, 60, nil)
+		for i, want := range []bool{wantRoot, wantReply} {
+			row := ansi.Strip(layout.lines[layout.starts[i]])
+			if strings.Contains(row, "● Pending") != want || strings.Contains(row, "╌") != want {
+				t.Errorf("comment %d pending = %v, got %q", i, want, row)
+			}
+		}
+	}
+	check(false, true)
+	thread.ReviewRound = 2
+	check(true, true)
+	app.session.CJ.RoundState.Finished = true
+	check(false, false)
 }

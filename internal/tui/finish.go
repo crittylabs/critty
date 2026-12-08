@@ -412,7 +412,7 @@ func (m AppModel) finishModalContent(width int) (string, []modalMouseRegion) {
 				reference.WriteString("\n\n")
 			}
 			reference.WriteString(lipgloss.Wrap("Overall comment · Round "+strconv.Itoa(c.ReviewRound), max(1, width-4), "") + "\n")
-			thread := m.layoutThreadWithImages(c, "", max(1, width-4), false, nil, nil)
+			thread := m.layoutThreadWithImages(c, "", max(1, width-4), false, false, nil, nil)
 			latestThreadStart = strings.Count(reference.String(), "\n")
 			latestThread = thread
 			reference.WriteString(strings.Join(thread.lines, "\n"))

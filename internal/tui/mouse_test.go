@@ -626,7 +626,7 @@ func TestCommentHeaderActionsAlignRight(t *testing.T) {
 						open = region
 					}
 				}
-				if open != resolved {
+				if open.resolve != resolved.resolve || open.up != resolved.up || open.down != resolved.down || open.delete != resolved.delete {
 					t.Fatalf("regions differ by resolution:\nopen     = %+v\nresolved = %+v", open, resolved)
 				}
 			})
@@ -758,6 +758,66 @@ func TestMouseClickHeaderDelete(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestMouseClickPendingCommentDelete(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		sidebar bool
+		replyID string
+	}{
+		{name: "opening comment"},
+		{name: "inline reply", replyID: "draft"},
+		{name: "sidebar reply", sidebar: true, replyID: "draft"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, "source\n")
+			app.width, app.height = 160, 35
+			comment := review.Comment{ID: "thread", StartLine: 1, EndLine: 1, Body: "Comment",
+				Author: app.author, ReviewRound: app.reviewRound()}
+			if tc.replyID != "" {
+				comment.ReviewRound--
+				comment.Replies = []review.Reply{{ID: tc.replyID, Body: "Draft reply", Author: app.author, ReviewRound: app.reviewRound()}}
+			}
+			app.tab().state.Comments = []review.Comment{comment}
+			if tc.sidebar {
+				app.focused, app.sidebarView = commentPane, commentsView
+			}
+			app.recalculateLayout()
+			app.rebuildContent()
+			app.updateCommentSidebar()
+
+			left, top, _, _ := app.contentBounds()
+			top -= app.contentViewport.YOffset()
+			regions := app.contentLayout.actions
+			if tc.sidebar {
+				left, top, _, _ = app.commentBounds()
+				left += paneHorizontalPadding
+				top -= app.commentViewport.YOffset()
+				regions = app.sidebarActions
+			}
+			if len(regions) != 1 || len(regions[0].threadDeletes) != 1 {
+				t.Fatalf("expected one pending delete button, got %+v", regions)
+			}
+			deleteButton := regions[0].threadDeletes[0]
+			rect := deleteButton.rect
+			rows := strings.Split(ansi.Strip(app.View().Content), "\n")
+			row := rows[top+rect.top]
+			if got := ansi.Cut(row, left+rect.left, left+rect.right); !strings.Contains(got, app.icons.Trash()) || !strings.Contains(row, "● Pending") ||
+				!strings.HasPrefix(ansi.Cut(row, left+rect.right, lipgloss.Width(row)), "╌╮") {
+				t.Fatalf("delete button does not follow the pending badge: %q", row)
+			}
+			app = clickMouse(app, left+rect.left, top+rect.top)
+			if app.modal != deleteConfirmModal || app.editingID != comment.ID || app.editingReplyID != tc.replyID {
+				t.Fatalf("clicked wrong target: modal=%v comment=%q reply=%q", app.modal, app.editingID, app.editingReplyID)
+			}
+			app = pressKey(app, 'y')
+			saved := app.session.FileComments(app.tab().path)
+			if tc.replyID == "" && len(saved) != 0 || tc.replyID != "" && (len(saved) != 1 || len(saved[0].Replies) != 0) {
+				t.Fatalf("wrong comment deleted: %+v", saved)
+			}
+		})
 	}
 }
 

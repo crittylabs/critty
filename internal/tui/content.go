@@ -601,10 +601,14 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		scroll := m.threadScrolls[key]
 		var thumb scrollThumb
 		if scroll.maxOffset > 0 {
-			page := min(scroll.height, lipgloss.Height(thread))
+			page := min(scroll.height, lipgloss.Height(thread.text))
 			thumb = newScrollThumb(0, scroll.maxOffset+scroll.height, page, scroll.offset)
 		}
-		rows := strings.Split(thread, "\n")
+		for i := range thread.deletes {
+			thread.deletes[i].rect.translate(1, 1)
+		}
+		button.threadDeletes = thread.deletes
+		rows := strings.Split(thread.text, "\n")
 		for i, row := range rows {
 			row = ansi.Truncate(row, width, "")
 			rows[i] = row + strings.Repeat(" ", width-lipgloss.Width(row))

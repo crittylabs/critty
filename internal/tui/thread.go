@@ -22,13 +22,44 @@ func threadBodyWidth(width int) int {
 	return max(1, width-2*(1+threadPadding))
 }
 
+func (m *AppModel) isCommentPending(id string, round int, imported bool) bool {
+	if id == "" || imported || m.session == nil {
+		return false
+	}
+	return round > 0 && round == m.reviewRound() && !m.session.CJ.RoundState.Finished
+}
+
+func pendingCommentBadgeStyle() lipgloss.Style {
+	pick := lipgloss.LightDark(terminalIsDark)
+	return lipgloss.NewStyle().
+		Foreground(pick(lipgloss.Color("#795500"), lipgloss.Color("#E4B543"))).
+		Background(pick(lipgloss.Color("#FFF0C7"), lipgloss.Color("#403218")))
+}
+
+func (m AppModel) pendingCommentBadge() string {
+	style := pendingCommentBadgeStyle()
+	return m.headerRightDivider(threadHeaderStyle, style) + style.Render(" ● Pending ") +
+		m.headerRightDivider(style, lipgloss.NewStyle())
+}
+
+type threadDeleteRegion struct {
+	rect    mouseRect
+	replyID string
+}
+
 type threadLayout struct {
-	lines  []string
-	starts []int
+	lines   []string
+	starts  []int
+	deletes []threadDeleteRegion
+}
+
+type renderedThread struct {
+	text    string
+	deletes []threadDeleteRegion
 }
 
 func (m *AppModel) layoutThread(comment review.Comment, width int, original []string) threadLayout {
-	return m.layoutThreadWithImages(comment, "", width, !m.images.hidden && m.modal == noModal, original)
+	return m.layoutThreadWithImages(comment, "", width, !m.images.hidden && m.modal == noModal, !m.readOnly, original)
 }
 
 func commentRoundLabel(round int) string {
@@ -52,7 +83,7 @@ func commentHeading(author, createdAt string, round int) string {
 	return author + commentLineStyle.Bold(false).Render(meta)
 }
 
-func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID string, width int, showImages bool, original []string, suggestion ...chroma.Lexer) threadLayout {
+func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID string, width int, showImages, showDelete bool, original []string, suggestion ...chroma.Lexer) threadLayout {
 	var layout threadLayout
 	bodyWidth := threadBodyWidth(width)
 	border := lipgloss.RoundedBorder()
@@ -65,7 +96,12 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 	if m.icons == icons.Nerd {
 		headerGap = ""
 	}
-	appendComment := func(author, createdAt string, round int, body string, original []string) {
+	appendComment := func(author, createdAt string, round int, body string, original []string, pending, deletable bool, replyID string) {
+		border, rail := border, rail
+		if pending {
+			border.Top, border.Bottom, border.Left, border.Right = "╌", "╌", "┆", "┆"
+			rail = lipgloss.NewStyle().Foreground(pendingCommentBadgeStyle().GetBackground())
+		}
 		layout.starts = append(layout.starts, len(layout.lines))
 		mark := m.icons.Glyph(icons.Comment, "💬")
 		if author != "" && author == m.author {
@@ -85,9 +121,40 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			layout.lines = append(layout.lines, rows...)
 			return
 		}
-		title := left + paintInlineColors(threadHeaderStyle, ansi.Truncate(header, width-5, "…"), inlineColorOptions{adjustContrast: true}) + right
-		ruleWidth := width - 1 - lipgloss.Width(title) - len(headerGap)
-		top := title + headerGap + rail.Render(strings.Repeat(border.Top, ruleWidth)+border.TopRight)
+		trailing, headerWidth := right, width-5
+		var deleteButton string
+		if pending {
+			badge := m.pendingCommentBadge()
+			extra := lipgloss.Width(badge) - lipgloss.Width(right)
+			if headerWidth > extra {
+				trailing, headerWidth = badge, headerWidth-extra
+				if showDelete && deletable {
+					style := pendingCommentBadgeStyle()
+					fill := style.GetBackground()
+					button := m.headerEdge(icons.PillLeft, fill, lipgloss.NewStyle()) +
+						style.Render(" "+m.icons.Trash()+" ") +
+						m.headerEdge(icons.PillRight, fill, lipgloss.NewStyle())
+					if buttonWidth := lipgloss.Width(button); headerWidth > buttonWidth {
+						deleteButton = button
+						headerWidth -= buttonWidth
+					}
+				}
+			}
+		}
+		title := left + paintInlineColors(threadHeaderStyle, ansi.Truncate(header, headerWidth, "…"), inlineColorOptions{adjustContrast: true}) + trailing
+		ruleWidth := width - 1 - lipgloss.Width(title) - len(headerGap) - lipgloss.Width(deleteButton)
+		top := title + headerGap
+		if deleteButton != "" {
+			top += rail.Render(strings.Repeat(border.Top, ruleWidth-1))
+			x, y := lipgloss.Width(top), len(layout.lines)
+			layout.deletes = append(layout.deletes, threadDeleteRegion{
+				rect:    mouseRect{left: x, right: x + lipgloss.Width(deleteButton), top: y, bottom: y + 1},
+				replyID: replyID,
+			})
+			top += deleteButton
+			ruleWidth = 1
+		}
+		top += rail.Render(strings.Repeat(border.Top, ruleWidth) + border.TopRight)
 		padding := strings.Repeat(" ", threadPadding)
 		for i, row := range rows {
 			row = ansi.Truncate(row, bodyWidth, "")
@@ -97,12 +164,16 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			layout.lines = append(layout.lines, line)
 		}
 	}
-	appendComment(comment.Author, comment.CreatedAt, comment.ReviewRound, comment.Body, original)
+	appendComment(comment.Author, comment.CreatedAt, comment.ReviewRound, comment.Body, original,
+		m.isCommentPending(comment.ID, comment.ReviewRound, comment.GitHubID != 0),
+		len(comment.Replies) == 0 && m.authoredThisRound(comment.Author, comment.ReviewRound), "")
 	for _, reply := range comment.Replies {
 		if editingID != "" && reply.ID == editingID {
 			continue
 		}
-		appendComment(reply.Author, reply.CreatedAt, reply.ReviewRound, reply.Body, nil)
+		appendComment(reply.Author, reply.CreatedAt, reply.ReviewRound, reply.Body, nil,
+			m.isCommentPending(reply.ID, reply.ReviewRound, false),
+			m.authoredThisRound(reply.Author, reply.ReviewRound), reply.ID)
 	}
 	return layout
 }
@@ -139,7 +210,7 @@ func (m *AppModel) threadHeight(sidebar bool) int {
 	return max(1, min(maxThreadLines, height-4))
 }
 
-func (m *AppModel) renderThread(key threadViewKey, author, body string, replies []review.Reply, width int, focused bool) string {
+func (m *AppModel) renderThread(key threadViewKey, author, body string, replies []review.Reply, width int, focused bool) renderedThread {
 	key.path = m.tab().path
 	c, drifted := m.driftedComment(key.id)
 	original := m.originalSourceQuote(c, threadBodyWidth(width))
@@ -151,7 +222,7 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 	} else if c.CommitSHA != "" && !m.tab().matchesCommit(c) {
 		body = "Comment on commit " + headerLabel(c.CommitRef()) + ".\n\n" + body
 	}
-	c.Author, c.Body, c.Replies = author, body, replies
+	c.ID, c.Author, c.Body, c.Replies = key.id, author, body, replies
 	layout := m.layoutThread(c, width, original)
 	height := min(m.threadHeight(key.sidebar), len(layout.lines))
 	initial := layout.initialOffset(height)
@@ -186,9 +257,18 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 	}
 	m.threadScrolls[key] = scroll
 	if !focused && len(original) == 0 && (key.sidebar || height < 3) {
-		return m.renderLatestComment(c, width, height)
+		return renderedThread{text: m.renderLatestComment(c, width, height)}
 	}
-	rows := append([]string(nil), layout.lines[scroll.offset:min(len(layout.lines), scroll.offset+height)]...)
+	end := min(len(layout.lines), scroll.offset+height)
+	rows := append([]string(nil), layout.lines[scroll.offset:end]...)
+	var deletes []threadDeleteRegion
+	for _, button := range layout.deletes {
+		if button.rect.top >= scroll.offset && button.rect.top < end {
+			button.rect.top -= scroll.offset
+			button.rect.bottom -= scroll.offset
+			deletes = append(deletes, button)
+		}
+	}
 	if scroll.maxOffset > 0 {
 		up, down := " ", " "
 		if scroll.offset > 0 {
@@ -201,7 +281,7 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 			min(len(layout.lines), scroll.offset+height), len(layout.lines), down)
 		rows = append(rows, footerStyle.Render(ansi.Truncate(status, max(1, width), "")))
 	}
-	return strings.Join(rows, "\n")
+	return renderedThread{text: strings.Join(rows, "\n"), deletes: deletes}
 }
 
 func (m *AppModel) renderLatestComment(comment review.Comment, width, height int) string {
