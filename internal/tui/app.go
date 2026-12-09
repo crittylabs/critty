@@ -4020,10 +4020,9 @@ type tabLabel struct {
 	text       string
 	rendered   string
 	width      int
-	indicators string
+	indicators fileIndicators
 	path       string
 	roots      []string
-	suffix     string
 }
 
 func (m *AppModel) tabLabels() []tabLabel {
@@ -4049,11 +4048,7 @@ func (m *AppModel) tabLabels() []tabLabel {
 		if i == m.activeTab && (t.attachment != nil || t.path == overallCommentsPath) {
 			label = ansi.NewStyle().Bold().String() + label + ansi.NewStyle().Normal().Underline(false).String()
 		}
-		suffix := ""
-		if indicators[i] != "" {
-			suffix += " " + indicators[i]
-		}
-		labels[i] = tabLabel{text: label + suffix, indicators: indicators[i], path: path, roots: roots, suffix: suffix}
+		labels[i] = tabLabel{text: label, indicators: indicators[i], path: path, roots: roots}
 	}
 	return labels
 }
@@ -4078,21 +4073,30 @@ func (m *AppModel) renderTabWidth(labels []tabLabel, i, width int) string {
 
 func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) string {
 	style := m.tabStyle(i)
-	label := labels[i].text
-	if labels[i].path != "" {
+	available := -1
+	if width > 0 {
+		if width < 3 {
+			style = style.Padding(0)
+		}
+		available = width - style.GetHorizontalFrameSize()
+	}
+	tab := labels[i]
+	marks := tab.indicators.fit(available)
+	nameWidth := available
+	if available >= 0 && marks != "" {
+		nameWidth = max(0, available-lipgloss.Width(marks)-1)
+	}
+	label := tab.text
+	if tab.path != "" {
 		budget := 0
 		if width > 0 {
-			padding := style.GetHorizontalFrameSize()
-			if width < 3 {
-				padding = 0
-			}
-			budget = width - padding - ansi.StringWidth(labels[i].suffix)
+			budget = nameWidth
 			if m.tabs[i].unread {
-				budget -= ansi.StringWidth(m.tabs[i].unreadMarker())
+				budget -= lipgloss.Width(m.tabs[i].unreadMarker())
 			}
 			budget = max(1, budget)
 		}
-		label = m.paths.renderTab(labels[i].path, style, i == m.activeTab, labels[i].roots, budget) + labels[i].suffix
+		label = m.paths.renderTab(tab.path, style, i == m.activeTab, tab.roots, budget)
 	}
 	if m.isViewed(m.tabs[i].path) {
 		style = style.Foreground(viewedForeground()).Background(viewedBackground(i == m.activeTab)).Bold(false)
@@ -4101,30 +4105,23 @@ func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) s
 	if m.tabs[i].unread {
 		label = m.tabs[i].unreadMarker() + lipgloss.NewStyle().Foreground(style.GetForeground()).Render(label)
 	}
+	if width > 0 && lipgloss.Width(label) > nameWidth {
+		label = ansi.Truncate(label, nameWidth, "…")
+		if nameWidth == 0 {
+			label = ""
+		}
+	}
+	if marks != "" {
+		if label != "" {
+			label += " "
+		}
+		label += marks
+	}
 	if width > 0 {
-		if width < 3 {
-			style = style.Padding(0)
-		}
-		allocated := width
 		if !fill {
-			allocated = min(width, ansi.StringWidth(label)+style.GetHorizontalFrameSize())
+			width = min(width, lipgloss.Width(label)+style.GetHorizontalFrameSize())
 		}
-		style = style.Width(allocated)
-		available := max(1, width-style.GetHorizontalFrameSize())
-		if ansi.StringWidth(label) > available {
-			indicators := labels[i].indicators
-			if i == m.activeTab && indicators != "" && lipgloss.Width(indicators) <= available {
-				suffix := " " + indicators
-				if lipgloss.Width(suffix) < available {
-					label = ansi.Truncate(strings.TrimSuffix(label, suffix), available-lipgloss.Width(suffix), "…") + suffix
-				} else {
-					label = indicators
-				}
-			} else {
-				prefix := ansi.Truncate(label, available-1, "")
-				label = prefix + strings.Repeat(" ", max(0, available-1-lipgloss.Width(prefix))) + "…"
-			}
-		}
+		style = style.Width(width)
 	}
 	return m.renderTabLabel(style, label)
 }

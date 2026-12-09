@@ -184,11 +184,14 @@ func (m *AppModel) tabBarItems() []tabBarItem {
 
 // The current filename takes priority over neighboring tabs and overflow labels.
 func (m *AppModel) minimumTabWidth(labels []tabLabel, i int) int {
-	name := strings.TrimSuffix(labels[i].text, labels[i].suffix)
+	name := labels[i].text
 	if labels[i].path != "" {
 		name = filepath.Base(labels[i].path)
 	}
-	width := lipgloss.Width(name+labels[i].suffix) + m.tabStyle(i).GetHorizontalFrameSize()
+	width := lipgloss.Width(name) + m.tabStyle(i).GetHorizontalFrameSize()
+	if marks := labels[i].indicators.fit(-1); marks != "" {
+		width += 1 + lipgloss.Width(marks)
+	}
 	if m.tabs[i].unread {
 		width += lipgloss.Width(m.tabs[i].unreadMarker())
 	}

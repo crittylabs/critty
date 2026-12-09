@@ -18,7 +18,7 @@ Select the line and choose **Ask AI**.  You can also ask from a focused thread o
 
 > Will my question or your reply appear on GitHub?  Draft a short PR comment explaining what stays local.
 
-**Save** queues the question.  Asking for a draft explicitly gives the agent something to prepare for the PR author.  You can also ask a question just to understand the code.  Comments on attachments, including the Story, go to the agent by default.
+**Save** queues the question.  Files and file tabs show a purple bubble for the discussion.  Resolving a private Ask AI thread replaces the bubble with a purple check.  A thread containing a GitHub comment or a PR draft keeps its bubble even after you resolve it.  Asking for a draft explicitly gives the agent something to prepare for the PR author.  You can also ask a question just to understand the code.  Comments on attachments, including the Story, go to the agent by default.  See the [file indicator reference](nerd-font-symbols.md#thread-marks-in-the-files-gutter-and-file-tabs) for both font modes.
 
 ![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/50bd25bb-9d1a-46fd-8584-5e5dbe4b2d9b)
 

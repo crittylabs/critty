@@ -30,6 +30,9 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
 | Comment count or indicator | `` | `💬` | `U+EA6B` |
+| Resolved ordinary comment thread in Files or file tabs | `󰆀` | `💬✓` | `U+F0180` |
+| PR thread or open Ask AI discussion in Files or file tabs (purple) | `󰟷` | `🗨︎` | `U+F07F7` |
+| Resolved Ask AI-only discussion in Files or file tabs (purple) | `` | `✓` | `U+EAB2` |
 | Inline comment thread | `` | `💬` | `U+EAC7` |
 | Another author's comment or reply | ` Sam` | `💬 Sam` | `U+EA6B` |
 | Your own comment or reply | ` Sam` | `✏️ Sam` | `U+EA73` |
@@ -41,6 +44,22 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 | Comments tab | ` Comments (2)` | `Comments (2)` | `U+EA6B` |
 | Outline tab or pane | ` Outline` | `Outline` | `U+EB86` |
 | Story tab | ` Story` | `📖 Story` | `U+F405` |
+
+### Thread marks in the Files gutter and file tabs
+
+| Contents of one displayed thread | Open | Resolved |
+| --- | --- | --- |
+| Ask AI only, with or without an agent reply | Purple bubble | Purple check |
+| Comment imported from GitHub, including pending comments | Purple bubble | Purple bubble |
+| PR draft comment | Purple bubble | Purple bubble |
+| Ask AI linked to a GitHub comment or PR draft | Purple bubble | Purple bubble |
+| Ordinary review comment | Comment bubble | Green resolved comment bubble |
+
+In an Ask AI-only thread, Resolved means the reviewer considers the AI discussion settled.  Receiving a reply leaves the bubble in place.  Resolve changes it to a check, and Reopen restores the bubble.
+
+Once the thread includes a GitHub comment or PR draft, Resolve tracks the PR review comment.  The thread keeps the purple bubble in either state.  The Ask AI counter in Submit separately tracks questions awaiting a reply.
+
+Each file shows one mark of each applicable kind.  A file with an open PR thread and a separate resolved Ask AI-only thread can show both a purple bubble and a purple check.  In a narrow gutter or tab, resolved marks disappear before open ones.  A bubble shared by open and resolved threads keeps its open priority.  Marks are always shown whole in both font modes.
 
 ## Headers, tabs and buttons
 

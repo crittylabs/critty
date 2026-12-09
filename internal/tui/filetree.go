@@ -342,17 +342,14 @@ func (m *AppModel) setFileTreeHover(path string) {
 }
 
 // treeRowLayout gives the fixed edges priority over the scrollable filename.
-func (m *AppModel) treeRowLayout(i int, indicators []string) (prefix string, textWidth int, gutter string) {
+func (m *AppModel) treeRowLayout(i int, indicators []fileIndicators) (prefix string, textWidth int, gutter string) {
 	row := m.fileTree.rows[i]
 	width := m.fileTree.viewport.Width()
 	// Keep the last cell empty on rows without a marker.
 	room := max(0, width-1)
-	if !row.isDir && indicators[row.tabIndex] != "" {
-		gutter = ansi.Truncate(indicators[row.tabIndex], width, "")
+	if !row.isDir {
+		gutter = indicators[row.tabIndex].fit(width)
 		room = max(0, room-ansi.StringWidth(gutter))
-		if m.isViewed(row.path) {
-			gutter = lipgloss.NewStyle().Foreground(viewedForeground()).Render(ansi.Strip(gutter))
-		}
 	}
 	prefix = ansi.Truncate(m.treeRowPrefix(i), room, "")
 	return prefix, room - ansi.StringWidth(prefix), gutter

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v2/internal/form"
 	"github.com/crittylabs/critty/v2/internal/icons"
@@ -51,16 +52,20 @@ func formProgressKind(item form.Item) progressKind {
 	return kind
 }
 
+// The caller has already identified a local discussion in a PR review.
+func (m *AppModel) isAskAIThread(path string, c review.Comment) bool {
+	_, source := m.session.CJ.GitHub.Viewed[path]
+	return c.AskAI || c.AIOnly && (source || path == overallCommentsPath) || slices.ContainsFunc(c.Replies, func(r review.Reply) bool { return r.AskAI })
+}
+
 // GitHub and Ask AI can share a displayed thread while tracking independent work.
 func (m *AppModel) threadProgress(path string, c review.Comment) (progressKind, bool, bool) {
 	if !m.isPRReview() {
 		return progressThreads, c.Resolved, true
 	}
 	if m.session.CJ.LocalPRThread(path, c) {
-		_, source := m.session.CJ.GitHub.Viewed[path]
-		asked := c.AskAI || c.AIOnly && (source || path == overallCommentsPath) || slices.ContainsFunc(c.Replies, func(r review.Reply) bool { return r.AskAI })
 		answered := c.Resolved || len(c.Replies) > 0 && !c.Replies[len(c.Replies)-1].AskAI
-		return progressAskAI, answered, asked
+		return progressAskAI, answered, m.isAskAIThread(path, c)
 	}
 	return progressThreads, c.Resolved, c.GitHubID != 0
 }
@@ -100,26 +105,96 @@ func (m *AppModel) progressCounts() []progressCount {
 	return result
 }
 
-func (m *AppModel) tabIndicators() []string {
+// Each entry is one status mark, including any check or reserved font cell.
+type fileIndicators struct {
+	pending, complete []string
+}
+
+// Keep outstanding work first.  Omit completed marks silently when they no
+// longer fit.  A spare cell can flag hidden pending work with an ellipsis.
+func (marks fileIndicators) fit(width int) string {
+	var b strings.Builder
+	bounded := width >= 0
+	for i, group := range [][]string{marks.pending, marks.complete} {
+		for _, mark := range group {
+			if bounded {
+				cells := lipgloss.Width(mark)
+				if cells > width {
+					if i == 0 && width > 0 {
+						b.WriteString("…")
+					}
+					return b.String()
+				}
+				width -= cells
+			}
+			b.WriteString(mark)
+		}
+	}
+	return b.String()
+}
+
+func (m *AppModel) tabIndicators() []fileIndicators {
 	indicators := m.tabFormIndicators()
-	for i, tab := range m.tabs {
-		if tab.state == nil {
+	for i := range m.tabs {
+		tab, marks := &m.tabs[i], &indicators[i]
+		viewed := m.isViewed(tab.path)
+		plain := lipgloss.NewStyle()
+		resolved := plain.Foreground(progressColors.complete)
+		if viewed {
+			plain = plain.Foreground(viewedForeground())
+			resolved = plain
+			for _, group := range [][]string{marks.pending, marks.complete} {
+				for j, mark := range group {
+					group[j] = plain.Render(ansi.Strip(mark))
+				}
+			}
+		}
+		if tab.state == nil || len(tab.state.Comments) == 0 {
 			continue
 		}
-		open := unresolvedCommentCount(tab.state.Comments)
-		if open > 0 {
-			indicators[i] = m.icons.Glyph(icons.Comment, "💬") + indicators[i]
+		var ordinary, bubbles progressCount
+		var privateResolved bool
+		for _, c := range m.visibleThreads(tab) {
+			switch {
+			case !m.isPRReview():
+				ordinary.add(c.Resolved)
+			case !m.session.CJ.LocalPRThread(tab.path, c):
+				// Linked PR drafts and imported comments are the visible roots.
+				bubbles.add(c.Resolved)
+			case m.isAskAIThread(tab.path, c):
+				if c.Resolved {
+					privateResolved = true
+				} else {
+					bubbles.add(false)
+				}
+			default:
+				ordinary.add(c.Resolved)
+			}
 		}
-		if open < len(tab.state.Comments) {
-			mark := m.icons.Glyph(icons.CommentResolved, "💬✓")
-			indicators[i] += lipgloss.NewStyle().Foreground(progressColors.complete).Render(mark)
+		var pending []string
+		if ordinary.total > ordinary.complete {
+			pending = append(pending, plain.Render(progressThreads.symbol(false, m.icons)))
+		}
+		purple := lipgloss.NewStyle().Foreground(aiThreadStyle().GetForeground())
+		bubble := purple.Render(m.icons.Glyph(icons.LocalDiscussion, "🗨︎"))
+		if bubbles.total > bubbles.complete {
+			pending = append(pending, bubble)
+		} else if bubbles.complete > 0 {
+			marks.complete = append(marks.complete, bubble)
+		}
+		marks.pending = append(pending, marks.pending...)
+		if ordinary.complete > 0 {
+			marks.complete = append(marks.complete, resolved.Render(m.icons.Glyph(icons.CommentResolved, "💬✓")))
+		}
+		if privateResolved {
+			marks.complete = append(marks.complete, purple.Render(m.icons.Glyph(icons.Check, "✓")))
 		}
 	}
 	return indicators
 }
 
-func (m *AppModel) tabFormIndicators() []string {
-	indicators := make([]string, len(m.tabs))
+func (m *AppModel) tabFormIndicators() []fileIndicators {
+	indicators := make([]fileIndicators, len(m.tabs))
 	type tabForms struct {
 		pending [progressOptionalChoices + 1]bool
 		checked bool
@@ -147,18 +222,15 @@ func (m *AppModel) tabFormIndicators() []string {
 			if kind <= progressRequiredChoices {
 				foreground = progressColors.required
 			}
-			indicators[tab] += lipgloss.NewStyle().Foreground(foreground).Render(symbol)
+			indicators[tab].pending = append(indicators[tab].pending, lipgloss.NewStyle().Foreground(foreground).Render(symbol))
 		}
-		if indicators[tab] == "" {
-			var marks string
+		if len(indicators[tab].pending) == 0 {
+			done := lipgloss.NewStyle().Foreground(progressColors.complete)
 			if fields.checked {
-				marks += progressOptionalChecks.symbol(true, m.icons)
+				indicators[tab].complete = append(indicators[tab].complete, done.Render(progressOptionalChecks.symbol(true, m.icons)))
 			}
 			if fields.chosen {
-				marks += progressOptionalChoices.symbol(true, m.icons)
-			}
-			if marks != "" {
-				indicators[tab] = lipgloss.NewStyle().Foreground(progressColors.complete).Render(marks)
+				indicators[tab].complete = append(indicators[tab].complete, done.Render(progressOptionalChoices.symbol(true, m.icons)))
 			}
 		}
 	}
