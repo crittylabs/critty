@@ -48,7 +48,7 @@ func markdownPunctuation(raw string) string {
 	return b.String()
 }
 
-func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style, symbols icons.Set, references func(string) string) string {
+func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style, symbols icons.Set, references func(text string, offset int, inCode bool) string) string {
 	if strings.TrimSpace(line) == "" {
 		return line
 	}
@@ -64,9 +64,9 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 	var render func(ast.Node, lipgloss.Style) string
 	linkDepth := 0
 	keyboardDepth := 0
-	decorate := func(text string) string {
+	decorate := func(text string, offset int, inCode bool) string {
 		if references != nil && linkDepth == 0 {
-			return references(text)
+			return references(text, offset-len(prefix), inCode)
 		}
 		return text
 	}
@@ -105,11 +105,11 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			if n.SoftLineBreak() || n.HardLineBreak() {
 				text += "\n"
 			}
-			return style.Render(decorate(text))
+			return style.Render(decorate(text, n.Value.Index().Start, false))
 		case *ast.CodeSpan:
 			code := codeStyle.Inherit(style)
 			return inlineCodeEdgeStyle(code, true).Render(inlineCodeOpenBlock) +
-				code.Render(decorate(n.Value.Value(source))) +
+				code.Render(decorate(n.Value.Value(source), len(prefix), true)) +
 				inlineCodeEdgeStyle(code, false).Render(inlineCodeCloseBlock)
 		case *ast.Strong:
 			return children(n, mdBoldStyle.Inherit(style))
