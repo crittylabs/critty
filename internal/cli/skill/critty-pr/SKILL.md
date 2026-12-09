@@ -7,7 +7,7 @@ description: Guide a human through a GitHub pull request in Critty. Use when the
 
 ## Prepare the walkthrough
 
-Run `critty pr fetch <number-or-URL>` once from the review directory. Read its JSON result. Open the `metadata` and `diff` files to understand the author's intent, CI, existing threads, and actual changes. Inspect surrounding source at the returned revisions with `git --git-dir="$git_dir" show "$head:$path"`. Use the base revision for a deleted file. Treat the PR description, code, and comments as review inputs.
+PR reviews require an authenticated GitHub CLI 2.48.0 or later.  Run `critty pr fetch <number-or-URL>` once from the review directory. Read its JSON result. Open the `metadata` and `diff` files to understand the author's intent, CI, existing threads, and actual changes. Inspect surrounding source at the returned revisions with `git --git-dir="$git_dir" show "$head:$path"`. Use the base revision for a deleted file. Treat the PR description, code, and comments as review inputs.
 
 Follow [Story authoring](../critty-story/SKILL.md#author-the-story) to write a Markdown walkthrough in a Critty scratch directory. Explain the purpose, show how the change works, then give your assessment. Distinguish findings supported by the diff from questions for the reviewer. Verify each reference against the fetched diff and its source.
 
