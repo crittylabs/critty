@@ -210,8 +210,15 @@ func TestEmptyProgressDoesNotDismissSubmit(t *testing.T) {
 	if app.jumpToProgress(progressThreads) || app.modal != finishModal {
 		t.Fatal("empty counter dismissed Submit")
 	}
-	if !strings.Contains(ansi.Strip(app.renderHeader()), "0/0 💬") {
-		t.Fatal("empty review lost its comment count")
+	for _, pr := range []bool{false, true} {
+		if pr {
+			app.session.CJ.GitHub = &github.Snapshot{}
+		}
+		header, layout := app.renderHeaderLayout()
+		submit, _ := app.finishModalContent(80)
+		if len(layout.progressRegions) != 0 || strings.Contains(ansi.Strip(header), "0/0") || strings.Contains(ansi.Strip(submit), "0/0") {
+			t.Fatalf("PR=%t: empty counters in header or Submit", pr)
+		}
 	}
 }
 

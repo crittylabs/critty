@@ -196,6 +196,7 @@ func TestPathColorsSurviveHeaderAndTabClipping(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.paths = &pathDisplay{home: filepath.Dir(root), cwd: root, roots: make(map[string]bool)}
+	app.tabs[0].state.Comments = []review.Comment{{ID: "thread", Scope: "file"}}
 	app.width = 100
 	for _, dark := range []bool{true, false} {
 		initAdaptiveStyles(dark)
@@ -206,7 +207,7 @@ func TestPathColorsSurviveHeaderAndTabClipping(t *testing.T) {
 			if !strings.Contains(plain, ".md") || !strings.Contains(strings.Join(strings.Fields(plain), " "), "L 0:2") {
 				t.Fatalf("header lost filename or added space: %q", plain)
 			}
-			progress := strings.LastIndex(plain, "0/0")
+			progress := strings.LastIndex(plain, "0/1")
 			if progress < 0 {
 				t.Fatal("header progress control disappeared")
 			}

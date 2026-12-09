@@ -33,7 +33,8 @@
 - Navigate trees and wide content from the keyboard.
   - In Files and Outline, move between visible rows with `C-n` and `C-p`, navigate branches with `C-f` and `C-b`, and scroll long labels with `(` and `)`.
   - In the File pane, the same parentheses scroll wide tables and formulas while keeping the caret and selection in place.  Find these controls in the reorganized Keyboard Help.
-- Track discussions and form answers from the Files gutter and file tabs.
+- Track discussions and form answers while reviewing.
+  - The header and Submit dialog show progress counters once there is at least one item to count.
   - Bubble marks identify comment threads.  PR threads and open Ask AI questions use a purple bubble.  Resolving an AI-only thread changes its bubble to a purple check.
   - Completed and pending marks can appear together.  Form marks turn green when all fields are answered.  The Files gutter stays visible while scrolling filenames, and narrow layouts hide completed marks first.
 - Clear a radio group by clicking its selected option or pressing Space on it.

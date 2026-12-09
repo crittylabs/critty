@@ -98,7 +98,7 @@ func (m *AppModel) progressCounts() []progressCount {
 	}
 	var result []progressCount
 	for _, count := range counts {
-		if count.kind == progressThreads || count.total > 0 || count.kind == progressAskAI && m.isPRReview() {
+		if count.total > 0 {
 			result = append(result, count)
 		}
 	}
@@ -293,12 +293,7 @@ func (m *AppModel) layoutProgressCounts(width, top int, focused progressKind) (s
 	text, buttons := layoutButtonRow(specs, width, top, gap)
 	var regions []progressRegion
 	for _, button := range buttons {
-		for _, count := range counts {
-			if int(count.kind) == button.action.focus && count.total > 0 {
-				regions = append(regions, progressRegion{rect: button.rect, kind: count.kind})
-				break
-			}
-		}
+		regions = append(regions, progressRegion{rect: button.rect, kind: progressKind(button.action.focus)})
 	}
 	return text, regions
 }

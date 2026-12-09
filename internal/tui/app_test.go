@@ -144,16 +144,16 @@ func TestRenderHeaderStaysOnOneLineWithLongPath(t *testing.T) {
 		setup func(*AppModel)
 		want  string
 	}{
-		{name: "document", want: "0% L 0:2 0/0 💬"},
-		{name: "deleted", setup: func(app *AppModel) { app.tabs[0].cursorSide = "old" }, want: "L 0 (deleted) 0/0 💬"},
+		{name: "document", want: "0% L 0:2"},
+		{name: "deleted", setup: func(app *AppModel) { app.tabs[0].cursorSide = "old" }, want: "L 0 (deleted)"},
 		{name: "selection", setup: func(app *AppModel) {
 			app.tabs[0].selecting, app.tabs[0].selectAnchor, app.tabs[0].cursorLine = true, 1, 1
-		}, want: "50% L 1-1:2 0/0 💬"},
+		}, want: "50% L 1-1:2"},
 		{name: "deleted selection", setup: func(app *AppModel) {
 			app.tabs[0].selecting, app.tabs[0].selectSide = true, "old"
 			app.tabs[0].selectAnchor, app.tabs[0].cursorLine = 2, 1
-		}, want: "L 1-2 (deleted) 0/0 💬"},
-		{name: "loading", setup: func(app *AppModel) { app.tabs[0].doc = nil }, want: "0/0 💬"},
+		}, want: "L 1-2 (deleted)"},
+		{name: "loading", setup: func(app *AppModel) { app.tabs[0].doc = nil }, want: "file.md"},
 	}
 
 	for _, tt := range tests {

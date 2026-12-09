@@ -10,7 +10,7 @@ Install the Critty v3 agent skills and sign in with GitHub CLI 2.48.0 or later (
 
 The agent fetches the PR and its commits and opens a **Story** beside the diff.  Your checkout stays on its current branch.  Select a Story link to jump to the lines it explains.  In this example, **Choose what to publish** leads to the loop that collects comments for GitHub.  For context, open `PR_OVERVIEW.md` for the author's description or `CI_OVERVIEW.md` for checks.  Press `C` to inspect an individual commit.
 
-![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/721d9b96-e4c0-4012-a8d3-cddf6fde4332)
+![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/542465da-81a6-4fb5-851c-47ccb4cb02bd)
 
 ## Ask about a line
 
@@ -20,25 +20,25 @@ Select the line and choose **Ask AI**.  You can also ask from a focused thread o
 
 **Save** queues the question.  Files and file tabs show a purple bubble for the discussion.  Resolving a private Ask AI thread replaces the bubble with a purple check.  A thread containing a GitHub comment or a PR draft keeps its bubble even after you resolve it.  Asking for a draft explicitly gives the agent something to prepare for the PR author.  You can also ask a question just to understand the code.  Comments on attachments, including the Story, go to the agent by default.  See the [file indicator reference](nerd-font-symbols.md#thread-marks-in-the-files-gutter-and-file-tabs) for both font modes.
 
-![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/ba5857aa-ea9f-451f-b8f5-1aadeffb4c3a)
+![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/77963ba5-b327-4258-b4d0-7419b72c7cae)
 
 ## Send your questions to the agent
 
 You can collect questions on several lines before returning to the agent.  Open **Submit** and choose **Ask AI**, the default action when questions are waiting.  Here **Ask AI (1)** shows one question for the agent, while **Changes to submit** shows no GitHub changes.
 
-![The Submit dialog has Ask AI (1) selected and an empty list of GitHub changes](https://github.com/user-attachments/assets/9424bfd9-a550-46d4-84d0-b23846642502)
+![The Submit dialog has Ask AI (1) selected and an empty list of GitHub changes](https://github.com/user-attachments/assets/0c6ea87b-78e0-4285-93ce-421da2120240)
 
 ## Read the answer and revise the draft
 
 The agent replies and reopens the same review.  In round two, its **Local** reply explains that the submission loop skips the private discussion.  The separate **Pending** comment beneath it is the wording the agent proposes for GitHub.  Read it in context, edit it, or ask the agent to revise it before submitting.
 
-![A Local answer and a separate Pending PR comment appear beneath the same changed line in round two](https://github.com/user-attachments/assets/2a39be1b-cdf6-4dec-b0bf-7d103ebab470)
+![A Local answer and a separate Pending PR comment appear beneath the same changed line in round two](https://github.com/user-attachments/assets/24cac5f5-ffc5-4409-96e9-af8faf9fa371)
 
 ## Decide what reaches GitHub
 
 Open **Submit** again and inspect **Changes to submit**.  The preview now lists one comment on `internal/cli/pr_submit.go:246`.  Your question and the agent's answer stay in your local review.  The screenshot ends at this preview.
 
-![The GitHub preview lists just the draft comment on line 246, with Comment selected](https://github.com/user-attachments/assets/bfe3e5ec-d8a4-48ac-b045-57e39c0b5ef9)
+![The GitHub preview lists just the draft comment on line 246, with Comment selected](https://github.com/user-attachments/assets/baab79c2-3f09-4edd-bd1d-4ecf8e68a6b0)
 
 | What you want to do | What to choose |
 | --- | --- |

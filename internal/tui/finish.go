@@ -523,7 +523,9 @@ func (m AppModel) finishModalContent(width int) (string, []modalMouseRegion) {
 	content += choices + "\n"
 	regions = append(regions, choiceRegions...)
 	progress, progressRegions := m.layoutProgressCounts(width, strings.Count(content, "\n"), progressKind(m.modalFocus-finishProgressStart))
-	content += progress + "\n"
+	if progress != "" {
+		content += progress + "\n"
+	}
 	for _, region := range progressRegions {
 		regions = append(regions, modalMouseRegion{rect: region.rect, action: modalMouseAction{focus: finishProgressStart + int(region.kind)}})
 	}

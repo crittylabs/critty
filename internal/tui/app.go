@@ -3541,7 +3541,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 		}
 	}
 	inlineProgress := progress
-	if m.icons && position != "" {
+	if m.icons && position != "" && progress != "" {
 		inlineProgress = gapStyle.Render(" ") + progress
 	}
 	pathFrame := 1 + ansi.StringWidth(pathNote+pathEdge)
