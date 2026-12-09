@@ -296,20 +296,33 @@ func (m AppModel) updateImageCapability(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmd := m.images.nextProbe()
 				return m, cmd
 			}
-			return m, nil
+			return m.finishImageCapability(nil)
 		}
 	case uv.KittyGraphicsEvent, tea.CursorPositionMsg:
 		m.images.acceptProbeResponse(msg)
 	}
 	if !m.images.enabled {
-		return m, nil
+		return m.finishImageCapability(nil)
 	}
 	if len(m.tabs) > 0 && m.tab().state != nil {
 		m.rebuildContent()
 		m.updateCommentSidebar()
 	}
 	// Placeholder colors encode image IDs and must not be downsampled.
-	return m, func() tea.Msg { return tea.ColorProfileMsg{Profile: colorprofile.TrueColor} }
+	return m.finishImageCapability(func() tea.Msg { return tea.ColorProfileMsg{Profile: colorprofile.TrueColor} })
+}
+
+// Resume the selected link only after the terminal capability check settles.
+func (m AppModel) finishImageCapability(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	r := m.pendingImageLink
+	if r == nil || m.images.checking {
+		return m, cmd
+	}
+	m.pendingImageLink = nil
+	if r.current(&m) {
+		cmd = tea.Batch(cmd, m.followLinkedImage(*r))
+	}
+	return m, cmd
 }
 
 func imagePath(path string) bool {
@@ -573,7 +586,7 @@ func (m AppModel) imageContent(path string, before bool) ([]byte, error) {
 		}
 		return doc.ReadImage(base)
 	}
-	if m.patch != nil && (imageinfo.SVGPath(path) || mermaidFilePath(path)) {
+	if m.patch != nil && !filepath.IsAbs(path) && (imageinfo.SVGPath(path) || mermaidFilePath(path)) {
 		return m.previewPatchContent(path, before, limit)
 	}
 	if mermaidFilePath(path) && !before && len(m.tabs) > 0 {

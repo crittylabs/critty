@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,8 +11,11 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v2/internal/remoteimage"
 	"github.com/crittylabs/critty/v2/internal/review"
 	"github.com/crittylabs/critty/v2/internal/syntax"
 )
@@ -133,6 +137,122 @@ func TestEditorReferencePriorityAndSiblings(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestLocalImageLinkOpensLightbox(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gallery 1.png")
+	if err := os.WriteFile(path, previewPNG(t, 16, 8), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []bool{false, true} {
+		app := setupAppWithDoc(t, "[Gallery](<gallery 1.png>)")
+		app.tab().cursorLine = 1
+		app.tab().attachment = &review.AttachedDocument{Source: filepath.Join(dir, "guide.md")}
+		app.images.enabled = true
+		var cmd tea.Cmd
+		if key {
+			cmd = app.openReferenceAtCursor()
+		} else {
+			cmd, _ = app.activateReference("gallery%201.png")
+		}
+		if app.modal != lightboxModal || cmd == nil || app.lightbox.target.path != path {
+			t.Fatalf("keyboard=%v: expected a lightbox for %s, got %+v", key, path, app.lightbox)
+		}
+		if msg := cmd().(lightboxLoadedMsg); msg.err != nil || msg.width != 16 {
+			t.Fatalf("loading linked image: %+v", msg)
+		}
+	}
+}
+
+func TestFirstImageLinkChecksTerminal(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gallery.png")
+	if err := os.WriteFile(path, previewPNG(t, 16, 8), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, remote := range []bool{false, true} {
+		for _, supported := range []bool{false, true} {
+			app := setupAppWithDoc(t, "Gallery")
+			app.images = newImageDisplay()
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			app.reload.context = ctx
+			url := "https://images.example.org/asset"
+			destination := path
+			if remote {
+				app.remoteImages = remoteimage.New([]string{"images.example.org"}, 0)
+				destination = url
+			}
+			opened := stubOpener(t, false)
+			cmd, ok := app.activateReference(destination)
+			if !ok || cmd == nil || !app.images.checking || app.pendingImageLink == nil {
+				t.Fatalf("%s did not start a capability check", destination)
+			}
+			id := app.images.probeID
+			app, _ = updateApp(app, imageProbeMsg{id})
+			if supported {
+				app, _ = updateApp(app, uv.KittyGraphicsEvent{Options: kitty.Options{ID: id}, Payload: []byte("OK")})
+				app, cmd = updateApp(app, tea.CursorPositionMsg{X: 0, Y: imageProbeRow - 1})
+				if remote {
+					probed := false
+					for _, next := range cmd().(tea.BatchMsg) {
+						if msg, ok := next().(remoteLinkProbeMsg); ok && msg.url == url {
+							probed = true
+						}
+					}
+					if !probed || !app.images.enabled {
+						t.Fatal("remote link did not continue after the capability check")
+					}
+				} else if app.modal != lightboxModal || app.lightbox.target.path != path {
+					t.Fatal("local link did not open after the capability check")
+				}
+			} else {
+				app, cmd = updateApp(app, imageProbeSkippedMsg{id: id})
+				if remote {
+					if status := openStatus(cmd); status != "Opened "+url {
+						t.Fatalf("unsupported terminal link fallback: %q", status)
+					}
+				} else if app.locationError == "" || len(*opened) != 0 {
+					t.Fatal("unavailable local image did not report its error")
+				}
+			}
+			if app.pendingImageLink != nil {
+				t.Fatal("completed capability check retained its link")
+			}
+		}
+	}
+}
+
+func TestRemoteLinkProbe(t *testing.T) {
+	const url = "https://images.example.org/asset"
+	opened := stubOpener(t, false)
+	app := setupAppWithDoc(t, "[gallery]("+url+")\n")
+	app.images.enabled = true
+	app.images.hidden = true
+	app.remoteImages = remoteimage.New([]string{"images.example.org"}, 0)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // Exercise the failed HEAD path without contacting a server.
+	app.reload.context = ctx
+	app = pressKey(app, 'j')
+	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'o'})
+	probe, ok := cmd().(remoteLinkProbeMsg)
+	if !ok || probe.image || probe.url != url || probe.request != app.linkRequest {
+		t.Fatalf("unexpected probe: %+v", probe)
+	}
+	_, cmd = updateApp(app, probe)
+	if status := openStatus(cmd); status != "Opened "+url || len(*opened) != 1 {
+		t.Fatalf("failed probe fallback: %q %v", status, *opened)
+	}
+	probe.image = true
+	app, cmd = updateApp(app, probe)
+	if cmd == nil || app.modal != lightboxModal || app.lightbox.target.url != url {
+		t.Fatalf("previewable link: modal=%v target=%+v", app.modal, app.lightbox.target)
+	}
+	_, cmd = updateApp(app, probe)
+	if cmd != nil {
+		t.Fatal("late probe changed the active dialog")
 	}
 }
 

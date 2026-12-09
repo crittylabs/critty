@@ -285,6 +285,8 @@ type AppModel struct {
 	finishVerdict        review.Verdict
 	lineInput            lineEditor
 	pendingLocation      sourceLocation
+	pendingImageLink     *linkedImageRequest
+	linkRequest          uint64
 	locationError        string
 	notice               footerNotice
 	sourceJump           sourceJumpHighlight
@@ -993,6 +995,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// timeout retry while the pane is waiting for focus.
 			m.images.retryOnFocus = msg.retryOnFocus
 			m.images.checking = msg.retryOnFocus
+			return m.finishImageCapability(nil)
 		}
 		return m, nil
 	case tea.FocusMsg:
@@ -1083,6 +1086,15 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case externalOpenMsg:
 		m.locationError = msg.status
 		return m, nil
+	case remoteLinkProbeMsg:
+		if !msg.current(&m) {
+			return m, nil
+		}
+		if msg.image {
+			cmd := m.previewInLightbox(imageTarget{url: msg.url}, nil)
+			return m, cmd
+		}
+		return m, openExternalLink(msg.url, msg.url)
 	case linkOpenErrorMsg:
 		return m, m.reportLocationError(string(msg))
 	case watchReadyMsg:

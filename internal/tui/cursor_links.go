@@ -221,6 +221,9 @@ func (m *AppModel) openCommentReference(includeLinks bool) tea.Cmd {
 			}
 		}
 		if link != nil {
+			if cmd, ok := m.openLinkedImage(link.destination, true); ok {
+				return cmd
+			}
 			return m.openLink(link.destination, true)
 		}
 	}
@@ -298,6 +301,9 @@ func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) 
 }
 
 func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
+	if cmd, ok := m.openLinkedImage(destination, false); ok {
+		return cmd, true
+	}
 	if m.readOnly {
 		return m.followViewLink(destination)
 	}
@@ -378,6 +384,10 @@ func (m AppModel) openLink(destination string, editor bool) tea.Cmd {
 	if !ok {
 		return nil
 	}
+	return openExternalLink(arg, destination)
+}
+
+func openExternalLink(arg, label string) tea.Cmd {
 	return func() tea.Msg {
 		if remoteSession() {
 			return linkOpenErrorMsg("Not opened: this session runs over SSH")
@@ -387,8 +397,8 @@ func (m AppModel) openLink(destination string, editor bool) tea.Cmd {
 			return linkOpenErrorMsg("Opening links is not supported on this platform.")
 		}
 		if err := startOpener(opener, arg); err != nil {
-			return linkOpenErrorMsg("Cannot open " + destination + ": " + err.Error())
+			return linkOpenErrorMsg("Cannot open " + label + ": " + err.Error())
 		}
-		return externalOpenMsg{"Opened " + destination}
+		return externalOpenMsg{"Opened " + label}
 	}
 }

@@ -190,6 +190,22 @@ wildcard does not span dots.  You can combine a leading dot with a wildcard
 pattern.  For GitHub attachment URLs, allow `github.com` as well as the
 matching redirect host.
 
+When you open an ordinary link, Critty checks the host against the allowlist
+locally.  For an allowed host, it checks terminal image support first if
+needed.  Only after the terminal confirms support does Critty send an HTTP
+HEAD request in the background.  Other terminals use the usual link opener.
+If HEAD returns 403, 405, or 501, Critty retries from the original URL with a
+GET request for the first byte (`Range: bytes=0-0`).  This also works for
+GitHub attachments whose redirect URLs are signed for GET.  Both checks share
+a five-second timeout and apply the same host rules to every redirect.
+
+Critty reads the final response headers and closes the probe without reading
+the body, even if the server ignores the range.  A successful response with a
+PNG, JPEG, GIF, WebP, or SVG `Content-Type` opens the lightbox, including for
+URLs without an extension.  Other formats, failed checks, and images known
+to exceed 5 MiB use the usual link opener.  The full image download also
+enforces the 5 MiB limit.
+
 Each redirect must match the allowlist.  Critty fetches images over HTTPS on
 port 443, connects to public IP addresses, and allows up to three redirects.
 Requests time out after five seconds and accept up to 5 MiB per image.  SVG

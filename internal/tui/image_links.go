@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"image"
 	"net/url"
 	"slices"
@@ -253,13 +254,17 @@ func (t *FileTab) imageTargets() []imageTarget {
 
 func (m *AppModel) openImageWithSiblings(target imageTarget, siblings []imageTarget) tea.Cmd {
 	if m.canPreviewImage(target) && m.images.enabled && !m.images.hidden {
-		if img := m.loadedImage(target); img != nil {
-			return m.openLightbox(target, *img, siblings)
-		}
-		m.openLightbox(target, inlineImage{}, siblings)
-		return m.loadLightboxImage(target)
+		return m.previewInLightbox(target, siblings)
 	}
 	return m.openImageExternally(target)
+}
+
+func (m *AppModel) previewInLightbox(target imageTarget, siblings []imageTarget) tea.Cmd {
+	if img := m.loadedImage(target); img != nil {
+		return m.openLightbox(target, *img, siblings)
+	}
+	m.openLightbox(target, inlineImage{}, siblings)
+	return m.loadLightboxImage(target)
 }
 
 func (m AppModel) canPreviewImage(target imageTarget) bool {
@@ -279,6 +284,64 @@ func (m *AppModel) lineImages(target imageTarget) []imageTarget {
 		}
 	}
 	return targets
+}
+
+type linkedImageRequest struct {
+	imageTarget
+	request uint64
+	tab     int
+	modal   modalType
+}
+
+func (r linkedImageRequest) current(m *AppModel) bool {
+	return r.request == m.linkRequest && r.tab == m.activeTab && r.modal == m.modal
+}
+
+type remoteLinkProbeMsg struct {
+	linkedImageRequest
+	image bool
+}
+
+func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bool) {
+	m.linkRequest++
+	m.pendingImageLink = nil
+	r := linkedImageRequest{request: m.linkRequest, tab: m.activeTab, modal: m.modal}
+	if m.remoteImages.Allows(destination) {
+		r.url = destination
+	} else {
+		path, ok := m.localLinkPath(destination, editor)
+		if !ok || !imagePath(path) || !regularFile(path) {
+			return nil, false
+		}
+		r.path = path
+	}
+	if m.images.enabled {
+		return m.followLinkedImage(r), true
+	}
+	m.pendingImageLink = &r
+	if m.images.checking {
+		return nil, true
+	}
+	return m.images.restartProbe(), true
+}
+
+func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
+	if r.url == "" {
+		if !m.images.enabled {
+			return m.reportLocationError("Image previews are unavailable in this terminal.")
+		}
+		return m.previewInLightbox(r.imageTarget, nil)
+	}
+	if !m.images.enabled {
+		return openExternalLink(r.url, r.url)
+	}
+	ctx, client := m.reload.context, m.remoteImages
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return func() tea.Msg {
+		return remoteLinkProbeMsg{r, client.IsPreviewable(ctx, r.url)}
+	}
 }
 
 func (m *AppModel) openImageLink(uri string) (tea.Cmd, bool) {

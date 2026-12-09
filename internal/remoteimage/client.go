@@ -160,21 +160,80 @@ func (c *Client) Refresh() {
 	}
 }
 
+// IsPreviewable checks an ordinary link without downloading its body.
+func (c *Client) IsPreviewable(ctx context.Context, rawURL string) bool {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := c.request(ctx, http.MethodHead, rawURL)
+	if err != nil {
+		return false
+	}
+	defer func() { <-c.slots }()
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return false
+	}
+	switch resp.StatusCode {
+	case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		resp.Body.Close()
+		// Start at the original URL so redirects can issue a URL signed for GET.
+		req = req.Clone(ctx)
+		req.Method = http.MethodGet
+		req.Header.Set("Range", "bytes=0-0")
+		resp, err = c.http.Do(req)
+		if err != nil {
+			return false
+		}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && !(req.Method == http.MethodGet && resp.StatusCode == http.StatusPartialContent) {
+		return false
+	}
+	size := resp.ContentLength
+	if resp.StatusCode == http.StatusPartialContent {
+		_, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
+		if n, err := strconv.ParseInt(total, 10, 64); err == nil {
+			size = n
+		}
+	}
+	if size > maxBytes {
+		return false
+	}
+	contentType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil {
+		return false
+	}
+	switch contentType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml":
+		return true
+	}
+	return false
+}
+
+// request validates the URL and reserves a slot until the caller is done.
+func (c *Client) request(ctx context.Context, method, rawURL string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSpace(rawURL), nil)
+	if err != nil || !c.allows(req.URL) {
+		return nil, errors.New("URL is outside the image allowlist")
+	}
+	req.URL.Fragment, req.URL.RawFragment = "", ""
+	select {
+	case c.slots <- struct{}{}:
+		return req, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // Fetch reads an image from the disk cache or directly from the remote host.
 func (c *Client) Fetch(ctx context.Context, rawURL string) (Image, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSpace(rawURL), nil)
-	if err != nil || !c.allows(req.URL) {
-		return Image{}, errors.New("URL is outside the image allowlist")
+	req, err := c.request(ctx, http.MethodGet, rawURL)
+	if err != nil {
+		return Image{}, err
 	}
-	select {
-	case c.slots <- struct{}{}:
-		defer func() { <-c.slots }()
-	case <-ctx.Done():
-		return Image{}, ctx.Err()
-	}
-	req.URL.Fragment, req.URL.RawFragment = "", ""
+	defer func() { <-c.slots }()
 	c.trimOnce.Do(func() { _ = c.cache.trim(ctx) })
 	// A hit is valid only under the same policy that allowed every redirect.
 	// Keep signed URLs and their query strings out of filenames and metadata.
