@@ -44,6 +44,7 @@ func newPRCommand(client github.Client) *cobra.Command {
 		addDocumentInputFlags(cmd)
 		addFocusFlag(cmd)
 		addTerminalRequestFlag(cmd)
+		addWatchFlag(cmd)
 		cmd.Flags().BoolVar(&noFetch, "no-fetch", false, "Open a previously fetched PR or snapshot ID without contacting GitHub")
 	}
 
@@ -53,7 +54,7 @@ func newPRCommand(client github.Client) *cobra.Command {
 		Short: "Publish a saved GitHub review or sync Viewed and Resolve states",
 		Long: "Publish the verdict and feedback saved by the TUI, along with saved Viewed and resolution changes. Use --event to override the saved verdict, or --viewed to sync Viewed marks and thread resolutions without publishing a review. " +
 			"Use --dry-run to inspect the outgoing changes. " +
-			"If the PR head or base changed, open a new review and check the saved draft against the new diff.",
+			"If the head or base changed, use critty pr refresh SESSION to compare drafts with the new diff.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return submitPR(cmd, client, args[0], opts)
@@ -74,7 +75,19 @@ func newPRCommand(client github.Client) *cobra.Command {
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 		},
 	}
-	shorthand.AddCommand(open, fetch, submit)
+	refresh := &cobra.Command{
+		Use:   "refresh SESSION",
+		Short: "Open the updated PR and compare saved drafts with its new diff",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return refreshPR(cmd.Context(), client, args[0])
+		},
+	}
+	addDocumentInputFlags(refresh)
+	addFocusFlag(refresh)
+	addTerminalRequestFlag(refresh)
+	addWatchFlag(refresh)
+	shorthand.AddCommand(open, fetch, submit, refresh)
 	return &shorthand
 }
 
@@ -82,7 +95,7 @@ func init() {
 	cmd := newPRCommand(github.NewClient())
 	addHeaderFlags(cmd)
 	for _, child := range cmd.Commands() {
-		if child.Name() == "review" {
+		if child.Name() == "review" || child.Name() == "refresh" {
 			addHeaderFlags(child)
 		}
 	}
@@ -90,10 +103,7 @@ func init() {
 }
 
 func openPR(ctx context.Context, client github.Client, args []string, noFetch bool) error {
-	cfg, err := config.LoadCurrent()
-	if err != nil {
-		return err
-	}
+	var err error
 	var pr github.PullRequest
 	if noFetch {
 		pr, err = loadFetchedPR(args)
@@ -103,35 +113,73 @@ func openPR(ctx context.Context, client github.Client, args []string, noFetch bo
 	if err != nil {
 		return err
 	}
-	ref := pr.Snapshot.Ref
-	overview, err := newPROverview(pr)
+	return openLoadedPR(pr, nil)
+}
+
+func openLoadedPR(pr github.PullRequest, transfer *prTransfer) error {
+	cfg, err := config.LoadCurrent()
 	if err != nil {
 		return err
 	}
-	ci, err := newCIOverview(pr)
+	sess, mode, err := createPRSession(cfg, pr, transfer)
 	if err != nil {
 		return err
+	}
+	return runReviewFlow(cfg, sess, mode)
+}
+
+func createPRSession(cfg *config.Config, pr github.PullRequest, transfer *prTransfer) (*review.Session, *reviewMode, error) {
+	ref := pr.Snapshot.Ref
+	overview, err := newPROverview(pr)
+	if err != nil {
+		return nil, nil, err
+	}
+	ci, err := newCIOverview(pr)
+	if err != nil {
+		return nil, nil, err
 	}
 	mode := &reviewMode{
 		patch: pr.Patch, files: pr.Patch.Changes(), newPR: true,
 		documents: []review.AttachedDocument{overview, ci}, replaceDocuments: true,
 	}
+	if transfer != nil {
+		saved, err := transfer.source.LoadDocuments()
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, doc := range saved.Documents {
+			if !doc.Removed && doc.ID != prOverviewID && doc.ID != ciOverviewID && doc.ID != prDraftChangesID {
+				mode.documents = append(mode.documents, doc)
+			}
+		}
+		mode.documentsPrepared = transfer.reuseAttachments
+	}
 	if err := prepareDocuments(mode); err != nil {
-		return err
+		return nil, nil, err
+	}
+	if transfer != nil {
+		report := transfer.document()
+		mode.documents = append([]review.AttachedDocument{report}, mode.documents...)
+		mode.focusPath = report.Path()
 	}
 	if err := resolveFocus(mode); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if err := mode.validateTarget(); err != nil {
-		return err
+		return nil, nil, err
 	}
 	sess, err := openReviewSession(cfg, mode)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	project := ref.Owner + "/" + ref.Repo
 	topic := fmt.Sprintf("PR #%d", ref.Number)
 	sess.Meta.Project, sess.Meta.Topic = &project, &topic
+	if transfer != nil {
+		if err := transfer.source.CopyPRAttachmentsTo(sess); err != nil {
+			return nil, nil, errors.Join(err, sess.Clear())
+		}
+	}
 	var imported prImportSummary
 	if err := sess.Update(func(s *review.Session) error {
 		s.CJ.GitHub = &pr.Snapshot
@@ -142,12 +190,15 @@ func openPR(ctx context.Context, client github.Client, args []string, noFetch bo
 			}
 		}
 		imported = importPRComments(s, pr.Patch, pr.Comments, pr.Threads)
+		if transfer != nil {
+			transfer.apply(s)
+		}
 		return nil
 	}); err != nil {
-		return err
+		return nil, nil, errors.Join(err, sess.Clear())
 	}
 	fmt.Fprintln(os.Stderr, imported)
-	return runReviewFlow(cfg, sess, mode)
+	return sess, mode, nil
 }
 
 func prCommitStore(ctx context.Context, workdir string, ref github.Ref) *git.RemoteCommits {

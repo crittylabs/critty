@@ -34,6 +34,38 @@ func TestLauncherConfigPrecedence(t *testing.T) {
 	}
 }
 
+func TestPRWatchConfig(t *testing.T) {
+	const enabled = "pr_watch = true\npr_watch_interval_minutes = 5"
+	for _, tc := range []struct {
+		name, global, project string
+		watch                 bool
+		minutes               int
+	}{
+		{"default", "", "", false, 3},
+		{"inherit", enabled, "", true, 5},
+		{"disable in project", enabled, "pr_watch = false", false, 5},
+		{"shorter interval", enabled, "pr_watch_interval_minutes = 1", true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			project := t.TempDir()
+			writeConfig(t, GlobalPath(), tc.global)
+			writeConfig(t, ProjectPath(project), tc.project)
+			cfg, err := Load(project)
+			if err != nil || cfg.PRWatch != tc.watch || cfg.PRWatchIntervalMinutes != tc.minutes {
+				t.Fatalf("watch config = %+v, err = %v", cfg, err)
+			}
+		})
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, n := range []string{"0", "-1", "9223372036854775807"} {
+		writeConfig(t, GlobalPath(), "pr_watch_interval_minutes = "+n)
+		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "pr_watch_interval_minutes") {
+			t.Errorf("interval %s: %v", n, err)
+		}
+	}
+}
+
 func TestTextconvConfigPrecedence(t *testing.T) {
 	for _, tc := range []struct {
 		name, global, project string

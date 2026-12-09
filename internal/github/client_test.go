@@ -12,7 +12,7 @@ import (
 func TestLoadPRSnapshot(t *testing.T) {
 	const filePage = `{"data":{"viewer":{"login":"reviewer"},"repository":{"pullRequest":{
 		"title":"Add a file","body":"## Summary\n\nAdds a file.","author":{"login":"contributor"},"headRefName":"topic","isDraft":true,"additions":1,"deletions":0,
-		"id":"PR_ID","headRefOid":"head","baseRefOid":"base","baseRefName":"main","state":"OPEN",
+		"id":"PR_ID","headRefOid":"head","baseRefOid":"base","baseRefName":"main","baseRef":{"target":{"oid":"base-tip"}},"state":"OPEN",
 		"files":{"totalCount":1,"pageInfo":{"hasNextPage":false},"nodes":[
 			{"path":"new.txt","viewerViewedState":"VIEWED","additions":1,"deletions":0}
 		]}
@@ -25,6 +25,7 @@ func TestLoadPRSnapshot(t *testing.T) {
 		{name: "truncated diff", page: strings.Replace(filePage, `"viewerViewedState":"VIEWED","additions":1`, `"viewerViewedState":"VIEWED","additions":2`, 1), final: filePage, wantError: "incomplete diff"},
 		{name: "incomplete pagination", page: strings.Replace(filePage, `"totalCount":1`, `"totalCount":2`, 1), final: filePage, wantError: "incomplete list"},
 		{name: "head changes during load", page: filePage, final: strings.Replace(filePage, `"head"`, `"other"`, 1), wantError: "PR changed"},
+		{name: "base branch advances with pinned diff", page: filePage, final: strings.Replace(filePage, `"base-tip"`, `"other"`, 1), wantError: "PR changed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := Client{Run: func(_ context.Context, input []byte, args ...string) ([]byte, error) {

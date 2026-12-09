@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/crittylabs/critty/v2/internal/git"
 )
 
 // The mutators in this file mirror crit's comment CLI semantics
@@ -44,15 +46,14 @@ func (s *Session) AppendFileComment(path, body, author, userID string) {
 	s.SetFileComments(path, "", append(s.FileComments(path), c))
 }
 
-// AppendLineComment adds a line-level comment, stamping the drift-correction
-// anchor from the file's current content on disk when readable.
+// AppendLineComment records the selected text from the review input when available.
 func (s *Session) AppendLineComment(path string, startLine, endLine int, body, author, userID string) {
 	now := Now()
 	c := Comment{
 		ID:          RandomCommentID(),
 		StartLine:   startLine,
 		EndLine:     endLine,
-		Anchor:      readAnchorFromDisk(path, startLine, endLine),
+		Anchor:      s.readCommentAnchor(path, startLine, endLine),
 		Body:        body,
 		Author:      author,
 		UserID:      userID,
@@ -68,15 +69,43 @@ func (s *Session) AppendLineComment(path string, startLine, endLine int, body, a
 	s.SetFileComments(path, "", append(s.FileComments(path), c))
 }
 
-// readAnchorFromDisk returns the full text of lines start..end of the file,
-// or "" when the file cannot be read.
-func readAnchorFromDisk(path string, start, end int) string {
+func (s *Session) readCommentAnchor(path string, start, end int) string {
+	if s.CJ.GitHub != nil {
+		path = NormalizePath(path)
+		if s.prCommentPatch == nil {
+			s.prCommentPatch, _ = git.LoadPatch(filepath.Join(s.SavedDir(), "diff.json"))
+		}
+		if s.prCommentPatch != nil {
+			if f := s.prCommentPatch.File(path); f != nil {
+				if f.Known != nil {
+					if start < 1 || end < start || end-start >= len(f.Known) {
+						return ""
+					}
+					for i := 0; i <= end-start; i++ {
+						if !f.Known[start+i] {
+							return ""
+						}
+					}
+				}
+				return anchorLines(f.Content, start, end)
+			}
+		}
+		if snapshot, ok := s.CJ.RoundState.Files[path]; ok && !snapshot.Partial {
+			return anchorLines(snapshot.Content, start, end)
+		}
+		return ""
+	}
+
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
-	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	if start < 1 || start > len(lines) {
+	return anchorLines(string(data), start, end)
+}
+
+func anchorLines(content string, start, end int) string {
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	if start < 1 || end < start || start > len(lines) {
 		return ""
 	}
 	if end > len(lines) {

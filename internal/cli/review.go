@@ -54,10 +54,10 @@ var resolveExec = func() (string, error) {
 	return resolveExecutable()
 }
 
-var reviewWatch bool
+var reviewWatch, reviewWatchExplicit bool
 
 func addWatchFlag(cmd *cobra.Command) {
-	cmd.Flags().BoolVar(&reviewWatch, "watch", false, "watch review sources for changes (default off)")
+	cmd.Flags().BoolVar(&reviewWatch, "watch", false, "watch review sources for changes (PR default: pr_watch)")
 }
 
 var reviewCmd = &cobra.Command{
@@ -110,6 +110,7 @@ type reviewMode struct {
 	focusPath         string
 	focusLine         int
 	focusColumn       int
+	terminal          reviewMultiplexerContext
 	launch            *launchSummary
 	newPR             bool
 }
@@ -211,16 +212,57 @@ func validateWatchMode(mode *reviewMode) error {
 	return fmt.Errorf("--watch requires a live document, Git scope, or file-backed attachment")
 }
 
-// runReviewFlow opens one round in the caller's multiplexer or terminal.
-func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (result error) {
+type prReloadRequest struct {
+	snapshot string
+	watch    bool
+}
+
+func (r *prReloadRequest) Error() string { return "reload updated GitHub PR" }
+
+func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) error {
+	for {
+		err := runOneReview(cfg, sess, mode)
+		request, ok := err.(*prReloadRequest)
+		if !ok {
+			return err
+		}
+		pr, err := loadFetchedPR([]string{request.snapshot})
+		if err != nil {
+			return err
+		}
+		var transfer *prTransfer
+		err = withPRSession(sess.Key, func(source *review.Session, patch *git.Patch) error {
+			var err error
+			transfer, err = comparePRDrafts(source, patch, pr)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		// A focus supplied for the previous diff may no longer exist.
+		transfer.reuseAttachments = true
+		reviewFocus = ""
+		reviewWatch, reviewWatchExplicit = request.watch, true
+		terminal, launch := mode.terminal, mode.launch
+		sess, mode, err = createPRSession(cfg, pr, transfer)
+		if err != nil {
+			return err
+		}
+		mode.terminal, mode.launch = terminal, launch
+	}
+}
+
+func runOneReview(cfg *config.Config, sess *review.Session, mode *reviewMode) (result error) {
 	if err := prepareDocuments(mode); err != nil {
 		return err
 	}
 	if err := mode.validateTarget(); err != nil {
 		return err
 	}
-	if err := validateWatchMode(mode); err != nil {
-		return err
+	if sess.CJ.GitHub == nil {
+		if err := validateWatchMode(mode); err != nil {
+			return err
+		}
 	}
 	if err := validateResultPath(mode, sess); err != nil {
 		return err
@@ -276,9 +318,19 @@ func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (
 		fmt.Fprintf(os.Stderr, "critty: warning: %v\n", problem)
 	}
 
-	launcher, foreground, err := resolveReviewLauncher(slices.Concat(reviewLauncherNames, cfg.Launchers), mode)
-	if err != nil && !foreground {
-		return err
+	var launcher *reviewLauncher
+	if mode.launch == nil {
+		var foreground bool
+		launcher, foreground, err = resolveReviewLauncher(slices.Concat(reviewLauncherNames, cfg.Launchers), mode)
+		if err != nil && !foreground {
+			return err
+		}
+	} else if mode.launch.Launcher != "foreground" {
+		// Reuse the resolved terminal. A terminal marker can only be consumed once.
+		launcher, err = selectReviewLauncher([]string{mode.launch.Launcher}, mode.terminal, mode)
+		if err != nil {
+			return err
+		}
 	}
 	if launcher != nil {
 		launch, err := launcher.open(mode)
@@ -286,7 +338,11 @@ func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) (
 			return fmt.Errorf("launcher %s open: %w", launcher.name, err)
 		}
 		defer launch.restoreFocus()
-		defer func() { result = errors.Join(result, launch.close()) }()
+		defer func() {
+			if err := launch.close(); err != nil {
+				result = errors.Join(result, err)
+			}
+		}()
 		if err := ipc.WaitAlive(sock, 15*time.Second); err != nil {
 			return fmt.Errorf("launcher %s startup: %w", launcher.name, err)
 		}
@@ -483,6 +539,11 @@ func runReviewCycle(cfg *config.Config, sess *review.Session, sock string, mode 
 
 func finishReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode, payload *ipc.FinishPayload) error {
 	switch tui.DraftExit(payload.Type) {
+	case tui.DraftReloaded:
+		if sess.CJ.GitHub == nil || !validSnapshotID(payload.PRSnapshot) {
+			return fmt.Errorf("invalid PR reload result")
+		}
+		return &prReloadRequest{snapshot: payload.PRSnapshot, watch: payload.PRWatch}
 	case tui.DraftAskedAI:
 		var batch strings.Builder
 		for _, q := range payload.AIQuestions {
@@ -616,7 +677,7 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 	// Codex tool calls may set NO_COLOR for plain-text output. Clear it in
 	// launched reviews even when inherited from the multiplexer server.
 	envPrefix := "env -u NO_COLOR CRITTY_HOST=" + shellEscape(host)
-	for _, name := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME"} {
+	for _, name := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
 		if val := os.Getenv(name); val != "" {
 			envPrefix += " " + name + "=" + shellEscape(val)
 		}
@@ -631,6 +692,8 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 	}
 	if reviewWatch {
 		command += " --watch"
+	} else if reviewWatchExplicit {
+		command += " --watch=false"
 	}
 	if mode.focusPath != "" {
 		command += " --focus-file " + shellEscape(mode.focusPath)

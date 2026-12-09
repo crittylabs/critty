@@ -11,8 +11,8 @@ import (
 )
 
 func TestWatchFlagAndLauncher(t *testing.T) {
-	oldWatch, oldExec := reviewWatch, resolveExec
-	t.Cleanup(func() { reviewWatch, resolveExec = oldWatch, oldExec })
+	oldWatch, oldExplicit, oldExec := reviewWatch, reviewWatchExplicit, resolveExec
+	t.Cleanup(func() { reviewWatch, reviewWatchExplicit, resolveExec = oldWatch, oldExplicit, oldExec })
 	for _, cmd := range []*cobra.Command{rootCmd, reviewCmd, resumeCmd, viewCmd, planCmd, tuiCmd} {
 		flag := cmd.Flags().Lookup("watch")
 		if flag == nil || flag.DefValue != "false" {
@@ -29,6 +29,16 @@ func TestWatchFlagAndLauncher(t *testing.T) {
 	if err != nil || !slices.Contains(args, "--watch") {
 		t.Fatalf("command=%q err=%v", command, err)
 	}
+	reviewWatch, reviewWatchExplicit = false, true
+	command, err = buildTUICommand(&reviewMode{sessionKey: "session"}, "tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err = shellwords.Parse(command)
+	if err != nil || !slices.Contains(args, "--watch=false") {
+		t.Fatalf("explicit off: command=%q err=%v", command, err)
+	}
+	reviewWatch = true
 	for _, mode := range []*reviewMode{{patch: &git.Patch{}}, {planSlug: "plan"}, {source: &git.ReviewSource{Scope: "range"}}} {
 		if validateWatchMode(mode) == nil {
 			t.Fatal("accepted snapshot-only watch")

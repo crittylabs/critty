@@ -18,6 +18,7 @@ import (
 type DraftExit string
 
 const (
+	DraftReloaded    DraftExit = "pr-reloaded"
 	DraftAskedAI     DraftExit = "ask-ai"
 	DraftSavePending DraftExit = "save-pending"
 	DraftSaved       DraftExit = "draft-saved"

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -27,6 +28,7 @@ import (
 	"github.com/crittylabs/critty/v2/internal/document"
 	"github.com/crittylabs/critty/v2/internal/form"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
 	"github.com/crittylabs/critty/v2/internal/mathrender"
@@ -76,6 +78,8 @@ const (
 // FinishEvent is emitted on the finish channel when the reviewer finishes a
 // round.  The runner turns it into a payload for blocked agent clients.
 type FinishEvent struct {
+	PRWatch     bool
+	PRSnapshot  string
 	AIQuestions []review.AIQuestionRef
 	DraftExit   DraftExit
 	Approved    bool
@@ -86,6 +90,8 @@ type FinishEvent struct {
 
 // AppConfig carries the cross-cutting dependencies of the TUI.
 type AppConfig struct {
+	PRWatchInterval  time.Duration
+	CheckPR          func(context.Context, bool) (string, error)
 	MaxWrapWidth     int
 	LineNumbers      *bool
 	Syntax           *syntax.Rules
@@ -133,6 +139,7 @@ const gutterWidth = 7
 const displayTabWidth = 4
 
 type AppModel struct {
+	prCheck         prCheckState
 	hideLineNumbers bool
 	maxWrapWidth    int
 	icons           icons.Set
@@ -365,6 +372,8 @@ type renderedScreenLayout struct {
 	hasWatchIndicator     bool
 	copyTextButton        mouseRect
 	hasCopyTextButton     bool
+	reloadPRButton        mouseRect
+	hasReloadPRButton     bool
 	askAIButton           mouseRect
 	hasAskAIButton        bool
 	quoteCommentButton    mouseRect
@@ -516,6 +525,8 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 // NewCodeReviewApp creates a multi-file code review TUI.
 func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppModel {
 	m := newCodeReviewApp(files, ref, cfg)
+	m.prCheck.check = cfg.CheckPR
+	m.prCheck.interval = cfg.PRWatchInterval
 	if cfg.LoadRemoteCommit != nil {
 		m.comparison.commits = cfg.Commits
 		m.comparison.loadRemote = cfg.LoadRemoteCommit
@@ -668,7 +679,7 @@ func (m *AppModel) addDocuments(docs []review.AttachedDocument) {
 func (m AppModel) Init() tea.Cmd {
 	var tick, bell tea.Cmd
 	if m.reload.watch && m.CanWatch() {
-		tick = m.startWatch()
+		tick = m.startInputWatches()
 	}
 	if m.finishPromptWarning != "" {
 		bell = tea.Raw("\a")
@@ -889,6 +900,20 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if result, ok := msg.(prCheckedMsg); ok {
+		return m.finishPRCheck(result)
+	}
+	if m.prCheck.cancel != nil {
+		switch input := msg.(type) {
+		case tea.KeyPressMsg:
+			if input.String() == "esc" || input.String() == "ctrl+c" {
+				m.cancelPRCheck()
+			}
+			return m, nil
+		case tea.PasteMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseMotionMsg, tea.MouseWheelMsg:
+			return m, nil
+		}
+	}
 	if m.commitRequest != nil {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg, tea.PasteMsg:
@@ -910,7 +935,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				parent.reload.dirty = parent.reload.dirty || result.automatic
 			}
 			return m, nil
-		case watchReadyMsg, watchChangedMsg, documentsLoadedMsg:
+		case watchReadyMsg, watchChangedMsg, documentsLoadedMsg, prWatchTick, prWatchResult:
 			updated, cmd := m.comparison.review.updateMessage(msg)
 			parent := updated.(AppModel)
 			m.comparison.review = &parent
@@ -934,6 +959,23 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	switch msg := msg.(type) {
+	case prWatchTick:
+		cmd := m.pollPR(msg)
+		return m, cmd
+	case prWatchResult:
+		if m.reload.watch && msg.epoch == m.reload.epoch {
+			m.prCheck.polling = false
+			if msg.generation == m.prCheck.generation {
+				m.prCheck.watchProblem = ""
+				if msg.err == nil || errors.Is(msg.err, github.ErrRevisionChanged) {
+					m.prCheck.changed = msg.err != nil
+				} else {
+					m.prCheck.watchProblem = msg.err.Error()
+				}
+			}
+			return m, m.schedulePRWatch(msg.epoch)
+		}
+		return m, nil
 	case markdownPlacementMsg:
 		cmd := m.finishMarkdownPlacement(msg)
 		return m, cmd
@@ -1436,6 +1478,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		switch {
 		case key.Matches(msg, keys.Reload):
+			if m.prCheck.check != nil && !m.comparison.active() {
+				return m.beginPRCheck(prCheckReload, "")
+			}
 			return m, m.requestReload(true)
 		case key.Matches(msg, keys.Watch):
 			return m, m.toggleWatch()
@@ -2757,6 +2802,13 @@ func (m *AppModel) continueFinish() (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
+	if m.prCheck.check != nil {
+		return m.beginPRCheck(prCheckSubmit, verdict)
+	}
+	return m.submitCheckedReview(verdict)
+}
+
+func (m *AppModel) submitCheckedReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 	if !verdict.Valid() {
 		m.err = fmt.Errorf("invalid review verdict: %q", verdict)
 		return m, nil
@@ -3933,6 +3985,9 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	if m.modal == noModal && m.canAskAI() {
 		layout.askAIButton, layout.hasAskAIButton = buttonRect(footer, footerTop, renderFooterAction("Ask AI"))
 	}
+	if m.showPRReload() {
+		layout.reloadPRButton, layout.hasReloadPRButton = buttonRect(footer, footerTop, renderFooterAction("Reload PR"))
+	}
 	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
 	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
 	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
@@ -4153,6 +4208,12 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		}
 	}
 	if m.modal == noModal {
+		if m.showPRReload() {
+			_, layout := m.renderReviewScreen()
+			if layout.hasReloadPRButton && layout.reloadPRButton.contains(mouse) {
+				return m.beginPRCheck(prCheckReload, "")
+			}
+		}
 		if cmd := m.clickCodeCopyButton(mouse); cmd != nil {
 			return m, cmd
 		}
@@ -5554,8 +5615,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "w · click Diff", desc: "toggle whitespace filtering"},
 		{keys: keys.Images.Help().Key, desc: "toggle image, math, and Mermaid previews (M-i also works in editors)"},
 		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
-		{keys: keys.Watch.Help().Key, desc: "toggle file watching (default off)"},
-		{keys: keys.Reload.Help().Key, desc: "reload sources"},
+		{keys: keys.Watch.Help().Key, desc: "toggle watching for updates"},
+		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
 		{keys: "M-e", desc: "open the source in the external editor"},
 		{keys: "M-u", desc: "toggle Markdown source"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},

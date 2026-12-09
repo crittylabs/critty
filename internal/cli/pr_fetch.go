@@ -31,12 +31,16 @@ type prFetchResult struct {
 }
 
 func fetchPR(ctx context.Context, client github.Client, args []string) (github.PullRequest, prFetchResult, error) {
+	return fetchPRWithProgress(ctx, client, args, os.Stderr)
+}
+
+func fetchPRWithProgress(ctx context.Context, client github.Client, args []string, progress io.Writer) (github.PullRequest, prFetchResult, error) {
 	var result prFetchResult
 	ref, err := client.Resolve(ctx, args)
 	if err != nil {
 		return github.PullRequest{}, result, err
 	}
-	fmt.Fprintf(os.Stderr, "Loading diff and metadata for %s...\n", ref.URL())
+	fmt.Fprintf(progress, "Loading diff and metadata for %s...\n", ref.URL())
 	pr, err := client.Load(ctx, ref)
 	if err != nil {
 		return pr, result, err
@@ -50,7 +54,7 @@ func fetchPR(ctx context.Context, client github.Client, args []string) (github.P
 		return pr, result, err
 	}
 	store := prCommitStore(ctx, cwd, ref)
-	fmt.Fprintf(os.Stderr, "Fetching %d PR commits into %s...\n", len(pr.Snapshot.Commits), store.Dir)
+	fmt.Fprintf(progress, "Fetching %d PR commits into %s...\n", len(pr.Snapshot.Commits), store.Dir)
 	if err := store.Prepare(ctx, append(slices.Clone(pr.Snapshot.Commits), git.Commit{ID: pr.Snapshot.Version.BaseRefOID})); err != nil {
 		return pr, result, err
 	}

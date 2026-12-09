@@ -14,6 +14,8 @@ textconv_drivers = ["plist", "cp932"] # opt in by Git diff driver name
 cleanup_on_approve = false
 split = false # true starts diff reviews in side-by-side view
 max_wrap_width = 0 # unlimited document text wrapping width
+# pr_watch = false
+# pr_watch_interval_minutes = 3
 # line_numbers = true # overrides the mode default (view: false, review: true)
 
 [prompts]

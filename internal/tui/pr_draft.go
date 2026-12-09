@@ -38,6 +38,13 @@ func (m *AppModel) handlePRDraftExitKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd
 }
 
 func (m *AppModel) choosePRDraftExit(action int) (tea.Model, tea.Cmd) {
+	if action == prSavePending && m.prCheck.check != nil {
+		return m.beginPRCheck(prCheckPending, "")
+	}
+	return m.exitWithPRDraft(action)
+}
+
+func (m *AppModel) exitWithPRDraft(action int) (tea.Model, tea.Cmd) {
 	var exit DraftExit
 	switch action {
 	case prSaveDraft, prSavePending:

@@ -59,6 +59,10 @@ func (m AppModel) canReload() bool {
 
 // CanWatch reports whether at least one review input has a live source.
 func (m AppModel) CanWatch() bool {
+	return m.prCheck.check != nil || m.canWatchSources()
+}
+
+func (m AppModel) canWatchSources() bool {
 	if m.patch == nil && !m.frozenDocument() && (m.source == nil || m.source.Scope != "range") {
 		return true
 	}
@@ -86,8 +90,10 @@ func (m *AppModel) toggleWatch() tea.Cmd {
 		m.reload.watcher.Close()
 		m.reload.watcher = nil
 	}
+	m.prCheck.watchProblem = ""
+	m.prCheck.polling = false
 	if m.reload.watch {
-		return m.startWatch()
+		return m.startInputWatches()
 	}
 	return nil
 }
