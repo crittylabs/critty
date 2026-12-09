@@ -9,6 +9,36 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+func TestParenthesesScrollTableWithoutMovingSelection(t *testing.T) {
+	content := "| Name | Description | Notes |\n| --- | --- | --- |\n| Example | " + strings.Repeat("word ", 20) + " | " + strings.Repeat("note ", 20) + " |"
+	app := setupPrivateAppWithDoc(t, content)
+	app.tab().cursorLine = 3
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 60, Height: 25})
+	app = pressKey(app, tea.KeyF7)
+	app = pressKey(app, 'v')
+	app = ctrlKey(app, 'f')
+	selected := app.textSelection
+	if !selected.hasText() {
+		t.Fatal("fixture should have selected text")
+	}
+	gutter := func() string {
+		row := app.contentLayout.lineRanges[3].start
+		return ansi.Cut(ansi.Strip(strings.Split(app.contentViewport.GetContent(), "\n")[row]), 0, app.sourceGutterWidth())
+	}
+	before := gutter()
+	for _, k := range []rune{')', '('} {
+		app = pressKey(app, k)
+		block := app.horizontalBlockAtLine(3)
+		if block == nil || (block.window.offset > 0) != (k == ')') {
+			t.Fatalf("%c did not scroll the table", k)
+		}
+		got := app.textSelection
+		if got.anchor != selected.anchor || got.cursor != selected.cursor || !got.marking || app.tab().cursorLine != 3 || gutter() != before {
+			t.Fatalf("%c: selection %v..%v -> %v..%v marking %v, line %d, gutter %q -> %q", k, selected.anchor, selected.cursor, got.anchor, got.cursor, got.marking, app.tab().cursorLine, before, gutter())
+		}
+	}
+}
+
 func TestTableHorizontalControlsAndResize(t *testing.T) {
 	t.Parallel()
 	content := "| ID | Description | Notes |\n| --- | --- | --- |\n| 1 | " + strings.Repeat("word ", 20) + " | " + strings.Repeat("note ", 20) + " |"

@@ -16,9 +16,9 @@ func (m *AppModel) handleHorizontalScrollKey(msg tea.KeyPressMsg) bool {
 	}
 	delta := max(1, table.window.width/2)
 	switch {
-	case key.Matches(msg, keys.HorizontalLeft):
+	case key.Matches(msg, keys.HorizontalLeft, keys.ScrollLeft):
 		delta = -delta
-	case key.Matches(msg, keys.HorizontalRight):
+	case key.Matches(msg, keys.HorizontalRight, keys.ScrollRight):
 	case key.Matches(msg, keys.HorizontalStart):
 		delta = -table.window.offset
 	case key.Matches(msg, keys.HorizontalEnd):

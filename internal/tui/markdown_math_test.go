@@ -612,9 +612,9 @@ func TestBlockMathHorizontalControlsAndCopy(t *testing.T) {
 		t.Fatal("unscrolled block reserves a blank cell before the formula")
 	}
 	width := block.window.contentWidth
-	app = pressKey(app, tea.KeyRight)
+	app = pressKey(app, ')')
 	if app.horizontalBlockAtLine(2).window.offset == 0 {
-		t.Fatal("right key did not scroll the block formula")
+		t.Fatal(") did not scroll the block formula")
 	}
 	left, top, _, _ := app.contentBounds()
 	row := app.contentLayout.lineRanges[3].start

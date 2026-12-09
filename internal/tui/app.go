@@ -1506,6 +1506,11 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "alt+a" && m.canAskAI() {
 		return m, m.beginAskAI()
 	}
+	// Scrolling a block must also preserve a selection when it reaches an edge.
+	if m.modal == noModal && !m.isearch.active && m.focused == contentPane && key.Matches(msg, keys.ScrollLeft, keys.ScrollRight) {
+		m.handleHorizontalScrollKey(msg)
+		return m, nil
+	}
 	if m.handleCaretKey(msg) {
 		return m, nil
 	}
@@ -5520,6 +5525,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	basics := helpGroup{"Basics", []helpItem{
 		{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up/down"},
 		{keys: "←/→ · h/l · C-b/C-f", desc: "move by character in caret mode or scroll table/formula horizontally"},
+		{keys: "(/)", desc: "scroll left/right in a tree row, table, or formula without moving the caret"},
 		{keys: "S-↑/S-↓ · C-u/C-d", desc: "move by half a page"},
 		{keys: "PgUp/PgDn · M-v/C-v", desc: "move by a page in the file or Help"},
 		{keys: "Home/End · g/G · </> · M-</M->", desc: "go to top/bottom"},
@@ -5704,7 +5710,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			help := binding.Help()
 			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
 		}
-		treeControls.items = append(treeControls.items, helpItem{keys: "(/)", desc: "scroll the focused row left or right"})
 		treeControls.items = append(treeControls.items, helpItem{keys: "click ▸ or ▾ (Outline)", desc: "toggle a branch"})
 		if !m.readOnly && m.session != nil && m.sidebarView == filesView {
 			treeControls.items = append(treeControls.items,
