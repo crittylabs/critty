@@ -207,17 +207,34 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 		}
 		if t.doc.HasLine(line) {
 			lines = append(lines, lineRef{line: line})
+		} else if m.expandableContext(t) && (line == 1 || t.doc.HasLine(line-1)) {
+			lines = append(lines, m.contextRow(t, line)...)
 		}
 	}
 	for _, del := range t.deletedAfter[t.doc.LineCount()] {
 		lines = append(lines, lineRef{side: "old", line: del.OldLineNum})
 	}
+	if m.expandableContext(t) {
+		lines = append(lines, m.contextRow(t, t.doc.LineCount()+1)...)
+	}
 	return lines
 }
 
 func (m *AppModel) adjacentLine(t *FileTab, step int) (lineRef, bool) {
+	ref, ok := m.adjacentVisualLine(t, step)
+	if ok && contextSide(ref.side) {
+		actions := m.contextActions(t, ref.line)
+		if step < 0 {
+			return actions[len(actions)-1], true
+		}
+		return actions[0], true
+	}
+	return ref, ok
+}
+
+func (m *AppModel) adjacentVisualLine(t *FileTab, step int) (lineRef, bool) {
 	if m.alternateDiff(t) {
-		return adjacentDiffLine(t, step)
+		return m.adjacentDiffLine(t, step)
 	}
 	lines := m.visualLines(t)
 	if t.cursorLine == 0 && step > 0 && len(lines) > 0 {
@@ -935,6 +952,14 @@ func (m *AppModel) scrollToAnnotation(side string, startLine, endLine int) {
 }
 
 func (m *AppModel) contentRenderedRange(side string, startLine, endLine int) (renderedRange, bool) {
+	if contextSide(side) {
+		for i, target := range m.contentLayout.rows {
+			if contextSide(target.side) && target.line == startLine {
+				return renderedRange{start: i, end: i + 1}, true
+			}
+		}
+		return renderedRange{}, false
+	}
 	ranges := m.contentLayout.lineRanges
 	if side == "old" {
 		ranges = m.contentLayout.oldRanges

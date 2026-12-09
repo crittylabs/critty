@@ -45,6 +45,8 @@ type FileTab struct {
 	binaryRevision        string
 	unread                bool // changed or added since this tab was last displayed
 	doc                   *document.Document
+	contextPadding        int
+	revisionDocument      *document.Document // loaded once for expanding the patch context
 	state                 *fileReview
 	roundDiff             *gitpkg.DiffInfo
 	enteredRound          bool

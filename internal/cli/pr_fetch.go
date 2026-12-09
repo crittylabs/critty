@@ -70,7 +70,11 @@ func fetchPRWithProgress(ctx context.Context, client github.Client, args []strin
 			return pr, result, fmt.Errorf("loading PR source: %w", err)
 		}
 	}
-	result, err = saveFetchedPR(pr, store.Dir, args)
+	gitDir, err := store.GitDir(ctx)
+	if err != nil {
+		return pr, result, err
+	}
+	result, err = saveFetchedPR(pr, gitDir, args)
 	return pr, result, err
 }
 

@@ -98,6 +98,8 @@ const (
 	Exit
 	UnifiedDiff
 	SplitDiff
+	ExpandUp
+	ExpandDown
 	Diff
 	Staged
 	Unstaged
@@ -151,6 +153,7 @@ var glyphs = [...]string{
 	LinkExternal: "\uf465", AddComment: "\uf0fe",
 	Host: "\uebc8", Exit: "\U000f0206",
 	UnifiedDiff: "\U000f0bcb", SplitDiff: "\ueb56",
+	ExpandUp: "\U000f0799", ExpandDown: "\U000f0796",
 	Commit: "\uf172", Diff: "\uf440", Staged: "\uebd4", Unstaged: "\uebd2", Topic: "\uf412",
 	DividerLeft: "\ue0b3", DividerRight: "\ue0b1",
 	PillLeft: "\ue0b6", PillRight: "\ue0b4",
@@ -178,7 +181,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink:
+	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "

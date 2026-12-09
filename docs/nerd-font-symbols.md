@@ -76,6 +76,8 @@ The plain header uses spacing and background colors to separate sections.  The w
 | Other diff scope | ` diff` | `± diff` | `U+F440` |
 | Unified layout | `Diff:󰯋` | `Diff:▤` | `U+F0BCB` |
 | Split layout | `Diff:` | `Diff:◨` | `U+EB56` |
+| Reveal omitted lines below the upper hunk | `▐󰞖▌` | `▐↧▌` | `U+F0796` |
+| Reveal omitted lines above the lower hunk | `▐󰞙▌` | `▐↥▌` | `U+F0799` |
 | Hosting terminal or multiplexer | ` tmux` | `◫ tmux` | `U+EBC8` |
 | Current line and source line count | ` 5:100` | `L 5:100` | `U+E0A1` |
 | Watch enabled | ` Watch: on` | `Watch: on` | `U+EA70` |

@@ -80,6 +80,9 @@ func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
 				return result
 			}
 			cfg.Patch = patch
+			if files := parent.revisionFiles; files != nil {
+				cfg.RevisionFiles = &gitpkg.RevisionFiles{Directory: files.Directory, Base: details.Parent, Head: c.ID}
+			}
 			result.details = []gitpkg.CommitDetails{details}
 			return result.loadModel(patch.Changes(), "", cfg)
 		}

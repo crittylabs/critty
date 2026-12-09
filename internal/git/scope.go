@@ -56,6 +56,7 @@ func (s ReviewSource) Commits() ([]Commit, error) {
 }
 
 type CommitDetails struct {
+	Parent                string
 	Author, Date, Message string
 	Files                 []CommitFileStat
 }

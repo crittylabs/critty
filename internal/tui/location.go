@@ -21,8 +21,9 @@ type sourceLocation struct {
 }
 
 type sourceEditorReadyMsg struct {
-	cmd *exec.Cmd
-	err error
+	cleanup func()
+	cmd     *exec.Cmd
+	err     error
 }
 
 type sourceEditorFinishedMsg struct{ err error }
@@ -129,6 +130,9 @@ func (m *AppModel) openSourceEditor(location sourceLocation) tea.Cmd {
 func (m *AppModel) navigateSource(location sourceLocation) tea.Cmd {
 	if m.focusSource(location) {
 		return nil
+	}
+	if m.revisionFiles != nil && filepath.IsLocal(location.path) {
+		return m.viewRevisionPath(location.path, location.line, false)
 	}
 	if regularFile(m.sourcePath(location.path)) {
 		m.pendingLocation = location
