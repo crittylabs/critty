@@ -118,6 +118,7 @@ func reconnectSession(key string) error {
 func Execute() int {
 	preRun := rootCmd.PersistentPreRunE
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		reviewWatchExplicit = cmd.Flags().Changed("watch")
 		if maxWrapWidth < 0 {
 			return fmt.Errorf("--max-wrap-width must be nonnegative")
 		}

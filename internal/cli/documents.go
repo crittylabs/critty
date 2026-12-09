@@ -75,7 +75,7 @@ func prepareDocuments(mode *reviewMode) error {
 			continue
 		}
 		switch {
-		case previous.ID == prOverviewID || previous.ID == ciOverviewID:
+		case previous.ID == prOverviewID || previous.ID == ciOverviewID || previous.ID == prDraftChangesID:
 			overviews = append(overviews, previous)
 		case storyPath != "" && len(attachmentPaths) == 0 && !previous.Story && previous.ID != docs[0].ID:
 			docs = append(docs, previous)

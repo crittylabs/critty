@@ -36,6 +36,8 @@ Critty checks both finish prompts for the current review mode at startup.  If th
 | `author` | String used for comment attribution. |
 | `max_wrap_width` | Nonnegative integer limiting document text wrapping width in terminal columns, excluding the gutter.  Defaults to `0` (unlimited). |
 | `line_numbers` | Optional boolean overriding the mode default: off in `view`, on in `review`. |
+| `pr_watch` | Boolean enabling background checks for PR head and base updates when opening a PR review.  Defaults to `false`.  Override with `--watch` or `--watch=false` for one invocation. |
+| `pr_watch_interval_minutes` | Positive whole number of minutes between PR checks while Watch is on.  Defaults to `3`. |
 | `split` | Boolean enabling side-by-side diffs initially; defaults to `false` (unified). |
 | `nerd_fonts` | String selecting Nerd Font support: `auto` (default), `on`, or `off`. |
 | `ignore_patterns` | Array of glob strings excluded from review input. |

@@ -23,6 +23,8 @@ type Request struct {
 // FinishPayload is the TUI-to-client message emitted when the human
 // finishes a review round.
 type FinishPayload struct {
+	PRWatch       bool                   `json:"pr_watch,omitempty"`
+	PRSnapshot    string                 `json:"pr_snapshot,omitempty"`
 	AIQuestions   []review.AIQuestionRef `json:"ai_questions,omitempty"`
 	Round         int                    `json:"round,omitempty"`
 	Result        *review.FormResult     `json:"result,omitempty"`

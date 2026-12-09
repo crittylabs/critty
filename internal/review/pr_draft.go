@@ -97,6 +97,23 @@ func (s *Session) SavePRDraft() error {
 }
 
 func (s *Session) savePRDraftFiles(target *Session) error {
+	if err := s.CopyPRAttachmentsTo(target); err != nil {
+		return err
+	}
+	files := []string{"documents.json", "forms.json"}
+	if s.CJ.RoundState.Finished {
+		files = append(files, fmt.Sprintf("result-%d.json", s.CJ.ReviewRound))
+	}
+	for _, name := range files {
+		if err := copyPRDraftJSON(s.Dir, target.Dir, name); err != nil {
+			return err
+		}
+	}
+	return syncPREditorDrafts(s.Dir, target.Dir)
+}
+
+// CopyPRAttachmentsTo keeps image references in transferred PR comments readable.
+func (s *Session) CopyPRAttachmentsTo(target *Session) error {
 	attachments := filepath.Join(s.Dir, "attachments")
 	entries, err := os.ReadDir(attachments)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -111,16 +128,7 @@ func (s *Session) savePRDraftFiles(target *Session) error {
 			return err
 		}
 	}
-	files := []string{"documents.json", "forms.json"}
-	if s.CJ.RoundState.Finished {
-		files = append(files, fmt.Sprintf("result-%d.json", s.CJ.ReviewRound))
-	}
-	for _, name := range files {
-		if err := copyPRDraftJSON(s.Dir, target.Dir, name); err != nil {
-			return err
-		}
-	}
-	return syncPREditorDrafts(s.Dir, target.Dir)
+	return nil
 }
 
 func syncPREditorDrafts(source, target string) error {

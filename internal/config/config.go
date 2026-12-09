@@ -5,12 +5,14 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -44,6 +46,9 @@ type Config struct {
 	DisableStats     bool              `json:"disable_stats,omitempty"`
 	Prompts          map[string]string `json:"prompts,omitempty"`
 
+	PRWatch                bool `json:"pr_watch"`
+	PRWatchIntervalMinutes int  `json:"pr_watch_interval_minutes"`
+
 	RemoteImageCacheMaxBytes int64 `json:"remote_image_cache_max_bytes"`
 
 	// ProjectRoot is the directory the project-level config was resolved
@@ -75,6 +80,9 @@ type fileConfig struct {
 	DisableStats     *bool             `toml:"disable_stats"`
 	Prompts          map[string]string `toml:"prompts"`
 
+	PRWatch                *bool `toml:"pr_watch"`
+	PRWatchIntervalMinutes *int  `toml:"pr_watch_interval_minutes"`
+
 	RemoteImageCacheMaxBytes *int64 `toml:"remote_image_cache_max_bytes"`
 }
 
@@ -91,7 +99,7 @@ func ProjectPath(root string) string {
 // Load merges global and project configuration.  projectRoot may be empty
 // to skip the project level.  Missing files are not errors.
 func Load(projectRoot string) (*Config, error) {
-	cfg := &Config{NerdFonts: "auto", RemoteImageCacheMaxBytes: remoteimage.DefaultCacheMaxBytes}
+	cfg := &Config{PRWatchIntervalMinutes: 3, NerdFonts: "auto", RemoteImageCacheMaxBytes: remoteimage.DefaultCacheMaxBytes}
 
 	global, err := readFile(GlobalPath())
 	if err != nil {
@@ -191,6 +199,9 @@ func readFile(path string) (*fileConfig, error) {
 	if fc.MaxWrapWidth != nil && *fc.MaxWrapWidth < 0 {
 		return nil, fmt.Errorf("max_wrap_width in %s must be nonnegative", path)
 	}
+	if n := fc.PRWatchIntervalMinutes; n != nil && (*n <= 0 || int64(*n) > math.MaxInt64/int64(time.Minute)) {
+		return nil, fmt.Errorf("pr_watch_interval_minutes in %s must be a positive whole number of minutes within the supported duration range", path)
+	}
 	if err := fc.Syntax.ValidateNames(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -241,6 +252,12 @@ func LoadPromptOverrides(projectRoot string) (map[string]PromptOverride, error) 
 func apply(cfg *Config, fc *fileConfig) {
 	if fc == nil {
 		return
+	}
+	if fc.PRWatch != nil {
+		cfg.PRWatch = *fc.PRWatch
+	}
+	if fc.PRWatchIntervalMinutes != nil {
+		cfg.PRWatchIntervalMinutes = *fc.PRWatchIntervalMinutes
 	}
 	if fc.MaxWrapWidth != nil {
 		cfg.MaxWrapWidth = *fc.MaxWrapWidth

@@ -66,6 +66,12 @@ func renderFooterEcho(text string, style lipgloss.Style, width int, wrap bool) s
 
 func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 	switch {
+	case m.prCheck.loading:
+		return "Reloading GitHub PR…  ESC cancel", footerNoticeStyle, false
+	case m.prCheck.cancel != nil:
+		return "Checking GitHub PR…  ESC cancel", footerNoticeStyle, false
+	case m.prCheck.problem != "":
+		return headerLabel(m.prCheck.problem), footerErrorStyle, true
 	case m.reload.err != nil:
 		return m.renderReloadStatus(), footerErrorStyle, true
 	case m.locationError != "":
@@ -73,6 +79,12 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 			return headerLabel(m.locationError), footerNoticeStyle, false
 		}
 		return headerLabel(m.locationError), footerErrorStyle, true
+	case m.modal == noModal && m.prCheck.watchProblem != "":
+		return headerLabel(m.prCheck.watchProblem), footerNoticeStyle, true
+	case m.modal == noModal && m.prCheck.changed:
+		return "PR head or base changed. Reload? M-r or click Reload PR", footerNoticeStyle, true
+	case m.modal == noModal && m.prCheck.polling:
+		return "Watch: checking GitHub PR…", footerNoticeStyle, false
 	case m.finishPromptWarning != "" && m.modal == noModal:
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true
 	case m.notice.text != "":
@@ -180,7 +192,14 @@ func (m AppModel) footerActions() []string {
 	if m.modal == noModal && m.canAskAI() {
 		buttons = append([]string{renderFooterAction("Ask AI")}, buttons...)
 	}
+	if m.showPRReload() {
+		buttons = append([]string{renderFooterAction("Reload PR")}, buttons...)
+	}
 	return buttons
+}
+
+func (m AppModel) showPRReload() bool {
+	return m.prCheck.check != nil && m.modal == noModal && !m.comparison.active() && m.prCheck.changed && m.prCheck.cancel == nil
 }
 
 func renderFooterAction(label string) string {

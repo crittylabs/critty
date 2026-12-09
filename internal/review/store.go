@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+
+	"github.com/crittylabs/critty/v2/internal/git"
 )
 
 // Session holds review state with optional disk storage.
@@ -22,6 +24,7 @@ type Session struct {
 	memory           map[string][]byte
 	memoryDir        string
 	prDraft          *prRoundDraft
+	prCommentPatch   *git.Patch // A PR session pins one immutable diff across review rounds.
 	workspaceChanged bool
 }
 

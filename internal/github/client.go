@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os/exec"
@@ -73,21 +74,37 @@ type Version struct {
 	ID          string `json:"id"`
 	HeadRefOID  string `json:"headRefOid"`
 	BaseRefOID  string `json:"baseRefOid"`
+	BaseTipOID  string `json:"baseTipOid,omitempty"`
 	BaseRefName string `json:"baseRefName"`
 	State       string `json:"state"`
 	Viewer      string `json:"viewer"`
+}
+
+var ErrRevisionChanged = errors.New("GitHub PR changed since its diff was loaded")
+
+// BaseTip returns the branch tip observed at review time. Older snapshots
+// recorded only the base commit GitHub associated with the PR diff.
+func (v Version) BaseTip() string {
+	if v.BaseTipOID != "" {
+		return v.BaseTipOID
+	}
+	return v.BaseRefOID
 }
 
 func (v Version) Check(current Version) error {
 	if v.Viewer != current.Viewer {
 		return fmt.Errorf("GitHub account changed from %s to %s", v.Viewer, current.Viewer)
 	}
-	if v.ID != current.ID || v.HeadRefOID != current.HeadRefOID || v.BaseRefOID != current.BaseRefOID || v.BaseRefName != current.BaseRefName {
-		return fmt.Errorf("GitHub PR changed since its diff was loaded; open a new PR review and check the saved draft against the new diff")
+	if v.ID != current.ID {
+		return fmt.Errorf("GitHub PR identity changed")
 	}
 	if current.State != "OPEN" {
 		return fmt.Errorf("GitHub PR is %s", strings.ToLower(current.State))
 	}
+	if v.HeadRefOID != current.HeadRefOID || v.BaseRefOID != current.BaseRefOID || v.BaseRefName != current.BaseRefName || v.BaseTip() != current.BaseTip() {
+		return fmt.Errorf("%w; reload the PR or run critty pr refresh SESSION", ErrRevisionChanged)
+	}
+
 	return nil
 }
 
@@ -147,7 +164,7 @@ func (c Client) api(ctx context.Context, input []byte, args ...string) ([]byte, 
 	return c.Run(ctx, input, append([]string{"api", "--hostname", "github.com"}, args...)...)
 }
 
-const versionFields = "id headRefOid baseRefOid baseRefName state"
+const versionFields = "id headRefOid baseRefOid baseRefName baseRef { target { oid } } state"
 
 type changedFile struct {
 	Path              string
@@ -165,6 +182,7 @@ type reviewThreadConnection struct {
 type pullRequestData struct {
 	Version
 	Overview
+	BaseRef        struct{ Target struct{ OID string } }
 	PendingReviews struct{ Nodes []PendingReview }
 	ReviewThreads  reviewThreadConnection
 	Files          struct {
@@ -191,6 +209,7 @@ func (r queryResult) pullRequest() (pullRequestData, error) {
 	}
 	pr := r.Data.Repository.PullRequest
 	pr.Viewer = r.Data.Viewer.Login
+	pr.BaseTipOID = pr.BaseRef.Target.OID
 	if pr.ID == "" || pr.Viewer == "" || pr.HeadRefOID == "" || pr.BaseRefOID == "" {
 		return pullRequestData{}, fmt.Errorf("GitHub returned incomplete pull request metadata")
 	}

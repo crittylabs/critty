@@ -17,6 +17,7 @@ import (
 
 	"github.com/crittylabs/critty/v2/internal/config"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/ipc"
 	"github.com/crittylabs/critty/v2/internal/nerdfont"
 	"github.com/crittylabs/critty/v2/internal/prompt"
@@ -105,6 +106,27 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	}
 	if problems := checkFinishPrompts(cfg.ProjectRoot, sess, mode); len(problems) != 0 {
 		appCfg.FinishPromptWarning = problems[0].Error()
+	}
+	if pr := workingSession.CJ.GitHub; pr != nil {
+		appCfg.PRWatchInterval = time.Duration(cfg.PRWatchIntervalMinutes) * time.Minute
+		if !reviewWatchExplicit {
+			appCfg.Watch = cfg.PRWatch
+		}
+		snapshot := *pr
+		appCfg.CheckPR = func(ctx context.Context, reload bool) (string, error) {
+			client := github.NewClient()
+			if !reload {
+				return "", client.Check(ctx, snapshot)
+			}
+			pr, result, err := fetchPRWithProgress(ctx, client, []string{snapshot.Ref.URL()}, io.Discard)
+			if err != nil {
+				return "", err
+			}
+			if err := snapshot.Version.Check(pr.Snapshot.Version); !errors.Is(err, github.ErrRevisionChanged) {
+				return "", err
+			}
+			return result.Snapshot, nil
+		}
 	}
 	if pr := workingSession.CJ.GitHub; pr != nil && len(pr.Commits) != 0 {
 		appCfg.Commits = pr.Commits
@@ -310,7 +332,7 @@ func (s *tuiServer) handleConn(conn net.Conn) {
 func (s *tuiServer) handleFinish(event tui.FinishEvent) {
 	if event.DraftExit != "" {
 		s.mu.Lock()
-		s.lastPayload = &ipc.FinishPayload{Type: string(event.DraftExit), AIQuestions: event.AIQuestions}
+		s.lastPayload = &ipc.FinishPayload{Type: string(event.DraftExit), PRWatch: event.PRWatch, PRSnapshot: event.PRSnapshot, AIQuestions: event.AIQuestions}
 		s.mu.Unlock()
 		return
 	}
