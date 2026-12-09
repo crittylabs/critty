@@ -163,7 +163,7 @@ func TestOutlineFollowsSourceAndJumps(t *testing.T) {
 	app = pressKey(app, 's')
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl})
 	app = pressKey(app, 'g')
-	app = pressKey(app, 'j')
+	app = ctrlKey(app, 'n')
 	if app.tab().cursorLine != 4 || app.outline.active != 1 || !app.outline.focused {
 		t.Fatal("outline navigation did not jump to the child heading")
 	}
@@ -244,7 +244,7 @@ func TestOutlineFoldingAndLevelKeys(t *testing.T) {
 	check(2, 1, "First/Child/Detail/Side/Second")
 	app = pressKey(app, 'h')
 	check(2, 1, "First/Child/Side/Second")
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl})
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
 	check(2, 1, "First/Child/Detail/Side/Second")
 	app = pressKey(app, 'g')
 	app = pressKey(app, '[')
@@ -253,6 +253,26 @@ func TestOutlineFoldingAndLevelKeys(t *testing.T) {
 	check(1, 0, "First/Child/Detail/Side/Aside/Second/Another/More")
 	app = pressKey(app, '=')
 	check(1, 0, "First/Child/Detail/Side/Aside/Second")
+}
+
+func TestOutlineScrollsLongLabel(t *testing.T) {
+	app := outlineTestApp(t, "# "+strings.Repeat("Wide heading ", 12)+"tail\n## Child\n")
+	app = pressAltKey(app, 'G')
+	app = pressKey(app, 'g')
+	line := app.tab().cursorLine
+	initial := app.outline.viewport.View()
+	for range 16 {
+		app = pressKey(app, ')')
+	}
+	if !strings.Contains(ansi.Strip(app.outline.viewport.View()), "tail") || app.tab().cursorLine != line {
+		t.Fatalf("scroll failed: offset=%d row=%d line=%d -> %d view=%q", app.outline.hscroll, app.outline.active, line, app.tab().cursorLine, ansi.Strip(app.outline.viewport.View()))
+	}
+	for range 16 {
+		app = pressKey(app, '(')
+	}
+	if app.outline.viewport.View() != initial {
+		t.Fatal("scrolling left did not restore the row")
+	}
 }
 
 func TestOutlineLeafIndentation(t *testing.T) {

@@ -233,11 +233,11 @@ func TestFileTreeCursorSelectsFilesAndKeysFoldDirectories(t *testing.T) {
 	if app.activeTab != 3 || app.fileTree.rows[app.fileTree.cursor].path != "root.go" {
 		t.Fatalf("G: tab = %d, cursor = %q", app.activeTab, app.fileTree.rows[app.fileTree.cursor].path)
 	}
-	app = pressKey(app, 'k')
+	app = ctrlKey(app, 'p')
 	if app.activeTab != 2 {
-		t.Fatalf("k onto b/x.go: tab = %d", app.activeTab)
+		t.Fatalf("C-p onto b/x.go: tab = %d", app.activeTab)
 	}
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) // to parent b/
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}) // to parent b/
 	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != "b" || app.activeTab != 2 {
 		t.Fatalf("h: cursor = %q, tab = %d", row.path, app.activeTab)
 	}
@@ -245,7 +245,7 @@ func TestFileTreeCursorSelectsFilesAndKeysFoldDirectories(t *testing.T) {
 	if !app.fileTree.collapsed["b"] {
 		t.Fatal("h on an open directory did not fold it")
 	}
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'n', Mod: tea.ModCtrl}) // unfold b/
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}) // unfold b/
 	if app.fileTree.collapsed["b"] {
 		t.Fatal("l on a folded directory did not unfold it")
 	}
@@ -369,7 +369,7 @@ func TestFileTreeHighlightAcrossScrolling(t *testing.T) {
 					case "files":
 						app = pressKey(app, 's')
 					case "scrolled":
-						app = ctrlKey(app, 'f')
+						app = pressKey(app, ')')
 						if app.fileTree.hscroll == 0 {
 							t.Fatal("the focused file row did not scroll")
 						}
@@ -494,29 +494,29 @@ func TestFileTreeScrollsTruncatedCursorRow(t *testing.T) {
 	if !strings.HasSuffix(strings.TrimRight(row(), " "), "…") {
 		t.Fatalf("long row = %q, want truncated", row())
 	}
-	app = ctrlKey(app, 'f')
+	app = pressKey(app, ')')
 	if app.fileTree.hscroll == 0 || !strings.HasPrefix(row(), "  …") {
-		t.Fatalf("Ctrl+F: scroll = %d, row = %q", app.fileTree.hscroll, row())
+		t.Fatalf("): scroll = %d, row = %q", app.fileTree.hscroll, row())
 	}
 	for i := 0; i < 10 && !strings.HasSuffix(strings.TrimRight(row(), " "), "file.go"); i++ {
-		app = ctrlKey(app, 'f')
+		app = pressKey(app, ')')
 	}
 	if !strings.HasSuffix(strings.TrimRight(row(), " "), "file.go") {
 		t.Fatalf("scrolled row = %q, want its end visible", row())
 	}
 	cursor := app.fileTree.cursor
 	offset := app.fileTree.hscroll
-	app = ctrlKey(app, 'b')
+	app = pressKey(app, '(')
 	if app.fileTree.cursor != cursor || app.fileTree.hscroll >= offset {
-		t.Fatalf("Ctrl+B while scrolled moved the cursor to %d (scroll %d)", app.fileTree.cursor, app.fileTree.hscroll)
+		t.Fatalf("( while scrolled moved the cursor to %d (scroll %d)", app.fileTree.cursor, app.fileTree.hscroll)
 	}
 	for i := 0; i < 10 && app.fileTree.hscroll > 0; i++ {
-		app = ctrlKey(app, 'b')
+		app = pressKey(app, '(')
 	}
 	if app.fileTree.hscroll != 0 {
 		t.Fatalf("scroll = %d after scrolling back", app.fileTree.hscroll)
 	}
-	app = ctrlKey(app, 'f')
+	app = pressKey(app, ')')
 	app = pressKey(app, 'h')
 	if got := app.fileTree.rows[app.fileTree.cursor].path; got != "b" || app.fileTree.hscroll != 0 {
 		t.Fatalf("h on the scrolled row moved to %q with offset %d, want b/ with no offset", got, app.fileTree.hscroll)

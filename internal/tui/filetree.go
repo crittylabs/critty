@@ -366,12 +366,7 @@ func (m *AppModel) renderFileTree() {
 		text := m.treeRowText(i)
 		text = m.isearch.sidebarHighlight(searchFileTree, i, text, width)
 		if !(m.isearch.active && m.isearch.target == searchFileTree) && row.path == tree.scrollPath && tree.hscroll > 0 {
-			textWidth := lipgloss.Width(text)
-			tree.hscroll = min(tree.hscroll, max(0, textWidth-width))
-			if tree.hscroll > 0 {
-				start := tree.hscroll + 1
-				text = "…" + (horizontalViewport{offset: start, width: textWidth - start}).render(text)
-			}
+			text = scrollTreeLabel(text, width, &tree.hscroll)
 		}
 		line := prefix + ansi.Truncate(text, width, "…")
 		if gutter != "" {
@@ -394,6 +389,17 @@ func (m *AppModel) renderFileTree() {
 		lines[i] = line
 	}
 	tree.viewport.SetContent(strings.Join(lines, "\n"))
+}
+
+// Keep the row prefix and gutter fixed while revealing the rest of the label.
+func scrollTreeLabel(text string, width int, offset *int) string {
+	textWidth := lipgloss.Width(text)
+	*offset = min(*offset, max(0, textWidth-width))
+	if *offset == 0 || width <= 0 {
+		return text
+	}
+	start := *offset + 1
+	return "…" + (horizontalViewport{offset: start, width: textWidth - start}).render(text)
 }
 
 // scrollTreeRow scrolls one row horizontally by delta columns and
@@ -649,9 +655,9 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 			m.updateCommentSidebar()
 			m.rebuildContent()
 		}
-	case msg.String() == "ctrl+b":
+	case key.Matches(msg, keys.ScrollLeft):
 		m.scrollTreeRow(tree.cursor, -m.treeScrollStep())
-	case msg.String() == "ctrl+f":
+	case key.Matches(msg, keys.ScrollRight):
 		m.scrollTreeRow(tree.cursor, m.treeScrollStep())
 	default:
 		return false

@@ -138,14 +138,15 @@ func (p *outlinePalette) foreground(kind chroma.TokenType) color.Color {
 }
 
 type documentOutline struct {
-	rows       []outlineSymbol
-	tree       *outlineTree
-	active     int
-	focused    bool
-	dragging   bool
-	proportion int // requested percentage, zero means automatic
-	viewport   viewport.Model
-	palette    outlinePalette
+	rows                []outlineSymbol
+	tree                *outlineTree
+	active              int
+	focused             bool
+	dragging            bool
+	proportion          int // requested percentage, zero means automatic
+	scrollLine, hscroll int
+	viewport            viewport.Model
+	palette             outlinePalette
 }
 
 func newDocumentOutline() documentOutline {
@@ -271,6 +272,9 @@ func (m *AppModel) syncOutline() {
 		}
 		o.active = sort.Search(len(o.rows), func(i int) bool { return o.rows[i].line > line }) - 1
 	}
+	if changed || previous != o.active {
+		o.hscroll = 0
+	}
 	if changed {
 		o.viewport.SetYOffset(0)
 	}
@@ -321,7 +325,13 @@ func (m *AppModel) renderOutline() {
 			prefix += strings.Repeat(" ", ansi.StringWidth(treeDisclosure(false)))
 		}
 		label := heading.displayLabel(m.icons, style, &o.palette)
-		line := prefix + m.isearch.sidebarHighlight(searchOutline, i, label, o.viewport.Width()-ansi.StringWidth(prefix))
+		width := max(0, o.viewport.Width()-ansi.StringWidth(prefix))
+		if m.isearch.active && m.isearch.target == searchOutline {
+			label = m.isearch.sidebarHighlight(searchOutline, i, label, width)
+		} else if o.hscroll > 0 && heading.line == o.scrollLine {
+			label = scrollTreeLabel(label, width, &o.hscroll)
+		}
+		line := prefix + label
 		line = ansi.Truncate(line, o.viewport.Width(), "…")
 		if i == o.active {
 			padding := strings.Repeat(" ", max(0, o.viewport.Width()-ansi.StringWidth(line)))
@@ -394,6 +404,19 @@ func (m *AppModel) focusOutline() {
 	m.revealOutlineHeading()
 }
 
+func (m *AppModel) scrollOutlineRow(row, direction int) {
+	o := &m.outline
+	if row < 0 || row >= len(o.rows) {
+		return
+	}
+	line := o.rows[row].line
+	if line != o.scrollLine {
+		o.scrollLine, o.hscroll = line, 0
+	}
+	o.hscroll = max(0, o.hscroll+direction*max(1, o.viewport.Width()/2))
+	m.renderOutline()
+}
+
 func (m *AppModel) handleFilesSidebarKey(msg tea.KeyPressMsg) bool {
 	o := &m.outline
 	if !m.singleFileView() && o.viewport.Height() > 0 {
@@ -421,6 +444,12 @@ func (m *AppModel) handleFilesSidebarKey(msg tea.KeyPressMsg) bool {
 	}
 	next := o.active
 	switch {
+	case key.Matches(msg, keys.ScrollLeft):
+		m.scrollOutlineRow(next, -1)
+		return true
+	case key.Matches(msg, keys.ScrollRight):
+		m.scrollOutlineRow(next, 1)
+		return true
 	case key.Matches(msg, keys.Down):
 		next++
 	case key.Matches(msg, keys.Up):

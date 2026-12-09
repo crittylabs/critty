@@ -14,6 +14,7 @@
 
 ### Changed
 
+- In Files and Outline, move between visible rows with `C-n` and `C-p`, navigate branches with `C-f` and `C-b`, and scroll long labels with `(` and `)`.
 - In the Files gutter and file tabs, bubbles mark comment threads.  PR threads and open Ask AI questions use a purple bubble.  Resolving an Ask AI-only thread replaces its bubble with a purple check.  Files can show both pending and completed marks.  Form markers turn into green checked boxes or selected radio buttons once all fields are answered.  The gutter stays visible while you scroll long filenames, and narrow layouts hide completed marks before pending ones.  Each mark is shown in full or omitted.
 - Reorganized Keyboard Help.
 - Clear a radio group by clicking its selected option or pressing Space on it.

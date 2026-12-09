@@ -84,6 +84,8 @@ type keyMap struct {
 	TreeDescendLevel     key.Binding
 	TreeAscendLevel      key.Binding
 	TreeLimitLevel       key.Binding
+	ScrollLeft           key.Binding
+	ScrollRight          key.Binding
 	TreeLeft             key.Binding
 	TreeRight            key.Binding
 }
@@ -143,6 +145,8 @@ var keys = keyMap{
 	TreeDescendLevel:     key.NewBinding(key.WithKeys("+", "shift+=", "shift++"), key.WithHelp("+", "show all branches through the next level and move to the first child")),
 	TreeAscendLevel:      key.NewBinding(key.WithKeys("-"), key.WithHelp("-", "move up one level and hide deeper rows in other branches")),
 	TreeLimitLevel:       key.NewBinding(key.WithKeys("="), key.WithHelp("=", "limit other branches to the current level")),
-	TreeLeft:             key.NewBinding(key.WithKeys("h", "ctrl+p", "left"), key.WithHelp("h/C-p/←", "collapse the branch or go to its parent")),
-	TreeRight:            key.NewBinding(key.WithKeys("l", "ctrl+n", "right"), key.WithHelp("l/C-n/→", "expand the branch or go to its first child")),
+	ScrollLeft:           key.NewBinding(key.WithKeys("(", "shift+(", "shift+9"), key.WithHelp("(", "scroll left")),
+	ScrollRight:          key.NewBinding(key.WithKeys(")", "shift+)", "shift+0"), key.WithHelp(")", "scroll right")),
+	TreeLeft:             key.NewBinding(key.WithKeys("h", "ctrl+b", "left"), key.WithHelp("h/C-b/←", "collapse the branch or go to its parent")),
+	TreeRight:            key.NewBinding(key.WithKeys("l", "ctrl+f", "right"), key.WithHelp("l/C-f/→", "expand the branch or go to its first child")),
 }

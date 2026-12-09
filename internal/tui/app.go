@@ -5343,9 +5343,18 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 		}
 		tree := &m.fileTree
 		row := mouse.Y - top
-		if m.sidebarView == filesView && mouse.X >= left && mouse.X < right && row >= 0 && row < tree.viewport.Height() {
-			if i := row + tree.viewport.YOffset(); i < len(tree.rows) {
-				m.scrollTreeRow(i, direction*m.treeScrollStep())
+		if m.sidebarView == filesView && mouse.X >= left && mouse.X < right && row >= 0 && mouse.Y < bottom {
+			if row < tree.viewport.Height() {
+				if i := row + tree.viewport.YOffset(); i < len(tree.rows) {
+					m.scrollTreeRow(i, direction*m.treeScrollStep())
+				}
+			} else {
+				if !m.singleFileView() {
+					row -= tree.viewport.Height() + 1
+				}
+				if row >= 0 && row < m.outline.viewport.Height() {
+					m.scrollOutlineRow(row+m.outline.viewport.YOffset(), direction)
+				}
 			}
 			return m, nil
 		}
@@ -5667,7 +5676,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	} else {
 		view.items = append(view.items, helpItem{keys: "D · a/r/c", desc: "choose the full, round, or commit diff"})
 	}
-	view.items = append(view.items, helpItem{keys: "horizontal wheel · ◀/▶", desc: "scroll the table/formula or Files row under the pointer"})
+	view.items = append(view.items, helpItem{keys: "horizontal wheel · ◀/▶", desc: "scroll the table/formula or tree row under the pointer"})
 
 	groups := [][]helpGroup{{basics}, {jumps}}
 	if len(navigation.items) > 0 {
@@ -5687,7 +5696,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 	groups = append(groups, []helpGroup{editing})
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
-		treeControls := helpGroup{"Tree controls", nil, innerWidth}
+		treeControls := helpGroup{"Tree controls", []helpItem{{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up or down one visible row"}}, innerWidth}
 		for _, binding := range []key.Binding{
 			keys.TreeLeft, keys.TreeRight, keys.TreeDescendLevel, keys.TreeAscendLevel, keys.TreeLimitLevel,
 			keys.TreeExpandBranch, keys.TreeCollapseBranch, keys.TreeExpandAll, keys.TreeCollapseSiblings,
@@ -5695,9 +5704,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			help := binding.Help()
 			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
 		}
-		if !m.singleFileView() {
-			treeControls.items = append(treeControls.items, helpItem{keys: "C-b/C-f (Files)", desc: "scroll the focused row left or right"})
-		}
+		treeControls.items = append(treeControls.items, helpItem{keys: "(/)", desc: "scroll the focused row left or right"})
 		treeControls.items = append(treeControls.items, helpItem{keys: "click ▸ or ▾ (Outline)", desc: "toggle a branch"})
 		if !m.readOnly && m.session != nil && m.sidebarView == filesView {
 			treeControls.items = append(treeControls.items,
