@@ -1156,13 +1156,13 @@ def scenarios() -> None:
             "Markdown outline mouse and keyboard jumps preserve source comment anchors"
         )
         go_source = (
-            "package sample\n\ntype Server struct{}\n\n"
-            "func (s *Server) Serve() {\n println(1)\n}\n\nfunc Stop() {}\n"
+            "package sample\n\ntype App struct{}\n\n"
+            "func (a *App) Run() {\n println(1)\n}\n\nfunc Stop() {}\n"
         )
         (WORK / "outline.go").write_text(go_source)
         go_outline = Round("go-outline", ["review", "outline.go"])
-        go_outline.wait_screen("(*Server) Serve", "Go receiver appears in the outline")
-        go_outline.click(r"\(\*Server\) Serve")
+        go_outline.wait_screen("(*App) Run", "Go receiver appears in the outline")
+        go_outline.click(r"\(\*App\) Run")
         go_outline.keys("Enter", "Enter")
         go_outline.text("Go method anchor.")
         go_outline.keys("C-s")
