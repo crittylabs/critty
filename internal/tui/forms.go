@@ -288,7 +288,6 @@ func (m *AppModel) toggleForm(line int) bool {
 			m.openFormText(item)
 			return true
 		}
-		wasSelected := form.Selected(item, d.Answers[item.ID])
 		answers := maps.Clone(d.Answers)
 		answer := form.Answer{Human: true, Author: m.author, Revision: m.forms.Revision, Round: m.session.CJ.ReviewRound}
 		targets := []int{i}
@@ -297,20 +296,16 @@ func (m *AppModel) toggleForm(line int) bool {
 			targets = m.formTargets[d.Path()][item.ID]
 			form.ApplyBulk(d.Items, targets, answers, answer)
 		} else {
-			selected := item.Choice || !form.Selected(item, answers[item.ID])
+			selected := !form.Selected(item, answers[item.ID])
 			answers[item.ID] = form.SelectAnswer(d.Items, item, answers[item.ID], selected, answer)
 		}
 		if m.saveFormSelections(d, targets, answers) && item.Text && form.Selected(item, answers[item.ID]) {
-			if wasSelected {
-				m.openFormText(item)
-			} else {
-				m.afterCheckbox(func(app *AppModel) tea.Cmd {
-					if current := app.forms.Document(app.tab().path); current != nil && form.Selected(item, current.Answers[item.ID]) {
-						app.openFormText(item)
-					}
-					return nil
-				})
-			}
+			m.afterCheckbox(func(app *AppModel) tea.Cmd {
+				if current := app.forms.Document(app.tab().path); current != nil && form.Selected(item, current.Answers[item.ID]) {
+					app.openFormText(item)
+				}
+				return nil
+			})
 		}
 		m.rebuildContent()
 		return true

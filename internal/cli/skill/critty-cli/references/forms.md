@@ -8,7 +8,7 @@ Add interactive widgets to attached `.md` or `.markdown` files by annotating tas
 | --- | --- | --- | --- |
 | Checkbox | `id=check` (or empty `<!-- form: -->`) | `true` or `false` | A source `[x]` sets the initial value. |
 | Confirmation | `id=check required` | `true` once checked | Approval requires a human check; a source `[x]` is ignored. |
-| Choice | `id=size value=small` on each option | the selected value, or `""` | Options share the ID with distinct values; `required` goes on every option. |
+| Choice | `id=size value=small` on each option | the selected value, or `""` when cleared | Options share an ID and have distinct values.  Add `required` to every option to require a human selection for approval. |
 | Consent | `id=publish consent` | `true` or `false` | Grants permission only through `consents` on approval. |
 | Text field | `id=reason text` | the entered string, or `""` | `required` demands text.  Cannot be `consent` or tagged. |
 | Path field | `id=output type=file` (also `directory`, `path`) | the entered path, or `""` | Single-line input with path completion.  Can have `default="..."`. |

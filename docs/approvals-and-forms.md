@@ -28,7 +28,7 @@ The agent can also open a request document on its own, without a code diff.  Use
 >
 > Use critty-approval to show me the PR text and destination before publishing it.
 
-Read the request and supporting material, leave comments, and use the checkboxes or radio buttons to give your answers.  Select several lines and press Space to check their boxes and the first option in each choice group.  Press Space again to clear them.  Submit your decision, and the agent continues from your feedback and answers.  The installed skills handle the interaction with Critty.
+Read the request and supporting material, leave comments, and use the checkboxes or radio buttons to give your answers.  Click a selected radio option or press Space on it to clear the group.  Select several lines and press Space to check their boxes and the first option in each choice group.  Press Space again to clear them.  Submit your decision, and the agent continues from your feedback and answers.  The installed skills handle the interaction with Critty.
 
 ## Answer questionnaires and refine ideas
 

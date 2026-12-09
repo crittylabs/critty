@@ -355,6 +355,28 @@ func TestUnannotatedChecklistIsDisplayOnly(t *testing.T) {
 	}
 }
 
+func TestClearSelectedRadioChoice(t *testing.T) {
+	t.Parallel()
+	app, _ := formTestAppWithContent(t, "- [ ] First <!-- form: id=pick value=first required -->\n- [ ] Second <!-- form: id=pick value=second required -->")
+	app.tab().cursorLine = 2
+	for _, action := range []string{"click", "space"} {
+		app = pressKey(app, ' ')
+		if app.forms.Documents[0].Answers["pick"].Value != "second" || len(app.missingForms()) != 0 {
+			t.Fatal("selecting the second option did not answer the required group")
+		}
+		if action == "click" {
+			control := app.contentLayout.formControls[1]
+			left, top, _, _ := app.contentBounds()
+			app = clickMouse(app, left+control.rect.left, top+control.rect.top-app.contentViewport.YOffset())
+		} else {
+			app = pressKey(app, ' ')
+		}
+		if got := app.forms.Documents[0].Answers["pick"]; got.Value != "" || !got.Human || len(app.missingForms()) != 1 {
+			t.Fatalf("%s: answer = %+v, missing = %v", action, got, app.missingForms())
+		}
+	}
+}
+
 func TestFormKeyboardMouseAndSourcePositions(t *testing.T) {
 	t.Parallel()
 	app, _ := formTestApp(t)
@@ -730,6 +752,10 @@ func TestFormTextAnswers(t *testing.T) {
 	app = pressKey(app, tea.KeyEscape)
 	if app.modal != noModal || d.Answers["q"].Value != "other" || !strings.Contains(content(), "exponential") {
 		t.Fatalf("closing the editor changed the choice: %v %+v", app.modal, d.Answers["q"])
+	}
+	app.toggleForm(2)
+	if answer := d.Answers["q"]; answer.Value != "" || answer.Text != "" || answer.Drafts["other"] != "Use exponential backoff" || app.checkboxFollowup != nil {
+		t.Fatalf("clearing the choice should retain only its draft note: %+v", answer)
 	}
 }
 

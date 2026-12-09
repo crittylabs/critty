@@ -5497,7 +5497,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "M-h", desc: "select a paragraph/block"},
 		{keys: "r/space · R", desc: "resolve/unresolve · resolve and go to next"},
 		{keys: "d", desc: "delete a comment"},
-		{keys: "space (forms)", desc: "answer a form control; on selected lines, toggle the controls in range"},
+		{keys: "space (forms)", desc: "toggle a control or range; toggle a selected choice to clear its group"},
 		{keys: "drag ↑/↓ · M-↑/M-↓", desc: "move a ranked branch"},
 		{keys: "drag ←/→ · M-←/M-→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
 		{keys: "F", desc: "list form answers and comment locations; edit pending PR feedback"},
