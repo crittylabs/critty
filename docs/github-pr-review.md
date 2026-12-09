@@ -4,7 +4,7 @@ You can ask a question at a changed line, read the answer beside the code, and d
 
 ## Open the PR with a Story
 
-Use a build that includes `critty pr`, install its agent skills, and sign in with the GitHub CLI (`gh auth login`).  From your agent conversation, give the PR URL, or use its number when working in that repository:
+Use a build that includes `critty pr`, install its agent skills, and sign in with GitHub CLI 2.48.0 or later (`gh auth login`).  From your agent conversation, give the PR URL, or use its number when working in that repository:
 
 > Use critty-pr to walk me through PR #91.  Show me how a question on a changed line becomes a comment I can submit.
 

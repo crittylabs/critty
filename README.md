@@ -39,7 +39,7 @@ Release binaries are available for macOS and Linux on amd64 and arm64.  Building
 
 Git 2.31.0 or later is required for repository reviews and the `critty tmp` workflow for applying changes outside Git.  Standalone documents, attachment-only reviews, and scratch directories created with `critty tmp create` can run without Git.  Prefer a maintained Git package with current security fixes.
 
-Run `critty doctor` in the terminal where you plan to review.  It checks the installed agent skills, terminal launcher, and optional tools, including GitHub CLI for PR reviews.
+Run `critty doctor` in the terminal where you plan to review.  It checks the installed agent skills, terminal launcher, and optional tools, including GitHub CLI (`gh`) 2.48.0 or later for PR reviews.
 
 ### Agent skills
 

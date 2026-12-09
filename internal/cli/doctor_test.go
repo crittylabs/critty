@@ -245,6 +245,47 @@ func TestDoctorGitRequirements(t *testing.T) {
 	}
 }
 
+func TestDoctorGitHubCLIRequirements(t *testing.T) {
+	oldOutput, oldLook := commandOutput, lookPath
+	t.Cleanup(func() { commandOutput, lookPath = oldOutput, oldLook })
+	lookPath = func(name string) (string, error) {
+		if name != "gh" {
+			t.Fatalf("unexpected executable: %s", name)
+		}
+		return "/tools/gh", nil
+	}
+	for _, tc := range []struct {
+		name, output, status string
+	}{
+		{"unusable", "", "warn"},
+		{"unknown", "another program 2.48.0", "warn"},
+		{"old", "gh version 2.47.9", "warn"},
+		{"prerelease below minimum", "gh version 2.48.0-rc.1", "warn"},
+		{"minimum", "gh version 2.48.0 (2024-04-17)\nhttps://github.com/cli/cli/releases/tag/v2.48.0\n", "ok"},
+		{"packaged", "gh version 2.48.0+build.1 (distribution build)\r\n", "ok"},
+		{"newer", "gh version 2.100.0", "ok"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			commandOutput = func(cmd *exec.Cmd) ([]byte, error) {
+				if cmd.Path != "/tools/gh" || !slices.Equal(cmd.Args[1:], []string{"--version"}) || cmd.Stdin != nil {
+					t.Fatalf("unexpected gh probe: %v", cmd.Args)
+				}
+				if tc.output == "" {
+					return nil, errors.New("cannot execute")
+				}
+				return []byte(tc.output), nil
+			}
+			r := doctorReport{}
+			r.checkGitHubCLI()
+			d := diagnosticFor(t, r, "github/gh")
+			if d.Status != tc.status || !strings.Contains(d.Message, "/tools/gh") ||
+				!strings.Contains(d.Message+d.Advice, "2.48.0") || strings.Contains(d.Message, "\n") {
+				t.Fatalf("unexpected gh diagnostic: %+v", d)
+			}
+		})
+	}
+}
+
 func TestDoctorPythonRequirements(t *testing.T) {
 	oldOutput, oldLook := commandOutput, lookPath
 	t.Cleanup(func() { commandOutput, lookPath = oldOutput, oldLook })
