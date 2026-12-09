@@ -317,6 +317,8 @@ func (m *AppModel) renderOutline() {
 		prefix += strings.Repeat(" ", node.depth*treeIndent)
 		if node.end > index+1 {
 			prefix += style.Render(treeDisclosure(node.collapsed))
+		} else {
+			prefix += strings.Repeat(" ", ansi.StringWidth(treeDisclosure(false)))
 		}
 		label := heading.displayLabel(m.icons, style, &o.palette)
 		line := prefix + m.isearch.sidebarHighlight(searchOutline, i, label, o.viewport.Width()-ansi.StringWidth(prefix))

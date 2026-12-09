@@ -255,6 +255,26 @@ func TestOutlineFoldingAndLevelKeys(t *testing.T) {
 	check(1, 0, "First/Child/Detail/Side/Aside/Second")
 }
 
+func TestOutlineLeafIndentation(t *testing.T) {
+	app := outlineTestApp(t, "# Root\n## Branch\n### Detail\n## Leaf\n")
+	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+		app.icons = symbols
+		app.renderOutline()
+		rows := strings.Split(ansi.Strip(app.outline.viewport.GetContent()), "\n")
+		column := func(row int, label string) int {
+			before, _, found := strings.Cut(rows[row], label)
+			if !found {
+				t.Fatalf("missing %q in %q", label, rows[row])
+			}
+			return ansi.StringWidth(before)
+		}
+		branch := column(1, "Branch")
+		if column(3, "Leaf") != branch || column(2, "Detail") != branch+treeIndent {
+			t.Fatalf("misaligned outline with icons %v: %q", symbols, rows)
+		}
+	}
+}
+
 func TestOutlineMouseFoldAndSourceTracking(t *testing.T) {
 	app := outlineTestApp(t, "# First\n## Child\nbody\n# Second\n")
 	app.readOnly = true

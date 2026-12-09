@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- Outline entries at the same depth now line up, including entries with no children.
 - File references in Markdown code are displayed literally.  Write references directly in prose to make them clickable.
 - After dragging a ranked branch to another row, move left or right to adjust its nesting before releasing the mouse button.
 
