@@ -282,6 +282,9 @@ type isearchTarget int
 const (
 	searchFiles isearchTarget = iota
 	searchCommitLog
+	searchFileTree
+	searchOutline
+	searchComments
 	searchHelp
 )
 
@@ -423,11 +426,20 @@ func (m *AppModel) isearchMatches() []isearchMatch {
 	if m.isearch.target == searchHelp {
 		return m.isearch.helpMatches()
 	}
-	if m.isearch.target == searchCommitLog {
+	if m.isearch.target.sidebar() || m.isearch.target == searchCommitLog {
 		var matches []isearchMatch
-		for i, span := range m.comparison.log.layout.textSpans {
-			for ordinal, loc := range m.isearch.findMatches(span.text) {
+		add := func(i int, text string) {
+			for ordinal, loc := range m.isearch.findMatches(text) {
 				matches = append(matches, isearchMatch{tab: -1, index: i, ref: lineRef{line: i + 1}, start: loc[0], end: loc[1], ordinal: ordinal})
+			}
+		}
+		if m.isearch.target == searchCommitLog {
+			for i, span := range m.comparison.log.layout.textSpans {
+				add(i, span.text)
+			}
+		} else {
+			for i, text := range m.sidebarSearchLines() {
+				add(i, text)
 			}
 		}
 		if m.isearch.re.timedOut.Load() {
@@ -518,6 +530,16 @@ func (m *AppModel) startISearch(forward bool) {
 		m.helpOffset = offset
 		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchHelp, forward: forward,
 			originTab: -1, origin: lineRef{line: row}, originOffset: offset, help: help}
+		return
+	}
+	if target := m.sidebarSearchTarget(); target.sidebar() {
+		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: target, forward: forward,
+			originTab: -1, originOffset: m.searchViewport(target).YOffset()}
+		m.recalculateLayout()
+		if target == searchComments {
+			m.updateCommentSidebar()
+		}
+		m.isearch.origin = lineRef{line: m.sidebarSearchOrigin(target) + 1}
 		return
 	}
 	if m.focused == commitPane && m.comparison.active() {
@@ -621,7 +643,13 @@ func (m *AppModel) refreshISearchLayout() {
 }
 
 func (m *AppModel) refreshISearchContent() {
-	if m.isearch.target != searchHelp {
+	switch m.isearch.target {
+	case searchFileTree:
+		m.renderFileTree()
+	case searchOutline:
+		m.renderOutline()
+	case searchComments, searchHelp:
+	default:
 		m.rebuildContent()
 	}
 }
@@ -811,6 +839,15 @@ func (m *AppModel) isearchCapture(word bool) {
 	}
 	var line string
 	switch s.target {
+	case searchFileTree, searchOutline, searchComments:
+		rows := m.sidebarSearchLines()
+		if s.match.index >= len(rows) {
+			return
+		}
+		line = rows[s.match.index]
+		if s.match.end > len(line) {
+			return
+		}
 	case searchHelp:
 		line = s.help.entries[s.match.ref.line-1].text
 	case searchCommitLog:
@@ -985,6 +1022,13 @@ func (m *AppModel) isearchLand(match isearchMatch, ok bool) {
 		s.match = match
 	}
 	m.countISearch()
+	if s.target.sidebar() {
+		m.refreshISearchContent()
+		if ok {
+			m.revealSidebarSearch()
+		}
+		return
+	}
 	if s.target == searchHelp {
 		if ok {
 			m.revealHelpMatch()
@@ -1042,6 +1086,11 @@ func (m *AppModel) countISearch() {
 
 func (m *AppModel) restoreISearchOrigin() {
 	s := &m.isearch
+	if s.target.sidebar() {
+		m.refreshISearchContent()
+		m.searchViewport(s.target).SetYOffset(s.originOffset)
+		return
+	}
 	if s.target == searchHelp {
 		m.helpOffset = s.originOffset
 		return
@@ -1088,6 +1137,18 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 		return cmd
 	}
 	m.recalculateLayout()
+	if s.target.sidebar() {
+		m.refreshISearchContent()
+		if !cancel && s.found {
+			m.acceptSidebarSearch()
+		} else {
+			if s.target == searchComments {
+				m.updateCommentSidebar()
+			}
+			m.searchViewport(s.target).SetYOffset(s.originOffset)
+		}
+		return cmd
+	}
 	if cancel {
 		m.restoreISearchOrigin()
 		return cmd

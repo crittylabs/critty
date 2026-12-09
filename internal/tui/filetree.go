@@ -364,7 +364,8 @@ func (m *AppModel) renderFileTree() {
 	for i, row := range tree.rows {
 		prefix, width, gutter := m.treeRowLayout(i, indicators)
 		text := m.treeRowText(i)
-		if row.path == tree.scrollPath && tree.hscroll > 0 {
+		text = m.isearch.sidebarHighlight(searchFileTree, i, text, width)
+		if !(m.isearch.active && m.isearch.target == searchFileTree) && row.path == tree.scrollPath && tree.hscroll > 0 {
 			textWidth := lipgloss.Width(text)
 			tree.hscroll = min(tree.hscroll, max(0, textWidth-width))
 			if tree.hscroll > 0 {

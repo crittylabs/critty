@@ -300,6 +300,9 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 	}
 	c.ID, c.Author, c.Body, c.Replies = key.id, author, body, replies
 	layout := m.layoutThread(c, width, original)
+	if key.sidebar && m.isearch.active && m.isearch.target == searchComments {
+		return renderedThread{text: strings.Join(layout.lines, "\n"), actions: layout.actions}
+	}
 	height := min(m.threadHeight(key.sidebar), len(layout.lines))
 	initial := layout.initialOffset(height)
 	lastReply := layout.ids[len(layout.ids)-1]

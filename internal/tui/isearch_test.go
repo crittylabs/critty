@@ -1041,3 +1041,52 @@ func TestISearchBacktrackingSyntaxAndTimeout(t *testing.T) {
 	app = typeSearch(app, "beta")
 	assertCursor(t, app, 2) // a fresh query searches again
 }
+
+func TestSidebarISearchFilesAndOutline(t *testing.T) {
+	app := newFileTreeTestApp(strings.Repeat("long", 16) + "-target.md")
+	app = pressKey(app, 's')
+	origin := app.tab().path
+	app = typeSearch(pressKey(app, '/'), "target")
+	if app.isearch.target != searchFileTree || app.isearch.count != 1 || app.tab().path != origin ||
+		!strings.Contains(ansi.Strip(app.fileTree.viewport.View()), "target") {
+		t.Fatalf("file hit missing or changed source during search: %s", app.fileTree.viewport.View())
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if app.tab().path == origin || !strings.HasSuffix(app.tab().path, "-target.md") || app.focused != commentPane {
+		t.Fatal("accepting the file hit did not open it in place")
+	}
+
+	app = outlineTestApp(t, "# Root\nneedle in body\n## Needle one\n## Needle two\n")
+	app.focusOutline()
+	originLine := app.tab().cursorLine
+	app = typeSearch(ctrlKey(app, 's'), "needle")
+	if app.isearch.target != searchOutline || app.isearch.count != 2 {
+		t.Fatalf("outline matches = %d", app.isearch.count)
+	}
+	app = ctrlKey(app, 's')
+	app = ctrlKey(app, 'r')
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if app.tab().cursorLine != originLine || !app.outline.focused {
+		t.Fatalf("cancel moved the source from %d to %d or left the outline (focused=%v)", originLine, app.tab().cursorLine, app.outline.focused)
+	}
+	app = typeSearch(pressKey(app, '/'), "two")
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	assertCursor(t, app, 4)
+}
+
+func TestSidebarISearchCommentsIncludesEarlierReplies(t *testing.T) {
+	app := newCommentNavigationTestApp()
+	app.focused = commentPane
+	thread := &app.tabs[0].state.Comments[2]
+	thread.Body = strings.Repeat("More context.\n", 15)
+	thread.Replies = []review.Reply{{ID: "reply-a", Author: "Reader", Body: "An older needle."}, {ID: "reply-b", Body: "Latest reply."}}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 140, Height: 32})
+	app = typeSearch(ctrlKey(app, 's'), "older needle")
+	if app.isearch.target != searchComments || app.isearch.count != 1 || !strings.Contains(ansi.Strip(app.commentSidebarView()), "older needle") {
+		t.Fatalf("missing reply match: %s", ansi.Strip(app.commentSidebarView()))
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if app.tab().sidebarCursor != 2 || app.tab().cursorLine != 4 || !strings.Contains(ansi.Strip(app.commentViewport.View()), "older needle") {
+		t.Fatalf("did not keep matching thread and reply: %s", ansi.Strip(app.commentViewport.View()))
+	}
+}

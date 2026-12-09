@@ -1201,6 +1201,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.isearchFromOrigin()
 			}
 		}
+		if m.isearch.active && m.isearch.target.sidebar() {
+			m.isearchFromOrigin()
+		}
 		if m.isearch.target == searchHelp {
 			if m.width != oldWidth {
 				m.resizeHelpSearch()
@@ -1458,7 +1461,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleFinishFormsKey(msg)
 	}
 
-	if m.isearch.active && m.isearch.target == searchCommitLog {
+	if m.isearch.active && (m.isearch.target == searchCommitLog || m.isearch.target.sidebar()) {
 		handled, cmd := m.handleISearchKey(msg)
 		if handled {
 			return m, cmd
@@ -1569,7 +1572,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "ctrl+s", "/", "ctrl+r", "?":
-		if t.doc != nil {
+		if t.doc != nil || m.sidebarSearchTarget().sidebar() {
 			m.startISearch(msg.String() == "ctrl+s" || msg.String() == "/")
 			return m, nil
 		}
@@ -3281,7 +3284,7 @@ func (m *AppModel) updateCommentSidebar() {
 
 	for idx, it := range t.sidebarItems {
 		isSelected := m.focused == commentPane && idx == t.sidebarCursor
-		collapsed := m.threadCollapsed(it.id, it.resolved, it.drifted, isSelected)
+		collapsed := !(m.isearch.active && m.isearch.target == searchComments) && m.threadCollapsed(it.id, it.resolved, it.drifted, isSelected)
 		var item strings.Builder
 
 		var lineInfo string
@@ -5179,7 +5182,7 @@ func (m AppModel) renderSidebarPane() string {
 				viewportScrollThumb(m.fileTree.viewport.Height()+1, m.outline.viewport))
 		}
 	default:
-		view = m.commentViewport.View()
+		view = m.commentSidebarView()
 		thumbs = append(thumbs, viewportScrollThumb(0, m.commentViewport))
 	}
 	body := lipgloss.NewStyle().
@@ -5502,7 +5505,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help"})
 
 	jumps := helpGroup{"Search and jumps", []helpItem{
-		{keys: "//? · C-s/C-r", desc: "search forward/backward in the file or Help"},
+		{keys: "//? · C-s/C-r", desc: "search forward/backward in the focused pane or Help"},
 		{keys: "M-g", desc: "go to a line"},
 	}, innerWidth}
 	if !m.singleFileView() || len(m.outline.rows) > 0 {

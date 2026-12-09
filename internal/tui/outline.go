@@ -318,7 +318,8 @@ func (m *AppModel) renderOutline() {
 		if node.end > index+1 {
 			prefix += style.Render(treeDisclosure(node.collapsed))
 		}
-		line := prefix + heading.displayLabel(m.icons, style, &o.palette)
+		label := heading.displayLabel(m.icons, style, &o.palette)
+		line := prefix + m.isearch.sidebarHighlight(searchOutline, i, label, o.viewport.Width()-ansi.StringWidth(prefix))
 		line = ansi.Truncate(line, o.viewport.Width(), "…")
 		if i == o.active {
 			padding := strings.Repeat(" ", max(0, o.viewport.Width()-ansi.StringWidth(line)))
