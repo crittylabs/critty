@@ -2,13 +2,27 @@
 
 You can ask a question at a changed line, read the answer beside the code, and decide what to share with the PR author.  This walkthrough follows [Critty PR #91](https://github.com/crittylabs/critty/pull/91), the change that added GitHub review support.
 
-## Open the PR with a Story
+## Open the PR and check its context
 
 Install the Critty v3 agent skills and sign in with GitHub CLI 2.48.0 or later (`gh auth login`).  Choose an open PR, for example with `gh pr list` in your repository.  Give your agent its URL or, in the same repository, its number.  Replace `<URL>` below with your PR:
 
 > Use critty-pr to walk me through <URL>.  Show me how a question on a changed line becomes a comment I can submit.
 
-The agent fetches the PR and its commits and opens a **Story** beside the diff.  Your checkout stays on its current branch.  Select a Story link to jump to the lines it explains.  In this example, **Choose what to publish** leads to the loop that collects comments for GitHub.  For context, open `PR_OVERVIEW.md` for the author's description or `CI_OVERVIEW.md` for checks.  Press `C` to inspect an individual commit.
+The agent fetches the PR and its commits.  Your checkout stays on its current branch.  In the **Files** sidebar, look under **attachments/** for the two overviews Critty makes from GitHub data.
+
+1. Open **PR_OVERVIEW.md** to read the author's description and see what the PR changes.  The frontmatter links to the PR and shows its state, author, base and head branches, change counts, requested reviewers, latest reviews, and a summary of the checks.  Use the description to understand the author's intent before inspecting the diff.
+
+   ![PR_OVERVIEW.md shows the PR link, draft state, branches, change counts, check summary, and description](https://github.com/user-attachments/assets/c1dd79b1-6a9c-49cf-87bf-7a4b5553a7d3)
+
+2. Open **CI_OVERVIEW.md** to see which checks ran on the head commit you are reviewing.  The list shows each check's state, marks required checks, and links to details when GitHub provides a URL.  If a check failed or is still running, follow its link to see what happened.
+
+   ![CI_OVERVIEW.md lists check states, a required check, and links to individual results for the same head commit](https://github.com/user-attachments/assets/c83b273e-596e-481d-b110-f6343c14defe)
+
+The screenshots show PR #91 before it was merged.  The overviews show the PR as it was when you opened or reloaded the review.  Match the `head_sha` in the two files to see which commit the results belong to.
+
+## Follow the Story into the diff
+
+Open **Story** in the sidebar and select a link to jump to the lines it explains.  In this example, **Choose what to publish** leads to the loop that collects comments for GitHub.  Press `C` to inspect an individual commit.
 
 ![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/542465da-81a6-4fb5-851c-47ccb4cb02bd)
 
