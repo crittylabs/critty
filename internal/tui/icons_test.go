@@ -350,7 +350,7 @@ func TestNerdFontFileNavigation(t *testing.T) {
 		}
 		for i, row := range app.fileTree.rows {
 			if !row.isDir && row.tabIndex == 0 {
-				text := app.treeRowText(i, app.tabIndicators())
+				text := app.treeRowText(i)
 				if !hasForeground(text, textPrimary, "z.go") || !hasForeground(text, unreadDotStyle.GetForeground(), "●") {
 					t.Fatalf("file icon changed filename or unread colors: %q", text)
 				}

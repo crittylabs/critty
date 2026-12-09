@@ -3061,7 +3061,6 @@ func (m *AppModel) recalculateLayout() {
 	m.commentViewport.SetWidth(max(0, m.commentPanelWidth()-2-paneHorizontalPadding*2))
 	m.commentViewport.SetHeight(mainHeight)
 	m.layoutStory()
-	m.fileTree.viewport.SetWidth(m.commentViewport.Width())
 	m.layoutFilesSidebar()
 
 	modalWidth := m.width * 2 / 3
@@ -5053,6 +5052,7 @@ func (m AppModel) renderSidebarPane() string {
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), ""), width, 0, border, line)
 	var view string
 	var thumbs []scrollThumb
+	rightPadding := paneHorizontalPadding
 	switch m.sidebarView {
 	case storyView:
 		view = m.story.view(m.focused == commentPane, !m.readOnly)
@@ -5062,6 +5062,7 @@ func (m AppModel) renderSidebarPane() string {
 		if m.singleFileView() {
 			thumbs = append(thumbs, viewportScrollThumb(0, m.outline.viewport))
 		} else {
+			rightPadding = 0
 			thumbs = append(thumbs, viewportScrollThumb(0, m.fileTree.viewport),
 				viewportScrollThumb(m.fileTree.viewport.Height()+1, m.outline.viewport))
 		}
@@ -5072,7 +5073,7 @@ func (m AppModel) renderSidebarPane() string {
 	body := lipgloss.NewStyle().
 		Width(width-2).
 		Height(m.commentViewport.Height()).
-		Padding(0, paneHorizontalPadding).
+		Padding(0, rightPadding, 0, paneHorizontalPadding).
 		Render(view)
 	return renderPane(tabRow, body, border, line, thumbs...)
 }

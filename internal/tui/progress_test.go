@@ -339,16 +339,15 @@ func TestTabFormIndicatorsShowOnlyPendingKinds(t *testing.T) {
 			}
 			app.syncFileTree()
 			want := "💬" + step.want
-			if tree := ansi.Strip(app.fileTree.viewport.GetContent()); !strings.Contains(tree, "form.md "+want) {
-				t.Fatalf("file tree lost pending indicators %q: %q", want, tree)
+			row := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[app.fileTree.cursor]
+			if !strings.Contains(row, "form.md") || !strings.HasSuffix(row, want) || ansi.StringWidth(row) != app.fileTree.viewport.Width() {
+				t.Fatalf("expected %q at the right edge of the form row: %q", want, row)
 			}
 		}
 		app.tabs[0].state.Comments[1].Resolved = true
 		app.syncFileTree()
-		for i, row := range app.fileTree.rows {
-			if !row.isDir && strings.ContainsAny(ansi.Strip(app.treeRowText(i, app.tabIndicators())), "💬☐○") {
-				t.Fatalf("file tree kept completed indicators on %q", row.path)
-			}
+		if tree := ansi.Strip(app.fileTree.viewport.GetContent()); strings.ContainsAny(tree, "💬☐○") {
+			t.Fatalf("file tree kept completed indicators: %q", tree)
 		}
 	}
 	initAdaptiveStyles(true)

@@ -247,8 +247,8 @@ func treeDisclosure(collapsed bool) string {
 	return "▾ "
 }
 
-// treeRowText renders row i without indentation or truncation.
-func (m *AppModel) treeRowText(i int, indicators []string) string {
+// treeRowText renders the horizontally scrollable part of row i.
+func (m *AppModel) treeRowText(i int) string {
 	row := m.fileTree.rows[i]
 	var icon string
 	label := row.name
@@ -290,9 +290,6 @@ func (m *AppModel) treeRowText(i int, indicators []string) string {
 	if !row.isDir {
 		if counts := m.tabs[row.tabIndex].changeSummary(m.width > 0 && m.width < 100, m.icons); counts != "" {
 			text += " " + counts
-		}
-		if indicator := indicators[row.tabIndex]; indicator != "" {
-			text += " " + indicator
 		}
 		if m.tabs[row.tabIndex].unread {
 			text += " " + unreadDotStyle.Render("●")
@@ -344,6 +341,23 @@ func (m *AppModel) setFileTreeHover(path string) {
 	m.renderFileTree()
 }
 
+// treeRowLayout gives the fixed edges priority over the scrollable filename.
+func (m *AppModel) treeRowLayout(i int, indicators []string) (prefix string, textWidth int, gutter string) {
+	row := m.fileTree.rows[i]
+	width := m.fileTree.viewport.Width()
+	// Keep the last cell empty on rows without a marker.
+	room := max(0, width-1)
+	if !row.isDir && indicators[row.tabIndex] != "" {
+		gutter = ansi.Truncate(indicators[row.tabIndex], width, "")
+		room = max(0, room-ansi.StringWidth(gutter))
+		if m.isViewed(row.path) {
+			gutter = lipgloss.NewStyle().Foreground(viewedForeground()).Render(ansi.Strip(gutter))
+		}
+	}
+	prefix = ansi.Truncate(m.treeRowPrefix(i), room, "")
+	return prefix, room - ansi.StringWidth(prefix), gutter
+}
+
 // renderFileTree draws the visible rows into the tree viewport.
 func (m *AppModel) renderFileTree() {
 	tree := &m.fileTree
@@ -351,9 +365,8 @@ func (m *AppModel) renderFileTree() {
 	lines := make([]string, len(tree.rows))
 	indicators := m.tabIndicators()
 	for i, row := range tree.rows {
-		prefix := m.treeRowPrefix(i)
-		width := max(0, tree.viewport.Width()-ansi.StringWidth(prefix))
-		text := m.treeRowText(i, indicators)
+		prefix, width, gutter := m.treeRowLayout(i, indicators)
+		text := m.treeRowText(i)
 		if row.path == tree.scrollPath && tree.hscroll > 0 {
 			textWidth := lipgloss.Width(text)
 			tree.hscroll = min(tree.hscroll, max(0, textWidth-width))
@@ -361,7 +374,11 @@ func (m *AppModel) renderFileTree() {
 				text = "…" + ansi.Cut(text, tree.hscroll+1, textWidth)
 			}
 		}
-		line := ansi.Truncate(prefix, tree.viewport.Width(), "") + ansi.Truncate(text, width, "…")
+		line := prefix + ansi.Truncate(text, width, "…")
+		if gutter != "" {
+			gap := tree.viewport.Width() - ansi.StringWidth(line) - ansi.StringWidth(gutter)
+			line += strings.Repeat(" ", max(0, gap)) + gutter
+		}
 		active := focused && i == tree.cursor || !focused && !row.isDir && row.tabIndex == m.activeTab
 		viewed := !row.isDir && m.isViewed(row.path)
 		if active || viewed {
@@ -389,8 +406,8 @@ func (m *AppModel) scrollTreeRow(i, delta int) bool {
 	if path == tree.scrollPath {
 		offset = tree.hscroll
 	}
-	width := m.fileTree.viewport.Width() - ansi.StringWidth(m.treeRowPrefix(i))
-	limit := max(0, ansi.StringWidth(m.treeRowText(i, m.tabIndicators()))-width)
+	_, width, _ := m.treeRowLayout(i, m.tabIndicators())
+	limit := max(0, ansi.StringWidth(m.treeRowText(i))-width)
 	next := max(0, min(offset+delta, limit))
 	if next == offset {
 		return false

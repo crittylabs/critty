@@ -146,7 +146,7 @@ func TestUnreadRenderingAndNavigation(t *testing.T) {
 					app := newFileTreeTestApp()
 					row := 4 // a/y.go
 					tabBefore := app.renderTabWidth(app.tabLabels(), 1, 0)
-					treeBefore := app.treeRowText(row, app.tabIndicators())
+					treeBefore := app.treeRowText(row)
 					app.tabs[1].unread = true
 					app.tabs[2].unread = true
 					assertDot := func(text string, want bool) {
@@ -179,7 +179,7 @@ func TestUnreadRenderingAndNavigation(t *testing.T) {
 						}
 					}
 					tabUnread := app.renderTabWidth(app.tabLabels(), 1, 0)
-					treeUnread := app.treeRowText(row, app.tabIndicators())
+					treeUnread := app.treeRowText(row)
 					assertDot(tabUnread, true)
 					assertDot(treeUnread, true)
 					assertPosition(tabBefore, tabUnread, 2, 2)
@@ -199,8 +199,8 @@ func TestUnreadRenderingAndNavigation(t *testing.T) {
 					}
 					assertDot(app.renderTabWidth(app.tabLabels(), 1, 0), false)
 					assertPosition(tabUnread, app.renderTabWidth(app.tabLabels(), 1, 0), -2, -2)
-					assertDot(app.treeRowText(row, app.tabIndicators()), false)
-					assertPosition(treeUnread, app.treeRowText(row, app.tabIndicators()), 0, -2)
+					assertDot(app.treeRowText(row), false)
+					assertPosition(treeUnread, app.treeRowText(row), 0, -2)
 				})
 			}
 		})

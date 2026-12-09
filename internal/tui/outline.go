@@ -212,7 +212,7 @@ func (m *AppModel) layoutFilesSidebar() {
 		}
 		size = min(len(m.outline.rows)+1, max(2, min(requested, height*2/3)))
 	}
-	m.fileTree.viewport.SetWidth(m.commentViewport.Width())
+	m.fileTree.viewport.SetWidth(m.commentViewport.Width() + paneHorizontalPadding)
 	m.fileTree.viewport.SetHeight(height - size)
 	m.outline.viewport.SetWidth(m.commentViewport.Width())
 	m.outline.viewport.SetHeight(max(0, size-1))

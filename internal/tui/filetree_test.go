@@ -523,6 +523,53 @@ func TestFileTreeScrollsTruncatedCursorRow(t *testing.T) {
 	}
 }
 
+func TestFileTreePendingGutterWhileScrolling(t *testing.T) {
+	app := progressTestApp(t, false)
+	app.syncFileTree()
+	row := app.fileTree.cursor
+	app.fileTree.rows[row].name = strings.Repeat("日本語", 8) + "end.md"
+	for _, width := range []int{20, 12, 6} {
+		app.fileTree.viewport.SetWidth(width)
+		app.renderFileTree()
+		for _, delta := range []int{-1000, 5, 1000} {
+			app.scrollTreeRow(row, delta)
+			line := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[row]
+			if !strings.HasSuffix(line, "💬☐○☐○") || ansi.StringWidth(line) != width {
+				t.Fatalf("width %d, scroll %d: %q", width, delta, line)
+			}
+			if width == 20 && delta == 1000 && !strings.Contains(line, "end.md") {
+				t.Fatalf("filename end is unreachable: %q", line)
+			}
+		}
+	}
+}
+
+func TestFilesSidebarReservesCellAgainstBorder(t *testing.T) {
+	app := progressTestApp(t, false)
+	app.sidebarView = filesView
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 30})
+	app.syncFileTree()
+	for i, row := range app.fileTree.rows {
+		if !row.isDir {
+			app.fileTree.rows[i].name = strings.Repeat("long-name", 8)
+		}
+	}
+	app.renderFileTree()
+	lines := strings.Split(ansi.Strip(app.renderSidebarPane()), "\n")
+	for i, row := range app.fileTree.rows {
+		if row.isDir {
+			continue
+		}
+		suffix := "… │"
+		if row.tabIndex == 0 {
+			suffix = "… 💬☐○☐○│"
+		}
+		if line := lines[i+1]; !strings.HasSuffix(line, suffix) || ansi.StringWidth(line) != app.commentPanelWidth() {
+			t.Errorf("row %q = %q, want suffix %q", row.path, line, suffix)
+		}
+	}
+}
+
 func TestFileTreeHorizontalWheelScrollsRowUnderPointer(t *testing.T) {
 	t.Parallel()
 	app := newFileTreeTestApp()
@@ -544,10 +591,10 @@ func TestFileTreeHorizontalWheelScrollsRowUnderPointer(t *testing.T) {
 	initial := row()
 	left, top, _, _ := app.commentBounds()
 	tab, cursor, focus := app.activeTab, tree.cursor, app.focused
-	for i := 0; i < 10 && !strings.HasSuffix(row(), "end.go"); i++ {
+	for i := 0; i < 10 && !strings.HasSuffix(row(), "end.go "); i++ {
 		app = wheelMouse(app, left+2, top+rowOnScreen, tea.MouseWheelRight)
 	}
-	if got := row(); !strings.HasSuffix(got, "end.go") {
+	if got := row(); !strings.HasSuffix(got, "end.go ") {
 		t.Fatalf("scrolled row = %q, want its end visible", got)
 	}
 	if app.activeTab != tab || app.fileTree.cursor != cursor || app.focused != focus {

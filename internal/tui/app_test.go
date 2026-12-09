@@ -1466,7 +1466,7 @@ func TestProjectBranchLabels(t *testing.T) {
 			app := NewApp("main.go", AppConfig{Project: "sample", Branch: branch, Topic: "Review"})
 			app.syncFileTree()
 			bar := ansi.Strip(app.renderReviewBar())
-			root := ansi.Strip(app.treeRowText(0, app.tabIndicators()))
+			root := ansi.Strip(app.treeRowText(0))
 			wantRoot := "sample/"
 			if branch != "" {
 				wantRoot += " (" + branch + ")"

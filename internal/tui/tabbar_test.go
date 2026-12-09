@@ -328,7 +328,7 @@ func TestActiveTabKeepsFilenameBeforeNeighbors(t *testing.T) {
 				}
 				app.syncFileTree()
 				for i, row := range app.fileTree.rows {
-					if !row.isDir && row.tabIndex == active && !strings.Contains(ansi.Strip(app.treeRowText(i, app.tabIndicators())), wantSummary) {
+					if !row.isDir && row.tabIndex == active && !strings.Contains(ansi.Strip(app.treeRowText(i)), wantSummary) {
 						t.Fatalf("tree summary did not follow screen width %d", width)
 					}
 				}

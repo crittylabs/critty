@@ -332,8 +332,12 @@ func TestOutlineLayoutScrollingAndResize(t *testing.T) {
 		if app.outline.viewport.Height()+1 > app.commentViewport.Height()*2/3 {
 			t.Fatal("resize exceeded the outline height limit")
 		}
-		for _, line := range strings.Split(app.renderFilesSidebar(), "\n") {
-			if ansi.StringWidth(line) > app.commentViewport.Width() {
+		for row, line := range strings.Split(app.renderFilesSidebar(), "\n") {
+			width := app.outline.viewport.Width()
+			if row < app.fileTree.viewport.Height() {
+				width = app.fileTree.viewport.Width()
+			}
+			if ansi.StringWidth(line) > width {
 				t.Fatal("Unicode outline exceeded the pane width")
 			}
 		}

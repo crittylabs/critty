@@ -10,6 +10,10 @@
 - Open web links and read color-coded status labels in Markdown frontmatter.  When the document URL points to GitHub, linked user and team badges open their GitHub pages.
 - See unsent comments and replies in Critty and GitHub PR reviews at a glance.  Their headers show a Pending badge, and each unsent comment has an amber dashed frame.  Delete your draft comments and replies from their headers.
 
+### Changed
+
+- Files keeps unresolved comment and unanswered form markers at the right edge of the sidebar while you scroll long filenames.
+
 ## 2.8.0
 
 ### Added
