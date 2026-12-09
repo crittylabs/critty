@@ -15,6 +15,7 @@
 
 - Files keeps unresolved comment and unanswered form markers at the right edge of the sidebar while you scroll long filenames.
 - Reorganized Keyboard Help.
+- Clear a radio group by clicking its selected option or pressing Space on it.
 
 ### Fixed
 
