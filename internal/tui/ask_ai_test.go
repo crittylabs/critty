@@ -211,4 +211,16 @@ func TestPREditorTabsShareThread(t *testing.T) {
 	if len(app.annotationsAfterLine(1, "")) != 1 || len(app.commentTargets(app.activeTab)) != 1 {
 		t.Fatal("multiple navigation targets for a single discussion")
 	}
+	checkCount := func(want string) {
+		t.Helper()
+		label := ansi.Strip(strings.Join(app.sidebarTabs(), ""))
+		if len(app.tab().sidebarItems) != 1 || !strings.Contains(label, want) {
+			t.Fatalf("expected one mixed thread and %q, got %d rows and %q", want, len(app.tab().sidebarItems), label)
+		}
+	}
+	checkCount("Comments (1)")
+	app.toggleResolve(threads[0].ID)
+	checkCount("Comments (0)")
+	app.toggleResolve(threads[0].ID)
+	checkCount("Comments (1)")
 }

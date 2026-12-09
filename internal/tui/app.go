@@ -5106,9 +5106,15 @@ func (m AppModel) sidebarViews() []sidebarView {
 
 // sidebarTabs renders the sidebar's tabs in order, marking the active view.
 func (m AppModel) sidebarTabs() []string {
+	openThreads := 0
+	for _, item := range m.tab().sidebarItems {
+		if !item.resolved {
+			openThreads++
+		}
+	}
 	labels := []string{
 		m.icons.Label(icons.FolderOpen, "Files"),
-		m.icons.Label(icons.Comment, fmt.Sprintf("Comments (%d)", unresolvedCommentCount(m.tab().state.Comments))),
+		m.icons.Label(icons.Comment, fmt.Sprintf("Comments (%d)", openThreads)),
 		m.icons.Join(m.icons.Glyph(icons.Story, "📖"), "Story"),
 	}
 	if m.singleFileView() {
