@@ -333,10 +333,10 @@ func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 				app.toggleForm(line)
 			}
 			indicators := app.tabFormIndicators()
-			if got := ansi.Strip(indicators[0]); got != step.want || indicators[1] != "" {
+			if got := ansi.Strip(indicators[0].fit(-1)); got != step.want || indicators[1].fit(-1) != "" {
 				t.Fatalf("indicators = %q, want %q on the form tab only", indicators, step.want)
 			}
-			label := ansi.Strip(app.tabLabels()[0].text)
+			label := strings.TrimSuffix(ansi.Strip(app.renderTabWidth(app.tabLabels(), 0, 0)), app.icons.Edge(icons.TabRight))
 			want := "💬" + step.want + "💬✓"
 			if !strings.HasSuffix(label, want) {
 				t.Fatalf("indicators are not at the title's right end: %q", label)
@@ -390,6 +390,15 @@ func TestPRThreadProgressCountsAndTargets(t *testing.T) {
 		{ID: "answered", Scope: "file", AskAI: true, AIOnly: true, Replies: []review.Reply{{ID: "answer", Body: "Answer"}}},
 	}}
 	app.tabs = append(app.tabs, attachment)
+	marks := app.tabIndicators()
+	for _, tc := range []struct {
+		width        int
+		source, note string
+	}{{-1, "🗨︎", "💬🗨︎"}, {1, "🗨︎", "…"}} {
+		if ansi.Strip(marks[0].fit(tc.width)) != tc.source || ansi.Strip(marks[1].fit(tc.width)) != tc.note {
+			t.Fatalf("width %d: source and attachment marks %v", tc.width, marks)
+		}
+	}
 	counts := app.progressCounts()
 	if len(counts) != 2 || counts[0] != (progressCount{progressThreads, 1, 1}) || counts[1] != (progressCount{progressAskAI, 1, 2}) {
 		t.Fatalf("counts: %+v", counts)
@@ -399,5 +408,66 @@ func TestPRThreadProgressCountsAndTargets(t *testing.T) {
 		if !ok || tab != 0 || target.id != "github" {
 			t.Fatalf("counter %v target: %d, %+v", kind, tab, target)
 		}
+	}
+}
+
+func TestPRFileIndicators(t *testing.T) {
+	app := progressTestApp(t, true)
+	tab := &app.tabs[1]
+	app.session.CJ.GitHub = &github.Snapshot{Viewed: map[string]bool{tab.path: false}}
+	app.syncFileTree()
+	rowIndex := slices.Index(treeRowPaths(app), tab.path)
+	if rowIndex < 0 {
+		t.Fatal("missing test file in Files")
+	}
+	ask := review.Comment{ID: "ask", AIOnly: true, AskAI: true, Replies: []review.Reply{{Body: "Answer"}}}
+	resolved := ask
+	resolved.Resolved = true
+	for _, tc := range []struct {
+		name          string
+		comments      []review.Comment
+		bubble, check bool
+	}{
+		{"answered but open", []review.Comment{ask}, true, false},
+		{"resolved private question", []review.Comment{resolved}, false, true},
+		{"linked draft", []review.Comment{resolved, {ID: "draft", ContextID: "ask"}}, true, false},
+		{"resolved PR with private question", []review.Comment{{ID: "pr", GitHubID: 1, Resolved: true}, {ID: "local", AIOnly: true, AskAI: true, Resolved: true, ContextID: "pr"}}, true, false},
+		{"independent discussions", []review.Comment{resolved, {ID: "pr", GitHubID: 2}}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tab.state = &fileReview{Comments: tc.comments}
+			for _, font := range []icons.Set{icons.Plain, icons.Nerd} {
+				app.icons = font
+				bubble := font.Glyph(icons.LocalDiscussion, "🗨︎")
+				check := font.Glyph(icons.Check, "✓")
+				for _, viewed := range []bool{false, true} {
+					app.session.CJ.RoundState.Viewed = nil
+					if viewed {
+						app.session.CJ.RoundState.Viewed = map[string]string{tab.path: "reviewed"}
+					}
+					for _, width := range []int{lipgloss.Width(bubble), 32} {
+						app.fileTree.viewport.SetWidth(width)
+						app.renderFileTree()
+						row := strings.Split(app.fileTree.viewport.GetContent(), "\n")[rowIndex]
+						title := app.renderTabWidth(app.tabLabels(), 1, width)
+						for _, surface := range []string{row, title} {
+							plain := ansi.Strip(surface)
+							for _, mark := range []struct {
+								glyph string
+								show  bool
+							}{{bubble, tc.bubble}, {check, tc.check && (!tc.bubble || width == 32)}} {
+								glyph := strings.TrimSpace(mark.glyph)
+								if lipgloss.Width(surface) > width || strings.Contains(plain, glyph) != mark.show {
+									t.Fatalf("nerd=%t viewed=%t width=%d: %q in %q, want %t", font, viewed, width, glyph, plain, mark.show)
+								}
+								if mark.show && !sameColor(sourceWordStyle(t, surface, glyph).Fg, aiThreadStyle().GetForeground()) {
+									t.Fatalf("expected purple %q in %q", glyph, surface)
+								}
+							}
+						}
+					}
+				}
+			}
+		})
 	}
 }

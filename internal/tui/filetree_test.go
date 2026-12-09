@@ -528,14 +528,18 @@ func TestFileTreePendingGutterWhileScrolling(t *testing.T) {
 	app.syncFileTree()
 	row := app.fileTree.cursor
 	app.fileTree.rows[row].name = strings.Repeat("日本語", 8) + "end.md"
-	for _, width := range []int{20, 12, 6} {
+	const pending = "💬☐○☐○"
+	for _, tc := range []struct {
+		width int
+		marks string
+	}{{20, pending + "💬✓"}, {8, pending}, {6, pending}} {
+		width := tc.width
 		app.fileTree.viewport.SetWidth(width)
 		app.renderFileTree()
 		for _, delta := range []int{-1000, 5, 1000} {
 			app.scrollTreeRow(row, delta)
 			line := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[row]
-			want := ansi.Truncate("💬☐○☐○💬✓", width, "")
-			if !strings.HasSuffix(line, want) || ansi.StringWidth(line) != width {
+			if !strings.HasSuffix(line, tc.marks) || ansi.StringWidth(line) != width {
 				t.Fatalf("width %d, scroll %d: %q", width, delta, line)
 			}
 			if width == 20 && delta == 1000 && !strings.Contains(line, "end.md") {
