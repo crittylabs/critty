@@ -13,7 +13,7 @@
 
 ### Changed
 
-- Files keeps unresolved comment and unanswered form markers at the right edge of the sidebar while you scroll long filenames.
+- Files keeps comment and form markers at the right edge while you scroll long filenames.  Once all fields in an attachment are answered, the Files sidebar and file tab show green checked boxes or selected radio buttons.
 - Reorganized Keyboard Help.
 - Clear a radio group by clicking its selected option or pressing Space on it.
 
