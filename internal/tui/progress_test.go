@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -307,7 +308,7 @@ func TestResolveConfirmationCountersNavigateWithoutApproving(t *testing.T) {
 	}
 }
 
-func TestTabFormIndicatorsShowOnlyPendingKinds(t *testing.T) {
+func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 	for _, dark := range []bool{true, false} {
 		initAdaptiveStyles(dark)
 		app := progressTestApp(t, false)
@@ -324,7 +325,9 @@ func TestTabFormIndicatorsShowOnlyPendingKinds(t *testing.T) {
 			{lines: []int{2}, want: "○☐○"},
 			{lines: []int{3}, want: "☐○"},
 			{lines: []int{5, 6}, want: "○"},
-			{lines: []int{7}, want: ""},
+			{lines: []int{7}, want: "☑●"},
+			{lines: []int{7}, want: "○"},
+			{lines: []int{8}, want: "☑●"},
 		} {
 			for _, line := range step.lines {
 				app.toggleForm(line)
@@ -342,6 +345,17 @@ func TestTabFormIndicatorsShowOnlyPendingKinds(t *testing.T) {
 			row := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[app.fileTree.cursor]
 			if !strings.Contains(row, "form.md") || !strings.HasSuffix(row, want) || ansi.StringWidth(row) != app.fileTree.viewport.Width() {
 				t.Fatalf("expected %q at the right edge of the form row: %q", want, row)
+			}
+			if step.want == "☑●" {
+				for _, surface := range []string{app.renderTabBar(), app.fileTree.viewport.GetContent()} {
+					runes, styles := renderedCells(surface)
+					for _, mark := range "☑●" {
+						i := slices.Index(runes, mark)
+						if i < 0 || !sameColor(styles[i].Fg, progressColors.complete) {
+							t.Fatalf("missing green %c on form surface: %q", mark, surface)
+						}
+					}
+				}
 			}
 		}
 		app.tabs[0].state.Comments[1].Resolved = true

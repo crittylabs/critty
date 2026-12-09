@@ -112,13 +112,26 @@ func (m *AppModel) tabIndicators() []string {
 
 func (m *AppModel) tabFormIndicators() []string {
 	indicators := make([]string, len(m.tabs))
-	pending := make([][progressOptionalChoices + 1]bool, len(m.tabs))
-	for _, field := range m.pendingForms() {
-		pending[field.tab][formProgressKind(field.item)] = true
+	type tabForms struct {
+		pending [progressOptionalChoices + 1]bool
+		checked bool
+		chosen  bool
 	}
-	for tab, kinds := range pending {
+	forms := make([]tabForms, len(m.tabs))
+	for _, field := range m.formReviewItems() {
+		tab := &forms[field.tab]
+		switch {
+		case !field.answered:
+			tab.pending[formProgressKind(field.item)] = true
+		case field.item.Choice:
+			tab.chosen = true
+		default:
+			tab.checked = true
+		}
+	}
+	for tab, fields := range forms {
 		for kind := progressRequiredChecks; kind <= progressOptionalChoices; kind++ {
-			if !kinds[kind] {
+			if !fields.pending[kind] {
 				continue
 			}
 			symbol := kind.symbol(false, m.icons)
@@ -127,6 +140,18 @@ func (m *AppModel) tabFormIndicators() []string {
 				foreground = progressColors.required
 			}
 			indicators[tab] += lipgloss.NewStyle().Foreground(foreground).Render(symbol)
+		}
+		if indicators[tab] == "" {
+			var marks string
+			if fields.checked {
+				marks += progressOptionalChecks.symbol(true, m.icons)
+			}
+			if fields.chosen {
+				marks += progressOptionalChoices.symbol(true, m.icons)
+			}
+			if marks != "" {
+				indicators[tab] = lipgloss.NewStyle().Foreground(progressColors.complete).Render(marks)
+			}
 		}
 	}
 	return indicators
