@@ -341,7 +341,6 @@ func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 			if !strings.HasSuffix(label, want) {
 				t.Fatalf("indicators are not at the title's right end: %q", label)
 			}
-			app.syncFileTree()
 			row := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[app.fileTree.cursor]
 			if !strings.Contains(row, "form.md") || !strings.HasSuffix(row, want) || ansi.StringWidth(row) != app.fileTree.viewport.Width() {
 				t.Fatalf("expected %q at the right edge of the form row: %q", want, row)

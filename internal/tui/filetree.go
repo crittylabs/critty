@@ -43,6 +43,7 @@ type treeRow struct {
 type fileTree struct {
 	root       *treeNode
 	rows       []treeRow
+	lines      []string
 	cursor     int
 	hscroll    int    // columns the scrolled row is shifted to the right
 	scrollPath string // path of the row with a horizontal offset
@@ -217,6 +218,7 @@ func (m *AppModel) syncFileTree() {
 	tree := &m.fileTree
 	if len(m.tabs) == 0 {
 		tree.rows = nil
+		tree.lines = nil
 		tree.viewport.SetContent("")
 		return
 	}
@@ -358,37 +360,58 @@ func (m *AppModel) treeRowLayout(i int, indicators []fileIndicators) (prefix str
 // renderFileTree draws the visible rows into the tree viewport.
 func (m *AppModel) renderFileTree() {
 	tree := &m.fileTree
-	focused := m.focused == commentPane && !m.outline.focused
-	lines := make([]string, len(tree.rows))
+	tree.lines = make([]string, len(tree.rows))
 	indicators := m.tabIndicators()
-	for i, row := range tree.rows {
-		prefix, width, gutter := m.treeRowLayout(i, indicators)
-		text := m.treeRowText(i)
-		text = m.isearch.sidebarHighlight(searchFileTree, i, text, width)
-		if !(m.isearch.active && m.isearch.target == searchFileTree) && row.path == tree.scrollPath && tree.hscroll > 0 {
-			text = scrollTreeLabel(text, width, &tree.hscroll)
-		}
-		line := prefix + ansi.Truncate(text, width, "…")
-		if gutter != "" {
-			gap := tree.viewport.Width() - ansi.StringWidth(line) - ansi.StringWidth(gutter)
-			line += strings.Repeat(" ", max(0, gap)) + gutter
-		}
-		active := focused && i == tree.cursor || !focused && !row.isDir && row.tabIndex == m.activeTab
-		viewed := !row.isDir && m.isViewed(row.path)
-		if active || viewed {
-			background := buttonBackground
-			if viewed {
-				background = viewedBackground(active)
-			}
-			padding := strings.Repeat(" ", max(0, tree.viewport.Width()-ansi.StringWidth(line)))
-			// Reversing equal colors keeps the fill while preventing
-			// background-color erase optimizations from dropping the padding.
-			line += lipgloss.NewStyle().Foreground(background).Background(background).Reverse(true).Render(padding)
-			line = inlineBackground(lipgloss.NewStyle().Background(background), line)
-		}
-		lines[i] = line
+	for i := range tree.rows {
+		tree.lines[i] = m.renderFileTreeRow(i, indicators)
 	}
-	tree.viewport.SetContent(strings.Join(lines, "\n"))
+	tree.viewport.SetContent(strings.Join(tree.lines, "\n"))
+}
+
+func (m *AppModel) refreshFileTreeRow(path string) {
+	tree := &m.fileTree
+	for i, row := range tree.rows {
+		if row.isDir || m.tabs[row.tabIndex].path != path {
+			continue
+		}
+		line := m.renderFileTreeRow(i, m.tabIndicators())
+		if tree.lines[i] != line {
+			tree.lines[i] = line
+			tree.viewport.SetContent(strings.Join(tree.lines, "\n"))
+		}
+		return
+	}
+}
+
+func (m *AppModel) renderFileTreeRow(i int, indicators []fileIndicators) string {
+	tree := &m.fileTree
+	row := tree.rows[i]
+	focused := m.focused == commentPane && !m.outline.focused
+	prefix, width, gutter := m.treeRowLayout(i, indicators)
+	text := m.treeRowText(i)
+	text = m.isearch.sidebarHighlight(searchFileTree, i, text, width)
+	if !(m.isearch.active && m.isearch.target == searchFileTree) && row.path == tree.scrollPath && tree.hscroll > 0 {
+		text = scrollTreeLabel(text, width, &tree.hscroll)
+	}
+	line := prefix + ansi.Truncate(text, width, "…")
+	if gutter != "" {
+		gap := tree.viewport.Width() - ansi.StringWidth(line) - ansi.StringWidth(gutter)
+		line += strings.Repeat(" ", max(0, gap)) + gutter
+	}
+	active := focused && i == tree.cursor || !focused && !row.isDir && row.tabIndex == m.activeTab
+	viewed := !row.isDir && m.isViewed(row.path)
+	if active || viewed {
+		background := buttonBackground
+		if viewed {
+			background = viewedBackground(active)
+		}
+		padding := strings.Repeat(" ", max(0, tree.viewport.Width()-ansi.StringWidth(line)))
+		// Reversing equal colors keeps the fill while preventing
+		// background-color erase optimizations from dropping the padding.
+		line += lipgloss.NewStyle().Foreground(background).Background(background).Reverse(true).Render(padding)
+		line = inlineBackground(lipgloss.NewStyle().Background(background), line)
+	}
+	return line
 }
 
 // Keep the row prefix and gutter fixed while revealing the rest of the label.

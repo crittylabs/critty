@@ -379,6 +379,7 @@ func (m *AppModel) saveFormAnswers(d *review.FormDocument, answers map[string]fo
 		d.Answers = previous
 		return err
 	}
+	m.refreshFileTreeRow(d.Path())
 	return nil
 }
 
@@ -472,9 +473,9 @@ func (m *AppModel) saveFormText() {
 			answer.Drafts[item.Value] = text
 		}
 	}
-	d.Answers[item.ID] = answer
-	if err := m.session.SaveForms(*m.forms); err != nil {
-		d.Answers[item.ID] = previous
+	answers := maps.Clone(d.Answers)
+	answers[item.ID] = answer
+	if err := m.saveFormAnswers(d, answers); err != nil {
 		m.err = err
 		return
 	}
