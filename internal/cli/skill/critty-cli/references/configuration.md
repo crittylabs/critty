@@ -41,7 +41,7 @@ Resolve finish prompt errors using the hook and source named in the diagnostic. 
 
 `nerd_fonts` accepts `auto` (default), `on`, or `off`.  Project values override global values.  Check the detection result with `critty doctor`.  See [font detection and overrides](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#nerd-font-detection).
 
-`remote_image_hosts` is a global-only allowlist for HTTPS image previews in documents, attachments, comments, comment editors, and the lightbox.  It accepts exact DNS hostnames, dot-prefixed suffixes for subdomains, and `*` wildcards within a DNS label.  It defaults to `[]`, so opening review content makes no image requests by default.  Each redirect host must match the allowlist.  See [remote image previews](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#remote-image-previews) for matching examples and connection limits.
+`remote_image_hosts` is a global-only allowlist for HTTPS image previews in documents, attachments, comments, comment editors, and the lightbox.  It accepts exact DNS hostnames, dot-prefixed suffixes for subdomains, and `*` wildcards within a DNS label.  It defaults to `[]`, so opening review content makes no image requests by default.  Opening an ordinary link on an allowed host checks its Content-Type with HEAD.  On HTTP 403, 405, or 501, Critty retries with a GET for the first byte.  Each redirect host must match the allowlist.  See [remote image previews](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#remote-image-previews) for matching examples and connection limits.
 
 `remote_image_cache_max_bytes` is a global-only disk cache limit.  It defaults to 256 MiB.  Set it to `0` to bypass the cache.
 

@@ -125,6 +125,109 @@ func TestFetchRedirects(t *testing.T) {
 	}
 }
 
+func TestIsPreviewable(t *testing.T) {
+	for _, tc := range []struct {
+		name, contentType, redirect string
+		status                      int
+		size                        int64
+		want                        bool
+	}{
+		{"extensionless", "image/png", "", 200, -1, true},
+		{"allowed redirect", "image/svg+xml; charset=utf-8", "https://cdn.example.org/asset", 200, 512, true},
+		{"blocked redirect", "image/jpeg", "https://other.example.org/asset", 200, 0, false},
+		{"web page", "text/html", "", 200, 100, false},
+		{"unsupported image", "image/avif", "", 200, 100, false},
+		{"no type", "", "", 200, 0, false},
+		{"not found", "image/png", "", 404, 0, false},
+		{"oversized", "image/gif", "", 200, maxBytes + 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := New([]string{"images.example.org", "cdn.example.org"}, 0)
+			client.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Method != http.MethodHead || !client.allows(req.URL) {
+					t.Fatalf("unexpected request %s %s", req.Method, req.URL)
+				}
+				resp := &http.Response{Request: req, Header: make(http.Header), Body: http.NoBody,
+					StatusCode: tc.status, ContentLength: tc.size}
+				if req.URL.Path == "/start" && tc.redirect != "" {
+					resp.StatusCode = http.StatusFound
+					resp.Header.Set("Location", tc.redirect)
+				}
+				resp.Header.Set("Content-Type", tc.contentType)
+				return resp, nil
+			})
+			if got := client.IsPreviewable(t.Context(), "https://images.example.org/start"); got != tc.want {
+				t.Fatalf("IsPreviewable = %v, want %v", got, tc.want)
+			}
+			if client.IsPreviewable(t.Context(), "https://other.example.org/start") {
+				t.Fatal("blocked host reported as previewable")
+			}
+		})
+	}
+}
+
+func TestPreviewRangeFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name                          string
+		head, get                     int
+		location, media, contentRange string
+		want                          bool
+	}{
+		{"signed image", 403, 206, "https://cdn.example.org/image", "image/png", "bytes 0-0/200", true},
+		{"range ignored", 405, 200, "", "image/jpeg", "", true},
+		{"not implemented", 501, 206, "", "image/webp", "bytes 0-0/*", true},
+		{"too large", 403, 206, "", "image/png", "bytes 0-0/9999999", false},
+		{"web page", 403, 206, "", "text/html", "bytes 0-0/500", false},
+		{"still forbidden", 403, 403, "", "image/png", "", false},
+		{"blocked GET redirect", 405, 206, "https://other.example.org/image", "image/png", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := New([]string{"images.example.org", "cdn.example.org"}, 0)
+			const start = "https://images.example.org/asset"
+			var calls []string
+			client.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+				calls = append(calls, req.Method+" "+req.URL.String())
+				if !client.allows(req.URL) {
+					t.Fatalf("contacted blocked URL %s", req.URL)
+				}
+				resp := &http.Response{Request: req, Header: make(http.Header), Body: http.NoBody}
+				switch req.Method {
+				case http.MethodHead:
+					if req.URL.String() == start {
+						resp.StatusCode = http.StatusFound
+						resp.Header.Set("Location", "https://cdn.example.org/head")
+					} else {
+						resp.StatusCode = tc.head
+					}
+				case http.MethodGet:
+					if req.Header.Get("Range") != "bytes=0-0" {
+						t.Fatalf("unexpected Range header %q", req.Header.Get("Range"))
+					}
+					if req.URL.String() == start && tc.location != "" {
+						resp.StatusCode = http.StatusFound
+						resp.Header.Set("Location", tc.location)
+					} else {
+						resp.StatusCode = tc.get
+						resp.Header.Set("Content-Range", tc.contentRange)
+						resp.Header.Set("Content-Type", tc.media)
+					}
+				}
+				return resp, nil
+			})
+			if got := client.IsPreviewable(t.Context(), start); got != tc.want {
+				t.Fatalf("IsPreviewable = %v, want %v", got, tc.want)
+			}
+			wantCalls := []string{"HEAD " + start, "HEAD https://cdn.example.org/head", "GET " + start}
+			if tc.location != "" && client.Allows(tc.location) {
+				wantCalls = append(wantCalls, "GET "+tc.location)
+			}
+			if !slices.Equal(calls, wantCalls) {
+				t.Fatalf("requests = %v, want %v", calls, wantCalls)
+			}
+		})
+	}
+}
+
 func TestFetchResponseLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name, want    string
