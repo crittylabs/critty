@@ -1,6 +1,9 @@
 package tui
 
-import "slices"
+import (
+	"charm.land/bubbles/v2/textarea"
+	"slices"
+)
 
 // editSnapshot stores the text and cursor before an editing command.
 type editSnapshot struct {
@@ -64,13 +67,17 @@ func (m *AppModel) replaceTextareaValue(text string) {
 // setTextareaValueAt sets the editor text and places the cursor.
 func (m *AppModel) setTextareaValueAt(value string, line, col int) {
 	m.modalTextarea.SetValue(value)
-	line = min(line, m.modalTextarea.LineCount()-1)
-	m.modalTextarea.MoveToBegin()
-	for m.modalTextarea.Line() < line {
-		m.modalTextarea.CursorEnd()
-		m.modalTextarea.CursorDown()
+	setTextareaCursorAt(&m.modalTextarea, line, col)
+}
+
+func setTextareaCursorAt(editor *textarea.Model, line, col int) {
+	line = min(line, editor.LineCount()-1)
+	editor.MoveToBegin()
+	for editor.Line() < line {
+		editor.CursorEnd()
+		editor.CursorDown()
 	}
-	m.modalTextarea.SetCursorColumn(col)
+	editor.SetCursorColumn(col)
 }
 
 func (m *AppModel) restoreTextarea(redo bool) {

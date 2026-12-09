@@ -200,7 +200,7 @@ func (m *AppModel) completionItems(token completionToken, kind form.InputType) [
 func (m *AppModel) refreshCompletion() {
 	m.refreshPathInfo()
 	c := &m.completion
-	if !m.isTextModal() || m.modalFocus != 0 || !m.modalTextarea.Focused() {
+	if m.isearch.target == searchEditor || !m.isTextModal() || m.modalFocus != 0 || !m.modalTextarea.Focused() {
 		*c = completionState{listing: c.listing}
 		return
 	}

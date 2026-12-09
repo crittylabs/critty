@@ -175,6 +175,10 @@ func (m AppModel) editorImageBlocks() map[int][]string {
 func (m AppModel) editorView() (string, []int) {
 	m.modalTextarea.SetStyles(m.commentTextareaStyles())
 	view := m.highlightEditor(m.modalTextarea.View())
+	if s := &m.isearch; s.target == searchEditor && s.re != nil {
+		rows := strings.Split(view, "\n")
+		view = strings.Join(s.highlightLayoutRows(rows, s.editor.draftRow+m.modalTextarea.ScrollYOffset()), "\n")
+	}
 	blocks := m.editorImageBlocks()
 	rows := strings.Split(view, "\n")
 	if len(blocks) == 0 {
@@ -300,5 +304,9 @@ func (m AppModel) editorPreviewButtons() []modalButtonSpec {
 	} else if !m.images.enabled {
 		state = "N/A"
 	}
-	return []modalButtonSpec{{rendered: m.renderModalButton("Images: "+state, "M-i", false), action: modalMouseAction{toggleImages: true}}}
+	buttons := []modalButtonSpec{{rendered: m.renderModalButton("Images: "+state, "M-i", false), action: modalMouseAction{toggleImages: true}}}
+	if m.commentSearchAvailable() {
+		buttons = append(buttons, modalButtonSpec{rendered: m.renderModalButton("Search", "C-r", false), action: modalMouseAction{search: isearchStart}})
+	}
+	return buttons
 }

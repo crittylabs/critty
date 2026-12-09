@@ -417,7 +417,7 @@ func (m *AppModel) focusedLineEditor() *lineEditor {
 		return &m.lineInput
 	case m.modal == fileSelectModal:
 		return &m.fileSelect.input
-	case (m.modal == noModal || m.modal == helpModal) && m.isearch.active && m.isearch.editing:
+	case (m.modal == noModal || m.isearch.target.modalSearch()) && m.isearch.active && m.isearch.editing:
 		return &m.isearchInput
 	}
 	return nil
@@ -441,7 +441,7 @@ func (m *AppModel) lineEditorColumns() (left, width int, ok bool) {
 		return 0, 0, false
 	case m.isearch.active && m.isearch.editing:
 		left, width = m.isearchEditColumns()
-		if m.modal == helpModal {
+		if m.isearch.target.modalSearch() {
 			for _, region := range m.modalMouseRegions() {
 				if region.action.search == isearchInput {
 					return left + region.rect.left, width, true

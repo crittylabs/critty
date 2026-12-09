@@ -1090,3 +1090,58 @@ func TestSidebarISearchCommentsIncludesEarlierReplies(t *testing.T) {
 		t.Fatalf("did not keep matching thread and reply: %s", ansi.Strip(app.commentViewport.View()))
 	}
 }
+
+func TestCommentEditorISearch(t *testing.T) {
+	app := newISearchApp(t, 1)
+	app.modal = fileCommentModal
+	app.modalTextarea.Focus()
+	app.modalTextarea.SetValue("Unsaved draft")
+	app = typeSearch(ctrlKey(app, 'r'), "draft")
+	if !app.isearch.found || app.isearch.count != 1 || app.modalTextarea.Value() != "Unsaved draft" {
+		t.Fatal("new comment should find text in the unsaved draft")
+	}
+	app = pressKey(app, tea.KeyEscape)
+	app.modal = replyModal
+	app.editingID = "root"
+	app.tab().state.Comments = []review.Comment{{ID: "root", Body: "First match\n" + strings.Repeat("More context.\n", 25), Replies: []review.Reply{{ID: "prior", Body: "Earlier match"}}}}
+	app.modalReferenceOffset = 6
+	const draft = "ø match /?"
+	app.modalTextarea.Focus()
+	app.modalTextarea.SetValue(draft)
+	app = typeSearch(ctrlKey(app, 'r'), "match")
+	if !app.isearch.found || app.isearch.position != 3 || app.isearch.count != 3 {
+		t.Fatalf("draft position = %d/%d", app.isearch.position, app.isearch.count)
+	}
+	app = ctrlKey(app, 'r')
+	if app.isearch.position != 2 {
+		t.Fatal("expected previous reply")
+	}
+	app = ctrlKey(app, 's')
+	if app.modal != replyModal || app.isearch.position != 3 {
+		t.Fatal("C-s should step forward in search")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if app.isearch.active || app.modalTextarea.Column() != 2 || app.modalTextarea.Value() != draft {
+		t.Fatal("did not keep the UTF-8 draft match")
+	}
+	app = ctrlKey(app, 'r')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "Earlier"})
+	if app.isearch.position != 1 || !strings.Contains(ansi.Strip(app.View().Content), "Earlier match") {
+		t.Fatal("did not find pasted query")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEscape})
+	if app.modal != replyModal || app.modalTextarea.Column() != 2 || app.modalTextarea.Value() != draft || app.modalReferenceOffset != 6 {
+		t.Fatal("cancel changed the draft or reference position")
+	}
+	app = typeSearch(ctrlKey(app, 'r'), "Earlier")
+	matchRow := app.isearch.match.index
+	app = pressKey(app, tea.KeyEnter)
+	if app.modalReferenceOffset != matchRow || app.modalTextarea.Column() != 2 {
+		t.Fatal("keeping an earlier match should preserve its scroll position and the draft cursor")
+	}
+	app = ctrlKey(app, 's')
+	replies := app.tab().state.Comments[0].Replies
+	if app.modal != noModal || len(replies) != 2 || replies[1].Body != draft {
+		t.Fatalf("C-s after search did not save the reply: %+v", replies)
+	}
+}

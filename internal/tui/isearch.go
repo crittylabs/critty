@@ -128,7 +128,7 @@ type isearchMouseRegion struct {
 }
 
 func (m AppModel) isearchWidth() int {
-	if m.isearch.target == searchHelp {
+	if m.isearch.target.modalSearch() {
 		return m.modalInnerWidth()
 	}
 	return m.width
@@ -168,7 +168,7 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 			continue
 		}
 		hint := spec.hint
-		if m.isearch.target != searchHelp || widthLimit < 60 {
+		if !m.isearch.target.modalSearch() || widthLimit < 60 {
 			hint = ""
 		}
 		button := renderBarButton(spec.label, hint)
@@ -286,7 +286,10 @@ const (
 	searchOutline
 	searchComments
 	searchHelp
+	searchEditor
 )
+
+func (t isearchTarget) modalSearch() bool { return t == searchHelp || t == searchEditor }
 
 // isearchState holds an incremental search modeled on Emacs isearch: each
 // edit searches again from the origin, and ctrl+s/ctrl+r step from the
@@ -295,7 +298,8 @@ type isearchState struct {
 	isearchOptions
 	active   bool
 	target   isearchTarget
-	help     *helpLayout
+	layout   *searchLayout
+	editor   editorSearchIndex
 	forward  bool
 	prefix   bool // M-s was pressed and awaits a toggle key
 	query    string
@@ -423,8 +427,8 @@ func (m *AppModel) isearchMatches() []isearchMatch {
 	if m.isearch.re == nil {
 		return nil
 	}
-	if m.isearch.target == searchHelp {
-		return m.isearch.helpMatches()
+	if m.isearch.target.modalSearch() {
+		return m.isearch.layoutMatches()
 	}
 	if m.isearch.target.sidebar() || m.isearch.target == searchCommitLog {
 		var matches []isearchMatch
@@ -529,7 +533,7 @@ func (m *AppModel) startISearch(forward bool) {
 		}
 		m.helpOffset = offset
 		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchHelp, forward: forward,
-			originTab: -1, origin: lineRef{line: row}, originOffset: offset, help: help}
+			originTab: -1, origin: lineRef{line: row}, originOffset: offset, layout: help}
 		return
 	}
 	if target := m.sidebarSearchTarget(); target.sidebar() {
@@ -637,7 +641,7 @@ func (m *AppModel) isearchRingStep(older bool) (searchhistory.Entry, bool) {
 }
 
 func (m *AppModel) refreshISearchLayout() {
-	if m.isearch.target != searchHelp {
+	if !m.isearch.target.modalSearch() {
 		m.recalculateLayout()
 	}
 }
@@ -648,7 +652,7 @@ func (m *AppModel) refreshISearchContent() {
 		m.renderFileTree()
 	case searchOutline:
 		m.renderOutline()
-	case searchComments, searchHelp:
+	case searchComments, searchHelp, searchEditor:
 	default:
 		m.rebuildContent()
 	}
@@ -848,8 +852,8 @@ func (m *AppModel) isearchCapture(word bool) {
 		if s.match.end > len(line) {
 			return
 		}
-	case searchHelp:
-		line = s.help.entries[s.match.ref.line-1].text
+	case searchHelp, searchEditor:
+		line = s.layout.entries[s.match.ref.line-1].text
 	case searchCommitLog:
 		line = m.comparison.log.layout.textSpans[s.match.index].text
 	default:
@@ -942,6 +946,11 @@ func (m *AppModel) firstFromOrigin(matches []isearchMatch, forward bool) (isearc
 	for _, candidate := range matches {
 		atOrAfter := candidate.tab > origin.tab || candidate.tab == origin.tab && candidate.index >= origin.index
 		atOrBefore := candidate.tab < origin.tab || candidate.tab == origin.tab && candidate.index <= origin.index
+		if m.isearch.target == searchEditor {
+			line, col := m.isearch.origin.line, m.isearch.editor.column
+			atOrAfter = candidate.ref.line > line || candidate.ref.line == line && candidate.start >= col
+			atOrBefore = candidate.ref.line < line || candidate.ref.line == line && candidate.end <= col
+		}
 		if forward && atOrAfter {
 			return candidate, true
 		}
@@ -1029,6 +1038,12 @@ func (m *AppModel) isearchLand(match isearchMatch, ok bool) {
 		}
 		return
 	}
+	if s.target == searchEditor {
+		if ok && s.match.ref.line > s.editor.draftStart {
+			m.positionEditorPreview()
+		}
+		return
+	}
 	if s.target == searchHelp {
 		if ok {
 			m.revealHelpMatch()
@@ -1091,6 +1106,9 @@ func (m *AppModel) restoreISearchOrigin() {
 		m.searchViewport(s.target).SetYOffset(s.originOffset)
 		return
 	}
+	if s.target == searchEditor {
+		return
+	}
 	if s.target == searchHelp {
 		m.helpOffset = s.originOffset
 		return
@@ -1122,8 +1140,15 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 		cmd = m.recordISearch()
 	}
 	s.active, s.re = false, nil
+	if s.target == searchEditor {
+		if !cancel && s.found {
+			m.keepEditorMatch()
+		}
+		*s = isearchState{isearchOptions: s.isearchOptions}
+		return cmd
+	}
 	if s.target == searchHelp {
-		row, n := s.match.index, len(s.help.rows)
+		row, n := s.match.index, len(s.layout.rows)
 		keep := s.found && !cancel
 		if cancel {
 			m.helpOffset = s.originOffset

@@ -196,50 +196,7 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			layout.lines = append(layout.lines, line)
 		}
 	}
-	members := []review.Comment{comment}
-	if m.isPRReview() {
-		groups := m.discussions(m.tab())
-		if group := groups.members[groups.visibleID(comment.ID)]; len(group) > 1 {
-			members = slices.Clone(group)
-			// Keep the caller's drift context on the displayed root.
-			for i := range members {
-				if members[i].ID == comment.ID {
-					members[i] = comment
-				}
-			}
-		}
-	}
-	type message struct {
-		c              review.Comment
-		r              *review.Reply
-		local, pending bool
-	}
-	var messages []message
-	for _, c := range members {
-		local := m.isPRReview() && m.session.CJ.LocalPRThread(m.tab().path, c)
-		messages = append(messages, message{c: c, local: local, pending: c.GitHubPending || m.isCommentPending(c.ID, c.ReviewRound, c.GitHubID != 0)})
-		for i := range c.Replies {
-			r := &c.Replies[i]
-			if editingID != "" && r.ID == editingID {
-				continue
-			}
-			messages = append(messages, message{c: c, r: r, local: local, pending: r.GitHubPending || m.isCommentPending(r.ID, r.ReviewRound, r.ImportedFromGitHub())})
-		}
-	}
-	if len(members) > 1 {
-		// Put published context first, then the local exchange, then the unsent PR feedback.
-		phase := func(msg message) int {
-			if msg.local {
-				return 1
-			}
-			if msg.pending {
-				return 2
-			}
-			return 0
-		}
-		slices.SortStableFunc(messages, func(a, b message) int { return phase(a) - phase(b) })
-	}
-	for _, msg := range messages {
+	for _, msg := range m.threadMessages(comment, editingID) {
 		c := msg.c
 		if r := msg.r; r != nil {
 			appendComment(r.Author, r.CreatedAt, r.ReviewRound, r.Body, nil, msg.pending, m.authoredThisRound(r.Author, r.ReviewRound), r.GitHubPending, msg.local, c.ID, r.ID)
@@ -394,4 +351,52 @@ func (m *AppModel) scrollThread(key threadViewKey, direction int, page bool) boo
 	m.rebuildContent()
 	m.updateCommentSidebar()
 	return true
+}
+
+type threadMessage struct {
+	c              review.Comment
+	r              *review.Reply
+	local, pending bool
+}
+
+func (m AppModel) threadMessages(comment review.Comment, editingID string) []threadMessage {
+	members := []review.Comment{comment}
+	if m.isPRReview() {
+		groups := m.discussions(m.tab())
+		if group := groups.members[groups.visibleID(comment.ID)]; len(group) > 1 {
+			members = slices.Clone(group)
+			// Keep the caller's drift context on the displayed root.
+			for i := range members {
+				if members[i].ID == comment.ID {
+					members[i] = comment
+				}
+			}
+		}
+	}
+	var messages []threadMessage
+	for _, c := range members {
+		local := m.isPRReview() && m.session.CJ.LocalPRThread(m.tab().path, c)
+		messages = append(messages, threadMessage{c: c, local: local, pending: c.GitHubPending || m.isCommentPending(c.ID, c.ReviewRound, c.GitHubID != 0)})
+		for i := range c.Replies {
+			r := &c.Replies[i]
+			if editingID != "" && r.ID == editingID {
+				continue
+			}
+			messages = append(messages, threadMessage{c: c, r: r, local: local, pending: r.GitHubPending || m.isCommentPending(r.ID, r.ReviewRound, r.ImportedFromGitHub())})
+		}
+	}
+	if len(members) > 1 {
+		// Put published context first, then the local exchange, then the unsent PR feedback.
+		phase := func(msg threadMessage) int {
+			if msg.local {
+				return 1
+			}
+			if msg.pending {
+				return 2
+			}
+			return 0
+		}
+		slices.SortStableFunc(messages, func(a, b threadMessage) int { return phase(a) - phase(b) })
+	}
+	return messages
 }

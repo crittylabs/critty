@@ -15,34 +15,34 @@ type helpGroup struct {
 	width int
 }
 
-type helpEntry struct {
+type searchLayoutEntry struct {
 	text string
-	runs []helpRun
+	runs []searchLayoutRun
 }
 
 // A run maps consecutive bytes of an entry to one displayed row.
-type helpRun struct {
+type searchLayoutRun struct {
 	start, end int
 	row, byteX int
 }
 
-type helpHit struct {
+type searchLayoutHit struct {
 	start, end     int
 	entry, ordinal int
 }
 
-type helpLayout struct {
+type searchLayout struct {
 	pattern *searchRegexp
 	matches []isearchMatch
 	rows    []string
-	entries []helpEntry
-	hits    map[int][]helpHit
+	entries []searchLayoutEntry
+	hits    map[int][]searchLayoutHit
 }
 
 // Lay out the same groups for display and search. Only an active search
 // needs the mapping from an unwrapped shortcut to its screen positions.
-func (m AppModel) layoutHelp(width int, index bool) *helpLayout {
-	layout := &helpLayout{}
+func (m AppModel) layoutHelp(width int, index bool) *searchLayout {
+	layout := &searchLayout{}
 	for _, groups := range m.helpGroups(width) {
 		if groups[0].title == "" {
 			continue
@@ -64,7 +64,7 @@ func (m AppModel) layoutHelp(width int, index bool) *helpLayout {
 	return layout
 }
 
-func (g helpGroup) render(layout *helpLayout, prior string, index bool) string {
+func (g helpGroup) render(layout *searchLayout, prior string, index bool) string {
 	width := max(6, g.width)
 	keyWidth := 0
 	for _, item := range g.items {
@@ -86,7 +86,7 @@ func (g helpGroup) render(layout *helpLayout, prior string, index bool) string {
 	add := func(text, styled string) {
 		lines := strings.Split(style.Render(styled), "\n")
 		if index {
-			entry := helpEntry{text: text}
+			entry := searchLayoutEntry{text: text}
 			pos := 0
 			for i, line := range lines {
 				y := len(rows) + i
@@ -136,7 +136,7 @@ func renderHelpKeys(keys string) string {
 
 // Wrapping can drop a space, and aligning key names can insert padding.
 // All other characters retain their source order in the rendered entry.
-func (e *helpEntry) mapRow(line string, pos, row, x int) int {
+func (e *searchLayoutEntry) mapRow(line string, pos, row, x int) int {
 	for i, r := range line {
 		if r != ' ' {
 			for pos < len(e.text) && e.text[pos] == ' ' {
@@ -151,20 +151,20 @@ func (e *helpEntry) mapRow(line string, pos, row, x int) int {
 			e.runs[k].byteX+pos-e.runs[k].start == x+i {
 			e.runs[k].end += n
 		} else {
-			e.runs = append(e.runs, helpRun{pos, pos + n, row, x + i})
+			e.runs = append(e.runs, searchLayoutRun{pos, pos + n, row, x + i})
 		}
 		pos += n
 	}
 	return pos
 }
 
-func (s *isearchState) helpMatches() []isearchMatch {
-	h := s.help
+func (s *isearchState) layoutMatches() []isearchMatch {
+	h := s.layout
 	if h.pattern == s.re {
 		return h.matches
 	}
 	h.pattern = s.re
-	h.hits = make(map[int][]helpHit)
+	h.hits = make(map[int][]searchLayoutHit)
 	var matches []isearchMatch
 	for i, e := range h.entries {
 		for ordinal, loc := range s.findMatches(e.text) {
@@ -178,7 +178,7 @@ func (s *isearchState) helpMatches() []isearchMatch {
 					matches = append(matches, isearchMatch{tab: -1, ref: lineRef{line: i + 1}, index: run.row, start: loc[0], end: loc[1], ordinal: ordinal})
 					first = false
 				}
-				h.hits[run.row] = append(h.hits[run.row], helpHit{run.byteX + a - run.start, run.byteX + b - run.start, i + 1, ordinal})
+				h.hits[run.row] = append(h.hits[run.row], searchLayoutHit{run.byteX + a - run.start, run.byteX + b - run.start, i + 1, ordinal})
 			}
 		}
 	}
@@ -191,11 +191,11 @@ func (s *isearchState) helpMatches() []isearchMatch {
 	return matches
 }
 
-func (s *isearchState) highlightHelpRows(rows []string, offset int) []string {
+func (s *isearchState) highlightLayoutRows(rows []string, offset int) []string {
 	rows = slices.Clone(rows)
 	for i, row := range rows {
 		var marks []isearchHighlight
-		for _, hit := range s.help.hits[offset+i] {
+		for _, hit := range s.layout.hits[offset+i] {
 			current := s.found && hit.entry == s.match.ref.line && hit.ordinal == s.match.ordinal
 			marks = append(marks, isearchHighlight{hit.start, hit.end, current})
 		}

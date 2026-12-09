@@ -65,7 +65,7 @@ func TestHelpISearch(t *testing.T) {
 
 func TestHelpKeycapsSeparateSlashKeysFromSeparators(t *testing.T) {
 	group := helpGroup{title: "Keys", items: []helpItem{{keys: "C-//M-_ · //? (example)", desc: "description"}}, width: 60}
-	row := strings.Split(group.render(&helpLayout{}, "", false), "\n")[1]
+	row := strings.Split(group.render(&searchLayout{}, "", false), "\n")[1]
 	glyphs, cells := renderedCells(row)
 	const hints = "C-//M-_ · //? (example)"
 	if !strings.HasPrefix(string(glyphs), hints) {
@@ -95,12 +95,12 @@ func TestHelpSearchAcrossWrappedDescription(t *testing.T) {
 	}
 	var highlighted strings.Builder
 	rows := 0
-	for i, line := range s.help.rows {
+	for i, line := range s.layout.rows {
 		plain := ansi.Strip(line)
-		for _, hit := range s.help.hits[i] {
+		for _, hit := range s.layout.hits[i] {
 			highlighted.WriteString(plain[hit.start:hit.end])
 		}
-		if len(s.help.hits[i]) > 0 {
+		if len(s.layout.hits[i]) > 0 {
 			rows++
 		}
 	}

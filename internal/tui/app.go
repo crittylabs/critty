@@ -1204,6 +1204,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.isearch.active && m.isearch.target.sidebar() {
 			m.isearchFromOrigin()
 		}
+		if m.isearch.target == searchEditor && m.width != oldWidth {
+			m.indexEditorSearch()
+		}
 		if m.isearch.target == searchHelp {
 			if m.width != oldWidth {
 				m.resizeHelpSearch()
@@ -1337,7 +1340,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.handleKeyPress(msg)
 	case tea.PasteMsg:
-		if m.isearch.active && (m.modal == noModal || m.modal == helpModal) {
+		if m.isearch.active && (m.modal == noModal || m.isearch.target.modalSearch()) {
 			m.killRing.interrupt()
 			if m.isearch.editing {
 				m.isearchInput.paste(msg.Content)
@@ -1421,7 +1424,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.rebuildContent()
 	}
 	m.setFileTreeHover("")
-	if m.modal == helpModal {
+	if m.modal == helpModal || m.isearch.target == searchEditor {
 		if m.isearch.active {
 			handled, cmd := m.handleISearchKey(msg)
 			if handled {
@@ -2883,6 +2886,10 @@ func (m *AppModel) submitCheckedReview(verdict review.Verdict) (tea.Model, tea.C
 }
 
 func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "ctrl+r" && m.commentSearchAvailable() {
+		m.startEditorSearch()
+		return m, nil
+	}
 	if msg.String() == "alt+a" && m.canAskAI() {
 		return m, m.beginAskAI()
 	}
@@ -3910,17 +3917,20 @@ func (m AppModel) renderView() tea.View {
 
 func (m AppModel) placeModalCursor(v *tea.View, regions []modalMouseRegion) {
 	for _, region := range regions {
+		if m.isearch.target == searchEditor && region.action.search != isearchInput {
+			continue
+		}
 		if !region.action.textarea && !region.action.lineInput && region.action.search != isearchInput {
 			continue
 		}
 		c := m.editorCursor()
-		switch m.modal {
-		case helpModal:
+		switch {
+		case region.action.search == isearchInput:
 			_, x := m.isearchPrompt()
 			c = tea.NewCursor(x, 0)
-		case gotoLineModal:
+		case m.modal == gotoLineModal:
 			c = lineEditorCursor(m.lineInput, gotoLinePrompt, region.rect)
-		case fileSelectModal:
+		case m.modal == fileSelectModal:
 			c = lineEditorCursor(m.fileSelect.input, fileSelectPrompt, region.rect)
 		}
 		if c != nil {
@@ -4180,7 +4190,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 		}
 	}
-	if m.modal == helpModal {
+	if m.modal == helpModal || m.isearch.target == searchEditor {
 		return m.handleHelpClick(mouse)
 	}
 	if len(m.tabs) == 0 {
@@ -4581,6 +4591,10 @@ func (m *AppModel) handleTextModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 			continue
 		}
 		action := region.action
+		if action.search == isearchStart {
+			m.startEditorSearch()
+			return m, nil
+		}
 		if action.toggleImages {
 			return m, m.toggleImages()
 		}
@@ -5276,6 +5290,9 @@ func (m *AppModel) finishButtonRect() (mouseRect, bool) {
 }
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	if m.isearch.target == searchEditor {
+		return m, nil
+	}
 	m.checkboxFollowup = nil
 	if m.modal == helpModal {
 		switch msg.Mouse().Button {
@@ -5585,6 +5602,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 
 	editing := helpGroup{"Editing", []helpItem{
 		{keys: "C-s", desc: "save the edit"},
+		{keys: "C-r (comments)", desc: "search the draft and thread; C-r/C-s step, RET keeps, Esc cancels"},
 		{keys: "C-o · M-E", desc: "edit a comment in the external editor"},
 		{keys: "M-s", desc: "insert a suggestion when available"},
 		{keys: "tab/shift+tab · RET", desc: "move focus · activate a button"},
@@ -5788,15 +5806,15 @@ func hostHelpGroup(host string, width int) helpGroup {
 
 func (m AppModel) helpRows() []string {
 	if m.isearch.target == searchHelp {
-		return m.isearch.help.rows
+		return m.isearch.layout.rows
 	}
 	return m.layoutHelp(m.modalInnerWidth(), false).rows
 }
 
 func (m *AppModel) resizeHelpSearch() {
 	s := &m.isearch
-	s.help = m.layoutHelp(m.modalInnerWidth(), true)
-	s.origin.line = min(s.origin.line, len(s.help.rows))
+	s.layout = m.layoutHelp(m.modalInnerWidth(), true)
+	s.origin.line = min(s.origin.line, len(s.layout.rows))
 	if s.found {
 		for _, match := range m.isearchMatches() {
 			if match.ref == s.match.ref && match.start == s.match.start {
@@ -5810,13 +5828,16 @@ func (m *AppModel) resizeHelpSearch() {
 
 func (m *AppModel) revealHelpMatch() {
 	row := m.isearch.match.index
-	page := m.helpPageSize(m.modalInnerWidth(), m.height, len(m.isearch.help.rows))
+	page := m.helpPageSize(m.modalInnerWidth(), m.height, len(m.isearch.layout.rows))
 	m.helpOffset = max(row-page+1, min(row, m.helpOffset))
 }
 
 func (m *AppModel) handleHelpClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	_, layout := m.renderReviewScreen()
 	if dismissesModal(layout.modalRegions, mouse) {
+		if m.isearch.target == searchEditor {
+			return m, m.exitISearch(true)
+		}
 		var cmd tea.Cmd
 		if m.isearch.active {
 			cmd = m.exitISearch(false)
@@ -5894,14 +5915,18 @@ func (m AppModel) helpPageSize(width, height, lineCount int) int {
 	return available
 }
 
+func (m AppModel) modalSearchFooter(width, top int) (string, []modalMouseRegion) {
+	controls, hits := m.isearchControls(top + 1)
+	regions := []modalMouseRegion{{rect: mouseRect{left: 0, right: width, top: top, bottom: top + 1}, action: modalMouseAction{search: isearchInput}}}
+	for _, hit := range hits {
+		regions = append(regions, modalMouseRegion{rect: hit.rect, action: modalMouseAction{search: hit.action}})
+	}
+	return m.renderISearchPrompt() + "\n" + controls, regions
+}
+
 func (m AppModel) helpFooter(width, pageSize, top int) (string, []modalMouseRegion) {
 	if m.isearch.target == searchHelp {
-		controls, hits := m.isearchControls(top + 1)
-		regions := []modalMouseRegion{{rect: mouseRect{left: 0, right: width, top: top, bottom: top + 1}, action: modalMouseAction{search: isearchInput}}}
-		for _, hit := range hits {
-			regions = append(regions, modalMouseRegion{rect: hit.rect, action: modalMouseAction{search: hit.action}})
-		}
-		return m.renderISearchPrompt() + "\n" + controls, regions
+		return m.modalSearchFooter(width, top)
 	}
 	brand := BrandVersion(m.version, terminalIsDark)
 	if !m.readOnly && m.session != nil && m.session.InMemory() {
@@ -6060,6 +6085,16 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	if m.modal == fileCommentModal && m.askAI != nil && m.askAI.Anchor.StartLine > 0 {
 		layoutKind = commentModal
 	}
+	if m.askAI != nil && m.editorThreadID() != "" && m.commentSearchAvailable() && (m.isearch.target == searchEditor || m.modalReferenceOffset >= 0) {
+		layoutKind = replyModal
+	}
+	if m.isearch.target == searchEditor && m.isearch.found {
+		if m.isearch.match.ref.line > m.isearch.editor.draftStart {
+			m.modalTextarea = *m.isearch.editor.preview
+		} else {
+			m.modalReferenceOffset = m.isearch.match.index
+		}
+	}
 	switch layoutKind {
 	case gotoLineModal, openSourceModal, openExternalModal:
 		content, locationRegions := m.locationModalContent(innerWidth)
@@ -6093,7 +6128,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		offset := max(0, min(m.helpOffset, len(lines)-available))
 		visible := lines[offset:min(len(lines), offset+available)]
 		if m.isearch.target == searchHelp && m.isearch.re != nil {
-			visible = m.isearch.highlightHelpRows(visible, offset)
+			visible = m.isearch.highlightLayoutRows(visible, offset)
 		}
 		body := strings.Join(visible, "\n")
 		pageSize := 0
@@ -6153,7 +6188,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			}
 			content, textareaRegion := m.layoutCommentTextarea(content, m.clipboardTextareaView(), innerWidth, &contentRegions)
 			contentRegions = append(contentRegions, textareaRegion)
-			buttons, buttonRegions := layoutModalActions(append(buttonSpecs, m.editorPreviewButtons()...), innerWidth, strings.Count(content, "\n"))
+			buttons, buttonRegions := m.layoutEditorActions(buttonSpecs, innerWidth, strings.Count(content, "\n"))
 			content += buttons
 			contentRegions = append(contentRegions, buttonRegions...)
 			return content, contentRegions
@@ -6203,10 +6238,10 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 		prefix, textareaRegion := m.layoutCommentTextarea(before, textareaView, innerWidth, &regions)
 		regions = append(regions, textareaRegion)
-		buttons, buttonRegions := layoutModalActions(append([]modalButtonSpec{
+		buttons, buttonRegions := m.layoutEditorActions([]modalButtonSpec{
 			{rendered: m.renderPrimaryModalButton(saveLabel, "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 			{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Close"), "esc", m.modalFocus == 2), action: modalMouseAction{focus: 2}},
-		}, m.editorPreviewButtons()...), innerWidth, strings.Count(prefix, "\n"))
+		}, innerWidth, strings.Count(prefix, "\n"))
 		regions = append(regions, buttonRegions...)
 		regions = append(regions, closeRegion)
 		modalContent = frameStyle.Width(modalWidth).Render(prefix + buttons)
@@ -6246,36 +6281,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 				action: modalMouseAction{resolve: true},
 			})
 		}
-		var referenceContent string
-		var thread threadLayout
-		var threadStart int
-		for _, c := range m.tabs[m.activeTab].state.Comments {
-			if c.ID == m.editingID {
-				original := m.originalSourceQuote(c, threadBodyWidth(innerWidth-4))
-				if commentDrifted(m.tab(), c) {
-					if len(original) > 0 {
-						c.Anchor, c.Quote = "", ""
-					}
-					referenceContent = driftedContext(c)
-				} else if isGeneralCommentScope(c.Scope) {
-					referenceContent = m.tab().displayPath()
-				} else {
-					start := c.StartLine
-					end := c.EndAt()
-					referenceContent = m.renderContextPreview(c.Side, start, end, innerWidth-4, 0)
-				}
-				if m.hasModalResolution() {
-					thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, false, original)
-					if referenceContent != "" {
-						referenceContent = lipgloss.Wrap(referenceContent, max(1, innerWidth-4), "")
-						threadStart = strings.Count(referenceContent, "\n") + 2
-						referenceContent += "\n\n"
-					}
-					referenceContent += strings.Join(thread.lines, "\n")
-				}
-				break
-			}
-		}
+		referenceContent, thread, threadStart := m.editorReference(innerWidth)
 		buttonSpecs := []modalButtonSpec{
 			{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Save, "Save"), "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 			{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Close"), "esc", m.modalFocus == 2), action: modalMouseAction{focus: 2}},
@@ -6306,9 +6312,12 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			content, textareaRegion := m.layoutCommentTextarea(content, m.clipboardTextareaView(), innerWidth, &contentRegions)
 			contentRegions = append(contentRegions, textareaRegion)
 			buttonY := strings.Count(content, "\n")
-			buttonRow, buttonRegions := layoutModalActions(append(buttonSpecs, m.editorPreviewButtons()...), innerWidth, buttonY)
+			buttonRow, buttonRegions := m.layoutEditorActions(buttonSpecs, innerWidth, buttonY)
 			content += buttonRow
 			contentRegions = append(contentRegions, buttonRegions...)
+			if m.isearch.target == searchEditor {
+				return content, contentRegions
+			}
 			buttonY += lipgloss.Height(buttonRow)
 			deleteStart := m.modalDeleteStartFocus()
 			for i, target := range m.modalDeleteTargets() {
@@ -6556,4 +6565,39 @@ func countNoun(n int, singular, plural string) string {
 
 func reviewHost() string {
 	return os.Getenv("CRITTY_HOST")
+}
+
+func (m AppModel) editorReference(innerWidth int) (referenceContent string, thread threadLayout, threadStart int) {
+	for _, c := range m.tabs[m.activeTab].state.Comments {
+		if c.ID == m.editorThreadID() {
+			original := m.originalSourceQuote(c, threadBodyWidth(innerWidth-4))
+			if commentDrifted(m.tab(), c) {
+				if len(original) > 0 {
+					c.Anchor, c.Quote = "", ""
+				}
+				referenceContent = driftedContext(c)
+			} else if isGeneralCommentScope(c.Scope) {
+				referenceContent = m.tab().displayPath()
+			} else {
+				start := c.StartLine
+				end := c.EndAt()
+				referenceContent = m.renderContextPreview(c.Side, start, end, innerWidth-4, 0)
+			}
+			if m.hasModalResolution() || m.askAI != nil {
+				thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, false, original)
+				if referenceContent != "" {
+					referenceContent = lipgloss.Wrap(referenceContent, max(1, innerWidth-4), "")
+					threadStart = strings.Count(referenceContent, "\n") + 2
+					referenceContent += "\n\n"
+				}
+				rows := thread.lines
+				if m.isearch.target == searchEditor && m.isearch.re != nil && m.isearch.layout != nil {
+					rows = m.isearch.highlightLayoutRows(rows, threadStart)
+				}
+				referenceContent += strings.Join(rows, "\n")
+			}
+			break
+		}
+	}
+	return
 }
