@@ -169,6 +169,8 @@ type AppModel struct {
 	topic         string
 	version       string
 	width, height int
+	paneSizes     paneSizes
+	paneResize    paneResizeDrag
 	wheelFrame    *wheelFrame
 	focused       pane
 	modal         modalType
@@ -758,6 +760,16 @@ func codeDiff(path, oldPath, ref string, staged bool) (*gitpkg.DiffInfo, error) 
 }
 
 func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if motion, ok := msg.(tea.MouseMotionMsg); ok && m.paneResize.divider != noDivider {
+		cmd := m.queuePaneResize(motion.Mouse())
+		return m, cmd
+	}
+	if frame, ok := msg.(paneResizeFrameMsg); ok && frame.view != m.paneResize.view {
+		return m, nil
+	}
+	if m.paneResize.view != nil {
+		m.paneResize.view.ready = false
+	}
 	if tick, ok := msg.(editorDraftTick); ok {
 		cmd := m.autosaveEditor(tick)
 		return m, cmd
@@ -947,6 +959,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.BlurMsg:
+		m.paneResize = paneResizeDrag{}
 		m.setFileTreeHover("")
 		return m, nil
 	case imageLoadedMsg:
@@ -1124,6 +1137,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		oldWidth := m.width
 		attention := m.captureDiffAttention()
+		m.paneResize = paneResizeDrag{}
 		m.width = msg.Width
 		m.height = msg.Height
 		m.images.cell = cellPixelSize()
@@ -1255,6 +1269,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMotionMsg:
 		m.killRing.interrupt()
 		return m.handleMouseMotion(msg)
+	case paneResizeFrameMsg:
+		m.paneResize.pending = false
+		m.resizePane(m.paneResize.mouse)
+		return m, nil
 	case tea.MouseReleaseMsg:
 		m.killRing.interrupt()
 		return m.handleMouseRelease(msg)
@@ -3769,24 +3787,35 @@ func (m AppModel) reviewScopeLabel() string {
 
 // Bubble Tea requests a view for each input, even between terminal frames.
 type wheelFrame struct {
+	cachedView
 	headerHeight    int
 	helpScrollLimit int
 	stoppedWheel    tea.Mouse
-	view            tea.View
-	ready           bool
 }
 
 type wheelFrameMsg struct{ frame *wheelFrame }
 
+type cachedView struct {
+	view  tea.View
+	ready bool
+}
+
+func (c *cachedView) render(m *AppModel) tea.View {
+	if !c.ready {
+		c.view = m.renderView()
+		c.ready = true
+	}
+	return c.view
+}
+
 func (m AppModel) View() tea.View {
-	if m.wheelFrame == nil {
-		return m.renderView()
+	if view := m.paneResize.view; view != nil {
+		return view.render(&m)
 	}
-	if !m.wheelFrame.ready {
-		m.wheelFrame.view = m.renderView()
-		m.wheelFrame.ready = true
+	if m.wheelFrame != nil {
+		return m.wheelFrame.render(&m)
 	}
-	return m.wheelFrame.view
+	return m.renderView()
 }
 
 func (m AppModel) renderView() tea.View {
@@ -4074,6 +4103,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}()
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerClick(mouse)
+	}
+	if m.modal == noModal && m.startPaneResize(mouse) {
+		return m, nil
 	}
 	if m.modal == noModal && m.comparison.active() {
 		if m.comparison.selection.hasText() {
@@ -4748,6 +4780,11 @@ func (m *AppModel) openCommentFromGutter(ref lineRef) tea.Cmd {
 }
 
 func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.Cmd) {
+	if m.paneResize.divider != noDivider && msg.Button == tea.MouseLeft {
+		m.resizePane(msg.Mouse())
+		m.paneResize = paneResizeDrag{}
+		return m, nil
+	}
 	pressedFile := m.comparison.pressedFile
 	if m.modal == noModal && m.dragCommitSelection(msg.Mouse(), true) {
 		m.comparison.pressedFile = ""
@@ -4937,14 +4974,25 @@ func (m AppModel) commentPanelWidth() int {
 	if !m.sidebarVisible() {
 		return 0
 	}
+	minimum := m.sidebarMinimumWidth()
+	if limit := m.width - minFilePaneWidth; m.paneSizes.sidebarWidth > 0 && limit >= minimum {
+		return max(minimum, min(limit, m.paneSizes.sidebarWidth))
+	}
 	if m.story.document != nil {
-		return min(max(m.width/3, 33), max(m.width/2, 24))
+		return min(max(m.width/3, minimum), max(m.width/2, 24))
+	}
+	return max(m.width/4, minimum)
+}
+
+func (m AppModel) sidebarMinimumWidth() int {
+	if m.story.document != nil {
+		return 33 // room for the compact Story, Files, and Comments tabs
 	}
 	minimum := 26 // room for the Comments and Files tabs
 	if m.icons {
 		minimum += ansi.StringWidth(m.icons.Glyph(icons.FolderOpen, "")) + ansi.StringWidth(m.icons.Glyph(icons.Comment, ""))
 	}
-	return max(m.width/4, minimum)
+	return minimum
 }
 
 // paneHorizontalPadding is the space between a pane's side borders and its body.
@@ -5523,6 +5571,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "O", desc: "open all comments or return to default folding"},
 		)
 	}
+	if !m.singleFileView() || len(m.outline.rows) > 0 {
+		view.items = append(view.items, helpItem{keys: "drag File/Sidebar border", desc: "adjust the file and sidebar widths"})
+	}
 	if m.readOnly {
 		view.items = append(view.items,
 			helpItem{keys: "@path#L30:20-21", desc: "highlight columns 20 through 21 in line 30 until you leave it"},
@@ -5583,6 +5634,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			{keys: tabCycleKeys + " · M-n/M-p · M-→/M-←", desc: "⇵ commit in focused log (older/newer, outside selected range)"},
 			jumpCommitMessageHint,
 			{keys: "M-↑/M-↓", desc: "scroll commit log"},
+			{keys: "drag bottom border", desc: "adjust the Commit panel height"},
 			{keys: "v · drag gutter", desc: "select lines in the commit log"},
 			{keys: "o/M-o · click", desc: "open a file from commit statistics"},
 			{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},

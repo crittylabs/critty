@@ -9,6 +9,7 @@
 - Read escaped Markdown punctuation as ordinary text in formatted documents. Source view keeps the original spelling.
 - Open web links and read color-coded status labels in Markdown frontmatter.  When the document URL points to GitHub, linked user and team badges open their GitHub pages.
 - See unsent comments and replies in Critty and GitHub PR reviews at a glance.  Their headers show a Pending badge, and each unsent comment has an amber dashed frame.  Delete your draft comments and replies from their headers.
+- Give the commit log, file content, or sidebar more room by dragging the borders between them.  The borders stop at each pane's minimum size.
 
 ### Changed
 

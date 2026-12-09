@@ -171,11 +171,19 @@ func (m *AppModel) openCommitFile(link commitFileLink) tea.Cmd {
 
 // The cap includes both outer borders. Leave space for the diff on short terminals.
 func (m AppModel) messageHeight() int {
+	if m.paneSizes.commitRows > 0 {
+		limit := max(1, m.maxCommitRows())
+		return min(limit, max(minCommitRows, m.paneSizes.commitRows))
+	}
 	return max(1, min(max(15, m.height/4), m.height-5)-2)
 }
 
 func (m AppModel) visibleCommitRows() int {
-	return min(max(6, len(m.messageRows())), m.messageHeight())
+	height := m.messageHeight()
+	if m.paneSizes.commitRows > 0 {
+		return height
+	}
+	return min(max(minCommitRows, len(m.messageRows())), height)
 }
 
 func (m AppModel) commitViewport() (start, height int) {
