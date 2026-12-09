@@ -441,7 +441,34 @@ type rankDragState struct {
 	path    string
 	id      string
 	branch  map[int]bool
+	target  *rankDropTarget
 	preview *form.Answer
+}
+
+// rankDropTarget keeps the layout from before the dragged branch moved into
+// the pointer's row.  Horizontal motion on that row can revisit the same drop.
+type rankDropTarget struct {
+	row      int
+	layout   rankLayout
+	from, to int
+}
+
+func (target rankDropTarget) relocate(delta int) []form.RankNode {
+	layout, from, to := target.layout, target.from, target.to
+	parent, gap := layout.nodes[to].Parent, to
+	if from < to {
+		gap = layout.end(to)
+	}
+	if layout.start != 0 {
+		switch {
+		case delta >= rankIndentWidth:
+			parent, gap = layout.nodes[to].Value, layout.end(to)
+		case delta <= -rankIndentWidth && parent != "":
+			ancestor := layout.parent(to)
+			parent, gap = layout.nodes[ancestor].Parent, layout.end(ancestor)
+		}
+	}
+	return layout.relocate(from, gap, parent)
 }
 
 func (drag *rankDragState) contains(path string, line int) bool {
@@ -492,11 +519,12 @@ func (m *AppModel) dragRank(mouse tea.Mouse) {
 			m.rebuildContent()
 		}
 	}()
+	delta := mouse.X - drag.origin.X
 	if mouse.Y == drag.origin.Y {
 		// Use the original order so another motion on the press row does not
 		// change depth again or pick up the row that moved into this spot.
+		drag.target = nil
 		layout := m.rankLayoutForAnswer(d, drag.id, d.Answers[drag.id])
-		delta := mouse.X - drag.origin.X
 		var nodes []form.RankNode
 		if delta <= -rankIndentWidth || delta >= rankIndentWidth {
 			nodes = layout.changeDepth(layout.position(drag.line), delta > 0)
@@ -508,7 +536,12 @@ func (m *AppModel) dragRank(mouse tea.Mouse) {
 	if mouse.X < left || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom {
 		return
 	}
-	target, ok := m.contentMouseTargetAt(mouse.X-left, mouse.Y-top+m.contentViewport.YOffset())
+	y := mouse.Y - top + m.contentViewport.YOffset()
+	if drag.target != nil && drag.target.row == y {
+		m.previewRank(d, drag.target.relocate(delta))
+		return
+	}
+	target, ok := m.contentMouseTargetAt(mouse.X-left, y)
 	if !ok || target.annotation {
 		return
 	}
@@ -521,16 +554,11 @@ func (m *AppModel) dragRank(mouse tea.Mouse) {
 	if to > from && to < layout.end(from) {
 		return
 	}
-	parent, index := layout.nodes[to].Parent, to
-	if layout.start == 0 && parent != layout.nodes[from].Parent {
+	if layout.start == 0 && layout.nodes[to].Parent != layout.nodes[from].Parent {
 		return
 	}
-	if layout.start != 0 && mouse.X >= drag.origin.X+rankIndentWidth {
-		parent, index = layout.nodes[to].Value, layout.end(to)
-	} else if from < to {
-		index = layout.end(to)
-	}
-	m.previewRank(d, layout.relocate(from, index, parent))
+	drag.target = &rankDropTarget{row: y, layout: layout, from: from, to: to}
+	m.previewRank(d, drag.target.relocate(delta))
 }
 
 func (m *AppModel) previewRank(d *review.FormDocument, nodes []form.RankNode) {
