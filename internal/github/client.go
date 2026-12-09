@@ -169,8 +169,11 @@ type pullRequestData struct {
 	ReviewThreads  reviewThreadConnection
 	Files          struct {
 		TotalCount int
-		PageInfo   struct{ HasNextPage bool }
-		Nodes      []changedFile
+		PageInfo   struct {
+			HasNextPage bool
+			EndCursor   string
+		}
+		Nodes []changedFile
 	}
 }
 
@@ -194,21 +197,23 @@ func (r queryResult) pullRequest() (pullRequestData, error) {
 	return pr, nil
 }
 
-func (c Client) query(ctx context.Context, ref Ref, paginated bool) ([]byte, error) {
+func (c Client) query(ctx context.Context, ref Ref, fields, cursor string) (pullRequestData, error) {
 	vars := ""
-	fields := versionFields
-	if paginated {
-		vars = ", $endCursor: String"
-		fields += overviewFields + " files(first: 100, after: $endCursor) { totalCount pageInfo { hasNextPage endCursor } nodes { path viewerViewedState additions deletions } }"
-	} else {
-		fields += " author { login } pendingReviews: reviews(first: 1, states: [PENDING]) { nodes { id body author { login } } }"
+	args := []string{"-f", "owner=" + ref.Owner, "-f", "repo=" + ref.Repo, "-F", "number=" + strconv.Itoa(ref.Number)}
+	if cursor != "" {
+		vars = ", $cursor: String!"
+		args = append(args, "-f", "cursor="+cursor)
 	}
-	query := "query($owner: String!, $repo: String!, $number: Int!" + vars + ") { viewer { login } repository(owner: $owner, name: $repo) { pullRequest(number: $number) { " + fields + " } } }"
-	args := []string{"graphql", "-f", "query=" + query, "-f", "owner=" + ref.Owner, "-f", "repo=" + ref.Repo, "-F", "number=" + strconv.Itoa(ref.Number)}
-	if paginated {
-		args = append(args, "--paginate", "--slurp")
+	query := "query($owner: String!, $repo: String!, $number: Int!" + vars + ") { viewer { login } repository(owner: $owner, name: $repo) { pullRequest(number: $number) { " + versionFields + " " + fields + " } } }"
+	out, err := c.api(ctx, nil, append([]string{"graphql", "-f", "query=" + query}, args...)...)
+	if err != nil {
+		return pullRequestData{}, err
 	}
-	return c.api(ctx, nil, args...)
+	var result queryResult
+	if err := json.Unmarshal(out, &result); err != nil {
+		return pullRequestData{}, err
+	}
+	return result.pullRequest()
 }
 
 func (c Client) Check(ctx context.Context, snapshot Snapshot) error {
@@ -218,15 +223,8 @@ func (c Client) Check(ctx context.Context, snapshot Snapshot) error {
 
 // CheckReview checks the saved diff and identifies the viewer's pending review.
 func (c Client) CheckReview(ctx context.Context, snapshot Snapshot) (string, PendingReview, error) {
-	out, err := c.query(ctx, snapshot.Ref, false)
-	if err != nil {
-		return "", PendingReview{}, err
-	}
-	var result queryResult
-	if err := json.Unmarshal(out, &result); err != nil {
-		return "", PendingReview{}, err
-	}
-	pr, err := result.pullRequest()
+	const fields = "author { login } pendingReviews: reviews(first: 1, states: [PENDING]) { nodes { id body author { login } } }"
+	pr, err := c.query(ctx, snapshot.Ref, fields, "")
 	if err != nil {
 		return "", PendingReview{}, err
 	}
@@ -295,38 +293,41 @@ func (c Client) Load(ctx context.Context, ref Ref) (PullRequest, error) {
 }
 
 func (c Client) files(ctx context.Context, ref Ref) (Snapshot, Overview, map[string]changedFile, error) {
-	out, err := c.query(ctx, ref, true)
+	const fileFields = "{ totalCount pageInfo { hasNextPage endCursor } nodes { path viewerViewedState additions deletions } }"
+	pr, err := c.query(ctx, ref, overviewFields+" files(first: 100) "+fileFields, "")
 	if err != nil {
 		return Snapshot{}, Overview{}, nil, err
 	}
-	var pages []queryResult
-	if err := json.Unmarshal(out, &pages); err != nil {
-		return Snapshot{}, Overview{}, nil, err
-	}
-	snapshot := Snapshot{Ref: ref, Viewed: map[string]bool{}}
-	var overview Overview
+	snapshot := Snapshot{Ref: ref, Version: pr.Version, Viewed: map[string]bool{}}
+	overview := pr.Overview
+	overview.Files = pr.Files.TotalCount
 	files := make(map[string]changedFile)
-	for i, page := range pages {
-		pr, err := page.pullRequest()
-		if err != nil {
-			return Snapshot{}, Overview{}, nil, err
-		}
-		if i == 0 {
-			snapshot.Version, overview = pr.Version, pr.Overview
-			overview.Files = pr.Files.TotalCount
-		}
+	cursors := make(map[string]bool)
+	for {
 		if err := snapshot.Version.Check(pr.Version); err != nil {
 			return Snapshot{}, Overview{}, nil, err
 		}
-		if pr.Files.TotalCount != overview.Files || pr.Files.PageInfo.HasNextPage != (i+1 < len(pages)) {
+		if pr.Files.TotalCount != overview.Files {
 			return Snapshot{}, Overview{}, nil, fmt.Errorf("GitHub returned an incomplete list of changed files")
 		}
 		for _, file := range pr.Files.Nodes {
 			files[file.Path] = file
 			snapshot.Viewed[file.Path] = file.ViewerViewedState == "VIEWED"
 		}
+		if !pr.Files.PageInfo.HasNextPage {
+			break
+		}
+		cursor := pr.Files.PageInfo.EndCursor
+		if cursor == "" || cursors[cursor] {
+			return Snapshot{}, Overview{}, nil, fmt.Errorf("GitHub returned an invalid changed files cursor")
+		}
+		cursors[cursor] = true
+		pr, err = c.query(ctx, ref, "files(first: 100, after: $cursor) "+fileFields, cursor)
+		if err != nil {
+			return Snapshot{}, Overview{}, nil, err
+		}
 	}
-	if len(pages) == 0 || len(snapshot.Viewed) != overview.Files {
+	if len(files) != overview.Files {
 		return Snapshot{}, Overview{}, nil, fmt.Errorf("GitHub returned an incomplete list of changed files")
 	}
 	return snapshot, overview, files, nil

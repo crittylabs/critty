@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -40,8 +41,8 @@ func TestLoadPRSnapshot(t *testing.T) {
 							threadPage := strings.Replace(filePage, `"files":`, `"reviewThreads":{"totalCount":1,"pageInfo":{"hasNextPage":false},"nodes":[{"id":"THREAD","isResolved":true,"comments":{"nodes":[{"id":"NODE"}]}}]},"files":`, 1)
 							return []byte("[" + threadPage + "]"), nil
 						}
-						if args[len(args)-1] == "--slurp" {
-							return []byte("[" + tc.page + "]"), nil
+						if strings.Contains(args[5], "files(first:") {
+							return []byte(tc.page), nil
 						}
 						return []byte(tc.final), nil
 					case "repos/example/project/pulls/1/comments?per_page=100":
@@ -67,6 +68,54 @@ func TestLoadPRSnapshot(t *testing.T) {
 			}
 			if want := (Overview{Title: "Add a file", Body: "## Summary\n\nAdds a file.", Author: User{Login: "contributor"}, HeadRefName: "topic", IsDraft: true, Additions: 1, Files: 1}); !reflect.DeepEqual(pr.Overview, want) {
 				t.Fatalf("got overview %+v, want %+v", pr.Overview, want)
+			}
+		})
+	}
+}
+
+func TestFilesFollowTheirOwnCursor(t *testing.T) {
+	const first = `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{
+		"id":"pr","headRefOid":"head","baseRefOid":"base","state":"OPEN",
+		"commits":{"nodes":[{"commit":{"oid":"head","statusCheckRollup":{"contexts":{"pageInfo":{"hasNextPage":true,"endCursor":"checks-next"}}}}}]},
+		"files":{"totalCount":2,"pageInfo":{"hasNextPage":true,"endCursor":"files-next"},"nodes":[{"path":"a","viewerViewedState":"VIEWED"}]}
+	}}}}`
+	const last = `{"data":{"viewer":{"login":"viewer"},"repository":{"pullRequest":{
+		"id":"pr","headRefOid":"head","baseRefOid":"base","state":"OPEN",
+		"files":{"totalCount":2,"nodes":[{"path":"b","additions":3}]}
+	}}}}`
+	for _, tc := range []struct{ name, second, wantError string }{
+		{"independent cursors", last, ""},
+		{"repeated cursor", first, "invalid changed files cursor"},
+		{"revision changed between pages", strings.Replace(last, `"head"`, `"new"`, 1), "PR changed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			client := Client{Run: func(_ context.Context, _ []byte, args ...string) ([]byte, error) {
+				calls++
+				if slices.Contains(args, "--paginate") {
+					t.Fatal("the CLI cannot select between the file and CI cursors")
+				}
+				if calls == 1 {
+					return []byte(first), nil
+				}
+				if calls != 2 || !slices.Contains(args, "cursor=files-next") || !strings.Contains(args[5], "after: $cursor") {
+					t.Fatalf("unexpected continuation request: %q", args)
+				}
+				return []byte(tc.second), nil
+			}}
+			snapshot, overview, files, err := client.files(t.Context(), Ref{Owner: "example", Repo: "project", Number: 1})
+			if tc.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantError) {
+					t.Fatalf("got %v, want %q", err, tc.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if overview.Files != 2 || !snapshot.Viewed["a"] || files["b"].Additions != 3 ||
+				overview.Commits.Nodes[0].Commit.StatusCheckRollup.Contexts.PageInfo.EndCursor != "checks-next" {
+				t.Fatal("file pagination lost changed files or the initial CI cursor")
 			}
 		})
 	}
