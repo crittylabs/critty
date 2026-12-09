@@ -43,6 +43,7 @@ const (
 	Removed
 	Renamed
 	Comment
+	CommentResolved
 	CommentDiscussion
 	LocalDiscussion
 	SwitchTabs
@@ -134,7 +135,8 @@ var glyphs = [...]string{
 	C: "\ue649", CPP: "\ue646", Java: "\ue66d", HTML: "\ue60e", CSS: "\ue614",
 	Added: "\ueadc", Modified: "\ueade", Removed: "\ueadf", Renamed: "\ueae0",
 	Comment: "\uea6b", CommentDiscussion: "\ueac7", LocalDiscussion: "\U000f07f7", SwitchTabs: "\uf0ec",
-	Unchecked: "\U000f0131", Checked: "\U000f0132", Warning: "\uea6c", Outline: "\ueb86",
+	CommentResolved: "\U000f0180",
+	Unchecked:       "\U000f0131", Checked: "\U000f0132", Warning: "\uea6c", Outline: "\ueb86",
 	Function: "\U000f0295", Method: "\uea8c", Class: "\ueb5b", Struct: "\uea91",
 	Interface: "\ueb61", Enum: "\uea95", Namespace: "\uea8b", Constant: "\ueb5d",
 	Variable: "\uea88", Heading: "\uf48a",

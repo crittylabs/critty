@@ -103,8 +103,16 @@ func (m *AppModel) progressCounts() []progressCount {
 func (m *AppModel) tabIndicators() []string {
 	indicators := m.tabFormIndicators()
 	for i, tab := range m.tabs {
-		if tab.state != nil && unresolvedCommentCount(tab.state.Comments) > 0 {
+		if tab.state == nil {
+			continue
+		}
+		open := unresolvedCommentCount(tab.state.Comments)
+		if open > 0 {
 			indicators[i] = m.icons.Glyph(icons.Comment, "💬") + indicators[i]
+		}
+		if open < len(tab.state.Comments) {
+			mark := m.icons.Glyph(icons.CommentResolved, "💬✓")
+			indicators[i] += lipgloss.NewStyle().Foreground(progressColors.complete).Render(mark)
 		}
 	}
 	return indicators

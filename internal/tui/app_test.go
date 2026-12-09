@@ -116,19 +116,20 @@ func TestTabCommentMarkers(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		state *fileReview
-		want  bool
+		want  string
 	}{
 		{name: "no state"},
 		{name: "no comments", state: &fileReview{}},
-		{name: "line comment", state: &fileReview{Comments: []review.Comment{{Scope: "line"}}}, want: true},
-		{name: "resolved", state: &fileReview{Comments: []review.Comment{{Resolved: true}}}},
-		{name: "file comment", state: &fileReview{Comments: []review.Comment{{Scope: "file"}}}, want: true},
+		{name: "line comment", state: &fileReview{Comments: []review.Comment{{Scope: "line"}}}, want: "💬"},
+		{name: "resolved", state: &fileReview{Comments: []review.Comment{{Resolved: true}}}, want: "💬✓"},
+		{name: "file comment", state: &fileReview{Comments: []review.Comment{{Scope: "file"}}}, want: "💬"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			app.tabs[0].state = tt.state
 			rendered := ansi.Strip(app.renderTabWidth(app.tabLabels(), 0, 0))
-			if got := strings.Contains(rendered, "💬"); got != tt.want {
-				t.Fatalf("tab bubble presence = %t, want %t", got, tt.want)
+			rendered = strings.TrimSuffix(rendered, app.icons.Edge(icons.TabRight))
+			if _, marks, _ := strings.Cut(rendered, "界 file.go"); strings.TrimSpace(marks) != tt.want {
+				t.Fatalf("tab marks = %q, want %q", marks, tt.want)
 			}
 			if !strings.Contains(rendered, "界 file.go") || strings.Contains(rendered, "+1") {
 				t.Fatalf("tab lost its filename or still shows counts: %q", rendered)

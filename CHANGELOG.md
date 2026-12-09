@@ -13,7 +13,7 @@
 
 ### Changed
 
-- Files keeps comment and form markers at the right edge while you scroll long filenames.  Once all fields in an attachment are answered, the Files sidebar and file tab show green checked boxes or selected radio buttons.
+- The Files gutter and file tabs show open threads with a speech bubble and resolved threads with a checked speech bubble.  Files with both show both marks.  Form markers turn into green checked boxes or selected radio buttons once all fields are answered.  The gutter stays visible while you scroll long filenames.
 - Reorganized Keyboard Help.
 - Clear a radio group by clicking its selected option or pressing Space on it.
 

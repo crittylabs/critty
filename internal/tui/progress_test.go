@@ -337,11 +337,11 @@ func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 				t.Fatalf("indicators = %q, want %q on the form tab only", indicators, step.want)
 			}
 			label := ansi.Strip(app.tabLabels()[0].text)
-			if step.want != "" && !strings.HasSuffix(label, step.want) {
+			want := "💬" + step.want + "💬✓"
+			if !strings.HasSuffix(label, want) {
 				t.Fatalf("indicators are not at the title's right end: %q", label)
 			}
 			app.syncFileTree()
-			want := "💬" + step.want
 			row := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[app.fileTree.cursor]
 			if !strings.Contains(row, "form.md") || !strings.HasSuffix(row, want) || ansi.StringWidth(row) != app.fileTree.viewport.Width() {
 				t.Fatalf("expected %q at the right edge of the form row: %q", want, row)
@@ -358,10 +358,20 @@ func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 				}
 			}
 		}
-		app.tabs[0].state.Comments[1].Resolved = true
-		app.syncFileTree()
-		if tree := ansi.Strip(app.fileTree.viewport.GetContent()); strings.ContainsAny(tree, "💬☐○") {
-			t.Fatalf("file tree kept completed indicators: %q", tree)
+		app.toggleResolve("pending")
+		for _, surface := range []string{app.renderTabBar(), app.fileTree.viewport.GetContent()} {
+			plain := ansi.Strip(surface)
+			if !strings.Contains(plain, "☑●💬✓") || strings.Count(plain, "💬") != 1 {
+				t.Fatalf("expected only the resolved thread mark beside the completed form: %q", plain)
+			}
+		}
+		app.icons = icons.Nerd
+		app.toggleResolve("pending")
+		for _, surface := range []string{app.renderTabBar(), app.fileTree.viewport.GetContent()} {
+			plain := ansi.Strip(surface)
+			if !strings.Contains(plain, app.icons.Glyph(icons.Comment, "")) || !strings.Contains(plain, app.icons.Glyph(icons.CommentResolved, "")) {
+				t.Fatalf("reopened thread should appear alongside the resolved thread: %q", plain)
+			}
 		}
 	}
 	initAdaptiveStyles(true)
