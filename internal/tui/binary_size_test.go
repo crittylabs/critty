@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
-	gitpkg "github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/icons"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 func TestBinaryChangeSummary(t *testing.T) {

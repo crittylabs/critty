@@ -12,7 +12,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func TestSessionsListsStatesAndDirectoryScope(t *testing.T) {

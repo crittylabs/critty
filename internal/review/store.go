@@ -11,7 +11,7 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v3/internal/git"
 )
 
 // Session holds review state with optional disk storage.

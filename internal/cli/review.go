@@ -17,14 +17,14 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/crittylabs/critty/v2/internal/config"
-	"github.com/crittylabs/critty/v2/internal/document"
-	"github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/github"
-	"github.com/crittylabs/critty/v2/internal/history"
-	"github.com/crittylabs/critty/v2/internal/ipc"
-	"github.com/crittylabs/critty/v2/internal/review"
-	"github.com/crittylabs/critty/v2/internal/tui"
+	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/document"
+	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/github"
+	"github.com/crittylabs/critty/v3/internal/history"
+	"github.com/crittylabs/critty/v3/internal/ipc"
+	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v3/internal/tui"
 )
 
 var reviewCode bool

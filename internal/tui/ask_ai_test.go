@@ -7,8 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/crittylabs/critty/v2/internal/github"
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/github"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func TestAskAIFromSourceThreadAndEditor(t *testing.T) {

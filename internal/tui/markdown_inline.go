@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/util"
 
-	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 var inlineHighlightParser = parser.New(parser.WithExtensions(extension.LinkifyParser), parser.WithInlineParsers(util.Prioritized[parser.InlineParser](mathParser{}, 50)))

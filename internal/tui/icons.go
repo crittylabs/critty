@@ -6,7 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 // Colors follow nvim-web-devicons 0dc0cfb0c6858041174a53c7aa4adaf65e994b3c,

@@ -10,8 +10,8 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/alecthomas/chroma/v3/lexers"
 
-	"github.com/crittylabs/critty/v2/internal/icons"
-	"github.com/crittylabs/critty/v2/internal/syntax"
+	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/syntax"
 )
 
 // Only a complete block at the document start is frontmatter.  Patch gaps

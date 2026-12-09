@@ -12,8 +12,8 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/crittylabs/critty/v2/internal/github"
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/github"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 const prOverviewID = "github-pr-overview"

@@ -3,7 +3,7 @@ package review
 import (
 	"strings"
 
-	"github.com/crittylabs/critty/v2/internal/diff"
+	"github.com/crittylabs/critty/v3/internal/diff"
 )
 
 // This file ports crit's round carry-forward: when a new round starts,

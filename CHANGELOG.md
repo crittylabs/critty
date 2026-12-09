@@ -1,22 +1,41 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
+
+### Upgrading from v2
+
+- If you installed Critty with Go, run `go install github.com/crittylabs/critty/v3/cmd/critty@latest`.  Your v2 settings, saved comments, and form answers carry over.  Rerun the skill installer with `--force` to pick up the new `critty-pr` skill.
+- GitHub PR reviews require an authenticated GitHub CLI 2.48.0 or later.  Run `critty doctor` to check the installed version.  Local reviews work without GitHub CLI.
+
+### Review a GitHub pull request
+
+- Open a PR with `critty pr <URL>`, or give its number in the local repository.  Critty fetches the commits without switching branches.  Read the author's description and CI results alongside the diff, inspect individual commits, and pick up existing threads and your pending comments.
+- Ask an agent to guide you with the `critty-pr` skill.  Attach a Story, open at a selected file or line, and ask questions on a line, thread, or draft.  Questions, answers, and attachment discussions stay private.  When questions await a reply, Submit defaults to Ask AI.  The agent can draft or revise the feedback you choose to publish.  [Walk through a review](https://github.com/crittylabs/critty/blob/v3.0.0/docs/github-pr-review.md).
+- Preview what will reach GitHub, including comments, replies, the review decision, thread resolutions, and files marked as viewed.  Save locally to resume later, save pending feedback on GitHub, or submit the review.  Use `critty pr submit` to publish a saved review later.
+- Critty checks whether the head or base changed before submission.  Enable Watch to check in the background (every three minutes by default).  Reload in the TUI or use `critty pr refresh SESSION` to carry drafts forward.  Agents can use `critty pr fetch` and `--no-fetch` to prepare a Story against a fixed snapshot.
 
 ### Added
 
-- Search filenames in Files, headings and declarations in Outline, or discussion in Comments with the usual incremental search keys.  Select a match to open its file, jump to its source line, or return to its thread.  While writing feedback, search the draft and earlier messages without leaving the comment editor.
-- Recognize comment deletion controls by their trash can icon, including the Delete button in the confirmation dialog.
-- Review an open GitHub pull request in the terminal with `critty pr review` or its shorthand `critty pr`.  Read the PR description, individual CI checks, commit diffs, and existing threads and their resolution status, and edit your own pending comments and replies.  Save a local draft, save feedback to a pending GitHub review, or submit the review.  Attach supporting documents or a Story and open the review at a selected file or line.  Ask an agent to guide the review with the `critty-pr` skill, or use `critty pr fetch` and `--no-fetch` to write your own walkthrough against a fixed snapshot.  Save private questions on lines, threads, or drafts as you review.  Submit defaults to Ask AI when questions await replies, so you can send them together and have the agent write or revise a PR comment.  Attachment discussions also stay local.  Separate counters take you to open GitHub threads and unanswered Ask AI questions.  Submit comments, replies, the review verdict, thread resolution changes, and file Viewed marks from the TUI after previewing the changes.  Publish a saved draft later with `critty pr submit`.  Press `F` in any review to find new comment locations alongside form answers.  Critty checks the PR head and base before closing the TUI for submission.  Optional Watch reports changes in the background at a configurable interval (three minutes by default).  Reload the diff or run `critty pr refresh SESSION` to compare and carry drafts into a new review using your authenticated `gh` account.  PR reviews require GitHub CLI 2.48.0 or later.  Run `critty doctor` to check your installed version.
-- Read escaped Markdown punctuation as ordinary text in formatted documents. Source view keeps the original spelling.
-- Open web links and read color-coded status labels in Markdown frontmatter.  When the document URL points to GitHub, linked user and team badges open their GitHub pages.
-- See unsent comments and replies in Critty and GitHub PR reviews at a glance.  Their headers show a Pending badge, and each unsent comment has an amber dashed frame.  Delete your draft comments and replies from their headers.
-- Give the commit log, file content, or sidebar more room by dragging the borders between them.  The borders stop at each pane's minimum size.
+- Find the next place to review.
+  - Search filenames in Files, headings and declarations in Outline, or threads in Comments.  Select a match to jump to it.  In the comment editor, incremental search covers the draft and earlier messages in the thread.
+  - Jump to new comment locations and form answers with `F`.  In PR reviews, separate counters track open GitHub threads and unanswered Ask AI questions.
+- Inspect more of a change without leaving the review.
+  - Open either side of a commit diff read-only at the exact revision.  Expand up to 20 unchanged lines from either end of a gap.
+  - Drag the borders between the commit log, file content, and sidebar to give a pane more room.
+- Follow links and read metadata in Markdown.
+  - Open linked screenshots in the lightbox from a document or comment.  Local files and images on allowed HTTPS hosts work, including GitHub attachments without filename extensions.  [Remote image settings](https://github.com/crittylabs/critty/blob/v3.0.0/docs/configuration.md#remote-image-previews).
+  - Open web links in frontmatter and see issue, PR, and check states as colored labels.  When the document URL points to GitHub, user and team badges open their GitHub pages.
+  - Read escaped punctuation as ordinary text in formatted documents.  Source view keeps the original spelling.
+- Identify unsent feedback in Critty and GitHub PR reviews.  Draft comments and replies have a Pending badge and an amber dashed frame.  Use the trash button in a draft's header to delete it.
 
 ### Changed
 
-- In Files and Outline, move between visible rows with `C-n` and `C-p`, navigate branches with `C-f` and `C-b`, and scroll long labels with `(` and `)`.  In the File pane, the same parentheses scroll wide tables and formulas while keeping the caret and selection in place.
-- In the Files gutter and file tabs, bubbles mark comment threads.  PR threads and open Ask AI questions use a purple bubble.  Resolving an Ask AI-only thread replaces its bubble with a purple check.  Files can show both pending and completed marks.  Form markers turn into green checked boxes or selected radio buttons once all fields are answered.  The gutter stays visible while you scroll long filenames, and narrow layouts hide completed marks before pending ones.  Each mark is shown in full or omitted.
-- Reorganized Keyboard Help.
+- Navigate trees and wide content from the keyboard.
+  - In Files and Outline, move between visible rows with `C-n` and `C-p`, navigate branches with `C-f` and `C-b`, and scroll long labels with `(` and `)`.
+  - In the File pane, the same parentheses scroll wide tables and formulas while keeping the caret and selection in place.  Find these controls in the reorganized Keyboard Help.
+- Track discussions and form answers from the Files gutter and file tabs.
+  - Bubble marks identify comment threads.  PR threads and open Ask AI questions use a purple bubble.  Resolving an AI-only thread changes its bubble to a purple check.
+  - Completed and pending marks can appear together.  Form marks turn green when all fields are answered.  The Files gutter stays visible while scrolling filenames, and narrow layouts hide completed marks first.
 - Clear a radio group by clicking its selected option or pressing Space on it.
 
 ### Fixed

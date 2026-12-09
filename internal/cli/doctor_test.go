@@ -14,8 +14,8 @@ import (
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/crittylabs/critty/v2/internal/terminalbinding"
-	"github.com/crittylabs/critty/v2/internal/tui"
+	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v3/internal/tui"
 	"github.com/spf13/cobra"
 )
 

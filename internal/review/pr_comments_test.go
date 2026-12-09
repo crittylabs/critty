@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/crittylabs/critty/v2/internal/github"
+	"github.com/crittylabs/critty/v3/internal/github"
 )
 
 func TestUnansweredAIQuestions(t *testing.T) {

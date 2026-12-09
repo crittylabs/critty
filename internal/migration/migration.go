@@ -14,8 +14,8 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/crittylabs/critty/v2/internal/ipc"
-	"github.com/crittylabs/critty/v2/internal/xdg"
+	"github.com/crittylabs/critty/v3/internal/ipc"
+	"github.com/crittylabs/critty/v3/internal/xdg"
 )
 
 type move struct {

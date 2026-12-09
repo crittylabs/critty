@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v2/internal/config"
-	"github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func TestResumeUsesSavedDirectoryAndCallerPaths(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
 
-	"github.com/crittylabs/critty/v2/internal/syntax"
+	"github.com/crittylabs/critty/v3/internal/syntax"
 )
 
 type codeFenceInfo struct {

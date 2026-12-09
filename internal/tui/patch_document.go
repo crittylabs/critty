@@ -7,7 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
-	"github.com/crittylabs/critty/v2/internal/document"
+	"github.com/crittylabs/critty/v3/internal/document"
 )
 
 type patchDocumentRow struct {

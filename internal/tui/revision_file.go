@@ -12,8 +12,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/crittylabs/critty/v2/internal/document"
-	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/document"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 const (

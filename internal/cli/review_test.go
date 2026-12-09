@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v2/internal/config"
-	"github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/ipc"
-	"github.com/crittylabs/critty/v2/internal/prompt"
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/ipc"
+	"github.com/crittylabs/critty/v3/internal/prompt"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func buildFinishPayload(t *testing.T, cfg *config.Config, sess *review.Session, mode *reviewMode, approved bool) ipc.FinishPayload {

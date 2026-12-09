@@ -14,8 +14,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/yuin/goldmark/v2/ast"
 
-	gitpkg "github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/icons"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 type markdownImage struct {

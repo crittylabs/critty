@@ -5,8 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	gitpkg "github.com/crittylabs/critty/v2/internal/git"
-	"github.com/crittylabs/critty/v2/internal/review"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 type commitLoad struct {

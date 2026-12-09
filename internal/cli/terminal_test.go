@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/crittylabs/critty/v2/internal/terminalbinding"
+	"github.com/crittylabs/critty/v3/internal/terminalbinding"
 )
 
 // Marker resolution waits for notifications to settle before consuming a request.

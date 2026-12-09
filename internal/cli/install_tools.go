@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/crittylabs/critty/v2/internal/mathrender"
+	"github.com/crittylabs/critty/v3/internal/mathrender"
 )
 
 type toolInstall struct {

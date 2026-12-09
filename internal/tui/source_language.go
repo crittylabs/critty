@@ -8,7 +8,7 @@ import (
 	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/mattn/go-shellwords"
 
-	"github.com/crittylabs/critty/v2/internal/syntax"
+	"github.com/crittylabs/critty/v3/internal/syntax"
 )
 
 const maxShebangLineBytes = 4096

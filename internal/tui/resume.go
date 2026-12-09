@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/crittylabs/critty/v2/internal/review"
+import "github.com/crittylabs/critty/v3/internal/review"
 
 func (m *AppModel) restoreRound() error {
 	if m.session == nil {

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 
-	"github.com/crittylabs/critty/v2/internal/review"
-	"github.com/crittylabs/critty/v2/internal/workspace"
+	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v3/internal/workspace"
 	"github.com/spf13/cobra"
 )
 

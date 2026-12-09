@@ -8,7 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"go.yaml.in/yaml/v3"
 
-	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 var frontmatterURL = regexp.MustCompile(`https?://(?:\[[0-9A-Fa-f:.]+\])?[^\s<>"'{}\[\],]*`)

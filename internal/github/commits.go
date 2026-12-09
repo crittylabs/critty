@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v3/internal/git"
 )
 
 // Commits lists the pinned PR's commits, newest first, for the review picker.

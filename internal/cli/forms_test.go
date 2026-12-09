@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v2/internal/config"
-	"github.com/crittylabs/critty/v2/internal/form"
-	"github.com/crittylabs/critty/v2/internal/ipc"
-	"github.com/crittylabs/critty/v2/internal/review"
-	"github.com/crittylabs/critty/v2/internal/tui"
+	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/form"
+	"github.com/crittylabs/critty/v3/internal/ipc"
+	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v3/internal/tui"
 )
 
 func TestFormFinishContractAndCleanup(t *testing.T) {

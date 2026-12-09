@@ -9,7 +9,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 const fenceCopyRailWidth = 5 // label separator, a horizontal rule, and the right corner

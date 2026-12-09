@@ -14,25 +14,25 @@ The viewer hides line numbers by default and shows an outline when one is availa
 
 Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.
 
-![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/e17bf047-fffa-4d82-8697-02df454052cc "Captured with v2.8.0")
+![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/bfed82bb-90be-4d82-9146-931ed19c7574 "Captured with v3.0.0")
 
-![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/fb833ae5-fc44-42b2-9b87-42b595bb653d "Captured with v2.8.0")
+![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/1d3d2629-72de-4de1-9d18-40a290699037 "Captured with v3.0.0")
 
 ## Inspecting Markdown source
 
 Press <kbd>M-u</kbd> to inspect the markup behind the formatted document.
 
-![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/fbb2e3a6-d9eb-453d-b069-5fc198fa4871 "Captured with v2.8.0")
+![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/58f43b6b-347e-42c6-a683-0a1637bcd48f "Captured with v3.0.0")
 
-![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/db742456-3e02-4298-a066-be858ee19c9b "Captured with v2.8.0")
+![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/fe61445a-827d-49b1-8100-a32156da9456 "Captured with v3.0.0")
 
 ## Reading standalone patches
 
 Inspect a patch in unified or side-by-side view, with syntax highlighting for the changed source.
 
-![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/f590d5ba-080b-48a9-bd81-2a130ecde32b "Captured with v2.8.0")
+![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/84f0981d-df8f-4ce6-a7dc-a836154da376 "Captured with v3.0.0")
 
-![The same patch in a light terminal](https://github.com/user-attachments/assets/4346a075-ecf9-4b85-9136-8e41f4a4bbbf "Captured with v2.8.0")
+![The same patch in a light terminal](https://github.com/user-attachments/assets/bc53bdf9-1293-4631-af93-8e4647750c1e "Captured with v3.0.0")
 
 ## Select and copy text
 
@@ -50,9 +50,9 @@ The outline below the Files tree lets you jump to Markdown headings or source de
 
 Follow the source outline as you move through code, or jump to a Markdown heading.  <kbd>M-G</kbd> focuses the outline; Enter returns to the source.
 
-https://github.com/user-attachments/assets/f326f0a5-4f27-4580-96e6-62ccd820cce8
+https://github.com/user-attachments/assets/bcffae77-d00f-4f3e-b006-c6349e2937cc
 
-![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/e4d02644-ebcf-4ca0-9cf2-757a11fba318 "Captured with v2.8.0")
+![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/1e139b24-8eff-49f7-a909-a9d143049f04 "Captured with v3.0.0")
 
 ## Search the focused pane
 
@@ -62,7 +62,7 @@ While writing a comment or reply, press <kbd>C-r</kbd> to search backward from t
 
 From the source pane, search covers all review files by default.  Use the **Files** button or <kbd>M-s</kbd> <kbd>m</kbd> during search to restrict it to the current file.  Selecting lines keeps search in that file.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, and <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries; Critty remembers them per repository, with their regexp, word, and case settings, across its worktrees.
 
-![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/e5c94975-12d3-4233-9565-8eff71a168e0 "Captured with v2.8.0")
+![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/8fc624c8-1247-48de-8936-9b76f88d379a "Captured with v3.0.0")
 
 ## Image previews
 
@@ -84,32 +84,32 @@ Attach images alongside review documents with `--attachment image.png`, includin
 
 ## Previewing an image attachment
 
-![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/a9ddb344-1ba2-4380-bd27-e836104cfe71 "Captured with v2.8.0")
+![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/03f2c8a4-6673-4548-858a-3f8331a88ff3 "Captured with v3.0.0")
 
 ## Reviewing an image replacement
 
 Compare the Before and After previews with the format, pixel dimensions, and file size listed for each image when available.
 
-![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/617374ec-f7d2-4f41-a82c-15328dc51c20 "Captured with v2.8.0")
+![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/412361ad-7c44-4bd3-94e8-deeaba9f84fa "Captured with v3.0.0")
 
 ## Previewing an image while writing a comment
 
-![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/9b974f52-ba48-4d7b-b08b-c4c5e7094685 "Captured with v2.8.0")
+![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/7ba78697-ef5d-4a7c-9aa4-971164f6fdc0 "Captured with v3.0.0")
 
 ## Inspecting an attached image in the lightbox
 
-![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/b2cf01d8-ef42-4446-9206-1d7f4d032e85 "Captured with v2.8.0")
+![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/acf63ee9-ab3e-4f83-a003-83c95e94eb42 "Captured with v3.0.0")
 
 ## Previewing math, Mermaid diagrams, and SVG images
 
 Read formulas, diagrams, and vector images alongside their source.  Missing renderers can be installed with `critty install tools`.
 
-https://github.com/user-attachments/assets/c7c4c090-87f0-469d-aae5-23ecdf5f32cf
+https://github.com/user-attachments/assets/1d155e92-75c6-4631-b9ea-8b4f9b0ea6fa
 
 ## Block and inline math expressions
 
-![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/2b3d5528-47a5-4698-b1f4-77774835ed03 "Captured with v2.8.0")
+![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/9e9a65da-083f-470e-b435-dda5cd421090 "Captured with v3.0.0")
 
 ## Mermaid diagrams
 
-![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/ef915a48-a30a-439d-86fc-82ec4f002cb9 "Captured with v2.8.0")
+![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/f2617f23-c84c-4a6d-9b46-19d8d72b644d "Captured with v3.0.0")

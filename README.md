@@ -15,7 +15,7 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
 
-https://github.com/user-attachments/assets/1a0ea5c6-7941-4b96-8858-488248af3d98
+https://github.com/user-attachments/assets/ee64c482-4cbf-4117-b295-9bf3922bec37
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
@@ -30,7 +30,7 @@ mise install github:crittylabs/critty
 Or with Go, with `$GOPATH/bin` on your `PATH`:
 
 ```bash
-go install github.com/crittylabs/critty/v2/cmd/critty@latest
+go install github.com/crittylabs/critty/v3/cmd/critty@latest
 ```
 
 Release binaries are available for macOS and Linux on amd64 and arm64.  Building from source requires Go 1.27.2 or later.
@@ -82,7 +82,7 @@ critty sessions resume <id>  # Continue a saved review
 
 ## Review a GitHub pull request with AI
 
-For example, in the Critty repository, ask your agent to "Use critty-pr to walk me through PR #91."  Follow the Story into the diff, ask a question on a changed line, and have the agent draft a comment for the author.  You choose which feedback reaches GitHub.  [Follow the five-screen PR walkthrough](docs/github-pr-review.md).
+Give your agent the URL of an open PR and ask it to "Use critty-pr to walk me through this change."  Follow the Story into the diff, ask a question on a changed line, and have the agent draft a comment for the author.  You choose which feedback reaches GitHub.  [Follow the five-screen PR walkthrough](docs/github-pr-review.md).
 
 ## Gallery
 

@@ -16,10 +16,10 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
-	"github.com/crittylabs/critty/v2/internal/history"
-	"github.com/crittylabs/critty/v2/internal/remoteimage"
-	"github.com/crittylabs/critty/v2/internal/syntax"
-	"github.com/crittylabs/critty/v2/internal/xdg"
+	"github.com/crittylabs/critty/v3/internal/history"
+	"github.com/crittylabs/critty/v3/internal/remoteimage"
+	"github.com/crittylabs/critty/v3/internal/syntax"
+	"github.com/crittylabs/critty/v3/internal/xdg"
 )
 
 // Config is the resolved (merged) configuration.

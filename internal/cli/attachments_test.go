@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v2/internal/config"
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func TestAttachmentApprovalCleanup(t *testing.T) {

@@ -3,8 +3,8 @@ package tui
 import (
 	"charm.land/lipgloss/v2"
 
-	"github.com/crittylabs/critty/v2/internal/document"
-	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v3/internal/document"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 )
 
 type markdownCache struct {

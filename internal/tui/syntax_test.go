@@ -10,8 +10,8 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v2/internal/document"
-	"github.com/crittylabs/critty/v2/internal/syntax"
+	"github.com/crittylabs/critty/v3/internal/document"
+	"github.com/crittylabs/critty/v3/internal/syntax"
 )
 
 func TestSyntaxAssociations(t *testing.T) {

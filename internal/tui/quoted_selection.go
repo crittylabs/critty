@@ -3,8 +3,8 @@ package tui
 import (
 	"strings"
 
-	"github.com/crittylabs/critty/v2/internal/icons"
-	"github.com/crittylabs/critty/v2/internal/review"
+	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 type quotedSelection struct {
