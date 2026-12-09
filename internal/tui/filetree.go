@@ -371,7 +371,8 @@ func (m *AppModel) renderFileTree() {
 			textWidth := lipgloss.Width(text)
 			tree.hscroll = min(tree.hscroll, max(0, textWidth-width))
 			if tree.hscroll > 0 {
-				text = "…" + ansi.Cut(text, tree.hscroll+1, textWidth)
+				start := tree.hscroll + 1
+				text = "…" + (horizontalViewport{offset: start, width: textWidth - start}).render(text)
 			}
 		}
 		line := prefix + ansi.Truncate(text, width, "…")

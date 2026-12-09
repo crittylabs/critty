@@ -534,7 +534,8 @@ func TestFileTreePendingGutterWhileScrolling(t *testing.T) {
 		for _, delta := range []int{-1000, 5, 1000} {
 			app.scrollTreeRow(row, delta)
 			line := strings.Split(ansi.Strip(app.fileTree.viewport.GetContent()), "\n")[row]
-			if !strings.HasSuffix(line, "💬☐○☐○") || ansi.StringWidth(line) != width {
+			want := ansi.Truncate("💬☐○☐○💬✓", width, "")
+			if !strings.HasSuffix(line, want) || ansi.StringWidth(line) != width {
 				t.Fatalf("width %d, scroll %d: %q", width, delta, line)
 			}
 			if width == 20 && delta == 1000 && !strings.Contains(line, "end.md") {
@@ -562,7 +563,7 @@ func TestFilesSidebarReservesCellAgainstBorder(t *testing.T) {
 		}
 		suffix := "… │"
 		if row.tabIndex == 0 {
-			suffix = "… 💬☐○☐○│"
+			suffix = "… 💬☐○☐○💬✓│"
 		}
 		if line := lines[i+1]; !strings.HasSuffix(line, suffix) || ansi.StringWidth(line) != app.commentPanelWidth() {
 			t.Errorf("row %q = %q, want suffix %q", row.path, line, suffix)
