@@ -44,6 +44,13 @@ func inlineKey(inline []gitpkg.InlineSegment) markdownInlineKey {
 }
 
 func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color) lipgloss.Style {
+	if token.yamlState != "" {
+		state := yamlStateStyle(token.yamlState)
+		if token.decoration != noDecoration {
+			return lipgloss.NewStyle().Foreground(state.GetBackground())
+		}
+		return state
+	}
 	style := lipgloss.NewStyle()
 	if foreground != nil && token.syntax == 0 {
 		style = style.Foreground(foreground)
@@ -184,7 +191,7 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 				tokenStyle = inlineCodeEdgeStyle(tokenStyle, value == inlineCodeOpenBlock)
 			} else if diff || isChanged {
 				bg := tokenStyle.GetBackground()
-				if source || token.style&(markdownCode|markdownKeyboard) == 0 || isChanged {
+				if source || token.style&(markdownCode|markdownKeyboard) == 0 && token.yamlState == "" || isChanged {
 					bg = background.GetBackground()
 				}
 				tokenStyle = tokenStyle.Background(bg)

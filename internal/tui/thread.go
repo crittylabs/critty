@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,13 +23,57 @@ func threadBodyWidth(width int) int {
 	return max(1, width-2*(1+threadPadding))
 }
 
+func (m *AppModel) isCommentPending(id string, round int, imported bool) bool {
+	if id == "" || imported || m.session == nil {
+		return false
+	}
+	if pr := m.session.CJ.GitHub; pr != nil {
+		return !pr.SentComments[id]
+	}
+	return round > 0 && round == m.reviewRound() && !m.session.CJ.RoundState.Finished
+}
+
+func pendingCommentBadgeStyle() lipgloss.Style {
+	pick := lipgloss.LightDark(terminalIsDark)
+	return lipgloss.NewStyle().
+		Foreground(pick(lipgloss.Color("#795500"), lipgloss.Color("#E4B543"))).
+		Background(pick(lipgloss.Color("#FFF0C7"), lipgloss.Color("#403218")))
+}
+
+func (m AppModel) pendingCommentBadge() string {
+	style := pendingCommentBadgeStyle()
+	return m.headerRightDivider(threadHeaderStyle, style) + style.Render(" ● Pending ") +
+		m.headerRightDivider(style, lipgloss.NewStyle())
+}
+
+func (m AppModel) localCommentBadge(from lipgloss.Style) string {
+	style := aiThreadStyle()
+	label := m.icons.Glyph(icons.LocalDiscussion, "💭") + "Local"
+	return m.headerRightDivider(from, style) + style.Render(" "+label+" ") +
+		m.headerRightDivider(style, lipgloss.NewStyle())
+}
+
+type threadActionRegion struct {
+	edit     bool
+	rect     mouseRect
+	threadID string
+	replyID  string
+}
+
 type threadLayout struct {
-	lines  []string
-	starts []int
+	lines   []string
+	starts  []int
+	ids     []string
+	actions []threadActionRegion
+}
+
+type renderedThread struct {
+	text    string
+	actions []threadActionRegion
 }
 
 func (m *AppModel) layoutThread(comment review.Comment, width int, original []string) threadLayout {
-	return m.layoutThreadWithImages(comment, "", width, !m.images.hidden && m.modal == noModal, original)
+	return m.layoutThreadWithImages(comment, "", width, !m.images.hidden && m.modal == noModal, !m.readOnly, original)
 }
 
 func commentRoundLabel(round int) string {
@@ -52,9 +97,10 @@ func commentHeading(author, createdAt string, round int) string {
 	return author + commentLineStyle.Bold(false).Render(meta)
 }
 
-func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID string, width int, showImages bool, original []string, suggestion ...chroma.Lexer) threadLayout {
+func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID string, width int, showImages, showActions bool, original []string, suggestion ...chroma.Lexer) threadLayout {
 	var layout threadLayout
 	bodyWidth := threadBodyWidth(width)
+
 	border := lipgloss.RoundedBorder()
 	ld := lipgloss.LightDark(terminalIsDark)
 	rail := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#EEF2F7"), lipgloss.Color("#202B3D")))
@@ -65,7 +111,19 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 	if m.icons == icons.Nerd {
 		headerGap = ""
 	}
-	appendComment := func(author, createdAt string, round int, body string, original []string) {
+	appendComment := func(author, createdAt string, round int, body string, original []string, pending, deletable, editablePending, local bool, threadID, replyID string) {
+		border, rail := border, rail
+		if local {
+			rail = lipgloss.NewStyle().Foreground(aiThreadStyle().GetForeground())
+		} else if pending {
+			border.Top, border.Bottom, border.Left, border.Right = "╌", "╌", "┆", "┆"
+			rail = lipgloss.NewStyle().Foreground(pendingCommentBadgeStyle().GetBackground())
+		}
+		id := replyID
+		if id == "" {
+			id = threadID
+		}
+		layout.ids = append(layout.ids, id)
 		layout.starts = append(layout.starts, len(layout.lines))
 		mark := m.icons.Glyph(icons.Comment, "💬")
 		if author != "" && author == m.author {
@@ -85,9 +143,50 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			layout.lines = append(layout.lines, rows...)
 			return
 		}
-		title := left + paintInlineColors(threadHeaderStyle, ansi.Truncate(header, width-5, "…"), inlineColorOptions{adjustContrast: true}) + right
-		ruleWidth := width - 1 - lipgloss.Width(title) - len(headerGap)
-		top := title + headerGap + rail.Render(strings.Repeat(border.Top, ruleWidth)+border.TopRight)
+		trailing, headerWidth := right, width-5
+		var actionButton string
+		if pending || local {
+			badge := m.pendingCommentBadge()
+			if local {
+				badge = m.localCommentBadge(threadHeaderStyle)
+			}
+			extra := lipgloss.Width(badge) - lipgloss.Width(right)
+			if headerWidth > extra {
+				trailing, headerWidth = badge, headerWidth-extra
+				if pending && showActions && (deletable || editablePending) {
+					style := pendingCommentBadgeStyle()
+					if local {
+						style = aiThreadStyle()
+					}
+					fill := style.GetBackground()
+					glyph := m.icons.Trash()
+					if editablePending {
+						glyph = m.icons.Glyph(icons.Edit, "✏️")
+					}
+					button := m.headerEdge(icons.PillLeft, fill, lipgloss.NewStyle()) +
+						style.Render(" "+glyph+" ") +
+						m.headerEdge(icons.PillRight, fill, lipgloss.NewStyle())
+					if buttonWidth := lipgloss.Width(button); headerWidth > buttonWidth {
+						actionButton = button
+						headerWidth -= buttonWidth
+					}
+				}
+			}
+		}
+		title := left + paintInlineColors(threadHeaderStyle, ansi.Truncate(header, headerWidth, "…"), inlineColorOptions{adjustContrast: true}) + trailing
+		ruleWidth := width - 1 - lipgloss.Width(title) - len(headerGap) - lipgloss.Width(actionButton)
+		top := title + headerGap
+		if actionButton != "" {
+			top += rail.Render(strings.Repeat(border.Top, ruleWidth-1))
+			x, y := lipgloss.Width(top), len(layout.lines)
+			layout.actions = append(layout.actions, threadActionRegion{
+				rect:     mouseRect{left: x, right: x + lipgloss.Width(actionButton), top: y, bottom: y + 1},
+				threadID: threadID, replyID: replyID, edit: editablePending,
+			})
+			top += actionButton
+			ruleWidth = 1
+		}
+		top += rail.Render(strings.Repeat(border.Top, ruleWidth) + border.TopRight)
 		padding := strings.Repeat(" ", threadPadding)
 		for i, row := range rows {
 			row = ansi.Truncate(row, bodyWidth, "")
@@ -97,12 +196,60 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			layout.lines = append(layout.lines, line)
 		}
 	}
-	appendComment(comment.Author, comment.CreatedAt, comment.ReviewRound, comment.Body, original)
-	for _, reply := range comment.Replies {
-		if editingID != "" && reply.ID == editingID {
-			continue
+	members := []review.Comment{comment}
+	if m.isPRReview() {
+		groups := m.discussions(m.tab())
+		if group := groups.members[groups.visibleID(comment.ID)]; len(group) > 1 {
+			members = slices.Clone(group)
+			// Keep the caller's drift context on the displayed root.
+			for i := range members {
+				if members[i].ID == comment.ID {
+					members[i] = comment
+				}
+			}
 		}
-		appendComment(reply.Author, reply.CreatedAt, reply.ReviewRound, reply.Body, nil)
+	}
+	type message struct {
+		c              review.Comment
+		r              *review.Reply
+		local, pending bool
+	}
+	var messages []message
+	for _, c := range members {
+		local := m.isPRReview() && m.session.CJ.LocalPRThread(m.tab().path, c)
+		messages = append(messages, message{c: c, local: local, pending: c.GitHubPending || m.isCommentPending(c.ID, c.ReviewRound, c.GitHubID != 0)})
+		for i := range c.Replies {
+			r := &c.Replies[i]
+			if editingID != "" && r.ID == editingID {
+				continue
+			}
+			messages = append(messages, message{c: c, r: r, local: local, pending: r.GitHubPending || m.isCommentPending(r.ID, r.ReviewRound, r.ImportedFromGitHub())})
+		}
+	}
+	if len(members) > 1 {
+		// Put published context first, then the local exchange, then the unsent PR feedback.
+		phase := func(msg message) int {
+			if msg.local {
+				return 1
+			}
+			if msg.pending {
+				return 2
+			}
+			return 0
+		}
+		slices.SortStableFunc(messages, func(a, b message) int { return phase(a) - phase(b) })
+	}
+	for _, msg := range messages {
+		c := msg.c
+		if r := msg.r; r != nil {
+			appendComment(r.Author, r.CreatedAt, r.ReviewRound, r.Body, nil, msg.pending, m.authoredThisRound(r.Author, r.ReviewRound), r.GitHubPending, msg.local, c.ID, r.ID)
+		} else {
+			var source []string
+			if c.ID == comment.ID {
+				source = original
+			}
+			appendComment(c.Author, c.CreatedAt, c.ReviewRound, c.Body, source, msg.pending, len(c.Replies) == 0 && m.authoredThisRound(c.Author, c.ReviewRound), c.GitHubPending, msg.local, c.ID, "")
+		}
 	}
 	return layout
 }
@@ -139,7 +286,7 @@ func (m *AppModel) threadHeight(sidebar bool) int {
 	return max(1, min(maxThreadLines, height-4))
 }
 
-func (m *AppModel) renderThread(key threadViewKey, author, body string, replies []review.Reply, width int, focused bool) string {
+func (m *AppModel) renderThread(key threadViewKey, author, body string, replies []review.Reply, width int, focused bool) renderedThread {
 	key.path = m.tab().path
 	c, drifted := m.driftedComment(key.id)
 	original := m.originalSourceQuote(c, threadBodyWidth(width))
@@ -151,28 +298,25 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 	} else if c.CommitSHA != "" && !m.tab().matchesCommit(c) {
 		body = "Comment on commit " + headerLabel(c.CommitRef()) + ".\n\n" + body
 	}
-	c.Author, c.Body, c.Replies = author, body, replies
+	c.ID, c.Author, c.Body, c.Replies = key.id, author, body, replies
 	layout := m.layoutThread(c, width, original)
 	height := min(m.threadHeight(key.sidebar), len(layout.lines))
 	initial := layout.initialOffset(height)
-	lastReply := ""
-	if len(replies) > 0 {
-		lastReply = replies[len(replies)-1].ID
-	}
+	lastReply := layout.ids[len(layout.ids)-1]
 	if m.threadScrolls == nil {
 		m.threadScrolls = make(map[threadViewKey]threadScroll)
 	}
 	scroll := m.threadScrolls[key]
-	if !focused || scroll.replies != len(replies) || scroll.lastReply != lastReply {
+	if !focused || scroll.replies != len(layout.ids)-1 || scroll.lastReply != lastReply {
 		scroll.manual = false
 	}
 	scroll.height = height
 	scroll.maxOffset = max(0, len(layout.lines)-height)
-	scroll.replies, scroll.lastReply = len(replies), lastReply
+	scroll.replies, scroll.lastReply = len(layout.ids)-1, lastReply
 	if focused && scroll.revealReply != "" {
-		for i, reply := range replies {
-			if reply.ID == scroll.revealReply {
-				scroll.offset = min(layout.starts[i+1], scroll.maxOffset)
+		for i, id := range layout.ids {
+			if id == scroll.revealReply {
+				scroll.offset = min(layout.starts[i], scroll.maxOffset)
 				scroll.manual = true
 				break
 			}
@@ -185,10 +329,19 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 		scroll.offset = initial
 	}
 	m.threadScrolls[key] = scroll
-	if !focused && len(original) == 0 && (key.sidebar || height < 3) {
-		return m.renderLatestComment(c, width, height)
+	if len(layout.ids) == 1+len(replies) && !focused && len(original) == 0 && (key.sidebar || height < 3) {
+		return renderedThread{text: m.renderLatestComment(c, width, height)}
 	}
-	rows := append([]string(nil), layout.lines[scroll.offset:min(len(layout.lines), scroll.offset+height)]...)
+	end := min(len(layout.lines), scroll.offset+height)
+	rows := append([]string(nil), layout.lines[scroll.offset:end]...)
+	var actions []threadActionRegion
+	for _, button := range layout.actions {
+		if button.rect.top >= scroll.offset && button.rect.top < end {
+			button.rect.top -= scroll.offset
+			button.rect.bottom -= scroll.offset
+			actions = append(actions, button)
+		}
+	}
 	if scroll.maxOffset > 0 {
 		up, down := " ", " "
 		if scroll.offset > 0 {
@@ -201,7 +354,7 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 			min(len(layout.lines), scroll.offset+height), len(layout.lines), down)
 		rows = append(rows, footerStyle.Render(ansi.Truncate(status, max(1, width), "")))
 	}
-	return strings.Join(rows, "\n")
+	return renderedThread{text: strings.Join(rows, "\n"), actions: actions}
 }
 
 func (m *AppModel) renderLatestComment(comment review.Comment, width, height int) string {

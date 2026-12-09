@@ -99,7 +99,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	annosByEndLine := make(map[int][]annotation)
 	oldAnnosByEndLine := make(map[int][]annotation)
 	if t.state != nil {
-		for _, c := range t.state.Comments {
+		for _, c := range m.visibleThreads(t) {
 			if isGeneralCommentScope(c.Scope) {
 				continue
 			}
@@ -578,9 +578,19 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	}
 
 	border := lipgloss.RoundedBorder()
-	borderColor := commentBorderColor
+	showLocalBadge := false
+	var borderColor color.Color = commentBorderColor
 	if focused {
 		borderColor = commentFocusedBorderColor
+	}
+	if m.isPRReview() {
+		if c, _ := m.driftedComment(ann.id); m.session.CJ.LocalPRThread(m.tab().path, c) {
+			showLocalBadge = collapsed
+			borderColor = aiThreadStyle().GetForeground()
+			if focused {
+				border.Top, border.Bottom = "━", "━"
+			}
+		}
 	}
 	rail := lipgloss.NewStyle().Foreground(borderColor)
 	if collapsed {
@@ -592,7 +602,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	if maxWidth < 4 {
 		return strings.Repeat(" ", m.sourceGutterWidth()) + rail.Render(border.TopLeft) + "\n", commentHeaderRegion{}
 	}
-	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel), ann, focused, collapsed, maxWidth, border, rail)
+	header, button := m.renderInlineCommentHeader(m.inlineCommentLabels(ann, lineLabel, showLocalBadge), ann, focused, collapsed, maxWidth, border, rail)
 	box := header
 	if !collapsed {
 		key := threadViewKey{path: m.tab().path, id: ann.id}
@@ -601,10 +611,14 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		scroll := m.threadScrolls[key]
 		var thumb scrollThumb
 		if scroll.maxOffset > 0 {
-			page := min(scroll.height, lipgloss.Height(thread))
+			page := min(scroll.height, lipgloss.Height(thread.text))
 			thumb = newScrollThumb(0, scroll.maxOffset+scroll.height, page, scroll.offset)
 		}
-		rows := strings.Split(thread, "\n")
+		for i := range thread.actions {
+			thread.actions[i].rect.translate(1, 1)
+		}
+		button.threadActions = thread.actions
+		rows := strings.Split(thread.text, "\n")
 		for i, row := range rows {
 			row = ansi.Truncate(row, width, "")
 			rows[i] = row + strings.Repeat(" ", width-lipgloss.Width(row))
@@ -628,7 +642,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 	return b.String(), button
 }
 
-func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string {
+func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string, showLocalBadge bool) []string {
 	ld := lipgloss.LightDark(terminalIsDark)
 	style := lipgloss.NewStyle().
 		Foreground(ld(lipgloss.Color("#34485B"), lipgloss.Color("#B6C5D3"))).
@@ -648,6 +662,9 @@ func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string) []string
 		start += style.Render(" ")
 	}
 	end := m.headerRightDivider(style, lipgloss.NewStyle())
+	if showLocalBadge {
+		end = m.localCommentBadge(style)
+	}
 	lineText := style.Render(lineLabel)
 	if ann.hasQuote && !ann.drifted {
 		color := readableDiffForeground(quoteLinkColor(), style.GetBackground())
@@ -685,7 +702,7 @@ func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, fo
 	}
 	up := pill(navStyle.Render("↑"))
 	down := pill(navStyle.Render("↓"))
-	deleteButton := pill(deleteStyle.Render("x"))
+	deleteButton := pill(deleteStyle.Render(m.icons.Trash()))
 	resolution := resolve("Resolve")
 	actionsWidth := lipgloss.Width(resolution) + 1 + lipgloss.Width(deleteButton)
 	arrowsWidth := 2 + lipgloss.Width(up) + lipgloss.Width(down)
@@ -783,7 +800,7 @@ func renderResolutionWithStyle(resolved bool, label string, accessKey, focused b
 
 // renderCommentHeader appends the right-aligned action group
 // "☐ Resolve  ↑ / ↓  x" to label.  Both resolution states reserve the same
-// width, and the x slot stays blank on comments that cannot be deleted, so
+// width, and the delete slot stays blank on comments that cannot be deleted, so
 // the buttons line up across threads.  When the label row is too narrow,
 // the arrows go first; the rest moves to its own row only when it does not
 // fit either.
@@ -804,12 +821,12 @@ func renderCommentHeader(label string, resolved, deletable, focused bool, width 
 			region.down = mouseRect{left: end + 5, right: end + 7, bottom: 1}
 			end += 7
 		}
-		deleteButton := closeButtonStyle.Render("x")
+		deleteButton := closeButtonStyle.Render(symbols.Trash())
 		if deletable {
-			actions += "  " + deleteButton
-			region.delete = mouseRect{left: end + 2, right: end + 2 + lipgloss.Width(deleteButton), bottom: 1}
+			actions += " " + deleteButton
+			region.delete = mouseRect{left: end + 1, right: end + 1 + lipgloss.Width(deleteButton), bottom: 1}
 		} else {
-			actions += strings.Repeat(" ", 2+lipgloss.Width(deleteButton))
+			actions += strings.Repeat(" ", 1+lipgloss.Width(deleteButton))
 		}
 		return actions, region
 	}

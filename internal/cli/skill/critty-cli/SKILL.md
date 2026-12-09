@@ -31,7 +31,7 @@ Create scratch space with `critty tmp create` and use its returned `directory` f
 
 | Operation | Read before proceeding |
 | --- | --- |
-| Select a Git scope, document, plan, or supplied diff; refresh live sources; set labels or focus | [Review inputs and presentation](references/inputs.md) |
+| Select a Git scope, document, plan, supplied diff, or GitHub PR; refresh live sources; set labels or focus | [Review inputs and presentation](references/inputs.md) |
 | Attach text or images, replace snapshots, or interpret attachment paths | [Attached documents](references/inputs.md#attached-documents) |
 | Handle feedback marked `textconv` | [Edit originals from textconv feedback](references/inputs.md#edit-originals-from-textconv-feedback) |
 | Interpret finish output, summary JSON, form results, or export failures | [Review output and results](references/results.md) |
@@ -42,7 +42,7 @@ Create scratch space with `critty tmp create` and use its returned `directory` f
 | Assess command effects, install integrations, or prepare scratch/application trees | [Storage and installation](references/storage.md) |
 | Change settings or prompts | [Configuration](references/configuration.md) |
 
-Critty stores reviews locally and communicates through local Unix sockets.  Review and comment commands do not publish repository changes or upload review contents.  Installation, temporary-tree application, external editors, custom launchers, and `env run` have their own writes or subprocess effects; assess the selected operation using the references above.
+Critty stores reviews locally and communicates through local Unix sockets.  Local review and comment commands keep review contents on disk.  `critty pr submit` writes review feedback or Viewed changes to GitHub.  Installation, temporary-tree application, external editors, custom launchers, and `env run` have their own writes or subprocess effects; assess the selected operation using the references above.
 
 ## Review launchers
 

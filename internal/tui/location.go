@@ -41,6 +41,7 @@ func (m *AppModel) focusStartupLocation() {
 	location := *m.initialFocus
 	m.initialFocus = nil
 	m.previousReplyIDs = nil
+	m.resumeAIThread = ""
 	for i := range m.tabs {
 		t := &m.tabs[i]
 		if m.sourcePath(t.path) != m.sourcePath(location.path) {
@@ -84,7 +85,7 @@ func (m *AppModel) sourcePath(path string) string {
 
 func (m *AppModel) tabMatchesSourcePath(tab *FileTab, path string) bool {
 	return m.sourcePath(tab.path) == path ||
-		tab.attachment != nil && m.sourcePath(tab.attachment.Source) == path
+		tab.attachment != nil && tab.attachment.Source != "" && m.sourcePath(tab.attachment.Source) == path
 }
 
 func regularFile(path string) bool {

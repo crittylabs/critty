@@ -33,7 +33,23 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	if err != nil {
 		return nil, err
 	}
-	documents, err := sess.LoadDocuments()
+	workingSession := sess
+	retainPRDraft := false
+	if sess.CJ.GitHub != nil {
+		workingSession, err = sess.StartPRDraft()
+		if err != nil {
+			return nil, fmt.Errorf("opening PR draft: %w", err)
+		}
+		defer func() {
+			if retainPRDraft {
+				return
+			}
+			if err := workingSession.ClosePRDraft(); err != nil {
+				fmt.Fprintf(os.Stderr, "critty: closing PR draft: %v\n", err)
+			}
+		}()
+	}
+	documents, err := workingSession.LoadDocuments()
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +81,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		GitProject:       reviewGitProject(cfg.ProjectRoot),
 		Topic:            topic,
 		Version:          versionString(),
-		Session:          sess,
+		Session:          workingSession,
 		SearchHistory:    searchHistoryStore(cfg.ProjectRoot, sess),
 		Author:           cfg.Author,
 		Split:            cfg.Split,
@@ -89,6 +105,13 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	}
 	if problems := checkFinishPrompts(cfg.ProjectRoot, sess, mode); len(problems) != 0 {
 		appCfg.FinishPromptWarning = problems[0].Error()
+	}
+	if pr := workingSession.CJ.GitHub; pr != nil && len(pr.Commits) != 0 {
+		appCfg.Commits = pr.Commits
+		store := prCommitStore(ctx, sess.Meta.WorkingDirectory(), pr.Ref)
+		appCfg.LoadRemoteCommit = func(id string) (*gitpkg.Patch, gitpkg.CommitDetails, error) {
+			return store.View(ctx, id)
+		}
 	}
 
 	var model tui.AppModel
@@ -180,6 +203,16 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	}
 	close(finishCh)
 	<-done
+	discarded := srv.lastPayload != nil && srv.lastPayload.Type == string(tui.DraftDiscarded)
+	if !discarded && workingSession.HasPRDraft() {
+		if runErr == nil {
+			runErr = workingSession.SavePRDraft()
+		}
+		if runErr != nil {
+			retainPRDraft = true
+			runErr = fmt.Errorf("%w (local PR draft retained at %s)", runErr, workingSession.Dir)
+		}
+	}
 	if err := listener.Close(); err != nil {
 		fmt.Fprintf(os.Stderr, "critty: closing review socket: %v\n", err)
 	}
@@ -275,6 +308,12 @@ func (s *tuiServer) handleConn(conn net.Conn) {
 }
 
 func (s *tuiServer) handleFinish(event tui.FinishEvent) {
+	if event.DraftExit != "" {
+		s.mu.Lock()
+		s.lastPayload = &ipc.FinishPayload{Type: string(event.DraftExit), AIQuestions: event.AIQuestions}
+		s.mu.Unlock()
+		return
+	}
 	approved, result := event.Approved, event.Result
 	payload := finishPayload(s.cfg, s.sess, s.mode, approved, event.Prompt)
 	if result != nil {
@@ -334,7 +373,7 @@ func finishPromptContext(sess *review.Session, mode *reviewMode, approved bool) 
 	}
 
 	return prompt.Context{
-		ReviewPath:        sess.Path(),
+		ReviewPath:        review.JSONPath(sess.SavedDir()),
 		SessionKey:        sess.Key,
 		Mode:              mode.promptMode(),
 		InternalMode:      mode.internalMode(),

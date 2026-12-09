@@ -10,6 +10,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
@@ -33,7 +34,7 @@ func progressTestApp(t *testing.T, complete bool) AppModel {
 
 func TestSubmitProgressCountersFocusAndNavigate(t *testing.T) {
 	for _, complete := range []bool{false, true} {
-		for _, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
+		for index, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
 			t.Run(fmt.Sprintf("complete=%t/kind=%d", complete, kind), func(t *testing.T) {
 				app := progressTestApp(t, complete)
 				app.icons = icons.Set(complete)
@@ -41,7 +42,7 @@ func TestSubmitProgressCountersFocusAndNavigate(t *testing.T) {
 				app.openFinishModal()
 				app.modalTextarea.SetValue("Keep this overall draft.")
 				app.modalFocus = app.finishVerdictFocus()
-				for count := progressThreads; count <= kind; count++ {
+				for range index + 1 {
 					app = pressKey(app, tea.KeyTab)
 				}
 				if app.modalFocus != finishProgressStart+int(kind) || app.modalTextarea.Focused() {
@@ -273,7 +274,7 @@ func TestUnansweredFormsCountersNavigate(t *testing.T) {
 func TestResolveConfirmationCountersNavigateWithoutApproving(t *testing.T) {
 	for _, width := range []int{40, 110} {
 		for _, mouse := range []bool{false, true} {
-			for _, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
+			for index, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
 				app := progressTestApp(t, false)
 				app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 24})
 				app.toggleForm(2)
@@ -293,7 +294,7 @@ func TestResolveConfirmationCountersNavigateWithoutApproving(t *testing.T) {
 						}
 					}
 				} else {
-					for i := 0; i < int(kind)+1; i++ {
+					for range index + 1 {
 						app = pressKey(app, tea.KeyTab)
 					}
 					app = pressKey(app, tea.KeyEnter)
@@ -351,4 +352,29 @@ func TestTabFormIndicatorsShowOnlyPendingKinds(t *testing.T) {
 		}
 	}
 	initAdaptiveStyles(true)
+}
+
+func TestPRThreadProgressCountsAndTargets(t *testing.T) {
+	app, _ := newFinishTestApp(t, []review.Comment{
+		{ID: "draft", Scope: "file"},
+		{ID: "github", GitHubID: 8, Scope: "file", Resolved: true},
+		{ID: "asked", AskAI: true, AIOnly: true, Scope: "file", ContextID: "github"},
+	})
+	app.session.CJ.GitHub = &github.Snapshot{Viewed: map[string]bool{"test.go": false}}
+	attachment := newFileTab("attachments/story.md", nil)
+	attachment.state = &fileReview{Comments: []review.Comment{
+		{ID: "note", Scope: "file"},
+		{ID: "answered", Scope: "file", AskAI: true, AIOnly: true, Replies: []review.Reply{{ID: "answer", Body: "Answer"}}},
+	}}
+	app.tabs = append(app.tabs, attachment)
+	counts := app.progressCounts()
+	if len(counts) != 2 || counts[0] != (progressCount{progressThreads, 1, 1}) || counts[1] != (progressCount{progressAskAI, 1, 2}) {
+		t.Fatalf("counts: %+v", counts)
+	}
+	for _, kind := range []progressKind{progressAskAI, progressThreads} {
+		tab, target, ok := app.firstProgressTarget(kind)
+		if !ok || tab != 0 || target.id != "github" {
+			t.Fatalf("counter %v target: %d, %+v", kind, tab, target)
+		}
+	}
 }

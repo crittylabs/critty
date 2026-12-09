@@ -20,11 +20,15 @@ var answersMode, noAnswersMode bool
 func addAttachmentFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&resultPath, "result", "", "Save the self-contained form result as JSON")
 	cmd.Flags().StringVar(&summaryPath, "summary", "", "Save verdict, all threads, and attachment identities as JSON")
-	cmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, "Attach a text document or supported image before the review (repeatable)")
-	addStoryFlag(cmd)
+	addDocumentInputFlags(cmd)
 	cmd.Flags().BoolVar(&clearAttachments, "clear-attachments", false, "remove all attached documents from a saved review")
 	cmd.Flags().BoolVar(&answersMode, "answers", false, "label Comment as Confirm answers for rounds that collect form answers")
 	cmd.Flags().BoolVar(&noAnswersMode, "no-answers", false, "restore the Comment label after --answers")
+}
+
+func addDocumentInputFlags(cmd *cobra.Command) {
+	cmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, "Attach a text document or supported image before the review (repeatable)")
+	addStoryFlag(cmd)
 }
 
 func addStoryFlag(cmd *cobra.Command) {
@@ -64,15 +68,20 @@ func prepareDocuments(mode *reviewMode) error {
 			return fmt.Errorf("--story requires a nonempty Markdown document")
 		}
 		docs[0].Story = true
-		if len(attachmentPaths) == 0 {
-			for _, previous := range mode.documents {
-				if !previous.Story && !previous.Removed && previous.ID != docs[0].ID {
-					docs = append(docs, previous)
-				}
-			}
+	}
+	var overviews []review.AttachedDocument
+	for _, previous := range mode.documents {
+		if previous.Removed {
+			continue
+		}
+		switch {
+		case previous.ID == prOverviewID || previous.ID == ciOverviewID:
+			overviews = append(overviews, previous)
+		case storyPath != "" && len(attachmentPaths) == 0 && !previous.Story && previous.ID != docs[0].ID:
+			docs = append(docs, previous)
 		}
 	}
-	mode.documents, mode.replaceDocuments = docs, true
+	mode.documents, mode.replaceDocuments = append(overviews, docs...), true
 	mode.documentsPrepared = true
 	return nil
 }

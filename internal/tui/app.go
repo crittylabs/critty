@@ -76,10 +76,12 @@ const (
 // FinishEvent is emitted on the finish channel when the reviewer finishes a
 // round.  The runner turns it into a payload for blocked agent clients.
 type FinishEvent struct {
-	Approved bool
-	Prompt   string
-	Result   *review.FormResult
-	Files    []gitpkg.FileChange
+	AIQuestions []review.AIQuestionRef
+	DraftExit   DraftExit
+	Approved    bool
+	Prompt      string
+	Result      *review.FormResult
+	Files       []gitpkg.FileChange
 }
 
 // AppConfig carries the cross-cutting dependencies of the TUI.
@@ -104,13 +106,15 @@ type AppConfig struct {
 	Split         bool
 	Watch         bool
 	// Staged reads code-review files and diffs from the Git index.
-	Staged      bool
-	Patch       *gitpkg.Patch
-	Source      *gitpkg.ReviewSource
-	FinishCh    chan<- FinishEvent
-	FocusPath   string
-	FocusLine   int
-	FocusColumn int
+	Staged           bool
+	Patch            *gitpkg.Patch
+	Source           *gitpkg.ReviewSource
+	Commits          []gitpkg.Commit
+	LoadRemoteCommit func(string) (*gitpkg.Patch, gitpkg.CommitDetails, error)
+	FinishCh         chan<- FinishEvent
+	FocusPath        string
+	FocusLine        int
+	FocusColumn      int
 	// Answers labels Comment as Confirm answers and selects it by default.
 	Answers                    bool
 	MathRaTeX                  string
@@ -182,23 +186,25 @@ type AppModel struct {
 	documentSnapshot *review.SnapshotFile
 
 	// Review session backing all tabs, and the author stamped on new comments.
-	session          *review.Session
-	author           string
-	authorColors     map[string]int
-	threadScrolls    map[threadViewKey]threadScroll
-	viewMode         bool
-	openAll          bool
-	comparison       commitComparison
-	commitRequest    *commitLoad
-	pickerCursor     int
-	pickerRange      *commitSpan
-	showRound        bool
-	roundDepartures  string
-	ignoreWhitespace bool
-	split            bool
-	viewAttention    *diffAttention
-	previousReplyIDs []string // submission baseline pending initial window dimensions
-	initialFocus     *sourceLocation
+	session           *review.Session
+	author            string
+	authorColors      map[string]int
+	threadScrolls     map[threadViewKey]threadScroll
+	viewMode          bool
+	openAll           bool
+	comparison        commitComparison
+	commitRequest     *commitLoad
+	pickerCursor      int
+	pickerRange       *commitSpan
+	showRound         bool
+	roundDepartures   string
+	ignoreWhitespace  bool
+	split             bool
+	viewAttention     *diffAttention
+	previousReplyIDs  []string // submission baseline pending initial window dimensions
+	finishAIQuestions int
+	resumeAIThread    string
+	initialFocus      *sourceLocation
 
 	// Includes removed documents that have no visible tab. Reloads keep the session's attachment identities.
 	roundAttachmentPaths map[string]bool
@@ -244,6 +250,8 @@ type AppModel struct {
 	pendingFormAnswer    *form.Answer
 	editingFormLine      int    // line of the form item whose text is being edited
 	modalInitial         string // textarea value when the current text modal opened
+	askAI                *aiQuestion
+	otherEditor          *editorDraft
 	editorDraft          *editorDraft
 	draftSaveAt          time.Time
 	modalOpenedAt        time.Time
@@ -264,6 +272,7 @@ type AppModel struct {
 	newFeedback          bool // true after adding or editing a comment in this round
 	finishSaveFailed     bool
 	finishDraft          string
+	prDraftExit          DraftExit
 	finishVerdict        review.Verdict
 	lineInput            lineEditor
 	pendingLocation      sourceLocation
@@ -302,6 +311,13 @@ func (r mouseRect) contains(mouse tea.Mouse) bool {
 	return mouse.X >= r.left && mouse.X < r.right && mouse.Y >= r.top && mouse.Y < r.bottom
 }
 
+func (r *mouseRect) translate(x, y int) {
+	r.left += x
+	r.right += x
+	r.top += y
+	r.bottom += y
+}
+
 type renderedContentLayout struct {
 	gutter           int
 	horizontalBlocks []horizontalBlockViewport
@@ -318,19 +334,20 @@ type renderedContentLayout struct {
 }
 
 type commentHeaderRegion struct {
-	resolve mouseRect
-	up      mouseRect
-	down    mouseRect
-	delete  mouseRect
-	id      string
+	threadActions []threadActionRegion
+	resolve       mouseRect
+	up            mouseRect
+	down          mouseRect
+	delete        mouseRect
+	id            string
 }
 
 func (r *commentHeaderRegion) translate(x, y int) {
 	for _, rect := range []*mouseRect{&r.resolve, &r.up, &r.down, &r.delete} {
-		rect.left += x
-		rect.right += x
-		rect.top += y
-		rect.bottom += y
+		rect.translate(x, y)
+	}
+	for i := range r.threadActions {
+		r.threadActions[i].rect.translate(x, y)
 	}
 }
 
@@ -346,6 +363,8 @@ type renderedScreenLayout struct {
 	hasWatchIndicator     bool
 	copyTextButton        mouseRect
 	hasCopyTextButton     bool
+	askAIButton           mouseRect
+	hasAskAIButton        bool
 	quoteCommentButton    mouseRect
 	hasQuoteCommentButton bool
 	whitespaceButton      mouseRect
@@ -495,7 +514,10 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 // NewCodeReviewApp creates a multi-file code review TUI.
 func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppModel {
 	m := newCodeReviewApp(files, ref, cfg)
-	if cfg.Source != nil && cfg.Source.IsCommitRange() {
+	if cfg.LoadRemoteCommit != nil {
+		m.comparison.commits = cfg.Commits
+		m.comparison.loadRemote = cfg.LoadRemoteCommit
+	} else if cfg.Source != nil && cfg.Source.IsCommitRange() {
 		m.comparison.commits, m.err = cfg.Source.Commits()
 	}
 	return m
@@ -1412,6 +1434,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if msg.String() == "alt+a" && m.canAskAI() {
+		return m, m.beginAskAI()
+	}
 	if m.handleCaretKey(msg) {
 		return m, nil
 	}
@@ -1893,28 +1918,54 @@ func (m *AppModel) openCommentThread(id string) {
 		if c.ID != id {
 			continue
 		}
-		m.editingID = c.ID
-		m.editingReplyID = ""
-		m.modalReferenceOffset = -1
-		m.modalFocus = 0
-		m.resetTextarea()
-		if reply := m.latestOwnReply(c); reply != nil {
+		reply := m.latestOwnReply(c)
+		edit := reply != nil || (len(c.Replies) == 0 || c.GitHubPending) && m.canEditMessage(*c, nil)
+		m.openThreadEditor(c, reply, edit)
+		return
+	}
+}
+
+func (m *AppModel) openPendingMessage(threadID, replyID string) {
+	if m.readOnly || m.tab().state == nil {
+		return
+	}
+	for i := range m.tab().state.Comments {
+		c := &m.tab().state.Comments[i]
+		if c.ID != threadID {
+			continue
+		}
+		if replyID == "" && c.GitHubPending {
+			m.openThreadEditor(c, nil, true)
+			return
+		}
+		for j := range c.Replies {
+			r := &c.Replies[j]
+			if r.ID == replyID && r.GitHubPending {
+				m.openThreadEditor(c, r, true)
+				return
+			}
+		}
+	}
+}
+
+func (m *AppModel) openThreadEditor(c *review.Comment, reply *review.Reply, edit bool) {
+	m.editingID, m.editingReplyID = c.ID, ""
+	m.modalReferenceOffset, m.modalFocus = -1, 0
+	m.resetTextarea()
+	m.modal, m.modalTextarea.Placeholder = replyModal, "Write a reply..."
+	if edit {
+		m.modal = editModal
+		if reply != nil {
 			m.editingReplyID = reply.ID
-			m.modal = editModal
 			m.modalTextarea.SetValue(reply.Body)
 			m.modalTextarea.Placeholder = "Edit reply..."
-		} else if len(c.Replies) > 0 || !m.authoredThisRound(c.Author, c.ReviewRound) {
-			m.modal = replyModal
-			m.modalTextarea.Placeholder = "Write a reply..."
 		} else {
-			m.modal = editModal
 			m.modalTextarea.SetValue(c.Body)
 			m.modalTextarea.Placeholder = "Edit comment..."
 		}
-		m.modalInitial = m.modalTextarea.Value()
-		m.modalTextarea.Focus()
-		return
 	}
+	m.modalInitial = m.modalTextarea.Value()
+	m.modalTextarea.Focus()
 }
 
 func (m *AppModel) selectedCommentID() string {
@@ -1946,20 +1997,24 @@ func (m *AppModel) canDeleteComment(id string) bool {
 	}
 	for _, c := range m.tab().state.Comments {
 		if c.ID == id {
-			return len(c.Replies) == 0 && m.authoredThisRound(c.Author, c.ReviewRound)
+			return !c.GitHubPending && len(c.Replies) == 0 && m.authoredThisRound(c.Author, c.ReviewRound)
 		}
 	}
 	return false
 }
 
 func (m *AppModel) openCommentDelete(id string) {
-	if id == "" {
+	m.openThreadDelete(id, "")
+}
+
+func (m *AppModel) openThreadDelete(id, replyID string) {
+	if id == "" || m.readOnly {
 		return
 	}
 	m.editingID = id
-	m.editingReplyID = ""
+	m.editingReplyID = replyID
 	if len(m.modalDeleteTargets()) == 0 {
-		m.editingID = ""
+		m.editingID, m.editingReplyID = "", ""
 		return
 	}
 	m.openDeleteConfirmation(0)
@@ -1970,7 +2025,7 @@ func (m *AppModel) openFileComment() {
 		return
 	}
 	for _, c := range m.tab().state.Comments {
-		if isGeneralCommentScope(c.Scope) {
+		if isGeneralCommentScope(c.Scope) && (!m.isPRReview() || m.tab().attachment != nil || !c.AIOnly) {
 			m.editingID = c.ID
 			m.editingReplyID = ""
 			m.modalReferenceOffset = -1
@@ -1983,6 +2038,7 @@ func (m *AppModel) openFileComment() {
 			return
 		}
 	}
+	m.editingID, m.editingReplyID = "", ""
 	m.modal = fileCommentModal
 	m.modalFocus = 0
 	m.modalTextarea.Placeholder = "Type your file comment..."
@@ -2018,6 +2074,7 @@ func (m *AppModel) openLineComment() tea.Cmd {
 	if m.textSelection.active {
 		m.clearTextSelection()
 	}
+	m.editingID, m.editingReplyID = "", ""
 	m.modal = commentModal
 	m.modalReferenceOffset = -1
 	m.modalFocus = 0
@@ -2033,13 +2090,13 @@ func (m *AppModel) latestOwnReply(c *review.Comment) *review.Reply {
 		return nil
 	}
 	reply := &c.Replies[len(c.Replies)-1]
-	if !m.authoredThisRound(reply.Author, reply.ReviewRound) {
+	if !m.canEditMessage(*c, reply) {
 		return nil
 	}
 	return reply
 }
 
-func (m *AppModel) modalSubmit() {
+func (m *AppModel) modalSubmit() (savedID string) {
 	if m.modal == formTextModal {
 		m.saveFormText()
 		return
@@ -2057,9 +2114,44 @@ func (m *AppModel) modalSubmit() {
 	if t.state == nil {
 		return
 	}
-	var addedLineComment *commentTarget
-	var addedFileCommentID string
+	savedID, addedLineComment, addedFileCommentID := m.applyTextComment(body)
+	m.newFeedback = true
+	m.editingID = ""
+	m.editingReplyID = ""
+	m.modalInitial = ""
+	m.commentQuote = quotedSelection{}
+	m.discardReturn = noModal
+	m.deleteReturn = noModal
 
+	if m.persist() {
+		m.clearEditorDraft()
+	}
+	m.modal = noModal
+	m.modalTextarea.Blur()
+	t.selecting = false
+	if addedLineComment != nil {
+		m.focused = contentPane
+		m.selectComment(m.activeTab, *addedLineComment)
+		return
+	}
+	m.rebuildContent()
+	m.updateCommentSidebar()
+	if addedFileCommentID != "" {
+		for _, target := range m.commentTargets(m.activeTab) {
+			if target.id == addedFileCommentID {
+				m.selectComment(m.activeTab, target)
+				break
+			}
+		}
+	}
+	return
+}
+
+func (m *AppModel) applyTextComment(body string) (savedID string, addedLineComment *commentTarget, addedFileCommentID string) {
+	t := m.tab()
+
+	attachmentQuestion := m.isPRReview() && t.attachment != nil
+	savedID = m.editingID
 	switch m.modal {
 	case editModal:
 		now := review.Now()
@@ -2069,11 +2161,18 @@ func (m *AppModel) modalSubmit() {
 				continue
 			}
 			if m.editingReplyID == "" {
-				c.Body, c.CreatedAt = body, now
+				c.SetBody(body)
+				if !c.GitHubPending {
+					c.CreatedAt = now
+				}
 			} else {
 				for j := range c.Replies {
 					if c.Replies[j].ID == m.editingReplyID {
-						c.Replies[j].Body, c.Replies[j].CreatedAt = body, now
+						r := &c.Replies[j]
+						r.SetBody(body)
+						if !r.GitHubPending {
+							r.CreatedAt = now
+						}
 						break
 					}
 				}
@@ -2091,11 +2190,15 @@ func (m *AppModel) modalSubmit() {
 			}
 			c.Replies = append(c.Replies, review.Reply{
 				ID:          m.newEditorItemID(replyModal),
+				AskAI:       attachmentQuestion || m.isPRReview() && c.AIOnly,
 				Body:        body,
 				Author:      m.author,
 				CreatedAt:   now,
 				ReviewRound: m.reviewRound(),
 			})
+			if c.Replies[len(c.Replies)-1].AskAI {
+				c.Resolved, c.ResolvedRound = false, 0
+			}
 			c.UpdatedAt = now
 			m.noteFinishFeedback(t.path, c.ID)
 			break
@@ -2131,6 +2234,11 @@ func (m *AppModel) modalSubmit() {
 		addedLineComment = &commentTarget{
 			line: endLine, side: side, annoIdx: len(m.annotationsAfterLine(endLine, side)),
 		}
+		savedID = c.ID
+		if m.editorDraft != nil {
+			c.ContextID = m.editorDraft.ContextID
+		}
+		c.AIOnly, c.AskAI = attachmentQuestion, attachmentQuestion
 		t.state.Comments = append(t.state.Comments, c)
 		m.noteFinishFeedback(t.path, c.ID)
 	case fileCommentModal:
@@ -2153,38 +2261,15 @@ func (m *AppModel) modalSubmit() {
 			c.Scope = "review"
 		}
 		addedFileCommentID = c.ID
+		savedID = c.ID
+		if m.editorDraft != nil {
+			c.ContextID = m.editorDraft.ContextID
+		}
+		c.AIOnly, c.AskAI = attachmentQuestion, attachmentQuestion
 		t.state.Comments = append(t.state.Comments, c)
 		m.noteFinishFeedback(t.path, c.ID)
 	}
-	m.newFeedback = true
-	m.editingID = ""
-	m.editingReplyID = ""
-	m.modalInitial = ""
-	m.commentQuote = quotedSelection{}
-	m.discardReturn = noModal
-	m.deleteReturn = noModal
-
-	if m.persist() {
-		m.clearEditorDraft()
-	}
-	m.modal = noModal
-	m.modalTextarea.Blur()
-	t.selecting = false
-	if addedLineComment != nil {
-		m.focused = contentPane
-		m.selectComment(m.activeTab, *addedLineComment)
-		return
-	}
-	m.rebuildContent()
-	m.updateCommentSidebar()
-	if addedFileCommentID != "" {
-		for _, target := range m.commentTargets(m.activeTab) {
-			if target.id == addedFileCommentID {
-				m.selectComment(m.activeTab, target)
-				break
-			}
-		}
-	}
+	return
 }
 
 type modalDeleteTarget struct {
@@ -2219,7 +2304,7 @@ func (m *AppModel) modalDeleteTargets() []modalDeleteTarget {
 			return nil
 		}
 		for _, reply := range c.Replies {
-			if reply.ID == m.editingReplyID && m.authoredThisRound(reply.Author, reply.ReviewRound) {
+			if reply.ID == m.editingReplyID && !reply.GitHubPending && m.authoredThisRound(reply.Author, reply.ReviewRound) {
 				return []modalDeleteTarget{{
 					replyID: reply.ID,
 					label:   "Delete this reply",
@@ -2387,6 +2472,10 @@ func (m *AppModel) sessionComments(path string) []review.Comment {
 	comments := m.session.FileComments(path)
 	if path == overallCommentsPath {
 		comments = m.session.CJ.ReviewComments
+	}
+	if m.isPRReview() {
+		comments = slices.Clone(comments)
+		sort.SliceStable(comments, func(i, j int) bool { return comments[i].AIOnly && !comments[j].AIOnly })
 	}
 	if m.comparison.active() {
 		sha, base := m.source.Head, m.comparisonBase()
@@ -2606,6 +2695,9 @@ func (m *AppModel) doFinish() (tea.Model, tea.Cmd) {
 		m.err, m.finishSaveFailed = nil, false
 	}
 	verdict := m.finishVerdict
+	if verdict == pendingVerdict && m.isPRReview() {
+		return m.choosePRDraftExit(prSavePending)
+	}
 	if !verdict.Valid() {
 		verdict = m.defaultFinishVerdict()
 	}
@@ -2689,7 +2781,7 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 	var result *review.FormResult
 	if m.forms != nil && m.forms.HasForms() {
 		value := m.forms.Result(approved, m.session.CJ.ReviewRound)
-		value.Session, value.ImageBase = m.session.Key, m.session.Dir
+		value.Session, value.ImageBase = m.session.Key, m.session.SavedDir()
 		value.Verdict = verdict
 		value.ReviewComment = m.session.SubmissionComment()
 		if err := m.session.SaveFormResult(value); err != nil {
@@ -2697,6 +2789,12 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		result = &value
+	}
+	if m.session != nil {
+		if err := m.session.SavePRDraft(); err != nil {
+			m.failSubmission(err)
+			return m, nil
+		}
 	}
 	if m.finishCh != nil {
 		files := make([]gitpkg.FileChange, 0, len(m.tabs))
@@ -2712,6 +2810,9 @@ func (m *AppModel) submitReview(verdict review.Verdict) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "alt+a" && m.canAskAI() {
+		return m, m.beginAskAI()
+	}
 	if msg.String() == "alt+i" && m.editorModal() != noModal {
 		return m, m.toggleImages()
 	}
@@ -2741,6 +2842,9 @@ func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	focusOrder := []int{0, 2}
+	if m.canAskAI() {
+		focusOrder = append(focusOrder, askAIFocus)
+	}
 	if m.canSuggest() {
 		focusOrder = append(focusOrder, 3)
 	}
@@ -2770,9 +2874,11 @@ func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case "enter":
+		if m.modalFocus == askAIFocus {
+			return m, m.beginAskAI()
+		}
 		if m.modalFocus == 1 {
-			m.modalSubmit()
-			return m, nil
+			return m.submitTextEditor()
 		} else if m.modalFocus == 2 {
 			m.closeTextModal()
 			return m, nil
@@ -2788,8 +2894,7 @@ func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case "ctrl+s":
-		m.modalSubmit()
-		return m, nil
+		return m.submitTextEditor()
 	case "ctrl+v", "alt+v":
 		if m.modalFocus == 0 {
 			return m, m.pasteClipboardImage()
@@ -2834,7 +2939,7 @@ func (m *AppModel) scrollModalReference(direction int) {
 }
 
 func (m *AppModel) closeTextModal() {
-	if m.modalTextarea.Value() != m.modalInitial {
+	if m.modalTextarea.Value() != m.modalInitial || m.otherEditor != nil && m.otherEditor.Body != m.otherEditor.Initial {
 		m.discardReturn = m.modal
 		m.modal = discardChangesModal
 		m.modalFocus = 1
@@ -2845,6 +2950,8 @@ func (m *AppModel) closeTextModal() {
 }
 
 func (m *AppModel) discardTextModal() {
+	m.otherEditor = nil
+	m.askAI = nil
 	m.clearEditorDraft()
 	m.modal = noModal
 	m.discardReturn = noModal
@@ -2982,7 +3089,7 @@ func (m *AppModel) annotationsAfterLine(lineNum int, side string) []annotation {
 		return nil
 	}
 	var anns []annotation
-	for _, c := range t.state.Comments {
+	for _, c := range m.visibleThreads(t) {
 		if commentLocation(t, c) == (lineRef{line: lineNum, side: side}) {
 			anns = append(anns, tabAnnotation(t, c))
 		}
@@ -2991,14 +3098,15 @@ func (m *AppModel) annotationsAfterLine(lineNum int, side string) []annotation {
 }
 
 type commentTarget struct {
-	id       string
-	scope    string
-	resolved bool
-	line     int
-	side     string
-	annoIdx  int
-	formID   string
-	first    bool
+	messageID string // Individual message to reveal within a grouped PR discussion.
+	id        string
+	scope     string
+	resolved  bool
+	line      int
+	side      string
+	annoIdx   int
+	formID    string
+	first     bool
 }
 
 // sidebarItem represents a comment in the sidebar list.
@@ -3058,7 +3166,7 @@ func (m *AppModel) updateCommentSidebar() {
 	m.sidebarActions = nil
 
 	t.sidebarItems = nil
-	for _, c := range t.state.Comments {
+	for _, c := range m.visibleThreads(t) {
 		t.sidebarItems = append(t.sidebarItems, sidebarItem{
 			id: c.ID, scope: c.Scope, line: c.StartLine, endLine: c.EndLine, drifted: commentDrifted(t, c),
 			hasQuote: c.Quote != "", round: c.ReviewRound,
@@ -3126,6 +3234,11 @@ func (m *AppModel) updateCommentSidebar() {
 		}
 		lineInfo = quoteLineLabel(lineInfo, it.id, it.hasQuote && !it.drifted)
 		lineInfo += commentRoundLabel(it.round)
+		if collapsed && m.isPRReview() {
+			if c, _ := m.driftedComment(it.id); m.session.CJ.LocalPRThread(t.path, c) {
+				lineInfo += m.localCommentBadge(lipgloss.NewStyle())
+			}
+		}
 		if len(it.replies) > 0 {
 			lineInfo += commentLineStyle.Render(" · ") + inlineLabelComment.Bold(false).Render(countNoun(len(it.replies), "reply", "replies"))
 		}
@@ -3139,11 +3252,12 @@ func (m *AppModel) updateCommentSidebar() {
 		}
 		prefix := cursor + status + " "
 		header, button := renderCommentHeader(prefix+lineInfo, it.resolved, m.canDeleteComment(it.id), isSelected && !m.readOnly, max(1, m.commentViewport.Width()), m.icons)
-		button.translate(0, len(m.sidebarTargets))
+		row := len(m.sidebarTargets)
+		button.translate(0, row)
 		button.id = it.id
-		m.sidebarActions = append(m.sidebarActions, button)
 
 		if collapsed {
+			m.sidebarActions = append(m.sidebarActions, button)
 			item.WriteString(header)
 			wrapped := lipgloss.Wrap(expandDisplayTabs(item.String()), max(m.commentViewport.Width(), 1), "")
 			for _, row := range strings.Split(wrapped, "\n") {
@@ -3160,7 +3274,12 @@ func (m *AppModel) updateCommentSidebar() {
 
 		thread := m.renderThread(threadViewKey{id: it.id, sidebar: true}, it.author, it.body, it.replies,
 			max(1, m.commentViewport.Width()-1), isSelected)
-		item.WriteString(" " + strings.ReplaceAll(thread, "\n", "\n "))
+		for i := range thread.actions {
+			thread.actions[i].rect.translate(1, row+lipgloss.Height(header))
+		}
+		button.threadActions = thread.actions
+		m.sidebarActions = append(m.sidebarActions, button)
+		item.WriteString(" " + strings.ReplaceAll(thread.text, "\n", "\n "))
 
 		wrapped := lipgloss.Wrap(expandDisplayTabs(item.String()), max(m.commentViewport.Width(), 1), "")
 		for _, row := range strings.Split(wrapped, "\n") {
@@ -3222,7 +3341,10 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	displayPath := t.displayPath()
 	pathNote := ""
 	if t.attachment != nil {
-		displayPath = t.attachment.Source
+		displayPath = t.attachment.Name
+		if t.attachment.Source != "" {
+			displayPath = t.attachment.Source
+		}
 		if t.attachment.Removed {
 			pathNote = " (history, read-only)"
 		}
@@ -3780,6 +3902,9 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
 		layout.quoteCommentButton, layout.hasQuoteCommentButton = buttonRect(footer, footerTop, m.quoteCommentButton())
 	}
+	if m.modal == noModal && m.canAskAI() {
+		layout.askAIButton, layout.hasAskAIButton = buttonRect(footer, footerTop, renderFooterAction("Ask AI"))
+	}
 	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
 	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
 	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
@@ -3982,6 +4107,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		_, layout := m.renderReviewScreen()
 		if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
 			return m, m.copySelectedText()
+		}
+		if layout.hasAskAIButton && layout.askAIButton.contains(mouse) {
+			return m, m.beginAskAI()
 		}
 		if layout.hasQuoteCommentButton && layout.quoteCommentButton.contains(mouse) {
 			if m.story.selection.hasText() {
@@ -4319,6 +4447,16 @@ func (m *AppModel) handleCommentHeaderClick(region commentHeaderRegion, point te
 	case region.delete.contains(point):
 		m.openCommentDelete(region.id)
 	default:
+		for _, button := range region.threadActions {
+			if button.rect.contains(point) {
+				if button.edit {
+					m.openPendingMessage(button.threadID, button.replyID)
+				} else {
+					m.openThreadDelete(button.threadID, button.replyID)
+				}
+				return true
+			}
+		}
 		return false
 	}
 	return true
@@ -4367,8 +4505,10 @@ func (m *AppModel) handleTextModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 		}
 		m.modalFocus = action.focus
 		switch {
+		case action.focus == askAIFocus:
+			return m, m.beginAskAI()
 		case action.focus == 1:
-			m.modalSubmit()
+			return m.submitTextEditor()
 		case action.focus == 2:
 			m.closeTextModal()
 		case m.canSuggest() && action.focus == 3:
@@ -5311,13 +5451,22 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "space (forms)", desc: "answer a form control; on selected lines, toggle the controls in range"},
 		{keys: "drag rank · M-↑/M-↓", desc: "move a ranked branch"},
 		{keys: "drag sideways · M-←/→ · M-b/M-f", desc: "outdent/indent a ranked branch"},
-		{keys: "F", desc: "open the answer list"},
+		{keys: "F", desc: "list form answers and comment locations; edit pending PR feedback"},
 		{keys: "←/→ · h/l (thread)", desc: "fold/unfold the focused thread"},
 		{keys: "C-PgUp/C-PgDn", desc: "scroll the focused thread or editor reference"},
 		{keys: "]/} · [/{ (submit dialog)", desc: "jump to the first/last item; braces skip completed items"},
 		{keys: "tab · RET (dialog counts)", desc: "focus a count · jump to its first item"},
 		{keys: "r (form submission confirmation)", desc: "return to the first pending or unreviewed form"},
 	}, innerWidth}
+	if m.session != nil && m.session.HasPRDraft() {
+		reviewForms.items = slices.Insert(reviewForms.items, 1,
+			helpItem{keys: "M-a", desc: "ask about a line or thread; switch PR comment / Ask AI editor tabs"},
+			helpItem{keys: "i (submit dialog)", desc: "send unanswered questions together; Enter sends the focused action"},
+			helpItem{keys: "d (PR submit dialog)", desc: "save feedback as a pending GitHub review"},
+			helpItem{keys: "q (submit dialog)", desc: "open the PR exit dialog"},
+			helpItem{keys: "s/d (PR exit dialog)", desc: "save a draft for later or discard this round's changes"},
+		)
+	}
 
 	editing := helpGroup{"Editing", []helpItem{
 		{keys: "C-s", desc: "save the edit"},
@@ -5423,15 +5572,21 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 	groups = append(groups, []helpGroup{search}, []helpGroup{view})
 	if len(m.comparison.commits) > 0 {
-		groups = append(groups, []helpGroup{{"Commits", []helpItem{
-			viewCommitHint, editCommitRangeHint, saveCommitRangeHint,
+		items := []helpItem{viewCommitHint}
+		if m.reviewModel().comparison.loadRemote == nil {
+			items = append(items, editCommitRangeHint, saveCommitRangeHint)
+		} else {
+			items = append(items, helpItem{keys: "D · a", desc: "return to the full PR diff to add feedback"})
+		}
+		items = append(items, []helpItem{
 			{keys: tabCycleKeys + " · M-n/M-p · M-→/←", desc: "⇵ commit in focused log (older/newer, outside selected range)"},
 			jumpCommitMessageHint,
 			{keys: "M-↑/↓", desc: "scroll commit log"},
 			{keys: "v · drag gutter", desc: "select lines in the commit log"},
 			{keys: "o/M-o · click", desc: "open a file from commit statistics"},
 			{keys: "↑/↓ · PgUp/PgDn · M-w/Y", desc: "move in log · copy selection or SHA"},
-		}, innerWidth}})
+		}...)
+		groups = append(groups, []helpGroup{{"Commits", items, innerWidth}})
 	}
 	if m.story.document != nil {
 		items := []helpItem{
@@ -5781,7 +5936,11 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	modalWidth := m.modalWidth()
 	innerWidth := modalWidth - 6
 
-	switch m.modal {
+	layoutKind := m.modal
+	if m.modal == fileCommentModal && m.askAI != nil && m.askAI.Anchor.StartLine > 0 {
+		layoutKind = commentModal
+	}
+	switch layoutKind {
 	case gotoLineModal, openSourceModal, openExternalModal:
 		content, locationRegions := m.locationModalContent(innerWidth)
 		regions = append(regions, locationRegions...)
@@ -5834,10 +5993,19 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		if start != end {
 			titleText = fmt.Sprintf("Add Comment (lines %d-%d)", start, end)
 		}
+		saveLabel := m.icons.Label(icons.Save, "Save")
+		if m.askAI != nil {
+			c := m.askAI.Anchor
+			start, end, side = c.StartLine, c.EndAt(), c.Side
+		}
+		titleText = m.commentEditorTitle(titleText)
 		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		contextContent := m.renderContextPreview(side, start, end, innerWidth-4, 0)
+		if m.askAI != nil && m.askAI.Anchor.Drifted {
+			contextContent = driftedContext(m.askAI.Anchor)
+		}
 		buttonSpecs := []modalButtonSpec{
-			{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Save, "Save"), "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
+			{rendered: m.renderPrimaryModalButton(saveLabel, "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 			{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Close"), "esc", m.modalFocus == 2), action: modalMouseAction{focus: 2}},
 		}
 		if m.canSuggest() {
@@ -5863,7 +6031,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 					},
 				})
 			}
-			content, textareaRegion := layoutModalTextarea(content, m.clipboardTextareaView(), innerWidth)
+			content, textareaRegion := m.layoutCommentTextarea(content, m.clipboardTextareaView(), innerWidth, &contentRegions)
 			contentRegions = append(contentRegions, textareaRegion)
 			buttons, buttonRegions := layoutModalActions(append(buttonSpecs, m.editorPreviewButtons()...), innerWidth, strings.Count(content, "\n"))
 			content += buttons
@@ -5883,6 +6051,10 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 
 	case fileCommentModal, formTextModal:
 		titleText, context := "Add File Comment", m.tab().displayPath()
+		saveLabel := m.icons.Label(icons.Save, "Save")
+		if m.askAI != nil {
+			context = m.aiQuestionContext()
+		}
 		if m.modal == formTextModal {
 			titleText, context = "Answer", m.formTextLabel()
 			if kind := m.pathInputType(); kind != "" {
@@ -5896,6 +6068,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 				}
 			}
 		}
+		titleText = m.commentEditorTitle(titleText)
 		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		path := contextBoxStyle.Width(innerWidth - 2).Render(context)
 		textareaView := m.clipboardTextareaView()
@@ -5908,10 +6081,10 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			title, closeRegion = m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
 			before = title + "\n" + path + "\n"
 		}
-		prefix, textareaRegion := layoutModalTextarea(before, textareaView, innerWidth)
+		prefix, textareaRegion := m.layoutCommentTextarea(before, textareaView, innerWidth, &regions)
 		regions = append(regions, textareaRegion)
 		buttons, buttonRegions := layoutModalActions(append([]modalButtonSpec{
-			{rendered: m.renderPrimaryModalButton(m.icons.Label(icons.Save, "Save"), "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
+			{rendered: m.renderPrimaryModalButton(saveLabel, "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 			{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Close"), "esc", m.modalFocus == 2), action: modalMouseAction{focus: 2}},
 		}, m.editorPreviewButtons()...), innerWidth, strings.Count(prefix, "\n"))
 		regions = append(regions, buttonRegions...)
@@ -5932,6 +6105,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		} else if m.editingReplyID != "" {
 			titleText = "Edit Reply"
 		}
+		titleText = m.commentEditorTitle(titleText)
 		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		if m.hasModalResolution() {
 			comment, _ := m.driftedComment(m.editingID)
@@ -5971,7 +6145,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 					referenceContent = m.renderContextPreview(c.Side, start, end, innerWidth-4, 0)
 				}
 				if m.hasModalResolution() {
-					thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, original)
+					thread = m.layoutThreadWithImages(c, m.editingReplyID, innerWidth-4, !m.images.hidden, false, original)
 					if referenceContent != "" {
 						referenceContent = lipgloss.Wrap(referenceContent, max(1, innerWidth-4), "")
 						threadStart = strings.Count(referenceContent, "\n") + 2
@@ -6009,7 +6183,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 					},
 				})
 			}
-			content, textareaRegion := layoutModalTextarea(content, m.clipboardTextareaView(), innerWidth)
+			content, textareaRegion := m.layoutCommentTextarea(content, m.clipboardTextareaView(), innerWidth, &contentRegions)
 			contentRegions = append(contentRegions, textareaRegion)
 			buttonY := strings.Count(content, "\n")
 			buttonRow, buttonRegions := layoutModalActions(append(buttonSpecs, m.editorPreviewButtons()...), innerWidth, buttonY)
@@ -6020,7 +6194,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			for i, target := range m.modalDeleteTargets() {
 				content += "\n"
 				deleteRow, deleteRegions := layoutModalActions([]modalButtonSpec{{
-					rendered: m.renderDangerModalButton(m.icons.Label(icons.Delete, target.label), "", m.modalFocus == i+deleteStart),
+					rendered: m.renderDangerModalButton(m.icons.Join(m.icons.Trash(), target.label), "", m.modalFocus == i+deleteStart),
 					action:   modalMouseAction{focus: i + deleteStart, deleteIndex: i},
 				}}, innerWidth, buttonY)
 				content += deleteRow
@@ -6068,7 +6242,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		info := "You can undo the deletion with M-z."
 		prefix := lipgloss.Wrap(title+"\n"+info+"\n\n", innerWidth, "")
 		buttons, buttonRegions := layoutModalActions([]modalButtonSpec{
-			{rendered: m.renderDangerModalButton("Delete", "y", m.modalFocus == 0), action: modalMouseAction{focus: 0}},
+			{rendered: m.renderDangerModalButton(m.icons.Join(m.icons.Trash(), "Delete"), "y", m.modalFocus == 0), action: modalMouseAction{focus: 0}},
 			{rendered: m.renderModalButton("Keep", "n / esc", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 		}, innerWidth, strings.Count(prefix, "\n"))
 		regions = append(regions, buttonRegions...)
@@ -6076,7 +6250,9 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		modalContent = frameStyle.Width(modalWidth).Render(prefix + buttons)
 
 	case finishAbortModal:
-		frameStyle = frameStyle.BorderForeground(finishColor(review.VerdictReject))
+		if m.session == nil || !m.session.HasPRDraft() {
+			frameStyle = frameStyle.BorderForeground(finishColor(review.VerdictReject))
+		}
 		content, abortRegions := m.finishAbortContent(innerWidth)
 		regions = append(regions, abortRegions...)
 		modalContent = frameStyle.Width(modalWidth).Render(content)

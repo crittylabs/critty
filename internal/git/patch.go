@@ -34,6 +34,15 @@ type PatchFile struct {
 
 // ParsePatch accepts Git-style unified diffs, including git show preambles.
 func ParsePatch(r io.Reader) (*Patch, error) {
+	return parsePatch(r, true)
+}
+
+// ParseRemotePatch builds a patch using only the content received from the forge.
+func ParseRemotePatch(r io.Reader) (*Patch, error) {
+	return parsePatch(r, false)
+}
+
+func parsePatch(r io.Reader, useLocalObjects bool) (*Patch, error) {
 	const maxBytes = 64 << 20
 	raw, err := io.ReadAll(io.LimitReader(r, maxBytes+1))
 	if err != nil {
@@ -80,7 +89,7 @@ func ParsePatch(r io.Reader) (*Patch, error) {
 			pf.Change.OldPath = f.OldName
 		}
 		if !f.IsBinary && !f.IsDelete {
-			pf.Content, pf.Known, err = patchContent(f)
+			pf.Content, pf.Known, err = patchContent(f, useLocalObjects)
 			if err != nil {
 				return nil, fmt.Errorf("reading diff for %s: %w", path, err)
 			}
@@ -136,7 +145,7 @@ func patchBinaryRevision(f *gitdiff.File) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(f.String())))
 }
 
-func patchContent(f *gitdiff.File) (string, map[int]bool, error) {
+func patchContent(f *gitdiff.File, useLocalObjects bool) (string, map[int]bool, error) {
 	// Apply to the old blob rather than using the current file, which may
 	// belong to an entirely different revision.  This also handles worktree
 	// diffs whose new blob has never been written to the object database.
@@ -147,7 +156,7 @@ func patchContent(f *gitdiff.File) (string, map[int]bool, error) {
 		}
 		return out.String(), nil, nil
 	}
-	if validObjectPrefix(f.OldOIDPrefix) {
+	if useLocalObjects && validObjectPrefix(f.OldOIDPrefix) {
 		if old, err := gitCommand("cat-file", "blob", f.OldOIDPrefix); err == nil {
 			var out bytes.Buffer
 			if err := gitdiff.Apply(&out, strings.NewReader(old), f); err == nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/crittylabs/critty/v2/internal/document"
 	gitpkg "github.com/crittylabs/critty/v2/internal/git"
+	"github.com/crittylabs/critty/v2/internal/icons"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
@@ -458,7 +459,11 @@ func TestMouseClickCommentModalDelete(t *testing.T) {
 		Author: app.author, ReviewRound: app.reviewRound(),
 	}
 	app.tabs[0].state.Comments = []review.Comment{comment}
+	app.icons = icons.Plain
 	app.openCommentThread(comment.ID)
+	if !strings.Contains(ansi.Strip(app.View().Content), "🗑️ Delete comment") {
+		t.Fatal("the Delete comment button should show a trash can without Nerd Fonts")
+	}
 
 	app = clickModalAction(t, app, "Delete comment")
 	if app.modal != deleteConfirmModal || len(app.tab().state.Comments) != 1 {
@@ -467,7 +472,7 @@ func TestMouseClickCommentModalDelete(t *testing.T) {
 	for _, region := range app.modalMouseRegions() {
 		switch region.action.focus {
 		case 0:
-			assertRegionContainsRenderedText(t, app, region.rect, "Delete y")
+			assertRegionContainsRenderedText(t, app, region.rect, "🗑️ Delete y")
 		case 1:
 			assertRegionContainsRenderedText(t, app, region.rect, "Keep n / ESC")
 		}

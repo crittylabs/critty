@@ -12,6 +12,11 @@ import (
 	"github.com/crittylabs/critty/v2/internal/imageinfo"
 )
 
+const (
+	GitHubOverviewName   = "PR_OVERVIEW.md"
+	GitHubCIOverviewName = "CI_OVERVIEW.md"
+)
+
 // AttachedDocument keeps the source identity separate from its comment path.
 type AttachedDocument struct {
 	ID        string `json:"id"`
@@ -51,8 +56,23 @@ func (d AttachedDocument) ReadImage(base string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
+// SnapshotDocument adds generated content with no live local source.
+func SnapshotDocument(id, name, content string) AttachedDocument {
+	return AttachedDocument{
+		ID: id, Name: name, Content: content,
+		Revision: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(content))),
+	}
+}
+
 func (d AttachedDocument) Path() string {
-	return "attachments/" + d.ID + "/" + filepath.Base(d.Source)
+	return "attachments/" + d.ID + "/" + d.Filename()
+}
+
+func (d AttachedDocument) Filename() string {
+	if d.Source == "" {
+		return filepath.Base(d.Name)
+	}
+	return filepath.Base(d.Source)
 }
 
 type DocumentAttachments struct {

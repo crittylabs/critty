@@ -15,16 +15,17 @@ import (
 )
 
 var (
-	commentSession string
-	commentPlan    string
-	commentOutput  string
-	commentAuthor  string
-	commentReplyTo string
-	commentResolve bool
-	commentPath    string
-	commentJSON    bool
-	commentFile    string
-	commentClear   bool
+	commentSession                    string
+	commentPlan                       string
+	commentOutput                     string
+	commentAuthor                     string
+	commentReplyTo                    string
+	commentResolve                    bool
+	commentPath                       string
+	commentJSON                       bool
+	commentFile                       string
+	commentClear                      bool
+	commentEditDraft, commentDraftFor string
 )
 
 var commentCmd = &cobra.Command{
@@ -37,6 +38,8 @@ Usage forms:
   critty comment [opts] <path> <body>                 File-level comment
   critty comment [opts] <path>:<line[-end]> <body>    Line-level comment
   critty comment [opts] --reply-to <id> [--resolve] [--path <p>] <body>
+  critty comment --session ID --draft-for QUESTION <body>
+  critty comment --session ID --edit-draft DRAFT <replacement>
   critty comment [opts] --json [--file <path>|-]      Bulk import (JSON array)
   critty comment [opts] --clear                       Remove the review
 
@@ -61,6 +64,28 @@ or "file"), "reply_to" (a comment ID), and "resolve" (bool).  For example:
 		}
 
 		switch {
+		case commentEditDraft != "" || commentDraftFor != "":
+			if len(args) != 1 || commentSession == "" {
+				return fmt.Errorf("specify --session ID and one draft body")
+			}
+			sess, err := resolveCommentTarget(output)
+			if err != nil {
+				return err
+			}
+			id := commentDraftFor
+			if commentEditDraft != "" {
+				id = commentEditDraft
+			}
+			var saved string
+			if err := sess.Update(func(s *review.Session) error {
+				var err error
+				saved, err = s.WritePRDraft(id, args[0], author, commentEditDraft != "")
+				return err
+			}); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Saved PR draft %s\n", saved)
+			return nil
 		case commentJSON:
 			if commentReplyTo != "" {
 				return fmt.Errorf("--json and --reply-to cannot be used together; for a single reply use: critty comment --reply-to <id> [--author <name>] <body>")
@@ -377,4 +402,12 @@ func init() {
 	commentCmd.Flags().BoolVar(&commentJSON, "json", false, "read bulk comments as a JSON array")
 	commentCmd.Flags().StringVarP(&commentFile, "file", "f", "", "read bulk JSON from a file (- for stdin)")
 	commentCmd.Flags().BoolVar(&commentClear, "clear", false, "remove the review folder")
+	commentCmd.Flags().StringVar(&commentDraftFor, "draft-for", "", "write a PR draft at an AI question's location")
+	commentCmd.Flags().StringVar(&commentEditDraft, "edit-draft", "", "replace the body of an unsent PR comment or reply by ID")
+	commentCmd.MarkFlagsMutuallyExclusive("draft-for", "edit-draft")
+	for _, flag := range []string{"reply-to", "json", "clear", "resolve", "path", "file", "plan"} {
+		commentCmd.MarkFlagsMutuallyExclusive("draft-for", flag)
+		commentCmd.MarkFlagsMutuallyExclusive("edit-draft", flag)
+	}
+
 }

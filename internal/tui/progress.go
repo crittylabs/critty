@@ -2,18 +2,21 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 
 	"github.com/crittylabs/critty/v2/internal/form"
 	"github.com/crittylabs/critty/v2/internal/icons"
+	"github.com/crittylabs/critty/v2/internal/review"
 )
 
 type progressKind int
 
 const (
 	progressThreads progressKind = iota
+	progressAskAI
 	progressRequiredChecks
 	progressRequiredChoices
 	progressOptionalChecks
@@ -48,22 +51,41 @@ func formProgressKind(item form.Item) progressKind {
 	return kind
 }
 
+// GitHub and Ask AI can share a displayed thread while tracking independent work.
+func (m *AppModel) threadProgress(path string, c review.Comment) (progressKind, bool, bool) {
+	if !m.isPRReview() {
+		return progressThreads, c.Resolved, true
+	}
+	if m.session.CJ.LocalPRThread(path, c) {
+		_, source := m.session.CJ.GitHub.Viewed[path]
+		asked := c.AskAI || c.AIOnly && (source || path == overallCommentsPath) || slices.ContainsFunc(c.Replies, func(r review.Reply) bool { return r.AskAI })
+		answered := c.Resolved || len(c.Replies) > 0 && !c.Replies[len(c.Replies)-1].AskAI
+		return progressAskAI, answered, asked
+	}
+	return progressThreads, c.Resolved, c.GitHubID != 0
+}
+
 func (m *AppModel) progressCounts() []progressCount {
 	var counts [progressOptionalChoices + 1]progressCount
 	for i := range counts {
 		counts[i].kind = progressKind(i)
+	}
+	addThread := func(path string, c review.Comment) {
+		if kind, complete, ok := m.threadProgress(path, c); ok {
+			counts[kind].add(complete)
+		}
 	}
 	for _, tab := range m.tabs {
 		if tab.path == overallCommentsPath || tab.state == nil {
 			continue
 		}
 		for _, comment := range tab.state.Comments {
-			counts[progressThreads].add(comment.Resolved)
+			addThread(tab.path, comment)
 		}
 	}
 	if m.session != nil {
 		for _, comment := range m.session.CJ.ReviewComments {
-			counts[progressThreads].add(comment.Resolved)
+			addThread(overallCommentsPath, comment)
 		}
 	}
 	for _, field := range m.formReviewItems() {
@@ -71,7 +93,7 @@ func (m *AppModel) progressCounts() []progressCount {
 	}
 	var result []progressCount
 	for _, count := range counts {
-		if count.kind == progressThreads || count.total > 0 {
+		if count.kind == progressThreads || count.total > 0 || count.kind == progressAskAI && m.isPRReview() {
 			result = append(result, count)
 		}
 	}
@@ -112,6 +134,8 @@ func (m *AppModel) tabFormIndicators() []string {
 
 func (k progressKind) symbol(complete bool, symbols icons.Set) string {
 	switch k {
+	case progressAskAI:
+		return symbols.Glyph(icons.LocalDiscussion, "💭")
 	case progressThreads:
 		return symbols.Glyph(icons.Comment, "💬")
 	case progressRequiredChoices, progressOptionalChoices:
@@ -130,6 +154,8 @@ func (k progressKind) symbol(complete bool, symbols icons.Set) string {
 func (m AppModel) renderProgressCount(p progressCount, focused bool) string {
 	fill := progressColors.pending
 	switch {
+	case p.kind == progressAskAI:
+		fill = lipgloss.Color("#DF87D7")
 	case p.total == 0:
 		fill = lipgloss.Color("#B8B8B8")
 	case p.kind <= progressRequiredChoices && p.complete == p.total:
@@ -189,12 +215,18 @@ func (m *AppModel) jumpToProgress(kind progressKind) bool {
 			return false
 		}
 	}
-	if kind == progressThreads {
+	if kind == progressThreads || kind == progressAskAI {
 		m.ensureOverallCommentsTab()
 	}
 	tab, target, ok := m.firstProgressTarget(kind)
 	if !ok {
 		return false
+	}
+	if target.messageID != "" {
+		if m.threadScrolls == nil {
+			m.threadScrolls = make(map[threadViewKey]threadScroll)
+		}
+		m.threadScrolls[threadViewKey{path: m.tabs[tab].path, id: target.id}] = threadScroll{revealReply: target.messageID}
 	}
 	m.tabs[tab].selecting = false
 	m.selectComment(tab, target)
@@ -206,10 +238,39 @@ func (m *AppModel) jumpToProgress(kind progressKind) bool {
 func (m *AppModel) firstProgressTarget(kind progressKind) (int, commentTarget, bool) {
 	firstTab := -1
 	var first commentTarget
-	if kind == progressThreads {
+	if kind == progressThreads || kind == progressAskAI {
 		for tab := range m.tabs {
+			t := &m.tabs[tab]
+			if t.state == nil {
+				continue
+			}
+			groups := m.discussions(t)
+			type member struct {
+				id       string
+				complete bool
+			}
+			members := map[string]member{}
+			for _, c := range t.state.Comments {
+				if category, done, include := m.threadProgress(t.path, c); include && category == kind {
+					id := groups.visibleID(c.ID)
+					if previous, exists := members[id]; !exists || previous.complete && !done {
+						messageID := c.ID
+						if kind == progressAskAI && len(c.Replies) > 0 {
+							messageID = c.Replies[len(c.Replies)-1].ID
+						}
+						members[id] = member{messageID, done}
+					}
+				}
+			}
 			for _, target := range m.commentTargets(tab) {
-				if !target.resolved {
+				msg, matches := members[target.id]
+				if !matches {
+					continue
+				}
+				if kind == progressAskAI {
+					target.messageID = msg.id
+				}
+				if !msg.complete {
 					return tab, target, true
 				}
 				if firstTab < 0 {

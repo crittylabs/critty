@@ -46,6 +46,7 @@ type RoundState struct {
 	Viewed             map[string]string          `json:"viewed,omitempty"`
 	Diff               string                     `json:"diff,omitempty"`
 	Finished           bool                       `json:"finished,omitempty"`
+	AIThread           string                     `json:"ai_thread,omitempty"`
 	NewFeedback        bool                       `json:"new_feedback,omitempty"`
 	Verdict            Verdict                    `json:"verdict,omitempty"`
 	ReviewCommentID    string                     `json:"review_comment_id,omitempty"`
@@ -91,6 +92,8 @@ func (s *Session) BeginRound(files map[string]SnapshotFile, rawDiff string) erro
 			}
 			current.CJ.ReviewRound++
 			previous.NewFeedback = false
+		} else if previous.AIThread != "" {
+			current.CJ.ReviewRound++
 		}
 		// Retain snapshots for files absent from the new scope, so their
 		// comments can still be remapped if the files return in a later round.

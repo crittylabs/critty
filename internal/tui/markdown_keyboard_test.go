@@ -27,7 +27,7 @@ func TestMarkdownKeyboard(t *testing.T) {
 		{"closing only", "X</kbd>", "X</kbd>"},
 		{"self closing", "<kbd/>X", "<kbd/>X"},
 		{"code", "`<kbd>X</kbd>`", "▍<kbd>X</kbd>▋"},
-		{"escaped", "\\<kbd>X</kbd>", "\\<kbd>X</kbd>"},
+		{"escaped", "\\<kbd>X</kbd>", "<kbd>X</kbd>"},
 		{"encoded", "&lt;kbd&gt;X&lt;/kbd&gt;", "&lt;kbd&gt;X&lt;/kbd&gt;"},
 		{"comment", "<!-- <kbd>X</kbd> -->", "<!-- <kbd>X</kbd> -->"},
 	} {

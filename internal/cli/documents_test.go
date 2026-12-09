@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/crittylabs/critty/v2/internal/config"
+	"github.com/crittylabs/critty/v2/internal/github"
 	"github.com/crittylabs/critty/v2/internal/review"
 )
 
@@ -97,5 +98,42 @@ func TestStoryFlagReplacesOnlyTheStory(t *testing.T) {
 	}
 	if len(loaded.Documents) != 2 || !loaded.Documents[0].Story || loaded.Documents[0].Name != "walkthrough.md" || loaded.Documents[1].ID != attachment.ID {
 		t.Fatalf("saved story and attachments = %+v", loaded.Documents)
+	}
+}
+
+func TestPRAttachmentInputs(t *testing.T) {
+	oldPaths, oldStory, oldFocus := attachmentPaths, storyPath, reviewFocus
+	t.Cleanup(func() { attachmentPaths, storyPath, reviewFocus = oldPaths, oldStory, oldFocus })
+	dir := t.TempDir()
+	story := filepath.Join(dir, "story.md")
+	notes := filepath.Join(dir, "notes.md")
+	for _, path := range []string{story, notes} {
+		if err := os.WriteFile(path, []byte("# Review\nDetails\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"pr", "review"} {
+		cmd := newPRCommand(github.Client{})
+		if name == "review" {
+			cmd, _, _ = cmd.Find([]string{"review"})
+		}
+		if err := cmd.ParseFlags([]string{"--attachment", notes, "--story", story, "--focus", story + ":2"}); err != nil {
+			t.Fatal(err)
+		}
+		mode := &reviewMode{newPR: true, documents: []review.AttachedDocument{
+			review.SnapshotDocument(prOverviewID, review.GitHubOverviewName, "PR"),
+			review.SnapshotDocument(ciOverviewID, review.GitHubCIOverviewName, "CI"),
+		}}
+		if err := prepareDocuments(mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := resolveFocus(mode); err != nil {
+			t.Fatal(err)
+		}
+		docs := mode.documents
+		if len(docs) != 4 || docs[0].ID != prOverviewID || docs[1].ID != ciOverviewID ||
+			!docs[2].Story || mode.focusPath != docs[2].Path() || mode.focusLine != 2 || docs[3].Filename() != "notes.md" {
+			t.Fatalf("%s: unexpected focus or document order: %s, %+v", name, mode.focusPath, docs)
+		}
 	}
 }

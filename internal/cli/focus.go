@@ -131,7 +131,7 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 		return err == nil && full == abs
 	}
 	for _, doc := range mode.documents {
-		if doc.Removed || (!match(doc.Source) && path != doc.Path()) {
+		if doc.Removed || (path != doc.Path() && (doc.Source == "" || !match(doc.Source))) {
 			continue
 		}
 		if line > 0 && !document.FromContent(doc.Path(), []byte(doc.Content)).HasLine(line) {

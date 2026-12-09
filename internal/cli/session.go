@@ -158,6 +158,9 @@ func resumeDiff(key string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if sess.CJ.GitHub != nil {
+		return fmt.Errorf("open the GitHub PR again with `critty pr %s` to review a new diff", sess.CJ.GitHub.Ref.URL())
+	}
 	if mode.patch == nil {
 		return fmt.Errorf("--diff requires a diff session")
 	}

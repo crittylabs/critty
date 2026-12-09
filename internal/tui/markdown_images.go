@@ -198,6 +198,9 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 					msg.images = append(msg.images, img)
 					continue
 				}
+				if path == "" {
+					continue
+				}
 				imagePath, ok := localImagePath(path, ref.destination)
 				if !ok {
 					continue

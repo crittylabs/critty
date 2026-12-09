@@ -44,6 +44,8 @@ const (
 	Renamed
 	Comment
 	CommentDiscussion
+	LocalDiscussion
+	SwitchTabs
 	Unchecked
 	Checked
 	Warning
@@ -120,6 +122,7 @@ const (
 	ToggleOff
 	ToggleOn
 	Unavailable
+	GitHub
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -130,7 +133,7 @@ var glyphs = [...]string{
 	Ruby: "\ue739", JavaScript: "\ue781", TypeScript: "\ue628", Shell: "\ue691",
 	C: "\ue649", CPP: "\ue646", Java: "\ue66d", HTML: "\ue60e", CSS: "\ue614",
 	Added: "\ueadc", Modified: "\ueade", Removed: "\ueadf", Renamed: "\ueae0",
-	Comment: "\uea6b", CommentDiscussion: "\ueac7",
+	Comment: "\uea6b", CommentDiscussion: "\ueac7", LocalDiscussion: "\U000f07f7", SwitchTabs: "\uf0ec",
 	Unchecked: "\U000f0131", Checked: "\U000f0132", Warning: "\uea6c", Outline: "\ueb86",
 	Function: "\U000f0295", Method: "\uea8c", Class: "\ueb5b", Struct: "\uea91",
 	Interface: "\ueb61", Enum: "\uea95", Namespace: "\uea8b", Constant: "\ueb5d",
@@ -163,6 +166,7 @@ var glyphs = [...]string{
 	ToggleOff:     "\uf204",
 	ToggleOn:      "\uf205",
 	Unavailable:   "\ueabd",
+	GitHub:        "\U000f02a4",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.
@@ -200,6 +204,10 @@ func (s Set) Edge(kind Kind) string {
 // IsTabEdge identifies shapes painted with a tab's background color.
 func IsTabEdge(glyph string) bool {
 	return glyph == Nerd.Edge(TabLeft) || glyph == Nerd.Edge(TabRight) || glyph == Nerd.Edge(PillLeft) || glyph == Nerd.Edge(PillRight) || glyph == Plain.Edge(TabLeft) || glyph == Plain.Edge(TabRight)
+}
+
+func (s Set) Trash() string {
+	return s.Glyph(Delete, "🗑️")
 }
 
 func (s Set) Label(kind Kind, label string) string {

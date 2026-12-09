@@ -23,6 +23,7 @@ type formListRow struct {
 	document, section string
 	missing           bool
 	answer            string
+	change            *submissionItem
 }
 
 // formListRows lists each field once, under the nearest preceding heading.
@@ -55,6 +56,11 @@ func (m *AppModel) formListRows() []formListRow {
 			row.answer = m.formAnswerSummary(d.Items, field.item, answer)
 		}
 		rows = append(rows, row)
+	}
+	if m.session != nil && !m.readOnly {
+		for _, item := range m.submissionItems(m.session.CJ.RoundState.ReviewCommentDraft, false) {
+			rows = append(rows, formListRow{change: &item})
+		}
 	}
 	return rows
 }
@@ -92,7 +98,7 @@ func (m *AppModel) formAnswerSummary(items []form.Item, field form.Item, answer 
 }
 
 func (m *AppModel) openFormList() {
-	if m.forms == nil || !m.forms.HasForms() {
+	if (m.forms == nil || !m.forms.HasForms()) && len(m.formListRows()) == 0 {
 		return
 	}
 	m.formList.selected = 0
@@ -106,11 +112,18 @@ func (m *AppModel) pickFormListRow(index int) {
 		return
 	}
 	row := rows[index]
+	if row.change != nil {
+		m.jumpToSubmissionItem(*row.change)
+		return
+	}
 	m.tabs[row.tab].selecting = false
 	m.selectComment(row.tab, commentTarget{formID: row.item.ID, line: row.item.Line})
 }
 
 func (m *AppModel) toggleFormListFilter() {
+	if m.forms == nil || !m.forms.HasForms() {
+		return
+	}
 	m.formList.unansweredOnly = !m.formList.unansweredOnly
 	m.formList.selected = min(m.formList.selected, max(0, len(m.formListRows())-1))
 }
@@ -157,47 +170,70 @@ func (m *AppModel) handleFormListMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 // formListModalContent shows headings between rows, keeping the selected
 // row visible within maxLines.
 func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMouseRegion, scrollThumb) {
-	title, closeRegion := m.modalTitle("Answers", width)
-	content := title + "\n"
-	filter, filterRegions := layoutModalButtonRow([]modalButtonSpec{{
-		rendered: renderResolution(m.formList.unansweredOnly, "Unanswered only", false, false, m.icons) + " " + modalBtnNormalKey.Render("u"),
-		action:   modalMouseAction{focus: 1},
-	}}, width, strings.Count(content, "\n"))
-	content += filter + "\n\n"
-	regions := append([]modalMouseRegion{closeRegion}, filterRegions...)
-
 	rows := m.formListRows()
+	fields := m.formReviewItems()
+	hasForms := len(fields) > 0
+	hasChanges := len(rows) > 0 && rows[len(rows)-1].change != nil
+	titleText := "Answers"
+	if hasChanges {
+		titleText = "Review changes"
+		if hasForms {
+			titleText = "Answers and changes"
+		}
+	}
+	title, closeRegion := m.modalTitle(titleText, width)
+	content := title + "\n"
+	regions := []modalMouseRegion{closeRegion}
+	if hasForms {
+		filter, filterRegions := layoutModalButtonRow([]modalButtonSpec{{
+			rendered: renderResolution(m.formList.unansweredOnly, "Unanswered only", false, false, m.icons) + " " + modalBtnNormalKey.Render("u"),
+			action:   modalMouseAction{focus: 1},
+		}}, width, strings.Count(content, "\n"))
+		content += filter + "\n\n"
+		regions = append(regions, filterRegions...)
+	}
+
 	type line struct {
 		text string
 		row  int
 	}
 	var lines []line
 	document, section := "", ""
-	multiple := len(m.forms.Documents) > 1
+	multiple := m.forms != nil && len(m.forms.Documents) > 1
+	changesHeading := false
 	selectedLine := 0
 	for i, row := range rows {
-		if multiple && row.document != document {
-			document, section = row.document, ""
-			lines = append(lines, line{lipgloss.NewStyle().Bold(true).Render(ansi.Truncate(row.document, width, "…")), -1})
-		}
-		if row.section != section {
-			section = row.section
-			lines = append(lines, line{helpHeadingStyle.Render(ansi.Truncate(section, width, "…")), -1})
-		}
-		status, statusColor := m.icons.Glyph(icons.RadioUnchecked, "○"), progressColors.pending
-		switch {
-		case row.missing:
-			status, statusColor = m.icons.Glyph(icons.Warning, "⚠︎"), formChip.red
-		case row.answered:
-			status, statusColor = m.icons.Glyph(icons.Check, "✓"), formChip.green
-		}
-		label := row.item.Label
-		if row.item.Choice || row.item.Rank {
-			label = row.item.ID
-		}
-		text := m.icons.Join(lipgloss.NewStyle().Foreground(statusColor).Bold(true).Render(status), label)
-		if row.answer != "" {
-			text += footerStyle.Render(" · " + row.answer)
+		var text string
+		if row.change != nil {
+			if hasForms && !changesHeading {
+				lines = append(lines, line{helpHeadingStyle.Render("Review changes"), -1})
+				changesHeading = true
+			}
+			text = row.change.label()
+		} else {
+			if multiple && row.document != document {
+				document, section = row.document, ""
+				lines = append(lines, line{lipgloss.NewStyle().Bold(true).Render(ansi.Truncate(row.document, width, "…")), -1})
+			}
+			if row.section != section {
+				section = row.section
+				lines = append(lines, line{helpHeadingStyle.Render(ansi.Truncate(section, width, "…")), -1})
+			}
+			status, statusColor := m.icons.Glyph(icons.RadioUnchecked, "○"), progressColors.pending
+			switch {
+			case row.missing:
+				status, statusColor = m.icons.Glyph(icons.Warning, "⚠︎"), formChip.red
+			case row.answered:
+				status, statusColor = m.icons.Glyph(icons.Check, "✓"), formChip.green
+			}
+			label := row.item.Label
+			if row.item.Choice || row.item.Rank {
+				label = row.item.ID
+			}
+			text = m.icons.Join(lipgloss.NewStyle().Foreground(statusColor).Bold(true).Render(status), label)
+			if row.answer != "" {
+				text += footerStyle.Render(" · " + row.answer)
+			}
 		}
 		text = ansi.Truncate(text, width, "…")
 		if i == m.formList.selected {
@@ -222,15 +258,23 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 	if len(rows) == 0 {
 		content += footerStyle.Render("No unanswered items") + "\n"
 	}
-	answered := 0
-	for _, field := range m.formReviewItems() {
-		if field.answered {
-			answered++
+	var status []string
+	controls := "↑/↓ choose · RET go to"
+	if hasForms {
+		answered := 0
+		for _, field := range fields {
+			if field.answered {
+				answered++
+			}
 		}
+		status = append(status, fmt.Sprintf("%d of %d answered", answered, len(fields)))
+		controls += " · u filter"
 	}
-	status := fmt.Sprintf("%d of %d answered", answered, len(m.formReviewItems()))
 	if len(lines) > available {
-		status += fmt.Sprintf(" · %d-%d of %d lines", start+1, end, len(lines))
+		status = append(status, fmt.Sprintf("%d-%d of %d lines", start+1, end, len(lines)))
 	}
-	return content + "\n" + footerStyle.Render(status) + "\n" + footerStyle.Render("↑/↓ choose · RET go to · u filter · ESC close"), regions, thumb
+	if len(status) > 0 {
+		content += "\n" + footerStyle.Render(strings.Join(status, " · ")) + "\n"
+	}
+	return content + "\n" + footerStyle.Render(controls+" · ESC close"), regions, thumb
 }

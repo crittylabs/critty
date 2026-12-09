@@ -67,35 +67,38 @@ type markdownToken struct {
 	syntax     chroma.TokenType
 	decoration markdownDecoration
 	callout    calloutKind
+	yamlState  string
 }
 
 type markdownLine struct {
-	source        string
-	headingLevel  int
-	headingEdge   *markdownLine
-	headingTail   bool
-	setextRule    *markdownSetextRule
-	tokens        []markdownToken
-	diffLinks     []linkSpan
-	changedLinks  []linkSpan
-	cells         [][2]int
-	tableRow      bool
-	tableSep      bool
-	thematicBreak bool
-	ruleStart     int
-	literal       bool
-	codeBlock     bool
-	quoted        bool
-	calloutBody   bool
-	wrapStart     int
-	wrapExtra     int
-	wrapIndent    int
-	previewTokens []markdownToken
-	previewHidden bool
-	previewMap    []previewDisplaySpan
-	previewBands  []previewDisplayBand
-	previewWidth  int
-	previewScroll *horizontalBlockViewport
+	source           string
+	headingLevel     int
+	headingEdge      *markdownLine
+	headingTail      bool
+	setextRule       *markdownSetextRule
+	tokens           []markdownToken
+	frontmatter      bool
+	frontmatterLinks []linkSpan
+	diffLinks        []linkSpan
+	changedLinks     []linkSpan
+	cells            [][2]int
+	tableRow         bool
+	tableSep         bool
+	thematicBreak    bool
+	ruleStart        int
+	literal          bool
+	codeBlock        bool
+	quoted           bool
+	calloutBody      bool
+	wrapStart        int
+	wrapExtra        int
+	wrapIndent       int
+	previewTokens    []markdownToken
+	previewHidden    bool
+	previewMap       []previewDisplaySpan
+	previewBands     []previewDisplayBand
+	previewWidth     int
+	previewScroll    *horizontalBlockViewport
 
 	markdownSuggestion bool
 	mark, listItem     *markdownMark
@@ -485,7 +488,26 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			return
 		case *ast.Text:
 			i := node.Value.Index()
-			emit(i.Start, i.Stop, node.Value.Str(input), style, uri)
+			if style&markdownKeyboard != 0 {
+				emit(i.Start, i.Stop, "", style, uri)
+				return
+			}
+			// Preserve individual source ranges so word diffs and selections
+			// on either side of an escape retain their original coordinates.
+			start := i.Start
+			for j := start; j+1 < i.Stop; j++ {
+				if input[j] != '\\' || !util.IsPunct(input[j+1]) {
+					continue
+				}
+				emit(start, j, "", style, uri)
+				offset := projection.sourceOffset(j)
+				row := lineAt(offset)
+				column := offset - offsets[row]
+				output[row] = append(output[row], markdownToken{start: column, end: column + 2, text: string(input[j+1 : j+2]), style: style | markdownAtomic, uri: uri})
+				j++
+				start = j + 1
+			}
+			emit(start, i.Stop, "", style, uri)
 			return
 		case *ast.CodeSpan:
 			indices := node.Value.Indices()

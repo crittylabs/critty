@@ -64,6 +64,7 @@ func (cj *CritJSON) ListComments(unresolvedOnly bool) []ListedComment {
 		})
 		for _, c := range append(fileLevel, lineLevel...) {
 			entry := toListedComment(commentScope(c), path, c)
+			entry.AIOnly = cj.LocalPRThread(path, c) || c.AIOnly
 			entry.Textconv = c.Textconv
 			if c.CommitSHA == "" {
 				entry.Textconv = cj.Files[path].Textconv
@@ -130,6 +131,12 @@ func FormatCommentsText(entries []ListedComment, unresolvedOnly bool) string {
 
 func formatCommentHeader(e ListedComment) string {
 	header := fmt.Sprintf("[%s] %s", e.ID, e.Scope)
+	if e.AIOnly {
+		header += " [Local]"
+	}
+	if e.ContextID != "" {
+		header += " about " + e.ContextID
+	}
 	if e.Path != nil {
 		header += " " + *e.Path
 		if e.Scope == "line" {

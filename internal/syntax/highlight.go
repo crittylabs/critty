@@ -13,10 +13,15 @@ import (
 // Tokenise preserves source line endings and shares YAML timestamp styling
 // between source files, fenced code, frontmatter and commit metadata.
 func Tokenise(lexer chroma.Lexer, source string) (iter.Seq[chroma.Token], error) {
-	if lexer.Config().Name == "YAML" {
+	yaml := lexer.Config().Name == "YAML"
+	if yaml {
 		lexer = chroma.RemappingLexer(lexer, yamlDateTokens)
 	}
-	return lexer.Tokenise(source, chroma.WithEnsureLF(false))
+	tokens, err := lexer.Tokenise(source, chroma.WithEnsureLF(false))
+	if yaml && err == nil {
+		tokens = highlightYAMLFlow(source, tokens)
+	}
+	return tokens, err
 }
 
 func yamlDateTokens(t chroma.Token) []chroma.Token {

@@ -132,7 +132,7 @@ var keys = keyMap{
 	Images:           key.NewBinding(key.WithKeys("I", "alt+i"), key.WithHelp("I/M-i", "show/hide image, math, and Mermaid previews")),
 	Delete:           key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete comment")),
 	FileComment:      key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "comment on file")),
-	FormList:         key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "answer list")),
+	FormList:         key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "answers and changes")),
 	Help:             key.NewBinding(key.WithKeys("alt+?", "alt+shift+/", "alt+shift+?"), key.WithHelp("M-?", "help")),
 	FileTree:         key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "switch sidebar view")),
 

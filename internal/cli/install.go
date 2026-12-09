@@ -20,7 +20,7 @@ import (
 //go:embed skill/critty-cli/references/*.md skill/critty-ai-review/references/requester.md skill/critty-ai-review/references/reviewer.md
 //go:embed skill/critty-history/SKILL.md
 //go:embed skill/critty-grill/SKILL.md
-//go:embed skill/critty-story/SKILL.md
+//go:embed skill/critty-story/SKILL.md skill/critty-pr/SKILL.md
 //go:embed skill/critty-grill/references/*.md
 //go:embed skill/critty-approval/references/*.md skill/critty/references/*.md
 var skillContent embed.FS
@@ -89,7 +89,7 @@ var skillVariants = map[string]skillVariant{
 	},
 }
 
-var skillNames = []string{"critty", "critty-cli", "critty-approval", "critty-ai-review", "critty-ai-cowork", "critty-history", "critty-grill", "critty-story"}
+var skillNames = []string{"critty", "critty-cli", "critty-approval", "critty-ai-review", "critty-ai-cowork", "critty-history", "critty-grill", "critty-story", "critty-pr"}
 
 // renderSkill returns the embedded skill rewritten for the named agent.
 func renderSkill(name, agent string) ([]byte, error) {
@@ -239,6 +239,7 @@ func integrations() map[string][]integrationFile {
 		files := []integrationFile{
 			skillFile("critty-history", agent, dir),
 			skillFile("critty-story", agent, dir),
+			skillFile("critty-pr", agent, dir),
 			skillFile("critty-grill", agent, dir),
 			skillResource("critty-grill", "references/artifacts.md", dir),
 			skillFile("critty-ai-review", agent, dir),
@@ -340,7 +341,7 @@ Targets:
   prompts      Stock finish prompt templates (customize after copying)
   all          claude-code + codex + opencode + antigravity
 
-Agent targets include critty-cli, critty-approval, critty-history, critty-grill, critty-story, critty-ai-review,
+Agent targets include critty-cli, critty-approval, critty-history, critty-grill, critty-story, critty-pr, critty-ai-review,
 and critty-ai-cowork, with their reference files and review gate. The interactive
 critty workflow is a skill except in OpenCode, where it is a command.
 

@@ -266,7 +266,7 @@ func (m *AppModel) commentTargets(tabIndex int) []commentTarget {
 
 	indices := make(map[lineRef]int)
 	var fileTargets, lineTargets []commentTarget
-	for _, c := range t.state.Comments {
+	for _, c := range m.visibleThreads(t) {
 		ref := commentLocation(t, c)
 		if ref.line == 0 {
 			fileTargets = append(fileTargets, commentTarget{id: c.ID, scope: c.Scope, resolved: c.Resolved, annoIdx: len(fileTargets)})

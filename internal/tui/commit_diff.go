@@ -48,7 +48,9 @@ func (m *AppModel) selectCommit(index int) tea.Cmd {
 }
 
 func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
-	source := *m.reviewModel().source
+	parent := m.reviewModel()
+	source := parent.source
+	loadRemote := parent.comparison.loadRemote
 	commits := m.comparison.commits
 	if m.comparison.active() && m.comparison.commitSpan == span {
 		m.commitRequest = nil
@@ -67,6 +69,24 @@ func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
 			return result
 		}
 		c := commits[span.index]
+		if loadRemote != nil {
+			if span.index != span.last {
+				result.err = fmt.Errorf("select one GitHub commit at a time")
+				return result
+			}
+			patch, details, err := loadRemote(c.ID)
+			if err != nil {
+				result.err = err
+				return result
+			}
+			cfg.Patch = patch
+			result.details = []gitpkg.CommitDetails{details}
+			return result.loadModel(patch.Changes(), "", cfg)
+		}
+		if source == nil {
+			result.err = fmt.Errorf("commit source is unavailable")
+			return result
+		}
 		selected, err := gitpkg.ResolveCommit(commits[span.last].ID)
 		if err != nil {
 			result.err = err
@@ -88,15 +108,19 @@ func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
 			return result
 		}
 		cfg.Source = &selected
-		result.model = newCodeReviewApp(files, selected.Base, cfg)
-		switch loaded := result.model.loadDocuments()().(type) {
-		case documentsLoadedMsg:
-			result.docs = loaded
-		case errMsg:
-			result.err = loaded.err
-		}
-		return result
+		return result.loadModel(files, selected.Base, cfg)
 	}
+}
+
+func (result commitLoadedMsg) loadModel(files []gitpkg.FileChange, base string, cfg AppConfig) commitLoadedMsg {
+	result.model = newCodeReviewApp(files, base, cfg)
+	switch loaded := result.model.loadDocuments()().(type) {
+	case documentsLoadedMsg:
+		result.docs = loaded
+	case errMsg:
+		result.err = loaded.err
+	}
+	return result
 }
 
 func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
@@ -134,13 +158,15 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	}
 	*m = loaded
 	m.comparison = comparison
-	m.readOnly, m.session, m.author = parent.readOnly, parent.session, parent.author
-	m.newFeedback = parent.newFeedback
-	for i := range m.tabs {
-		m.tabs[i].commitSHA = m.source.Head
-		m.tabs[i].commitBase = m.comparisonBase()
+	if parent.comparison.loadRemote == nil {
+		m.readOnly, m.session, m.author = parent.readOnly, parent.session, parent.author
+		m.newFeedback = parent.newFeedback
+		for i := range m.tabs {
+			m.tabs[i].commitSHA = m.source.Head
+			m.tabs[i].commitBase = m.comparisonBase()
+		}
+		m.refreshSavedComments()
 	}
-	m.refreshSavedComments()
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.updateCommentSidebar()
@@ -164,7 +190,7 @@ func (m *AppModel) leaveCommit() {
 		return
 	}
 	width, height := m.width, m.height
-	parent.comparison = commitComparison{commits: m.comparison.commits, commitSpan: singleCommit(m.comparison.index)}
+	parent.comparison.commitSpan = singleCommit(m.comparison.index)
 	*m = *parent
 	m.width, m.height = width, height
 	m.recalculateLayout()

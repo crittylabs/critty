@@ -21,6 +21,7 @@ type Session struct {
 	saved            []byte
 	memory           map[string][]byte
 	memoryDir        string
+	prDraft          *prRoundDraft
 	workspaceChanged bool
 }
 
@@ -198,8 +199,20 @@ func (s *Session) saveLocked() error {
 	return nil
 }
 
+// IsGitHubFile reports whether the path belongs to the saved PR diff.
+func (s *Session) IsGitHubFile(path string) bool {
+	if s.CJ.GitHub == nil {
+		return false
+	}
+	_, ok := s.CJ.GitHub.Viewed[path]
+	return ok
+}
+
 func (s *Session) clearViewedWithUnresolvedComments() {
 	for path := range s.CJ.RoundState.Viewed {
+		if s.IsGitHubFile(path) {
+			continue
+		}
 		for _, comment := range s.FileComments(path) {
 			if !comment.Resolved {
 				delete(s.CJ.RoundState.Viewed, path)

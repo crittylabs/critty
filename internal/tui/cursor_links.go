@@ -146,6 +146,12 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 		choices = append(choices, referenceChoice{uri: uri, label: heading,
 			heading: highlightedReferenceHeading(heading, styled)})
 	}
+	if parsed != nil && parsed.frontmatter {
+		for _, span := range parsed.frontmatterLinks {
+			add(span.uri, "", span.start, span.end)
+		}
+		return choices
+	}
 	links := markdownLinkRefs(source)
 	for _, span := range m.documentLinkSpans(line, before) {
 		if _, source := sourceLink(span.uri); source && slices.ContainsFunc(links, func(link markdownImageRef) bool {
@@ -262,6 +268,11 @@ func (m AppModel) linkArgument(destination string, editor bool) (string, bool) {
 }
 
 func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) {
+	if !editor && len(m.tabs) > 0 {
+		if d := m.tab().attachment; d != nil && d.Source == "" {
+			return "", false
+		}
+	}
 	u, err := url.Parse(destination)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.Path == "" {
 		return "", false
