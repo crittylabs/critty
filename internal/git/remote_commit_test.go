@@ -56,10 +56,39 @@ func TestRemoteCommitsFetchAndViewWithoutCheckout(t *testing.T) {
 			}
 		}
 	})
-	t.Run("bare fallback", func(t *testing.T) {
+	t.Run("no-checkout clone", func(t *testing.T) {
 		checkRemoteCommit(t, cache, head, base)
+		if got, err := runRemoteGit(t.Context(), cache.Dir, "rev-parse", "--is-inside-work-tree"); err != nil || strings.TrimSpace(got) != "true" {
+			t.Fatalf("PR clone working tree: %q, %v", got, err)
+		}
 		if _, err := os.Stat(filepath.Join(cache.Dir, "notes.txt")); !os.IsNotExist(err) {
 			t.Fatalf("a working file was checked out: %v", err)
+		}
+	})
+	t.Run("checkout only the selected file and revision", func(t *testing.T) {
+		if err := cache.Prepare(t.Context(), []Commit{{ID: head}, {ID: base}}); err != nil {
+			t.Fatal(err)
+		}
+		files := RevisionFiles{Directory: cache.Dir, Base: base, Head: head}
+		for _, tc := range []struct {
+			before            bool
+			revision, content string
+		}{
+			{true, base, "First\n"}, {false, head, "Second\n"},
+		} {
+			file, cleanup, err := files.Checkout(t.Context(), "notes.txt", tc.before)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(cleanup)
+			content, err := os.ReadFile(file)
+			if err != nil || string(content) != tc.content {
+				t.Fatalf("checked out %q, %v", content, err)
+			}
+			got, err := runRemoteGit(t.Context(), filepath.Dir(file), "rev-parse", "HEAD")
+			if err != nil || strings.TrimSpace(got) != tc.revision {
+				t.Fatalf("HEAD = %q, %v", got, err)
+			}
 		}
 	})
 	t.Run("matching shallow clone", func(t *testing.T) {

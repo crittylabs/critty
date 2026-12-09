@@ -291,7 +291,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		renderDeleted(lineNum - 1)
 		if !t.doc.HasLine(lineNum) {
 			if lineNum == 1 || t.doc.HasLine(lineNum-1) {
-				layout.appendBlock(&b, "       ⋯ context not included in diff", contentMouseTarget{})
+				m.renderContextGap(&layout, &b, "       ⋯ context not included in diff", lineNum, contentWidth)
 			}
 			continue
 		}
@@ -546,7 +546,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		}
 	}
 	if t.doc.Known != nil {
-		layout.appendBlock(&b, "       ⋯ remaining context not included in diff", contentMouseTarget{})
+		m.renderContextGap(&layout, &b, "       ⋯ remaining context not included in diff", t.doc.LineCount()+1, contentWidth)
 	}
 
 	m.mapMathRanges(&layout)

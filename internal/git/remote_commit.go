@@ -20,7 +20,7 @@ import (
 type RemoteCommits struct {
 	Dir string
 	URL string
-	// Standalone owns the bare repository and may make it a shallow partial clone.
+	// Standalone owns the no-checkout repository and may make it a shallow partial clone.
 	Standalone bool
 
 	mu sync.Mutex
@@ -102,7 +102,11 @@ func (r *RemoteCommits) fetchMissing(ctx context.Context, commits []Commit) (err
 	if err := r.init(ctx); err != nil {
 		return err
 	}
-	lock := flock.New(filepath.Join(r.Dir, "critty-fetch.lock"))
+	gitDir, err := r.GitDir(ctx)
+	if err != nil {
+		return err
+	}
+	lock := flock.New(filepath.Join(gitDir, "critty-fetch.lock"))
 	if locked, err := lock.TryLockContext(ctx, 100*time.Millisecond); err != nil || !locked {
 		if err != nil {
 			return err
@@ -162,18 +166,11 @@ func (r *RemoteCommits) init(ctx context.Context) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	for _, args := range [][]string{
-		{"init", "--bare", "--template="},
-		{"config", "remote.origin.url", r.URL},
-		{"config", "remote.origin.promisor", "true"},
-		{"config", "remote.origin.partialclonefilter", "blob:none"},
-	} {
-		if _, err := runRemoteGit(ctx, dir, args...); err != nil {
-			return err
-		}
+	if _, err := runRemoteGit(ctx, dir, "clone", "--no-checkout", "--template=", "--single-branch", "--no-tags", "--depth=1", "--filter=blob:none", "--", r.URL, "."); err != nil {
+		return err
 	}
 	if err := os.Rename(dir, r.Dir); err != nil {
-		if info, statErr := os.Stat(filepath.Join(r.Dir, "HEAD")); statErr != nil || !info.Mode().IsRegular() {
+		if info, statErr := os.Stat(filepath.Join(r.Dir, ".git", "HEAD")); statErr != nil || !info.Mode().IsRegular() {
 			return err
 		}
 	}
@@ -225,6 +222,7 @@ func (r *RemoteCommits) View(ctx context.Context, id string) (*Patch, CommitDeta
 			}
 		}
 	}
+	details.Parent = parent
 	raw, err := runRemoteGit(ctx, r.Dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 		"--no-indent-heuristic", "--src-prefix=a/", "--dst-prefix=b/",
 		"--find-renames", "--binary", parent, ref, "--")
@@ -275,4 +273,10 @@ func runRemoteGitInput(ctx context.Context, dir string, input io.Reader, args ..
 		return "", fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(exit.Stderr)))
 	}
 	return string(output), err
+}
+
+// GitDir returns the object store for both current no-checkout clones and older bare caches.
+func (r *RemoteCommits) GitDir(ctx context.Context) (string, error) {
+	path, err := runRemoteGit(ctx, r.Dir, "rev-parse", "--absolute-git-dir")
+	return strings.TrimSpace(path), err
 }

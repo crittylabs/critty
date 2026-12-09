@@ -31,26 +31,51 @@ type diffMouseRow struct {
 	split       int
 }
 
+// navigableDiffRows includes a selectable row for each omitted run in a PR patch.
+func (m *AppModel) navigableDiffRows(t *FileTab) []diffRow {
+	var rows []diffRow
+	next := 1
+	for _, hunk := range diffHunks(t) {
+		if m.expandableContext(t) && !t.doc.HasLine(next) {
+			for _, action := range m.contextRow(t, next) {
+				rows = append(rows, diffRow{after: &diffLine{ref: action}})
+			}
+		}
+		rows = append(rows, hunk...)
+		next = afterHunk(hunk, next)
+	}
+	if m.expandableContext(t) {
+		for _, action := range m.contextRow(t, t.doc.LineCount()+1) {
+			rows = append(rows, diffRow{after: &diffLine{ref: action}})
+		}
+	}
+	return rows
+}
+
+func afterHunk(hunk diffHunk, next int) int {
+	for _, row := range hunk {
+		if row.after != nil {
+			next = row.after.ref.line + 1
+		}
+	}
+	return next
+}
+
 func (m *AppModel) diffVisualLines(t *FileTab) []lineRef {
 	var lines []lineRef
-	for _, hunk := range diffHunks(t) {
-		for _, row := range hunk {
-			if row.before != nil && row.before.ref.side == "old" {
-				lines = append(lines, row.before.ref)
-			}
-			if row.after != nil {
-				lines = append(lines, row.after.ref)
-			}
+	for _, row := range m.navigableDiffRows(t) {
+		if row.before != nil && row.before.ref.side == "old" {
+			lines = append(lines, row.before.ref)
+		}
+		if row.after != nil {
+			lines = append(lines, row.after.ref)
 		}
 	}
 	return lines
 }
 
-func adjacentDiffLine(t *FileTab, step int) (lineRef, bool) {
-	var rows []diffRow
-	for _, hunk := range diffHunks(t) {
-		rows = append(rows, hunk...)
-	}
+func (m *AppModel) adjacentDiffLine(t *FileTab, step int) (lineRef, bool) {
+	rows := m.navigableDiffRows(t)
 	current := lineRef{line: t.cursorLine, side: t.cursorSide}
 	index := -1
 	for i, row := range rows {
@@ -336,6 +361,8 @@ func diffHunks(t *FileTab) []diffHunk {
 		}
 		next := n + 1
 		if !t.doc.HasLine(next) {
+			// Omitted context advances both line numbers.
+			old++
 			flush()
 			continue
 		}
@@ -496,11 +523,13 @@ func (m *AppModel) rebuildDiffContent() {
 	if len(hunks) == 0 {
 		layout.appendBlock(&b, "  No textual changes.", contentMouseTarget{})
 	}
+	next := 1
 	for hi, hunk := range hunks {
-		if hi > 0 || t.doc.Known != nil {
-			layout.appendBlock(&b, "       ⋯ context not shown", contentMouseTarget{})
+		if hi > 0 || t.doc.Known != nil && (!m.expandableContext(t) || !t.doc.HasLine(next)) {
+			m.renderContextGap(&layout, &b, "       ⋯ context not shown", next, width)
 		}
 
+		next = afterHunk(hunk, next)
 		for _, row := range hunk {
 			left, before := m.diffCell(row.before, leftWidth, leftText, true, gutter)
 			right, after := m.diffCell(row.after, rightWidth, rightText, false, gutter)
@@ -541,7 +570,7 @@ func (m *AppModel) rebuildDiffContent() {
 		}
 	}
 	if t.doc.Known != nil {
-		layout.appendBlock(&b, "       ⋯ remaining context not included in diff", contentMouseTarget{})
+		m.renderContextGap(&layout, &b, "       ⋯ remaining context not included in diff", t.doc.LineCount()+1, width)
 	}
 	m.mapMathRanges(&layout)
 	m.contentLayout = layout

@@ -36,7 +36,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	if tab := m.tab(); tab.state != nil {
 		content = m.decorateCommentQuotes(content, width, tab.state.Comments, m.explicitBacklinks(tab))
 	}
-	m.contentViewport.SetContent(content)
+	m.contentViewport.SetContent(content + strings.Repeat("\n", m.tab().contextPadding))
 }
 
 // Place the marker after measuring the source so it has no selectable span.
@@ -65,7 +65,7 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 	}
 	selectedLine := m.selectedLineAt()
 	return func(target contentMouseTarget) (*lipgloss.Style, bool) {
-		if target.line <= 0 || target.annotation || target.passive {
+		if target.line <= 0 || target.annotation || target.passive || contextSide(target.side) {
 			return nil, false
 		}
 		current := showCursor && target.line == t.cursorLine && target.side == t.cursorSide

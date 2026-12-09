@@ -131,6 +131,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	if pr := workingSession.CJ.GitHub; pr != nil && len(pr.Commits) != 0 {
 		appCfg.Commits = pr.Commits
 		store := prCommitStore(ctx, sess.Meta.WorkingDirectory(), pr.Ref)
+		appCfg.RevisionFiles = &gitpkg.RevisionFiles{Directory: store.Dir, Base: pr.Version.BaseRefOID, Head: pr.Version.HeadRefOID}
 		appCfg.LoadRemoteCommit = func(id string) (*gitpkg.Patch, gitpkg.CommitDetails, error) {
 			return store.View(ctx, id)
 		}

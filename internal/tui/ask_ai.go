@@ -75,7 +75,7 @@ func (m *AppModel) beginAskAI() tea.Cmd {
 			return nil
 		}
 	} else if id == "" && m.tab().path != overallCommentsPath {
-		cmd := m.openLineComment()
+		cmd := m.beginLineComment(true)
 		if m.modal != commentModal {
 			return cmd
 		}

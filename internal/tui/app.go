@@ -116,6 +116,7 @@ type AppConfig struct {
 	Patch            *gitpkg.Patch
 	Source           *gitpkg.ReviewSource
 	Commits          []gitpkg.Commit
+	RevisionFiles    *gitpkg.RevisionFiles
 	LoadRemoteCommit func(string) (*gitpkg.Patch, gitpkg.CommitDetails, error)
 	FinishCh         chan<- FinishEvent
 	FocusPath        string
@@ -219,11 +220,12 @@ type AppModel struct {
 	roundAttachmentPaths map[string]bool
 
 	// Finish-flow state (see AppConfig).
-	finishCh chan<- FinishEvent
-	baseRef  string
-	staged   bool
-	patch    *gitpkg.Patch
-	source   *gitpkg.ReviewSource
+	finishCh      chan<- FinishEvent
+	baseRef       string
+	staged        bool
+	revisionFiles *gitpkg.RevisionFiles
+	patch         *gitpkg.Patch
+	source        *gitpkg.ReviewSource
 
 	renderFinishPrompt  func(*review.Session, bool) (string, error)
 	finishPromptWarning string
@@ -328,6 +330,7 @@ func (r *mouseRect) translate(x, y int) {
 }
 
 type renderedContentLayout struct {
+	contextButtons   []contextButton
 	gutter           int
 	horizontalBlocks []horizontalBlockViewport
 	textSpans        []contentTextSpan
@@ -418,7 +421,7 @@ func (l *renderedContentLayout) appendBlock(b *strings.Builder, block string, ta
 		b.WriteByte('\n')
 		l.rows = append(l.rows, target)
 	}
-	if target.passive || target.line <= 0 && !target.annotation {
+	if target.passive || contextSide(target.side) || target.line <= 0 && !target.annotation {
 		return
 	}
 	ranges := l.lineRanges
@@ -540,6 +543,9 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 	if cfg.ReadOnly {
 		cfg.Session = nil
 	}
+	if src := cfg.Source; src != nil && src.Scope == "range" && gitpkg.FullCommitID(src.Head) {
+		cfg.RevisionFiles = &gitpkg.RevisionFiles{Directory: ".", Base: src.Base, Head: src.Head}
+	}
 	ta := newModalTextarea()
 
 	tabs := make([]FileTab, 0, len(files))
@@ -622,6 +628,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		staged:          cfg.Staged,
 		patch:           cfg.Patch,
 		source:          cfg.Source,
+		revisionFiles:   cfg.RevisionFiles,
 		host:            reviewHost(),
 		initialFocus:    startupLocation(cfg),
 		contentViewport: viewport.New(),
@@ -1275,15 +1282,23 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
 
+	case expandedContextMsg:
+		return m, m.finishContext(msg)
+
 	case sourceEditorReadyMsg:
 		if msg.err != nil {
 			return m, m.reportLocationError(msg.err.Error())
 		}
-		return m, tea.ExecProcess(msg.cmd, func(err error) tea.Msg { return sourceEditorFinishedMsg{err: err} })
+		return m, tea.ExecProcess(msg.cmd, func(err error) tea.Msg {
+			if msg.cleanup != nil {
+				msg.cleanup()
+			}
+			return sourceEditorFinishedMsg{err: err}
+		})
 
 	case sourceEditorFinishedMsg:
 		if msg.err != nil {
-			return m, m.reportLocationError(fmt.Sprintf("running $EDITOR: %v", msg.err))
+			return m, m.reportLocationError(msg.err.Error())
 		}
 		return m, nil
 
@@ -1593,7 +1608,26 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if contextSide(t.cursorSide) && m.focused == contentPane {
+		switch msg.String() {
+		case "left", "right":
+			actions := m.contextActions(t, t.cursorLine)
+			if len(actions) == 2 {
+				t.cursorSide = actions[0].side
+				if msg.String() == "right" {
+					t.cursorSide = actions[1].side
+				}
+				m.rebuildContent()
+			}
+			return m, nil
+		case "enter":
+			return m, m.expandContext(lineRef{line: t.cursorLine, side: t.cursorSide})
+		}
+	}
 	if msg.String() == "alt+e" {
+		if m.revisionFiles != nil && t.attachment == nil && !t.outsideChanges && t.path != overallCommentsPath {
+			return m, m.openRevisionFile(t)
+		}
 		m.locationError = ""
 		return m, m.openSourceEditor(sourceLocation{path: t.path, line: max(1, t.cursorLine)})
 	}
@@ -2122,6 +2156,10 @@ func (m *AppModel) openFileComment() {
 }
 
 func (m *AppModel) openLineComment() tea.Cmd {
+	return m.beginLineComment(false)
+}
+
+func (m *AppModel) beginLineComment(private bool) tea.Cmd {
 	if m.readOnly {
 		return nil
 	}
@@ -2136,6 +2174,19 @@ func (m *AppModel) openLineComment() tea.Cmd {
 	}
 	if m.patch != nil && len(m.visualLines(m.tab())) == 0 {
 		return nil
+	}
+	if contextSide(m.tab().cursorSide) {
+		return m.flashWarning("Expand this context to select a source line.")
+	}
+	if !private && m.patch != nil && m.revisionFiles != nil && m.selectionSide() != "old" {
+		if file := m.patch.File(m.tab().path); file != nil && file.Known != nil {
+			start, end := m.selectionRange()
+			for line := start; line <= end; line++ {
+				if !file.Known[line] {
+					return m.flashWarning("GitHub line comments require a line in the PR diff.")
+				}
+			}
+		}
 	}
 	if m.tab().state == nil {
 		return nil
@@ -4435,6 +4486,19 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	left, top, right, bottom := m.contentBounds()
 	if mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
 		x, y := mouse.X-left, mouse.Y-top+m.contentViewport.YOffset()
+		if target, ok := m.contentMouseTargetAt(x, y); ok && contextSide(target.side) {
+			m.focused = contentPane
+			for _, button := range m.contentLayout.contextButtons {
+				if button.contains(tea.Mouse{X: x, Y: y}) {
+					return m, m.expandContext(button.action)
+				}
+			}
+			t := m.tab()
+			t.cursorLine, t.cursorSide = target.line, target.side
+			t.cursorOnAnnotation, t.cursorOnForm = false, false
+			m.rebuildContent()
+			return m, nil
+		}
 		column := m.contentColumnOffset(x, y)
 		if column < m.sourceGutterWidth() {
 			t := m.tab()
@@ -5649,6 +5713,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste into the query or read the clipboard while editing"},
 	}, innerWidth}
 
+	sourceAction := "open the source in the external editor"
+	if m.revisionFiles != nil {
+		sourceAction = "open the selected revision read-only"
+	}
 	view := helpGroup{"View", []helpItem{
 		{keys: "S · ←/→", desc: "toggle split diff · switch sides"},
 		{keys: "w · click Diff", desc: "toggle whitespace filtering"},
@@ -5656,11 +5724,14 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
 		{keys: keys.Watch.Help().Key, desc: "toggle watching for updates"},
 		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
-		{keys: "M-e", desc: "open the source in the external editor"},
+		{keys: "M-e", desc: sourceAction},
 		{keys: "M-u", desc: "toggle Markdown source"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},
 	}, innerWidth}
+	if m.revisionFiles != nil && m.patch != nil {
+		view.items = append(view.items, helpItem{keys: "←/→ · RET · click", desc: "choose a gap arrow and reveal up to 20 lines"})
+	}
 	if m.singleFileView() {
 		if len(m.outline.rows) > 0 {
 			view.items = append(view.items, helpItem{keys: "V", desc: "hide/show outline"})
