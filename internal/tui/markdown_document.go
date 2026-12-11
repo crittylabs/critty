@@ -59,6 +59,7 @@ const (
 	markdownHTML
 	markdownHeadingMarker
 	markdownFoldToggle
+	markdownBookmark
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -137,6 +138,7 @@ type markdownSource struct {
 	headingText     []string
 	anchors         map[string]int
 	namedAnchors    map[string]int
+	htmlBookmarks   []markdownBookmarkSpan
 	suggestionLexer chroma.Lexer
 	fenceLexers     map[string]chroma.Lexer
 	syntax          *syntax.Rules
@@ -178,8 +180,12 @@ func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rule
 		start = end
 	}
 	result.fenceLexers = nil
+	for _, mark := range result.htmlBookmarks {
+		result.lines[mark.row].markBookmark(mark.start, mark.end, "#"+mark.label, symbols)
+	}
+	result.htmlBookmarks = nil
 	for i := range result.lines {
-		result.lines[i].styleWikiBlock()
+		result.lines[i].styleWikiBlock(symbols)
 	}
 	result.prepareWrapping()
 	ids := parser.NewIDs(parser.WithIDGenerator(markdownHeadingIDs{}))
@@ -358,7 +364,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			}
 			projection := projectMarkdownSegments(data, segments)
 			m.indexHTMLAnchors(projection.text, func(offset int) int {
-				return start + lineAt(projection.sourceOffset(offset)) + 1
+				return base + projection.sourceOffset(offset)
 			})
 			if raw := strings.TrimSpace(projection.text); first == last && markdownHTMLBreak(raw) {
 				from := projection.sourceOffset(strings.Index(projection.text, raw)) - offsets[first]
@@ -726,7 +732,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	if segments := appendInlineHTMLSegments(nil, root); len(segments) != 0 {
 		raw := projectMarkdownSegments(input, segments)
 		m.indexHTMLAnchors(raw.text, func(offset int) int {
-			return base + lineAt(projection.sourceOffset(raw.sourceOffset(offset))) + 1
+			return m.offsets[base] + projection.sourceOffset(raw.sourceOffset(offset))
 		})
 	}
 	groupKeyboardNodes(root, input)

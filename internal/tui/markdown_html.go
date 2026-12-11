@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"sort"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -37,8 +38,17 @@ func indexMarkdownAnchor(anchors *map[string]int, key string, line int) {
 	}
 }
 
-func (m *markdownSource) indexHTMLAnchors(source string, lineAt func(int) int) {
+type markdownBookmarkSpan struct {
+	row, start, end int
+	label           string
+}
+
+func (m *markdownSource) indexHTMLAnchors(source string, sourceOffset func(int) int) {
 	z := html.NewTokenizer(strings.NewReader(source))
+	lineAt := func(offset int) int {
+		return sort.Search(len(m.offsets), func(i int) bool { return m.offsets[i] > offset }) - 1
+	}
+	var anchor markdownBookmarkSpan
 	offset := 0
 	for {
 		kind := z.Next()
@@ -47,20 +57,53 @@ func (m *markdownSource) indexHTMLAnchors(source string, lineAt func(int) int) {
 		}
 		start := offset
 		offset += len(z.Raw())
+		if anchor.label != "" {
+			switch kind {
+			case html.EndTagToken:
+				tag, _ := z.TagName()
+				closeStart, closeEnd := sourceOffset(start), sourceOffset(offset-1)+1
+				if string(tag) == "a" && anchor.end <= closeStart && lineAt(closeEnd-1) == anchor.row &&
+					strings.TrimSpace(m.source[anchor.end:closeStart]) == "" {
+					rowStart := m.offsets[anchor.row]
+					m.htmlBookmarks = append(m.htmlBookmarks, markdownBookmarkSpan{
+						row: anchor.row, start: anchor.start - rowStart,
+						end: closeEnd - rowStart, label: anchor.label,
+					})
+				}
+			case html.TextToken:
+				if strings.TrimSpace(string(z.Raw())) == "" {
+					continue
+				}
+			}
+			anchor.label = ""
+		}
 		if kind != html.StartTagToken && kind != html.SelfClosingTagToken {
 			continue
 		}
 		tag, more := z.TagName()
 		isLink := string(tag) == "a"
+		row := lineAt(sourceOffset(start))
+		var id, name string
+		var hasHref bool
 		for more {
 			key, value, next := z.TagAttr()
 			more = next
 			switch {
 			case string(key) == "id":
-				indexMarkdownAnchor(&m.anchors, string(value), lineAt(start))
+				id = string(value)
+				indexMarkdownAnchor(&m.anchors, id, row+1)
 			case isLink && string(key) == "name":
-				indexMarkdownAnchor(&m.namedAnchors, string(value), lineAt(start))
+				name = string(value)
+				indexMarkdownAnchor(&m.namedAnchors, name, row+1)
+			case isLink && string(key) == "href":
+				hasHref = true
 			}
+		}
+		if kind == html.StartTagToken && isLink && !hasHref {
+			if id == "" {
+				id = name
+			}
+			anchor = markdownBookmarkSpan{row: row, start: sourceOffset(start), end: sourceOffset(offset-1) + 1, label: id}
 		}
 	}
 }

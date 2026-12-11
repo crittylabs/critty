@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 type wikiLink struct {
@@ -18,7 +19,7 @@ type wikiLink struct {
 
 var wikiBlockID = regexp.MustCompile(`(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$`)
 
-func (line *markdownLine) styleWikiBlock() {
+func (line *markdownLine) styleWikiBlock(symbols icons.Set) {
 	if line.frontmatter || line.codeBlock || line.headingLevel != 0 || line.tableRow || !strings.ContainsRune(line.source, '^') {
 		return
 	}
@@ -27,27 +28,12 @@ func (line *markdownLine) styleWikiBlock() {
 		return
 	}
 	start, end := match[2]-1, match[3]
-	for i, token := range line.tokens {
+	for _, token := range line.tokens {
 		if token.start > start || token.end < end || token.uri != "" ||
 			token.style&(markdownCode|markdownHTML|markdownRendered) != 0 || token.text != line.source[token.start:token.end] {
 			continue
 		}
-		parts := make([]markdownToken, 0, 3)
-		if token.start < start {
-			before := token
-			before.end, before.sourceEnd, before.text = start, start, line.source[token.start:start]
-			parts = append(parts, before)
-		}
-		mark := token
-		mark.start, mark.end, mark.sourceEnd, mark.text = start, end, end, line.source[start:end]
-		mark.style |= markdownDelimiter
-		parts = append(parts, mark)
-		if end < token.end {
-			after := token
-			after.start, after.text = end, line.source[end:token.end]
-			parts = append(parts, after)
-		}
-		line.tokens = slices.Replace(line.tokens, i, i+1, parts...)
+		line.markBookmark(start, end, line.source[start:end], symbols)
 		line.wikiBlock = line.source[start+1 : end]
 		return
 	}

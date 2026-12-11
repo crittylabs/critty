@@ -128,6 +128,7 @@ const (
 	GitHub
 	AngleRight
 	AngleDown
+	BookmarkEnd
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -176,6 +177,7 @@ var glyphs = [...]string{
 	GitHub:        "\U000f02a4",
 	AngleRight:    "\uf105",
 	AngleDown:     "\uf107",
+	BookmarkEnd:   "\ue0d2",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.
@@ -185,7 +187,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown:
+	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "

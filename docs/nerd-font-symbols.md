@@ -174,6 +174,10 @@ When a local image fails to load, a warning appears after its label.
 | Remote image loaded | `󰖙` | `☀︎` | `U+F0599` |
 | Remote image download failed | `󰼯` | `⛈︎` | `U+F0F2F` |
 | Local image preview failed | `` | `⚠︎` | `U+EA6C` |
+| Obsidian block ID bookmark | `█^block█` | `▐█^block█▌` | `U+E0B2`, `U+E0D2` |
+| Empty HTML anchor bookmark (`id` or `name`) | `█#name█` | `▐█#name█▌` | `U+E0B2`, `U+E0D2` |
+
+In the bookmark examples, `█` represents a space filled with the bookmark's background color.
 
 ## Markdown callouts
 

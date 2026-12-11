@@ -35,7 +35,7 @@ func TestWikiNoteEmbedRows(t *testing.T) {
 		!strings.HasSuffix(strings.TrimSpace(first), "Section") {
 		t.Fatalf("first embed row = %q", first)
 	}
-	for i, want := range []string{"▎   First line uses the available pane width.", "▎   Second line ^block"} {
+	for i, want := range []string{"▎   First line uses the available pane width.", "▎   Second line ▐ ^block ▌"} {
 		row := rows[line.start+i+1]
 		if !strings.HasPrefix(strings.TrimSpace(row), want) || strings.TrimSpace(row[:app.contentLayout.gutter]) != "" {
 			t.Fatalf("embedded continuation %d = %q", i+1, row)
@@ -53,10 +53,10 @@ func TestWikiNoteEmbedRows(t *testing.T) {
 		t.Fatalf("section covered rows %d–%d: %v", line.start, line.end, rows)
 	}
 	block := app.contentLayout.lineRanges[3]
-	if block.end-block.start != 2 || !strings.Contains(rows[block.start+1], "▎   Second line ^block") {
+	if block.end-block.start != 2 || !strings.Contains(rows[block.start+1], "▎   Second line ▐ ^block ▌") {
 		t.Fatalf("block display = %v", rows[block.start:block.end])
 	}
-	if !strings.Contains(rows[app.contentLayout.lineRanges[5].start], "Before One line ^single after.") ||
+	if !strings.Contains(rows[app.contentLayout.lineRanges[5].start], "Before One line ▐ ^single ▌ after.") ||
 		!strings.Contains(rows[app.contentLayout.lineRanges[7].start], "![[Missing]]") {
 		t.Fatalf("inline or missing embed display = %v", rows)
 	}

@@ -176,8 +176,13 @@ func TestMarkdownWikiBlockMarker(t *testing.T) {
 	t.Parallel()
 	line := parseMarkdownSource([]string{"Body ^example"}, nil).lines[0]
 	rendered := line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
-	if ansi.Strip(rendered) != line.source || !hasForeground(rendered, mdHrStyle.GetForeground(), "^example") {
+	runes, cells := renderedCells(rendered)
+	if string(runes) != "Body ▐ ^example ▌" {
 		t.Fatalf("block marker rendering = %q", rendered)
+	}
+	style := markdownBookmarkStyle(noDecoration)
+	if !sameColor(cells[7].Fg, style.GetForeground()) || !sameColor(cells[7].Bg, style.GetBackground()) {
+		t.Fatalf("block marker palette = %+v", cells[7])
 	}
 }
 
