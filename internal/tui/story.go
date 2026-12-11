@@ -193,6 +193,9 @@ func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
 }
 
 func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
+	if link, ok := wikiLinkFromURI(uri); ok {
+		return m.followWikiLink(link, true)
+	}
 	if line := markdownFootnoteLine(uri); line > 0 {
 		if rows, ok := m.story.layout.lineRanges[line]; ok {
 			m.story.setCursor(rows.start)

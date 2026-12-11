@@ -166,6 +166,9 @@ func outlineHeadingText(n ast.Node, source []byte) string {
 	var visit func(ast.Node)
 	visit = func(n ast.Node) {
 		switch n := n.(type) {
+		case *wikiLinkNode:
+			b.Write(source[n.span.contentStart:n.span.contentEnd])
+			return
 		case *markdownHighlightNode:
 			n.stripMarker()
 		case *ast.Text:

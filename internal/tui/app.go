@@ -1293,6 +1293,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
+	case wikiLinkResolvedMsg:
+		return m, m.finishWikiLink(msg)
 
 	case expandedContextMsg:
 		return m, m.finishContext(msg)
@@ -4403,7 +4405,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 				return m, nil
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
-				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 {
+				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || strings.HasPrefix(uri, wikiLinkPrefix) {
 					return m, m.focusStoryReference(uri)
 				}
 				if cmd, ok := m.activateReference(uri); ok {
@@ -4980,7 +4982,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 		if !m.story.selection.hasText() {
 			uri := m.story.selection.link
 			m.clearStoryTextSelection()
-			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 {
+			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || strings.HasPrefix(uri, wikiLinkPrefix) {
 				return m, m.focusStoryReference(uri)
 			}
 			if uri != "" {

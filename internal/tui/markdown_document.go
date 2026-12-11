@@ -22,7 +22,9 @@ var (
 	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser, extension.NewFootnoteParser()), parser.WithBlockParsers(
 		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
 		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)),
-		parser.WithInlineParsers(util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)))
+		parser.WithInlineParsers(
+			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
+			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)))
 	markdownInlineParser = paragraphParser()
 )
 
@@ -90,6 +92,7 @@ type markdownLine struct {
 	ruleStart        int
 	literal          bool
 	codeBlock        bool
+	wikiBlock        string
 	quoted           bool
 	calloutBody      bool
 	wrapStart        int
@@ -171,6 +174,9 @@ func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rule
 		start = end
 	}
 	result.fenceLexers = nil
+	for i := range result.lines {
+		result.lines[i].styleWikiBlock()
+	}
 	result.prepareWrapping()
 	ids := parser.NewIDs(parser.WithIDGenerator(markdownHeadingIDs{}))
 	for i, heading := range result.headings {
@@ -439,6 +445,7 @@ func paragraphParser() parser.Parser {
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](mathParser{}, 50),
 			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewCodeSpanParser()}, 100),
+			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
 			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewLinkParser()}, 200),
 			util.Prioritized(parser.NewAutoLinkParser(), 300),
 			util.Prioritized(parser.NewRawHTMLParser(), 400),
@@ -521,6 +528,11 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	}
 	render = func(n ast.Node, style markdownStyle, uri string) {
 		switch node := n.(type) {
+		case *wikiLinkNode:
+			uri := node.link.uri()
+			recordLink(node.span, uri)
+			emit(node.span.contentStart, node.span.contentEnd, "", style|markdownLink, uri)
+			return
 		case *markdownHighlightNode:
 			outer := highlight
 			highlight = node.color

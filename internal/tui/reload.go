@@ -117,7 +117,7 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 		if force {
 			m.remoteImages.Refresh()
 		}
-		return m.loadViewLink(m.tab().path, "", true)
+		return m.loadViewLink(m.tab().path, "", true, false)
 	}
 	if !m.canReload() || m.err != nil {
 		return nil

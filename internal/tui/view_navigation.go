@@ -35,6 +35,7 @@ type viewLinkLoadedMsg struct {
 	doc         *document.Document
 	unsupported bool
 	reload      bool
+	wiki        bool
 	err         error
 }
 
@@ -82,12 +83,16 @@ func (m *AppModel) followViewLink(destination string) (tea.Cmd, bool) {
 			return nil, false
 		}
 	}
+	return m.followViewTarget(path, u.Fragment, false), true
+}
+
+func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 	for i := range m.tabs {
 		tab := &m.tabs[i]
 		if m.tabMatchesSourcePath(tab, path) {
-			line, ok := sourceFragmentLine(tab, u.Fragment)
+			line, ok := viewFragmentLine(tab, fragment, wiki)
 			if !ok {
-				return m.reportLocationError("Anchor not found: " + u.Fragment), true
+				return m.reportLocationError("Anchor not found: " + fragment)
 			}
 			origin := m.currentViewVisit()
 			m.activateTab(i)
@@ -95,25 +100,25 @@ func (m *AppModel) followViewLink(destination string) (tea.Cmd, bool) {
 			m.browsing.forward = nil
 			m.browsing.request++
 			m.refreshViewDocument(false)
-			if u.Fragment != "" {
+			if fragment != "" {
 				m.tab().cursorLine, m.tab().cursorSide = line, ""
 				m.tab().cursorOnAnnotation, m.tab().cursorOnForm = false, false
 				m.scrollToCursor()
 			}
-			return m.restartViewWatch(), true
+			return m.restartViewWatch()
 		}
 	}
 	if !regularFile(path) {
-		return m.reportLocationError("File does not exist on disk."), true
+		return m.reportLocationError("File does not exist on disk.")
 	}
-	return m.loadViewLink(path, u.Fragment, false), true
+	return m.loadViewLink(path, fragment, false, wiki)
 }
 
-func (m *AppModel) loadViewLink(path, fragment string, reload bool) tea.Cmd {
+func (m *AppModel) loadViewLink(path, fragment string, reload, wiki bool) tea.Cmd {
 	m.browsing.request++
 	request := m.browsing.request
 	return func() tea.Msg {
-		msg := viewLinkLoadedMsg{request: request, path: path, fragment: fragment, reload: reload}
+		msg := viewLinkLoadedMsg{request: request, path: path, fragment: fragment, reload: reload, wiki: wiki}
 		data, err := os.ReadFile(path)
 		msg.err = err
 		if err == nil {
@@ -150,7 +155,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if !tab.isBinary {
 		tab.ensureHighlightCache()
 	}
-	line, ok := sourceFragmentLine(&tab, msg.fragment)
+	line, ok := viewFragmentLine(&tab, msg.fragment, msg.wiki)
 	if !ok {
 		return m.reportLocationError("Anchor not found: " + msg.fragment)
 	}
@@ -284,6 +289,13 @@ func (m AppModel) viewHistoryButton(forward bool) string {
 		return ""
 	}
 	return renderBarButton(m.icons.Label(kind, label), "")
+}
+
+func viewFragmentLine(tab *FileTab, fragment string, wiki bool) (int, bool) {
+	if wiki {
+		return wikiFragmentLine(tab, fragment)
+	}
+	return sourceFragmentLine(tab, fragment)
 }
 
 func sourceFragmentLine(tab *FileTab, fragment string) (int, bool) {

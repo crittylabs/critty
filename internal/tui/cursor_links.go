@@ -15,9 +15,11 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/util"
 )
 
-var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
+var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()),
+	parser.WithInlineParsers(util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150)))
 
 type linkOpenErrorMsg string
 
@@ -44,6 +46,8 @@ func markdownLinkRefs(source string) []markdownImageRef {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
+		case *wikiLinkNode:
+			add(n.span.start, n.span.end, n.link.uri())
 		case *ast.Link:
 			start := n.Pos()
 			end := start
@@ -308,6 +312,9 @@ func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) 
 }
 
 func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
+	if link, ok := wikiLinkFromURI(destination); ok {
+		return m.followWikiLink(link, false), true
+	}
 	if line := markdownFootnoteLine(destination); line > 0 {
 		return m.followMarkdownFootnote(line), true
 	}

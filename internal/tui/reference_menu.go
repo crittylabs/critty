@@ -23,6 +23,7 @@ type referenceMenu struct {
 	selected int
 	story    bool
 	title    string
+	wiki     *wikiLinkResolvedMsg
 }
 
 func quotedThreadsURI(ids []string) string {
@@ -162,6 +163,12 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 		} else if line := markdownFootnoteLine(uri); line > 0 {
 			destination.destination = "Footnote " + referenceRangeLabel(line, 0, line, 0)
 			add(destination)
+		} else if link, ok := wikiLinkFromURI(uri); ok {
+			destination.destination = link.path
+			if link.fragment != "" {
+				destination.destination += "#" + link.fragment
+			}
+			add(destination)
 		} else if uri != "" {
 			destination.destination = uri
 			add(destination)
@@ -297,6 +304,9 @@ func (m *AppModel) chooseReference(index int) tea.Cmd {
 	m.linkChoices = referenceMenu{}
 	m.modal = noModal
 	if index >= 0 && index < len(menu.rows) {
+		if menu.wiki != nil {
+			return m.chooseWikiFile(*menu.wiki, index)
+		}
 		cmd, _ := m.openListedDestination(menu.rows[index].uri, menu.story)
 		return cmd
 	}
