@@ -8,14 +8,15 @@ import (
 )
 
 type markdownCache struct {
-	doc        *document.Document
-	diff       *gitpkg.DiffInfo
-	content    string
-	partial    bool
-	after      *markdownSource
-	before     *markdownSource
-	wiki       *wikiEmbedCache
-	foldStates map[*markdownFold]bool
+	doc           *document.Document
+	diff          *gitpkg.DiffInfo
+	content       string
+	partial       bool
+	after         *markdownSource
+	before        *markdownSource
+	wiki          *wikiEmbedCache
+	foldStates    map[*markdownFold]bool
+	footnoteVisit footnoteVisit
 }
 
 func (t *FileTab) ensureMarkdownCache() {
@@ -42,6 +43,11 @@ func (t *FileTab) ensureMarkdownCache() {
 			}
 		}
 		cache.before = parseMarkdownWithSyntax(lines, known, t.syntax, t.symbols)
+		for after, before := range info.CommonLines {
+			if len(cache.before.footnoteRefs[before]) > 0 && len(cache.after.footnoteRefs[after]) == 0 {
+				cache.after.addFootnoteReturn(after)
+			}
+		}
 		cache.markLinkChanges(info)
 	}
 	cache.after.addCalloutControls(false)

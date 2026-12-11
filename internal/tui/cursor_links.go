@@ -316,7 +316,7 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 		return m.followWikiLink(link, false), true
 	}
 	if line := markdownFootnoteLine(destination); line > 0 {
-		return m.followMarkdownFootnote(line), true
+		return m.followMarkdownFootnote(destination, line), true
 	}
 	if cmd, ok := m.openLinkedImage(destination, false); ok {
 		return cmd, true

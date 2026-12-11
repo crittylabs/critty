@@ -4,7 +4,7 @@
 
 ### Added
 
-- Read numbered footnotes in Markdown and follow a reference to its definition.
+- Read numbered footnotes in Markdown, jump to a definition, and use ↩ to return to the reference you followed.  When you open a definition directly, choose from its references.
 - Follow Markdown reference links in formatted view.  Link definitions stay visible in a muted color, with underlined destinations you can open directly.
 - Read Obsidian highlights in Markdown, including all six colors written with markers such as `==🔴text==`.
 - Follow Obsidian Wiki links to notes, headings, and blocks.  Critty detects the vault from its `.obsidian` folder and lets you choose among matching notes.

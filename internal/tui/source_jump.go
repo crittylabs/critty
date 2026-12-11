@@ -51,7 +51,13 @@ func (j *sourceJumpHighlight) clearIfMoved(tab *FileTab) {
 	}
 	moved := tab.path != j.path || tab.cursorLine != j.line || tab.cursorSide != j.side || tab.cursorOnAnnotation || tab.doc == nil
 	if j.quoteID == "" && !moved {
-		moved = !tab.doc.HasLine(j.line) || tab.doc.Lines[j.line-1] != j.text
+		if j.side == "old" {
+			tab.ensureMarkdownCache()
+			cache := tab.markdown
+			moved = cache == nil || cache.before == nil || j.line > len(cache.before.lines) || cache.before.lines[j.line-1].source != j.text
+		} else {
+			moved = !tab.doc.HasLine(j.line) || tab.doc.Lines[j.line-1] != j.text
+		}
 	}
 	if moved {
 		*j = sourceJumpHighlight{}
@@ -130,7 +136,7 @@ func (m *AppModel) decorateSourceJump(content string) string {
 	if jump.line == 0 || jump.quoteID != "" {
 		return content
 	}
-	ref := lineRef{line: jump.line}
+	ref := lineRef{line: jump.line, side: jump.side}
 	source := sourceTextRange{ref: ref, text: jump.text, start: jump.start, end: jump.end}
 	ranges := sourceDisplayRanges(m.tab(), source)
 	if len(ranges) == 0 {

@@ -161,7 +161,11 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 			destination.destination = target.label()
 			add(destination)
 		} else if line := markdownFootnoteLine(uri); line > 0 {
-			destination.destination = "Footnote " + referenceRangeLabel(line, 0, line, 0)
+			if footnoteReturnLink(uri) {
+				destination.destination = "Footnote reference"
+			} else {
+				destination.destination = "Footnote " + referenceRangeLabel(line, 0, line, 0)
+			}
 			add(destination)
 		} else if link, ok := wikiLinkFromURI(uri); ok {
 			destination.destination = link.path

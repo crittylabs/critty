@@ -153,6 +153,7 @@ type markdownSource struct {
 	symbols         icons.Set
 	hasCodeBlocks   bool
 	footnoteLinks   bool
+	footnoteRefs    map[int][]footnoteOrigin
 }
 
 func parseMarkdownSource(lines []string, known map[int]bool, suggestion ...chroma.Lexer) *markdownSource {
@@ -202,6 +203,9 @@ func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rule
 		indexMarkdownAnchor(&result.anchors, id, heading.line)
 	}
 	result.headingText = nil
+	for line := range result.footnoteRefs {
+		result.addFootnoteReturn(line)
+	}
 	return result
 }
 
@@ -420,6 +424,12 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		}
 		row := lineAt(note.start)
 		from, to := note.start-offsets[row], note.end-offsets[row]
+		if len(note.origins) > 0 {
+			if m.footnoteRefs == nil {
+				m.footnoteRefs = make(map[int][]footnoteOrigin)
+			}
+			m.footnoteRefs[start+row+1] = note.sortedOrigins()
+		}
 		token := markdownFootnoteDefinitionToken(from, to, note.number)
 		edits[row] = append(edits[row], markdownEdit{from, to, []markdownToken{token}})
 	}
@@ -610,11 +620,14 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			from, to := projection.sourceOffset(i.Start-2), projection.sourceOffset(i.Stop+1)
 			row := lineAt(from)
 			note.number = node.Index
+			start, end := from-offsets[row], to-offsets[row]
 			destination := ""
-			if m.footnoteLinks {
-				destination = markdownFootnoteURI(base + lineAt(note.start) + 1)
+			if m.footnoteLinks && start >= 0 && start < end && end <= len(m.lines[base+row].source) {
+				origin := footnoteOrigin{lineRef: lineRef{line: base + row + 1}, start: start, end: end}
+				note.origins = append(note.origins, origin)
+				destination = origin.uri(base + lineAt(note.start) + 1)
 			}
-			token := markdownFootnoteReferenceToken(from-offsets[row], to-offsets[row], node.Index, destination)
+			token := markdownFootnoteReferenceToken(start, end, node.Index, destination)
 			token.style |= style
 			appendToken(row, token)
 			return

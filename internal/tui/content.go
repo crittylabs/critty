@@ -82,6 +82,11 @@ func (m *AppModel) rebuildContent() {
 	if !m.searchingFoldedText() {
 		t.revealCursorFolds()
 	}
+	ref := lineRef{line: t.cursorLine, side: t.cursorSide}
+	if t.cursorOnAnnotation || t.cursorOnForm {
+		ref = lineRef{}
+	}
+	t.markdown.leaveFootnote(ref)
 	t.unread = false
 	if m.splitPatchDocument(t) {
 		m.rebuildPatchDocument(m.documentPatch(t))

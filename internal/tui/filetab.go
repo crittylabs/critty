@@ -158,6 +158,7 @@ func (m *AppModel) activateTab(index int) bool {
 		return false
 	}
 	m.saveTabViewport()
+	m.tab().markdown.leaveFootnote(lineRef{})
 	m.activeTab = index
 	m.viewedFocused = false
 	m.checkboxFollowup = nil

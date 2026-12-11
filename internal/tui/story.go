@@ -201,9 +201,26 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 		return m.followWikiLink(link, true)
 	}
 	if line := markdownFootnoteLine(uri); line > 0 {
-		if rows, ok := m.story.layout.lineRanges[line]; ok {
-			m.story.setCursor(rows.start)
-			m.story.revealCursor()
+		story := &m.story
+		if story.tab.markdown == nil {
+			return m.reportLocationError("Footnote is unavailable.")
+		}
+		definition := lineRef{line: line}
+		cache := story.tab.markdown
+		if origin, picked := footnoteChoiceOrigin(uri); picked {
+			return m.focusStoryFootnoteOrigin(origin, line)
+		}
+		if footnoteReturnLink(uri) {
+			if visit := cache.footnoteVisit; visit.definition == definition && visit.origin.line > 0 {
+				cache.footnoteVisit = footnoteVisit{}
+				return m.focusStoryFootnoteOrigin(visit.origin, line)
+			}
+			return m.openFootnoteReferences(cache, definition, true)
+		}
+		if rows, ok := story.layout.lineRanges[line]; ok {
+			story.setCursor(rows.start)
+			cache.footnoteVisit = footnoteVisit{definition: definition, origin: footnoteOriginFromURI(uri)}
+			story.revealCursor()
 			return nil
 		}
 		return m.reportLocationError("Footnote definition is unavailable.")
@@ -227,6 +244,24 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 	return cmd
 }
 
+func (m *AppModel) focusStoryFootnoteOrigin(origin footnoteOrigin, definition int) tea.Cmd {
+	story := &m.story
+	if story.tab.foldLineHidden(origin.lineRef, false) {
+		story.tab.cursorLine = origin.line
+		story.tab.revealCursorFolds()
+		m.layoutStory()
+	}
+	target := origin.uri(definition)
+	for _, link := range story.links {
+		if link.uri == target {
+			story.setCursor(link.row)
+			story.revealCursor()
+			return nil
+		}
+	}
+	return m.reportLocationError("Footnote reference is unavailable.")
+}
+
 func (story *storySidebar) sourceLine(row int) int {
 	if row < 0 || row >= len(story.layout.rows) {
 		return 0
@@ -236,6 +271,7 @@ func (story *storySidebar) sourceLine(row int) int {
 
 func (story *storySidebar) setCursor(row int) {
 	story.cursor = max(0, min(row, len(story.layout.rows)-1))
+	story.tab.markdown.leaveFootnote(lineRef{line: story.sourceLine(story.cursor)})
 	story.reference = -1
 	for i, ref := range story.refs {
 		if ref.row == story.cursor {
@@ -304,6 +340,7 @@ func (story *storySidebar) moveReference(step int) {
 	}
 	story.reference = (index + step + len(story.refs)) % len(story.refs)
 	story.cursor = story.refs[story.reference].row
+	story.tab.markdown.leaveFootnote(lineRef{line: story.sourceLine(story.cursor)})
 	story.revealCursor()
 }
 
