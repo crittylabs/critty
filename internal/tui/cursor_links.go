@@ -47,7 +47,7 @@ func markdownLinkRefs(source string) []markdownImageRef {
 		}
 		switch n := n.(type) {
 		case *wikiLinkNode:
-			add(n.span.start, n.span.end, n.link.uri())
+			add(n.span.start, n.span.end, n.uri())
 		case *ast.Link:
 			start := n.Pos()
 			end := start

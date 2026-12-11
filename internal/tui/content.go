@@ -135,6 +135,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	if m.maxWrapWidth > 0 {
 		textWidth = min(textWidth, m.maxWrapWidth)
 	}
+	embedWidth := max(1, contentWidth-m.sourceGutterWidth()-1)
 	markers := renderGutterMarkers()
 
 	// Use cached syntax highlighting
@@ -241,7 +242,9 @@ func (m *AppModel) rebuildDocumentContent() {
 			}
 			decorate := m.isearchDecorator(lineRef{side: "old", line: del.OldLineNum})
 			var rows []string
-			if isMarkdown && t.previewLineHidden(del.OldLineNum, true) {
+			if embedded := m.wikiEmbedRows(del.OldLineNum, true, embedWidth, del.Inline); len(embedded) > 0 {
+				layout.appendWikiEmbedRows(&b, embedded, m.sourceRowGutter(del.OldLineNum, true, 0, marker, num), del.Content, target)
+			} else if isMarkdown && t.previewLineHidden(del.OldLineNum, true) {
 				// The closing line carries this expression's image.
 			} else if isMarkdown {
 				content := t.markdownDisplayLine(del.OldLineNum, true, del.Content, del.Inline, m.imageSpans(del.OldLineNum, true))
@@ -366,6 +369,8 @@ func (m *AppModel) rebuildDocumentContent() {
 			layout.appendBlock(&b, "", lineTarget)
 		} else if t.previewLineHidden(lineNum, false) {
 			// Preserve annotations while replacing this source with its image.
+		} else if embedded := m.wikiEmbedRows(lineNum, false, embedWidth, inlineChanges); len(embedded) > 0 {
+			layout.appendWikiEmbedRows(&b, embedded, m.sourceRowGutter(lineNum, false, 0, marker, numStr), line, lineTarget)
 		} else if _, inTable := tableBlockMap[lineNum]; len(inlineChanges) > 0 && !isSidebarHighlight && !inTable {
 			var rows []string
 			if isMarkdown {

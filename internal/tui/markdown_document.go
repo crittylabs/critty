@@ -93,6 +93,7 @@ type markdownLine struct {
 	literal          bool
 	codeBlock        bool
 	wikiBlock        string
+	wikiEmbeds       []wikiLink
 	quoted           bool
 	calloutBody      bool
 	wrapStart        int
@@ -529,8 +530,17 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	render = func(n ast.Node, style markdownStyle, uri string) {
 		switch node := n.(type) {
 		case *wikiLinkNode:
-			uri := node.link.uri()
+			uri := node.uri()
 			recordLink(node.span, uri)
+			if node.embed {
+				from := projection.sourceOffset(node.span.start)
+				row := lineAt(from)
+				m.lines[base+row].wikiEmbeds = append(m.lines[base+row].wikiEmbeds, node.link)
+				appendToken(row, markdownToken{start: from - offsets[row],
+					end: projection.sourceOffset(node.span.end) - offsets[row], text: string(input[node.span.start:node.span.end]),
+					style: style | markdownLink | markdownAtomic, uri: uri})
+				return
+			}
 			emit(node.span.contentStart, node.span.contentEnd, "", style|markdownLink, uri)
 			return
 		case *markdownHighlightNode:

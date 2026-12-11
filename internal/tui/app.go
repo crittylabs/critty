@@ -848,7 +848,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
-			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
 		app.updateFinishVerdictOnInput(emptyBefore)
@@ -858,7 +858,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
-			app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
 	return model, cmd
@@ -1070,6 +1070,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.tabs[i].markdownImages = msg.images
 			}
 		}
+		return m, nil
+	case wikiEmbedsLoadedMsg:
+		m.finishWikiEmbeds(msg)
 		return m, nil
 	case lightboxReadyMsg:
 		m.finishLightboxPlacement(msg)
@@ -4405,7 +4408,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 				return m, nil
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
-				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || strings.HasPrefix(uri, wikiLinkPrefix) {
+				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) {
 					return m, m.focusStoryReference(uri)
 				}
 				if cmd, ok := m.activateReference(uri); ok {
@@ -4982,7 +4985,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 		if !m.story.selection.hasText() {
 			uri := m.story.selection.link
 			m.clearStoryTextSelection()
-			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || strings.HasPrefix(uri, wikiLinkPrefix) {
+			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) {
 				return m, m.focusStoryReference(uri)
 			}
 			if uri != "" {

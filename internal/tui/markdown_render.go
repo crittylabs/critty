@@ -142,6 +142,10 @@ func (line *markdownLine) render(inline []gitpkg.InlineSegment, base, changed li
 }
 
 func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan, source bool) string {
+	return line.renderTokensWithEmbeds(inline, base, changed, links, source, nil)
+}
+
+func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan, source bool, embeds map[string]string) string {
 	key := inlineKey(inline)
 	headingStyle := markdownHeadingStyle(line.headingLevel)
 	foreground := base.GetForeground()
@@ -149,7 +153,7 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 		foreground = nil
 	}
 	foregroundKey := fgToAnsi(foreground)
-	cacheable := len(links) == 0 && line.previewTokens == nil
+	cacheable := len(links) == 0 && line.previewTokens == nil && len(embeds) == 0
 	slot := line.cacheSlot(key)
 	if cacheable && slot.set && slot.source == source && slot.dark == terminalIsDark && slot.palette == markdownPaletteRevision && slot.foreground == foregroundKey && slot.with == key {
 		return slot.text
@@ -162,6 +166,10 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 	segmentIndex, segmentStart := 0, 0
 	diff := len(inline) > 0
 	for _, token := range linkedMarkdownTokens(tokens, links) {
+		if text, ok := embeds[token.uri]; ok {
+			b.WriteString(text)
+			continue
+		}
 		if token.text == "" {
 			continue
 		}

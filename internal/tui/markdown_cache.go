@@ -14,6 +14,7 @@ type markdownCache struct {
 	partial bool
 	after   *markdownSource
 	before  *markdownSource
+	wiki    *wikiEmbedCache
 }
 
 func (t *FileTab) ensureMarkdownCache() {

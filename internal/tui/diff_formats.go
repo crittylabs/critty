@@ -636,6 +636,7 @@ type diffCellRow struct {
 	hanging     int
 	table       *diffTableRow
 	decoration  bool
+	wikiEmbed   string
 }
 
 type diffTableRow struct {
@@ -667,6 +668,11 @@ func (l *renderedContentLayout) addCellSpan(row, left, column int, cell diffCell
 }
 
 func (l *renderedContentLayout) addDiffCellSpans(row, rowInCell, left, column, width int, cell diffCellRow, target contentMouseTarget, line *diffLine) {
+	if cell.wikiEmbed != "" && line != nil {
+		left += l.gutter + wikiEmbedIndent
+		l.addWikiEmbedSpan(row, left, column, cell.wikiEmbed, line.text, target)
+		return
+	}
 	if line == nil || cell.text == "" || cell.decoration {
 		return
 	}
@@ -769,6 +775,17 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 		inline := line.inline
 		if !t.markdownSourceView {
 			inline = nil
+		}
+		if embedded := m.wikiEmbedRows(sourceLine, oldSide, m.diffCellTextWidth(width), inline); len(embedded) > 0 {
+			cells := make([]diffCellRow, len(embedded))
+			for i, text := range embedded {
+				prefix := strings.Repeat(" ", m.sourceGutterWidth())
+				if i == 0 {
+					prefix = m.sourceRowGutter(sourceLine, oldSide, 0, marker, num)
+				}
+				cells[i] = diffCellRow{text: wikiEmbedRowText(text, prefix), wikiEmbed: text, decoration: true}
+			}
+			return cells, target
 		}
 		if table := tables[sourceLine]; table != nil {
 			rows, tableRow = m.diffMarkdownTableRows(t.formattedMarkdownSource(oldSide), lineRef{line: sourceLine, side: target.side}, table, oldSide)

@@ -54,13 +54,25 @@ func (line *markdownLine) styleWikiBlock() {
 }
 
 const wikiLinkPrefix = "critty://wiki?"
+const wikiEmbedPrefix = "critty://wiki-embed?"
+
+func isWikiLinkURI(uri string) bool {
+	return strings.HasPrefix(uri, wikiLinkPrefix) || strings.HasPrefix(uri, wikiEmbedPrefix)
+}
 
 func (link wikiLink) uri() string {
-	return wikiLinkPrefix + url.Values{"path": {link.path}, "fragment": {link.fragment}}.Encode()
+	return wikiLinkPrefix + link.query()
+}
+
+func (link wikiLink) query() string {
+	return url.Values{"path": {link.path}, "fragment": {link.fragment}}.Encode()
 }
 
 func wikiLinkFromURI(uri string) (wikiLink, bool) {
 	raw, ok := strings.CutPrefix(uri, wikiLinkPrefix)
+	if !ok {
+		raw, ok = strings.CutPrefix(uri, wikiEmbedPrefix)
+	}
 	if !ok {
 		return wikiLink{}, false
 	}
@@ -71,8 +83,16 @@ func wikiLinkFromURI(uri string) (wikiLink, bool) {
 
 type wikiLinkNode struct {
 	ast.BaseInline
-	link wikiLink
-	span markdownMarkup
+	link  wikiLink
+	span  markdownMarkup
+	embed bool
+}
+
+func (n *wikiLinkNode) uri() string {
+	if n.embed {
+		return wikiEmbedPrefix + n.link.query()
+	}
+	return n.link.uri()
 }
 
 var wikiLinkKind = ast.NewNodeKind("WikiLink")
@@ -82,28 +102,33 @@ func (n *wikiLinkNode) Dump([]byte) *ast.NodeDump { return ast.NewNodeDump(n, ni
 
 type markdownWikiLinkParser struct{}
 
-func (markdownWikiLinkParser) Trigger() []byte { return []byte{'['} }
+func (markdownWikiLinkParser) Trigger() []byte { return []byte{'[', '!'} }
 
 func (markdownWikiLinkParser) Parse(_ ast.Node, reader text.Reader, context parser.Context) ast.Node {
 	line, segment := reader.PeekLine()
-	if !bytes.HasPrefix(line, []byte("[[")) || reader.PrecedingCharacter() == '!' || context.IsInLinkLabel() {
+	embed := bytes.HasPrefix(line, []byte("![["))
+	open := 2
+	if embed {
+		open++
+	}
+	if !embed && (!bytes.HasPrefix(line, []byte("[[")) || reader.PrecedingCharacter() == '!') || context.IsInLinkLabel() {
 		return nil
 	}
-	labelStart := 2
-	close := 2 + bytes.IndexAny(line[2:], "[]\r\n")
-	if close < 2 || close+1 >= len(line) || line[close] != ']' || line[close+1] != ']' {
+	labelStart := open
+	close := open + bytes.IndexAny(line[open:], "[]\r\n")
+	if close < open || close+1 >= len(line) || line[close] != ']' || line[close+1] != ']' {
 		return nil
 	}
 	targetEnd := close
-	if pipe := bytes.IndexByte(line[2:close], '|'); pipe >= 0 {
-		targetEnd = 2 + pipe
+	if pipe := bytes.IndexByte(line[open:close], '|'); pipe >= 0 {
+		targetEnd = open + pipe
 		labelStart = targetEnd + 1
 		// A table cell escapes the separator so the table parser keeps it.
-		if targetEnd > 2 && line[targetEnd-1] == '\\' {
+		if targetEnd > open && line[targetEnd-1] == '\\' {
 			targetEnd--
 		}
 	}
-	target := strings.TrimSpace(string(line[2:targetEnd]))
+	target := strings.TrimSpace(string(line[open:targetEnd]))
 	path, fragment, _ := strings.Cut(target, "#")
 	link := wikiLink{path: strings.TrimSpace(path), fragment: strings.TrimSpace(fragment)}
 	if link.path == "" && link.fragment == "" {
@@ -111,10 +136,10 @@ func (markdownWikiLinkParser) Parse(_ ast.Node, reader text.Reader, context pars
 	}
 	labelEnd := close
 	if len(bytes.TrimSpace(line[labelStart:labelEnd])) == 0 {
-		labelStart, labelEnd = 2, targetEnd
+		labelStart, labelEnd = open, targetEnd
 	}
 	start := segment.Start
-	node := &wikiLinkNode{link: link, span: markdownMarkup{
+	node := &wikiLinkNode{link: link, embed: embed, span: markdownMarkup{
 		start: start, contentStart: start + labelStart, contentEnd: start + labelEnd, end: start + close + 2, link: true,
 	}}
 	node.Init(node)

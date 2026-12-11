@@ -22,7 +22,6 @@ func TestMarkdownWikiLinkRendering(t *testing.T) {
 		{"heading only", "[[#Section|here]]", "here", "here", wikiLink{fragment: "Section"}},
 		{"table alias", "| Topic |\n| --- |\n| [[A Note\\|label]] |", "| label |", "label", wikiLink{path: "A Note"}},
 		{"literal", "See \\[[Escaped]] and `[[Code]]`.", "See [[Escaped]] and ▍[[Code]]▋.", "", wikiLink{}},
-		{"embed", "![[Image.png]]", "![[Image.png]]", "", wikiLink{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lines := strings.Split(tc.source, "\n")

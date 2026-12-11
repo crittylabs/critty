@@ -273,7 +273,10 @@ func wikiFragmentLine(tab *FileTab, fragment string) (int, bool) {
 	if tab.markdown == nil {
 		return 0, false
 	}
-	source := tab.markdown.after
+	return tab.markdown.after.wikiFragmentLine(fragment)
+}
+
+func (source *markdownSource) wikiFragmentLine(fragment string) (int, bool) {
 	if id, block := strings.CutPrefix(fragment, "^"); block {
 		for i, line := range source.lines {
 			if line.wikiBlock != "" && line.wikiBlock == id {
