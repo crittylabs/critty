@@ -2,8 +2,10 @@ package tui
 
 import (
 	"bytes"
+	"image"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/ast"
@@ -71,6 +73,7 @@ type wikiLinkNode struct {
 	ast.BaseInline
 	link  wikiLink
 	span  markdownMarkup
+	size  image.Point
 	embed bool
 }
 
@@ -128,7 +131,27 @@ func (markdownWikiLinkParser) Parse(_ ast.Node, reader text.Reader, context pars
 	node := &wikiLinkNode{link: link, embed: embed, span: markdownMarkup{
 		start: start, contentStart: start + labelStart, contentEnd: start + labelEnd, end: start + close + 2, link: true,
 	}}
+	if embed && imagePath(link.path) && labelStart > targetEnd {
+		node.size = parseWikiImageSize(string(bytes.TrimSpace(line[labelStart:labelEnd])))
+	}
 	node.Init(node)
 	reader.Advance(close + 2)
 	return node
+}
+
+// The height is optional.  A zero point means the embed uses its natural size.
+func parseWikiImageSize(value string) image.Point {
+	width, height, both := strings.Cut(value, "x")
+	w, err := strconv.ParseUint(width, 10, 31)
+	if err != nil || w == 0 {
+		return image.Point{}
+	}
+	if !both {
+		return image.Pt(int(w), 0)
+	}
+	h, err := strconv.ParseUint(height, 10, 31)
+	if err != nil || h == 0 {
+		return image.Point{}
+	}
+	return image.Pt(int(w), int(h))
 }

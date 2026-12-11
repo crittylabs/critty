@@ -9,7 +9,9 @@
 - Read Obsidian highlights in Markdown, including all six colors written with markers such as `==🔴text==`.
 - Follow Obsidian Wiki links to notes, headings, and blocks.  Critty detects the vault from its `.obsidian` folder and lets you choose among matching notes.
 - Identify Obsidian block IDs and empty HTML anchors by their muted bookmark labels.
+- Spot inline Obsidian tags such as `#todo` and `#work/next` by their tinted background.
 - Expand Obsidian note embeds, including headings and blocks, in formatted Markdown.  A blue bar marks the indented text, and the line number appears only on the first row.
+- Preview Obsidian image embeds at a requested width with `![[image.png|120]]`.  Add a height, as in `120x80`, to fit the image within both dimensions while preserving its proportions.
 - Open and close Markdown `<details>` sections with Enter or by clicking their summaries.  Sections start closed unless the opening tag includes `open`.
 - Find open and closed branches and sections by the shared cyan indicators in the file tree, outline, and formatted Markdown.
 - Open and close Obsidian callouts marked with `+` or `-`.  A `+` starts open, and a `-` starts closed.

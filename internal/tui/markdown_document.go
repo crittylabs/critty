@@ -26,6 +26,7 @@ var (
 		util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898)),
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
+			util.Prioritized[parser.InlineParser](markdownTagParser{}, 520),
 			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
 			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502),
 			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)))
@@ -66,6 +67,7 @@ const (
 	markdownStrikethrough
 	markdownComment
 	markdownColorBadge
+	markdownTag
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -491,6 +493,7 @@ func paragraphParser() parser.Parser {
 			util.Prioritized[parser.InlineParser](mathParser{}, 50),
 			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewCodeSpanParser()}, 100),
 			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
+			util.Prioritized[parser.InlineParser](markdownTagParser{}, 520),
 			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewLinkParser()}, 200),
 			util.Prioritized(parser.NewAutoLinkParser(), 300),
 			util.Prioritized(parser.NewRawHTMLParser(), 400),
@@ -575,13 +578,18 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	}
 	render = func(n ast.Node, style markdownStyle, uri string) {
 		switch node := n.(type) {
+		case *markdownTagNode:
+			emit(node.start, node.end, "", style|markdownTag, uri)
+			return
 		case *wikiLinkNode:
 			uri := node.uri()
 			recordLink(node.span, uri)
 			if node.embed {
 				from := projection.sourceOffset(node.span.start)
 				row := lineAt(from)
-				m.lines[base+row].wikiEmbeds = append(m.lines[base+row].wikiEmbeds, node.link)
+				if !imagePath(node.link.path) {
+					m.lines[base+row].wikiEmbeds = append(m.lines[base+row].wikiEmbeds, node.link)
+				}
 				appendToken(row, markdownToken{start: from - offsets[row],
 					end: projection.sourceOffset(node.span.end) - offsets[row], text: string(input[node.span.start:node.span.end]),
 					style: style | markdownLink | markdownAtomic, uri: uri})

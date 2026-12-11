@@ -117,6 +117,12 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if token.style&markdownBookmark != 0 {
 		return markdownBookmarkStyle(token.decoration)
 	}
+	if token.style&markdownTag != 0 {
+		pick := lipgloss.LightDark(terminalIsDark)
+		style = style.
+			Foreground(pick(lipgloss.Color("#4D5D78"), lipgloss.Color("#B5C2DB"))).
+			Background(pick(lipgloss.Color("#E9EEF6"), lipgloss.Color("#293448")))
+	}
 	if token.style&markdownFoldToggle != 0 {
 		style = style.Foreground(disclosureStyle.GetForeground())
 	}
@@ -190,7 +196,7 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 			continue
 		}
 		style := markdownTokenStyle(token, line.quoted && !line.calloutBody && !line.codeBlock, foreground)
-		if !source && line.headingLevel > 0 && token.style&(markdownBookmark|markdownComment) == 0 {
+		if !source && line.headingLevel > 0 && token.style&(markdownBookmark|markdownComment|markdownTag) == 0 {
 			ink := headingStyle.GetForeground()
 			switch {
 			case token.style&markdownKeyboard != 0:
@@ -223,7 +229,7 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 				tokenStyle = inlineCodeEdgeStyle(tokenStyle, value == inlineCodeOpenBlock)
 			} else if diff || isChanged {
 				bg := tokenStyle.GetBackground()
-				if isChanged || token.highlight == highlightNone && (source || token.style&(markdownCode|markdownKeyboard|markdownBookmark) == 0 && token.yamlState == "") {
+				if isChanged || token.highlight == highlightNone && (source || token.style&(markdownCode|markdownKeyboard|markdownBookmark|markdownTag) == 0 && token.yamlState == "") {
 					bg = background.GetBackground()
 				}
 				tokenStyle = tokenStyle.Background(bg)

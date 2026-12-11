@@ -173,7 +173,27 @@ func (line *markdownLine) displayTokens() []markdownToken {
 
 func (m AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int, int) {
 	if ref.renderBody == "" {
-		return m.markdownImageSize(img)
+		if ref.size.X == 0 {
+			return m.markdownImageSize(img)
+		}
+		cell := m.images.cell
+		if !cell.known() {
+			cell = nominalCell
+		}
+		width := m.wrappingViewportWidth() - m.sourceGutterWidth()
+		if m.alternateDiff(m.tab()) {
+			left, right := splitDiffWidth(m.wrappingContentWidth(m.diffContentWidth()))
+			width = right - m.sourceGutterWidth()
+			if ref.before {
+				width = left - m.sourceGutterWidth()
+			}
+		}
+		cols := min(40, width-4, (ref.size.X-1)/cell.width+1)
+		rows := min(16, max(5, m.contentViewport.Height())-3)
+		if ref.size.Y > 0 {
+			rows = min(rows, (ref.size.Y-1)/cell.height+1)
+		}
+		return img.fitAspect(cols, rows, cell)
 	}
 	wrapWidth := m.wrappingViewportWidth()
 	width := max(1, wrapWidth-m.sourceGutterWidth()-1)

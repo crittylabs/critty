@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,14 +28,20 @@ func TestMarkdownImageRefs(t *testing.T) {
 		"<img SRC=\"a&amp;b.png\"> <img src='two.png'/>\n\n" +
 		"<img\n src=\"multi.png\">\n\n<!-- <img src='no.png'> -->\n" +
 		"<script>var x = '<img src=\"no.png\">';</script>\n"
-	want := []markdownImageRef{{1, "a.png", 0, 13}, {1, "b%20c.png", 14, 31}, {6, "猫.png", 0, 15},
-		{10, "a&b.png", 0, 23}, {10, "two.png", 24, 44}, {12, "multi.png", 0, 4}}
+	want := []markdownImageRef{
+		{line: 1, destination: "a.png", start: 0, end: 13},
+		{line: 1, destination: "b%20c.png", start: 14, end: 31},
+		{line: 6, destination: "猫.png", start: 0, end: 15},
+		{line: 10, destination: "a&b.png", start: 0, end: 23},
+		{line: 10, destination: "two.png", start: 24, end: 44},
+		{line: 12, destination: "multi.png", start: 0, end: 4},
+	}
 	if got := markdownImageRefs(source); !reflect.DeepEqual(got, want) {
 		t.Fatalf("refs = %#v, want %#v", got, want)
 	}
 	// HTML alone can introduce an image, even inside a block.
 	const block = "<div>\n<!-- <img src='skip.png'> -->\n<IMG SRC='ok.png'/>\n</div>"
-	if got := markdownImageRefs(block); !slices.Equal(got, []markdownImageRef{{3, "ok.png", 0, 19}}) {
+	if got := markdownImageRefs(block); !slices.Equal(got, []markdownImageRef{{line: 3, destination: "ok.png", start: 0, end: 19}}) {
 		t.Fatalf("HTML image refs = %#v", got)
 	}
 	for _, tc := range []struct{ destination, want string }{
@@ -380,7 +387,7 @@ func TestMarkdownImagesUseDocumentLocationAndScope(t *testing.T) {
 	if err := os.WriteFile("docs/image.png", previewPNG(t, 6, 2), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	app := setupAppWithDoc(t, "![image](image.png)\n")
+	app := setupAppWithDoc(t, "![[image.png|120]]\n")
 	app.tab().path = "docs/readme.md"
 	app.multiFile = true
 	app.source = &gitpkg.ReviewSource{Scope: "staged"}
@@ -645,5 +652,54 @@ func TestMarkdownReferenceParsesAreIndependent(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestWikiImageEmbedSizesAndVaultResolution(t *testing.T) {
+	vault := t.TempDir()
+	for _, dir := range []string{".obsidian", "Notes", "Images"} {
+		if err := os.Mkdir(filepath.Join(vault, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(vault, "Images", "sample image.png")
+	if err := os.WriteFile(path, previewPNG(t, 320, 160), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	source := "![[sample image.png|120]]\n\n![[Images/sample image.png|120x40]]\n\n" +
+		"![[sample image.png]]\n\n![[sample image.png|120xwrong]]\n\n" +
+		"`![[sample image.png|60]]` \n\n![[Other note|120]] [[sample image.png|120]]"
+	app := setupAppWithDoc(t, source)
+	app.tab().path = filepath.Join(vault, "Notes", "note.md")
+	app.images.cell = cellSize{width: 10, height: 20}
+	app.contentViewport.SetWidth(100)
+	app.contentViewport.SetHeight(30)
+	refs := app.findMarkdownImages()().(markdownImagesMsg).images
+	if len(refs) != 4 {
+		t.Fatalf("image refs = %+v", refs)
+	}
+	for i, want := range []image.Point{image.Pt(120, 0), image.Pt(120, 40), {}, {}} {
+		ref := refs[i]
+		if ref.path != path || ref.size != want || ref.line != i*2+1 || ref.start != 0 {
+			t.Errorf("reference %d = %+v, want %s at %v", i, ref, path, want)
+		}
+	}
+	app.tab().markdownImages = refs
+	if choices := app.markdownDestinations(1, false); len(choices) != 1 || choices[0].uri != refs[0].target().uri() {
+		t.Fatalf("image embed choices = %+v", choices)
+	}
+	app.rebuildContent()
+	if cells, _ := linkCells(app.contentViewport.GetContent(), refs[0].target().uri()); len(cells) == 0 {
+		t.Fatal("Wiki image markup does not open its image preview")
+	}
+	loaded := app.loadMarkdownImage(0)().(imageLoadedMsg)
+	if loaded.err != nil || loaded.width != 320 {
+		t.Fatalf("load: %+v", loaded)
+	}
+	img := inlineImage{width: loaded.width, height: loaded.height}
+	for i, want := range []image.Point{image.Pt(12, 3), image.Pt(8, 2), image.Pt(32, 8)} {
+		if cols, rows := app.markdownPreviewSize(refs[i], &img); image.Pt(cols, rows) != want {
+			t.Errorf("image %d occupies %dx%d cells, want %v", i, cols, rows, want)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"image"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ type markdownImage struct {
 	path                                  string
 	url                                   string
 	destination                           string // original local Markdown destination
+	size                                  image.Point
 	local                                 bool
 	renderKind                            renderedKind
 	renderBody                            string
@@ -66,9 +68,15 @@ type markdownImageRef struct {
 	destination string
 	// start and end bound the reference text within its line.
 	start, end int
+	wiki       bool
+	size       image.Point
 }
 
 func markdownImageRefs(source string) []markdownImageRef {
+	return scanMarkdownImageRefs(source, false)
+}
+
+func scanMarkdownImageRefs(source string, wiki bool) []markdownImageRef {
 	if !strings.Contains(source, "![") && !containsHTMLTagPrefix(source, "img") {
 		return nil
 	}
@@ -76,7 +84,7 @@ func markdownImageRefs(source string) []markdownImageRef {
 	root := markdownReferenceParser.Parse(data)
 	lines := sourceLineCursor{text: source}
 	var refs []markdownImageRef
-	add := func(offset, end int, destination string) {
+	addRef := func(offset, end int, ref markdownImageRef) {
 		if offset < 0 || offset > len(source) {
 			return
 		}
@@ -86,7 +94,11 @@ func markdownImageRefs(source string) []markdownImageRef {
 			lineEnd = offset + i
 		}
 		end = max(offset, min(end, lineEnd))
-		refs = append(refs, markdownImageRef{line, destination, column, column + end - offset})
+		ref.line, ref.start, ref.end = line, column, column+end-offset
+		refs = append(refs, ref)
+	}
+	add := func(offset, end int, destination string) {
+		addRef(offset, end, markdownImageRef{destination: destination})
 	}
 	// Inline image syntax carries no end position; the reference closes at
 	// the parenthesis after the destination on the same line.
@@ -120,6 +132,10 @@ func markdownImageRefs(source string) []markdownImageRef {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
+		case *wikiLinkNode:
+			if wiki && n.embed && imagePath(n.link.path) {
+				addRef(n.span.start, n.span.end, markdownImageRef{destination: n.link.path, wiki: true, size: n.size})
+			}
 		case *ast.Image:
 			destination := n.Destination.Str(data)
 			add(n.Pos(), inlineEnd(n.Pos(), destination), destination)
@@ -188,12 +204,13 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 			docPath = t.attachment.Source
 		}
 		appendRefs := func(content, path string, before bool) {
-			for _, ref := range markdownImageRefs(content) {
+			wikiPaths := make(map[string]string)
+			for _, ref := range scanMarkdownImageRefs(content, true) {
 				if len(msg.images) >= 64 {
 					break
 				}
-				img := markdownImage{line: ref.line, before: before, local: local, start: ref.start, end: ref.end}
-				if u, ok := webImageURL(ref.destination); ok {
+				img := markdownImage{line: ref.line, before: before, local: local, start: ref.start, end: ref.end, size: ref.size}
+				if u, ok := webImageURL(ref.destination); ok && !ref.wiki {
 					img.url = u
 					msg.images = append(msg.images, img)
 					continue
@@ -201,8 +218,18 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 				if path == "" {
 					continue
 				}
-				imagePath, ok := localImagePath(path, ref.destination)
-				if !ok {
+				var imagePath string
+				if ref.wiki {
+					var cached bool
+					imagePath, cached = wikiPaths[ref.destination]
+					if !cached {
+						imagePath = resolveWikiImagePath(m.sourcePath(path), ref.destination)
+						wikiPaths[ref.destination] = imagePath
+					}
+				} else {
+					imagePath, _ = localImagePath(path, ref.destination)
+				}
+				if imagePath == "" {
 					continue
 				}
 				if !local {
@@ -220,7 +247,9 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 					}
 				}
 				img.path = imagePath
-				img.destination = ref.destination
+				if !ref.wiki {
+					img.destination = ref.destination
+				}
 				msg.images = append(msg.images, img)
 			}
 			for _, ref := range m.renderedRefs(content, nil) {
@@ -245,6 +274,21 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 		sort.SliceStable(msg.images, func(i, j int) bool { return msg.images[i].line < msg.images[j].line })
 		return msg
 	}
+}
+
+func resolveWikiImagePath(origin, destination string) string {
+	matches, err := resolveWikiPath(origin, destination)
+	if err != nil || len(matches) != 1 || !imagePath(matches[0].path) {
+		return ""
+	}
+	scope := wikiVaultRoot(filepath.Dir(origin))
+	if scope == "" {
+		scope = filepath.Dir(origin)
+	}
+	if !wikiFileInVault(matches[0].path, scope) {
+		return ""
+	}
+	return matches[0].path
 }
 
 func repositoryImagePath(root, path string) bool {

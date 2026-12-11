@@ -188,6 +188,11 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 	}
 	for _, ref := range links {
 		if ref.line == line {
+			if strings.HasPrefix(ref.destination, wikiEmbedPrefix) && slices.ContainsFunc(images, func(image markdownImage) bool {
+				return image.start == ref.start
+			}) {
+				continue
+			}
 			var label strings.Builder
 			start, end := len(raw), 0
 			if parsed != nil {

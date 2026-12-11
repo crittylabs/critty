@@ -16,6 +16,7 @@ var (
 		parser.WithBlockParsers(util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898)),
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](mathParser{}, 50),
+			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
 			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)),
 	)
 )
