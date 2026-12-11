@@ -108,7 +108,8 @@ func sourceDisplayRanges(tab *FileTab, source sourceTextRange) [][2]int {
 		}
 		return nil
 	}
-	return [][2]int{{len(displaySourceText(source.text[:source.start])), len(displaySourceText(source.text[:source.end]))}}
+	swatches := tab.codeSwatches(source.text)
+	return [][2]int{swatches.displayRange(source.text, source.start, source.end, tab.symbols)}
 }
 
 func sourceSpanRect(span contentTextSpan, r [2]int) mouseRect {

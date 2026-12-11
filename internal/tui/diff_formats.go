@@ -766,7 +766,7 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 	default:
 		num = t.renderLineNumber(n)
 	}
-	decorate := m.isearchDecorator(ref)
+	decorate := m.sourceLineDecorator(t, ref, line.text)
 	var rows []string
 	var tableRow *diffTableRow
 	plain, plainWidth := "", 0 // known for an unwrapped row only

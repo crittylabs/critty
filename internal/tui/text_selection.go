@@ -262,6 +262,12 @@ func (m *AppModel) selectedSourceRanges() ([]selectedSourceRange, map[lineRef]st
 				raw = true
 			}
 		}
+		if !raw && !span.literal {
+			t := m.tab()
+			swatches := t.codeSwatches(span.source)
+			start = swatches.sourceDisplayOffset(span.source, start, t.symbols)
+			end = swatches.sourceDisplayOffset(span.source, end, t.symbols)
+		}
 		first, last := span, span
 		if raw {
 			source := m.tab().markdown.after
@@ -538,6 +544,8 @@ func (m *AppModel) prepareTextSpans() {
 						atomic = source.lines[span.ref.line-1].thematicBreak
 					}
 				}
+			} else if colors := t.codeSwatches(raw); len(colors) > 0 {
+				value = colors.plain(raw, t.symbols)
 			} else if plain, _, ok := t.displayLineInfo(span.ref.line - 1); ok && span.ref.side != "old" && span.source == "" {
 				value = plain
 			} else {

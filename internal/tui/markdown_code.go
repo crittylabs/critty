@@ -155,19 +155,25 @@ func (m *markdownSource) styleCodeFence(fence markdownFence, info codeFenceInfo,
 }
 
 func (m *markdownSource) highlightCodeBlock(block *ast.CodeBlock, data []byte, base int, info codeFenceInfo) {
-	if info.lexer == nil {
-		return
-	}
-	projection := projectMarkdownSegments(data, block.Value.Segments())
+	segments := block.Value.Segments()
+	projection := projectMarkdownSegments(data, segments)
 	if info.markdownSuggestion {
 		m.highlightMarkdownSuggestion(projection, base)
 		return
 	}
-	iterator, err := syntax.Tokenise(info.lexer, projection.text)
-	if err != nil {
-		return
+	if info.lexer != nil {
+		if iterator, err := syntax.Tokenise(info.lexer, projection.text); err == nil {
+			m.highlightSyntaxSegments(projection, base, iterator, 0)
+		}
 	}
-	m.highlightSyntaxSegments(projection, base, iterator, 0)
+	for _, segment := range segments {
+		pos := base + segment.Start
+		row := sort.Search(len(m.offsets), func(i int) bool { return m.offsets[i] > pos }) - 1
+		line := &m.lines[row]
+		start := pos - m.offsets[row]
+		end := min(len(line.source), start+segment.Stop-segment.Start)
+		line.markCodeColors(start, scanCodeColors(line.source[start:end], info.lexer), m.symbols)
+	}
 }
 
 func (m *markdownSource) highlightSyntaxSegments(projection markdownProjection, base int, iterator iter.Seq[chroma.Token], style markdownStyle) {

@@ -14,6 +14,7 @@
 - Find open and closed branches and sections by the shared cyan indicators in the file tree, outline, and formatted Markdown.
 - Open and close Obsidian callouts marked with `+` or `-`.  A `+` starts open, and a `-` starts closed.
 - Read Markdown strikethrough written with one or two tildes.
+- See swatches for HEX, RGB, and HSL values in source files and Markdown code.  Inline Markdown and ambiguous hash values use a color dot.
 - Hide Obsidian and HTML comments when reading rendered Markdown.  Comments remain visible in a muted color during reviews.
 
 ### Changed

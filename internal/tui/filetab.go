@@ -102,6 +102,7 @@ type FileTab struct {
 	originalSources   map[originalSourceKey][]string
 	isMarkdown        bool
 	isCode            bool
+	colorSwatches     map[string]codeColors
 	markdown          *markdownCache
 	goOutline         *goOutlineCache
 	codeOutline       *codeOutlineCache
@@ -286,7 +287,7 @@ func (ft *FileTab) highlightDeleted() {
 func (ft *FileTab) resetHighlightCache() {
 	ft.highlighted = false
 	ft.chromaLines, ft.plainLines, ft.displayWidths = nil, nil, nil
-	ft.deletedLineCache, ft.outlineMask = nil, nil
+	ft.deletedLineCache, ft.outlineMask, ft.colorSwatches = nil, nil, nil
 }
 
 // displayLineInfo returns the plain text and display width of a cached

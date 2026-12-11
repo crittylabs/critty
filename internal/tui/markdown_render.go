@@ -215,7 +215,7 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 				background = changed
 			}
 			tokenStyle := style
-			edge := !source && token.style&markdownCodePadding != 0
+			edge := !source && token.style&markdownCodePadding != 0 && token.swatch == 0
 			if edge {
 				if isChanged {
 					tokenStyle = tokenStyle.Background(background.GetBackground())
@@ -230,6 +230,9 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 				if fg := tokenStyle.GetForeground(); fg != nil {
 					tokenStyle = tokenStyle.Foreground(readableDiffForeground(fg, bg))
 				}
+			}
+			if token.swatch != 0 {
+				tokenStyle = codeColorStyle(tokenStyle, token.swatch, token.style&markdownColorBadge != 0 && token.decoration == noDecoration)
 			}
 			value = tokenStyle.Render(displaySourceText(value))
 			if diff || isChanged {

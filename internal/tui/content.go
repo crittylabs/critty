@@ -247,7 +247,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			if di < len(cachedHL) {
 				cached = cachedHL[di]
 			}
-			decorate := m.isearchDecorator(lineRef{side: "old", line: del.OldLineNum})
+			decorate := m.sourceLineDecorator(t, lineRef{side: "old", line: del.OldLineNum}, del.Content)
 			var rows []string
 			if embedded := m.wikiEmbedRows(del.OldLineNum, true, embedWidth, del.Inline); len(embedded) > 0 {
 				layout.appendWikiEmbedRows(&b, embedded, m.sourceRowGutter(del.OldLineNum, true, 0, marker, num), del.Content, target)
@@ -323,7 +323,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			formBackground = formBackground.Foreground(formChip.rankDragForeground).
 				Background(tintedBackground(formBackground.GetBackground(), 60))
 		}
-		decorate := m.isearchDecorator(lineRef{line: lineNum})
+		decorate := m.sourceLineDecorator(t, lineRef{line: lineNum}, line)
 		highlight := func(s string) string {
 			if decorate != nil {
 				s, _ = decorate(s)
@@ -501,14 +501,16 @@ func (m *AppModel) rebuildDocumentContent() {
 				displayLine = t.patchDisplayLine(lineNum, displayLine)
 			}
 			displayLine = highlight(displayLine)
+			if decorate != nil {
+				width = ansi.StringWidth(displayLine)
+			}
 			if isSidebarHighlight {
 				displayLine = inlineBackground(sidebarHighlightBg, displayLine)
 			} else if isChanged && !t.markdownParsedLine(lineNum, false).hasOwnBackground() {
 				displayLine = inlineDiffBackground(diffChangedLineBg, displayLine)
 			}
 
-			// Styling only adds escape sequences, so a line that fits needs
-			// no wrapping pass and its plain text is already known.
+			// Reuse the measured line when it fits the available width.
 			if width <= t.markdownCodeWrapWidth(lineNum, false, textWidth) && !strings.ContainsRune(displayLine, '\n') {
 				if decorate != nil {
 					plain = ""

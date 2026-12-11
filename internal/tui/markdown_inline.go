@@ -111,7 +111,11 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			return style.Render(decorate(text, n.Value.Index().Start, false))
 		case *ast.CodeSpan:
 			code := codeStyle.Inherit(style)
-			return inlineCodeEdgeStyle(code, true).Render(inlineCodeOpenBlock) +
+			open := inlineCodeEdgeStyle(code, true).Render(inlineCodeOpenBlock)
+			if color := markdownCodeColor(n, source); color != 0 {
+				open = code.UnsetBackground().Foreground(color.color()).Bold(false).Strikethrough(false).Render(markdownColorDot)
+			}
+			return open +
 				code.Render(decorate(n.Value.Value(source), len(prefix), true)) +
 				inlineCodeEdgeStyle(code, false).Render(inlineCodeCloseBlock)
 		case *ast.Strong:

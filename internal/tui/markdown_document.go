@@ -65,6 +65,7 @@ const (
 	markdownBookmark
 	markdownStrikethrough
 	markdownComment
+	markdownColorBadge
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -74,6 +75,7 @@ type markdownToken struct {
 	text       string
 	style      markdownStyle
 	highlight  markdownHighlightColor
+	swatch     markdownColorSwatch
 	uri        string
 	sourceEnd  int
 	syntax     chroma.TokenType
@@ -545,12 +547,12 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	emit := func(from, to int, value string, style markdownStyle, uri string) {
 		emitSyntax(from, to, value, style, uri, 0)
 	}
-	emitCodeEdge := func(offset int, glyph string, style markdownStyle, uri string) {
+	emitCodeEdge := func(offset int, glyph string, style markdownStyle, uri string, swatch markdownColorSwatch) {
 		global := projection.sourceOffset(offset)
 		row := lineAt(global)
 		column := global - offsets[row]
 		appendToken(row, markdownToken{
-			start: column, end: column + 1, text: glyph, style: style | markdownCodePadding | markdownAtomic, uri: uri,
+			start: column, end: column + 1, text: glyph, style: style | markdownCodePadding | markdownAtomic, uri: uri, swatch: swatch,
 		})
 	}
 	ranges := make(map[ast.Node]markdownMarkup)
@@ -646,7 +648,12 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			}
 			style |= markdownCode
 			first, last := indices[0], indices[len(indices)-1]
-			emitCodeEdge(first.Start-1, inlineCodeOpenBlock, style, uri)
+			open := inlineCodeOpenBlock
+			swatch := markdownCodeColor(node, input)
+			if swatch != 0 {
+				open = markdownColorDot
+			}
+			emitCodeEdge(first.Start-1, open, style, uri, swatch)
 			if first.Start < last.Stop && input[first.Start] == ' ' && input[last.Stop-1] == ' ' && strings.Trim(string(input[first.Start:last.Stop]), " \n") != "" {
 				indices = slices.Clone(indices)
 				indices[0].Start++
@@ -655,7 +662,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			for _, index := range indices {
 				emit(index.Start, index.Stop, "", style, uri)
 			}
-			emitCodeEdge(last.Stop, inlineCodeCloseBlock, style, uri)
+			emitCodeEdge(last.Stop, inlineCodeCloseBlock, style, uri, 0)
 			return
 		case *ast.Strong:
 			style |= markdownBold
