@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"io"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -66,12 +65,8 @@ func keyboardTag(source string) html.TokenType {
 	if len(name) < 3 || !strings.EqualFold(name[:3], "kbd") {
 		return html.ErrorToken
 	}
-	tokenizer := html.NewTokenizer(strings.NewReader(source))
-	kind := tokenizer.Next()
-	if kind != html.StartTagToken && kind != html.EndTagToken {
-		return html.ErrorToken
-	}
-	if tokenizer.Token().Data != "kbd" || tokenizer.Next() != html.ErrorToken || tokenizer.Err() != io.EOF {
+	tag, kind := markdownInlineHTMLTag(source)
+	if tag != "kbd" {
 		return html.ErrorToken
 	}
 	return kind

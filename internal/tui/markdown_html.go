@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"io"
 	"sort"
 	"strings"
 
@@ -106,6 +107,19 @@ func (m *markdownSource) indexHTMLAnchors(source string, sourceOffset func(int) 
 			anchor = markdownBookmarkSpan{row: row, start: sourceOffset(start), end: sourceOffset(offset-1) + 1, label: id}
 		}
 	}
+}
+
+func markdownInlineHTMLTag(source string) (string, html.TokenType) {
+	tokenizer := html.NewTokenizer(strings.NewReader(source))
+	kind := tokenizer.Next()
+	if kind != html.StartTagToken && kind != html.EndTagToken {
+		return "", html.ErrorToken
+	}
+	tag := tokenizer.Token().Data
+	if tokenizer.Next() != html.ErrorToken || tokenizer.Err() != io.EOF {
+		return "", html.ErrorToken
+	}
+	return tag, kind
 }
 
 func markdownHTMLBreak(source string) bool {

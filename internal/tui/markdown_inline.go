@@ -64,6 +64,7 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 	source := []byte(prefix + content)
 	root := inlineHighlightParser.Parse(source)
 	groupKeyboardNodes(root, source)
+	groupMarkdownScripts(root, source)
 	var render func(ast.Node, lipgloss.Style) string
 	linkDepth := 0
 	keyboardDepth := 0
@@ -98,6 +99,8 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			keyboardDepth--
 			bracketStyle := keyStyle.Foreground(keyboardBracketColor())
 			return bracketStyle.Render(keyboardOpenBracket) + label + bracketStyle.Render(keyboardCloseBracket)
+		case *markdownScriptNode:
+			return style.Render(n.text)
 		case *mathNode:
 			return style.Render(string(source[n.start:n.end]))
 		case *ast.Text:

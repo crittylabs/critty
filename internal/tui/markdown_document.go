@@ -733,6 +733,12 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				decorate(i.Stop, suffix, style|markdownLink, uri, closingDecoration)
 			}
 			return
+		case *markdownScriptNode:
+			from, to := projection.sourceOffset(node.start), projection.sourceOffset(node.end-1)+1
+			row := lineAt(from)
+			appendToken(row, markdownToken{start: from - offsets[row], end: to - offsets[row],
+				text: node.text, style: style | markdownAtomic, uri: uri})
+			return
 		case *obsidianComment:
 			emit(node.start, node.end, "", markdownComment, "")
 			return
@@ -774,6 +780,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 		})
 	}
 	groupKeyboardNodes(root, input)
+	groupMarkdownScripts(root, input)
 	collectMarkdownMarkup(root, input, ranges)
 	project := func(offset int) int {
 		return m.offsets[base] + projection.sourceOffset(offset)
