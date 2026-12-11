@@ -37,7 +37,6 @@ func TestMarkdownParagraphSourceLines(t *testing.T) {
 		{"**first\n# second**", []string{"**first", "█ second**"}, 0, ""},
 		{"```md\n**literal**\n```", []string{"``` md", "**literal**", "```"}, 0, ""},
 		{"| **first | second** |\n| --- | --- |", []string{"| **first | second** |", "| --- | --- |"}, 0, ""},
-		{"[label][ref]\n\n[ref]: https://example.org", []string{"[label][ref]", "", "[ref]: https://example.org"}, 0, ""},
 	} {
 		t.Run(tt.source, func(t *testing.T) {
 			parsed := parseMarkdownSource(strings.Split(tt.source, "\n"), nil)

@@ -195,6 +195,10 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
 	refs := collectMarkdownReferences(root, data, context)
+	for _, def := range context.LinkDefinitions() {
+		// Reference destinations must own their bytes in the projected parse.
+		refs.context.AddLinkDefinition(parser.NewLinkDefinition(def.Label(), def.Destination(), def.Title()))
+	}
 	fences, _ := context.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
 	var visit func(ast.Node, *markdownMark)
 	visit = func(n ast.Node, item *markdownMark) {
@@ -203,6 +207,27 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 			m.markMarkdownRows(start+first, start+last, item, ownMark)
 		}
 		switch n.(type) {
+		case *ast.LinkReferenceDefinition:
+			def := n.(*ast.LinkReferenceDefinition)
+			destination := def.Destination.Index()
+			destinationRow := lineAt(destination.Start)
+			last := destination.Stop
+			if title := def.Title.Indices(); len(title) > 0 {
+				last = max(last, title[len(title)-1].Stop)
+			}
+			for row := lineAt(def.Pos()); row <= lineAt(last); row++ {
+				raw := m.lines[start+row].source
+				from := max(0, def.Pos()-offsets[row])
+				token := markdownToken{start: from, end: len(raw), text: raw[from:], style: markdownDelimiter}
+				tokens := []markdownToken{token}
+				if row == destinationRow && destination.Start < destination.Stop {
+					tokens = linkedMarkdownTokens(tokens, []linkSpan{{
+						start: destination.Start - offsets[row], end: destination.Stop - offsets[row],
+						uri: def.Destination.Str(data),
+					}})
+				}
+				edits[row] = append(edits[row], markdownEdit{from, len(raw), tokens})
+			}
 		case *ast.ListItem:
 			row := start + lineAt(n.Pos())
 			currentItem = &markdownMark{first: row, last: row, list: true}

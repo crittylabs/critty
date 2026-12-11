@@ -90,7 +90,11 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 		style = style.Foreground(calloutColor(token.callout))
 	}
 	if token.style&markdownLink != 0 {
-		style = mdLinkStyle.Inherit(style)
+		if token.style&markdownDelimiter != 0 {
+			style = style.Underline(true)
+		} else {
+			style = mdLinkStyle.Inherit(style)
+		}
 	}
 	if token.style&markdownCode != 0 {
 		style = mdCodeStyle.Inherit(style)

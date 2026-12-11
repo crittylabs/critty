@@ -154,7 +154,7 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 	}
 	if parsed != nil {
 		for _, token := range parsed.tokens {
-			if markdownFootnoteLine(token.uri) != 0 {
+			if markdownFootnoteLine(token.uri) != 0 || token.uri != "" && token.style&markdownDelimiter != 0 {
 				add(token.uri, token.text, token.start, token.end)
 			}
 		}

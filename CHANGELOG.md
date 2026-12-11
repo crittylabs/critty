@@ -5,6 +5,7 @@
 ### Added
 
 - Read numbered footnotes in Markdown and follow a reference to its definition.
+- Follow Markdown reference links in formatted view.  Link definitions stay visible in a muted color, with underlined destinations you can open directly.
 
 ## 3.0.0
 
