@@ -19,6 +19,8 @@ func TestCopyMarkdownSource(t *testing.T) {
 		{"multiple ticks", "`` `word` ``", "`` `word` ``", 1, len("▍"), 1, len("▍`word`")},
 		{"strong", "before **bold** after", "**bold**", 1, 7, 1, 11},
 		{"strong prefix", "**bold text**", "**bold**", 1, 0, 1, 4},
+		{"strikethrough prefix", "~~draft text~~", "~~draft~~", 1, 0, 1, 5},
+		{"multiline strikethrough", "~first\nsecond~", "~first\nsec~", 1, 0, 2, 3},
 		{"nested prefix", "***bold text***", "***bold***", 1, 0, 1, 4},
 		{"strong middle", "**bold text** after", "ol", 1, 1, 1, 3},
 		{"strong suffix", "**bold text** after", "text after", 1, 5, 1, 15},

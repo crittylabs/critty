@@ -101,6 +101,11 @@ func collectMarkdownMarkup(n ast.Node, source []byte, ranges map[ast.Node]markdo
 	case *wikiLinkNode:
 		ranges[n] = node.span
 		return node.span.start, node.span.end
+	case *markdownStrikethroughNode:
+		r := markdownMarkup{start: node.Pos(), contentStart: node.Pos() + node.size,
+			contentEnd: node.contentEnd, end: node.contentEnd + node.size, emphasis: true}
+		ranges[n] = r
+		return r.start, r.end
 	case *markdownHighlightNode:
 		r := markdownMarkup{start: node.Pos(), contentStart: node.contentStart,
 			contentEnd: node.contentEnd, end: node.contentEnd + 2, emphasis: true}

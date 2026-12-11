@@ -25,7 +25,8 @@ var (
 		util.Prioritized[parser.BlockParser](detailsTagParser{}, 899)),
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
-			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)))
+			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
+			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502)))
 	markdownInlineParser = paragraphParser()
 )
 
@@ -60,6 +61,7 @@ const (
 	markdownHeadingMarker
 	markdownFoldToggle
 	markdownBookmark
+	markdownStrikethrough
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -463,7 +465,8 @@ func paragraphParser() parser.Parser {
 			util.Prioritized(parser.NewAutoLinkParser(), 300),
 			util.Prioritized(parser.NewRawHTMLParser(), 400),
 			util.Prioritized(parser.NewEmphasisParser(), 500),
-			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)),
+			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
+			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502)),
 		parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
 }
 
@@ -639,6 +642,8 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			style |= markdownBold
 		case *ast.Emphasis:
 			style |= markdownItalic
+		case *markdownStrikethroughNode:
+			style |= markdownStrikethrough
 		case *ast.Link, *ast.Image:
 			var destination text.SingleLineValue
 			switch node := n.(type) {

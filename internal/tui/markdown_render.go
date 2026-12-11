@@ -86,6 +86,9 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if token.style&markdownItalic != 0 {
 		style = markdownEmphasis(mdItalicStyle, foreground).Inherit(style)
 	}
+	if token.style&markdownStrikethrough != 0 {
+		style = style.Strikethrough(true)
+	}
 	if token.callout != 0 {
 		style = style.Foreground(calloutColor(token.callout))
 	}

@@ -13,7 +13,10 @@ import (
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
-var inlineHighlightParser = parser.New(parser.WithExtensions(extension.LinkifyParser), parser.WithInlineParsers(util.Prioritized[parser.InlineParser](mathParser{}, 50)))
+var inlineHighlightParser = parser.New(parser.WithExtensions(extension.LinkifyParser), parser.WithInlineParsers(
+	util.Prioritized[parser.InlineParser](mathParser{}, 50),
+	util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502),
+))
 
 const (
 	inlineCodeOpenBlock  = "▍"
@@ -115,6 +118,8 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			return children(n, mdBoldStyle.Inherit(style))
 		case *ast.Emphasis:
 			return children(n, mdItalicStyle.Inherit(style))
+		case *markdownStrikethroughNode:
+			return children(n, style.Strikethrough(true))
 		case *ast.Link:
 			linkDepth++
 			label := children(n, linkStyle.Inherit(style))
