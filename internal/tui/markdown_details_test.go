@@ -24,7 +24,7 @@ func TestMarkdownDetailsDisplay(t *testing.T) {
 	if got := display(); !strings.Contains(got, "More & notes ⌄") || !strings.Contains(got, "A bold body.") || !strings.Contains(got, "Nested ⌄") || !strings.Contains(got, "Nested text") {
 		t.Fatalf("opened section: %q", got)
 	}
-	cells, _ := linkCells(app.contentViewport.GetContent(), detailsURI(2, false))
+	cells, _ := linkCells(app.contentViewport.GetContent(), foldURI(2, false))
 	if len(cells) == 0 {
 		t.Fatal("summary has no clickable cells")
 	}
@@ -51,7 +51,7 @@ func TestMarkdownDetailsDisplay(t *testing.T) {
 func TestMarkdownDetailsIgnoresFencesAndUnpairedTags(t *testing.T) {
 	source := parseMarkdownSource(strings.Split("<details>\n```\n</details>\n```\n<details>\nStill visible", "\n"), nil)
 	for i, line := range source.lines {
-		if line.details != nil {
+		if line.fold != nil {
 			t.Fatalf("line %d incorrectly folded", i+1)
 		}
 	}
@@ -66,13 +66,13 @@ func TestMarkdownDetailsInSplitDiff(t *testing.T) {
 	if got := display(); !strings.Contains(got, "Changes ›") || strings.Contains(got, "Old body") || strings.Contains(got, "New body") {
 		t.Fatalf("closed split sections: %q", got)
 	}
-	if !app.toggleMarkdownDetails(lineRef{line: 1, side: "old"}) {
+	if !app.toggleMarkdownFold(lineRef{line: 1, side: "old"}) {
 		t.Fatal("cannot open the before section")
 	}
 	if got := display(); !strings.Contains(got, "Old body") || strings.Contains(got, "New body") {
 		t.Fatalf("opened before section: %q", got)
 	}
-	if !app.toggleMarkdownDetails(lineRef{line: 1}) || !strings.Contains(display(), "New body") {
+	if !app.toggleMarkdownFold(lineRef{line: 1}) || !strings.Contains(display(), "New body") {
 		t.Fatalf("cannot open the after section: %q", display())
 	}
 }

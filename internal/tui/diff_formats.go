@@ -42,10 +42,10 @@ func (m *AppModel) navigableDiffRows(t *FileTab) []diffRow {
 			}
 		}
 		for _, row := range hunk {
-			if row.before != nil && (row.before.ref.side != "old" || t.detailsLineHidden(row.before.ref, m.searchingDetails())) {
+			if row.before != nil && (row.before.ref.side != "old" || t.foldLineHidden(row.before.ref, m.searchingFoldedText())) {
 				row.before = nil
 			}
-			if row.after != nil && t.detailsLineHidden(row.after.ref, m.searchingDetails()) {
+			if row.after != nil && t.foldLineHidden(row.after.ref, m.searchingFoldedText()) {
 				row.after = nil
 			}
 			if row.before != nil || row.after != nil {
@@ -507,7 +507,7 @@ func (m *AppModel) rebuildDiffContent() {
 		}
 	}
 	appendExtras := func(line *diffLine) {
-		if line == nil || t.detailsLineHidden(line.ref, m.searchingDetails()) {
+		if line == nil || t.foldLineHidden(line.ref, m.searchingFoldedText()) {
 			return
 		}
 		if images := m.renderMarkdownImages(line.ref.line, line.ref.side == "old"); images != "" {
@@ -775,11 +775,11 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 		if before && ref.side != "old" {
 			sourceLine = line.oldLine
 		}
-		detailsRef := lineRef{line: sourceLine}
+		foldRef := lineRef{line: sourceLine}
 		if oldSide {
-			detailsRef.side = "old"
+			foldRef.side = "old"
 		}
-		if t.detailsLineHidden(detailsRef, m.searchingDetails()) {
+		if t.foldLineHidden(foldRef, m.searchingFoldedText()) {
 			return nil, contentMouseTarget{}
 		}
 		if t.previewLineHidden(sourceLine, oldSide) {

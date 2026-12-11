@@ -64,6 +64,9 @@ func (line *markdownLine) sourceTokens() []markdownToken {
 		}
 		token.start, token.end, token.text = start, end, line.source[start:end]
 		token.style &^= markdownRendered | markdownAtomic
+		if strings.HasPrefix(token.uri, foldPrefix) {
+			token.uri = ""
+		}
 		token.yamlState = ""
 		tokens = append(tokens, token)
 		pos = end

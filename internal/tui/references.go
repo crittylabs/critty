@@ -349,8 +349,8 @@ func (m *AppModel) referenceAt(x, y int) string {
 
 // Content links activate on release so dragging their labels can select text.
 func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
-	if ref, ok := detailsRef(uri); ok {
-		return nil, m.toggleMarkdownDetails(ref)
+	if ref, ok := foldRef(uri); ok {
+		return nil, m.toggleMarkdownFold(ref)
 	}
 	if m.navigateCommentReference(uri) {
 		return nil, true

@@ -78,8 +78,8 @@ func (m *AppModel) rebuildContent() {
 	t.ensureHighlightCache()
 	m.syncOutline()
 	m.prepareRenderedDisplay()
-	if !m.searchingDetails() {
-		t.revealCursorDetails()
+	if !m.searchingFoldedText() {
+		t.revealCursorFolds()
 	}
 	t.unread = false
 	if m.splitPatchDocument(t) {
@@ -224,7 +224,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		dels := t.deletedAfter[afterLine]
 		cachedHL := t.deletedLineCache[afterLine]
 		for di, del := range dels {
-			if t.detailsLineHidden(lineRef{line: del.OldLineNum, side: "old"}, m.searchingDetails()) {
+			if t.foldLineHidden(lineRef{line: del.OldLineNum, side: "old"}, m.searchingFoldedText()) {
 				continue
 			}
 			target := contentMouseTarget{line: del.OldLineNum, side: "old"}
@@ -305,7 +305,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			continue
 		}
 
-		if t.detailsLineHidden(lineRef{line: lineNum}, m.searchingDetails()) {
+		if t.foldLineHidden(lineRef{line: lineNum}, m.searchingFoldedText()) {
 			continue
 		}
 

@@ -1,9 +1,11 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -183,6 +185,75 @@ func TestCalloutTitleTint(t *testing.T) {
 			valid := name == "note" && blue > red || name == "success" && green > red || name == "danger" && red > green
 			if !valid {
 				t.Fatalf("dark=%t: %s title has unrelated background %v", dark, name, cells[2].Bg)
+			}
+		}
+	}
+}
+
+func TestMarkdownCalloutFolds(t *testing.T) {
+	const source = "> [!note]- **Outer**\n> Outer body\n>\n> > [!tip]+ Inner\n> > Inner body\n\n" +
+		"Outside\n\n> [!info] Plain\n> Always visible\n"
+	app := newViewNavigationApp(t, source)
+	display := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
+	if got := display(); !strings.Contains(got, "✎ Outer ›") || strings.Contains(got, "Outer body") ||
+		strings.Contains(got, "Inner") || !strings.Contains(got, "Outside") || !strings.Contains(got, "Always visible") {
+		t.Fatalf("initial folds: %q", got)
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if got := display(); !strings.Contains(got, "✎ Outer ⌄") || !strings.Contains(got, "Outer body") ||
+		!strings.Contains(got, "* Inner ⌄") || !strings.Contains(got, "Inner body") {
+		t.Fatalf("opened outer callout: %q", got)
+	}
+	cells, _ := linkCells(app.contentViewport.GetContent(), foldURI(4, false))
+	if len(cells) == 0 {
+		t.Fatal("inner callout has no clickable title")
+	}
+	left, top, _, _ := app.contentBounds()
+	app = clickMouse(app, left+cells[0].X, top+cells[0].Y)
+	if got := display(); !strings.Contains(got, "* Inner ›") || strings.Contains(got, "Inner body") || !strings.Contains(got, "Outside") {
+		t.Fatalf("closed inner callout: %q", got)
+	}
+	app.toggleMarkdownSource()
+	if got := display(); !strings.Contains(got, "> > [!tip]+ Inner") || !strings.Contains(got, "> > Inner body") {
+		t.Fatalf("source view: %q", got)
+	}
+	if cells, _ := linkCells(app.contentViewport.GetContent(), foldURI(4, false)); len(cells) != 0 {
+		t.Fatal("source view still has a fold control")
+	}
+	app.toggleMarkdownSource()
+	if got := display(); strings.Contains(got, "Inner body") {
+		t.Fatalf("source view reset a fold: %q", got)
+	}
+}
+
+func TestCalloutFoldIncludesLazyContinuation(t *testing.T) {
+	app := newViewNavigationApp(t, "> [!note]- Title\nLazy continuation\n\nOutside\n")
+	if got := ansi.Strip(app.contentViewport.GetContent()); strings.Contains(got, "Lazy continuation") || !strings.Contains(got, "Outside") {
+		t.Fatalf("closed callout: %q", got)
+	}
+}
+
+func TestDisclosureColorAcrossMarkdownAndTrees(t *testing.T) {
+	previousDark, previousBackground := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		app := outlineTestApp(t, "# Parent\n## Child\n\n"+
+			"> [!warning]- Callout\n> Body\n\n<details><summary>Details</summary>\nBody\n</details>\n")
+		tree := newFileTreeTestApp()
+		for _, tc := range []struct {
+			name, view string
+			marker     rune
+		}{
+			{"callout", app.contentViewport.GetContent(), '›'},
+			{"details", app.tab().markdownDisplayLine(7, false, "<details><summary>Details</summary>", nil, nil), '›'},
+			{"outline", app.outline.viewport.GetContent(), '▾'},
+			{"file tree", tree.treeRowText(0), '▾'},
+		} {
+			runes, styles := renderedCells(tc.view)
+			index := slices.Index(runes, tc.marker)
+			if index < 0 || !sameColor(styles[index].Fg, lipgloss.Cyan) {
+				t.Errorf("dark=%t %s disclosure uses the wrong color: %q", dark, tc.name, tc.view)
 			}
 		}
 	}

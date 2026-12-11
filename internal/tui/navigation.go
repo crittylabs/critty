@@ -188,10 +188,10 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	if m.splitPatchDocument(t) {
 		var lines []lineRef
 		for _, row := range m.documentPatch(t).rows {
-			if row.left > 0 && !t.detailsLineHidden(lineRef{line: row.left}, m.searchingDetails()) {
+			if row.left > 0 && !t.foldLineHidden(lineRef{line: row.left}, m.searchingFoldedText()) {
 				lines = append(lines, lineRef{line: row.left})
 			}
-			if row.right > 0 && row.right != row.left && !t.detailsLineHidden(lineRef{line: row.right}, m.searchingDetails()) {
+			if row.right > 0 && row.right != row.left && !t.foldLineHidden(lineRef{line: row.right}, m.searchingFoldedText()) {
 				lines = append(lines, lineRef{line: row.right})
 			}
 		}
@@ -205,13 +205,13 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 		line := index + 1
 		for _, del := range t.deletedAfter[line-1] {
 			ref := lineRef{side: "old", line: del.OldLineNum}
-			if !t.detailsLineHidden(ref, m.searchingDetails()) {
+			if !t.foldLineHidden(ref, m.searchingFoldedText()) {
 				lines = append(lines, ref)
 			}
 		}
 		if t.doc.HasLine(line) {
 			ref := lineRef{line: line}
-			if !t.detailsLineHidden(ref, m.searchingDetails()) {
+			if !t.foldLineHidden(ref, m.searchingFoldedText()) {
 				lines = append(lines, ref)
 			}
 		} else if m.expandableContext(t) && (line == 1 || t.doc.HasLine(line-1)) {
@@ -220,7 +220,7 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	}
 	for _, del := range t.deletedAfter[t.doc.LineCount()] {
 		ref := lineRef{side: "old", line: del.OldLineNum}
-		if !t.detailsLineHidden(ref, m.searchingDetails()) {
+		if !t.foldLineHidden(ref, m.searchingFoldedText()) {
 			lines = append(lines, ref)
 		}
 	}

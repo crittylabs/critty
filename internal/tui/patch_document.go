@@ -179,7 +179,7 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 		return m.diffCell(line, width, m.diffCellTextWidth(wrapWidth), false, gutter)
 	}
 	annotations := func(n int) {
-		if t.detailsLineHidden(lineRef{line: n}, m.searchingDetails()) {
+		if t.foldLineHidden(lineRef{line: n}, m.searchingFoldedText()) {
 			return
 		}
 		for i, ann := range m.annotationsAfterLine(n, "") {

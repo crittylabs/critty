@@ -77,7 +77,7 @@ type markdownToken struct {
 }
 
 type markdownLine struct {
-	details          *markdownDetails
+	fold             *markdownFold
 	source           string
 	headingLevel     int
 	headingEdge      *markdownLine
@@ -206,7 +206,8 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	lineAt := func(offset int) int {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
-	m.collectDetails(root, start, end, lineAt)
+	folds := make(map[int]*markdownFold)
+	collectDetails(root, start, lineAt, folds)
 	refs := collectMarkdownReferences(root, data, context)
 	for _, def := range context.LinkDefinitions() {
 		// Reference destinations must own their bytes in the projected parse.
@@ -419,7 +420,8 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		line.literal = false
 	}
 	m.applyQuotePrefixes(root, data, context, start, offsets, lineAt, incomplete)
-	m.applyCallouts(root, data, context, start, offsets, incomplete)
+	m.applyCallouts(root, data, context, start, offsets, lineAt, incomplete, folds)
+	m.assignFolds(folds, start, end)
 	for i := range setextRules {
 		setextRules[i].apply()
 	}

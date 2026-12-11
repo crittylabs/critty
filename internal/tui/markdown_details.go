@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/ast"
@@ -9,13 +8,6 @@ import (
 	"github.com/yuin/goldmark/v2/text"
 	"golang.org/x/net/html"
 )
-
-type markdownDetails struct {
-	parent               *markdownDetails
-	first, summary, last int
-	label                string
-	initiallyOpen        bool
-}
 
 type detailsTag struct {
 	ast.BaseBlock
@@ -113,11 +105,10 @@ func detailsSummary(raw string) string {
 	}
 }
 
-func (m *markdownSource) collectDetails(root ast.Node, start, end int, lineAt func(int) int) {
-	var sections map[int]*markdownDetails
+func collectDetails(root ast.Node, start int, lineAt func(int) int, sections map[int]*markdownFold) {
 	var visit func(ast.Node)
 	visit = func(parent ast.Node) {
-		var stack []*markdownDetails
+		var stack []*markdownFold
 		for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
 			tag, ok := n.(*detailsTag)
 			if !ok {
@@ -129,7 +120,7 @@ func (m *markdownSource) collectDetails(root ast.Node, start, end int, lineAt fu
 			row := start + lineAt(tag.Pos()) + 1
 			switch tag.tag {
 			case "details":
-				stack = append(stack, &markdownDetails{first: row, label: tag.label, initiallyOpen: tag.open})
+				stack = append(stack, &markdownFold{first: row, label: tag.label, initiallyOpen: tag.open})
 			case "summary":
 				if len(stack) > 0 {
 					section := stack[len(stack)-1]
@@ -145,133 +136,10 @@ func (m *markdownSource) collectDetails(root ast.Node, start, end int, lineAt fu
 					if section.label == "" {
 						section.label = "Details"
 					}
-					if sections == nil {
-						sections = make(map[int]*markdownDetails)
-					}
 					sections[section.first] = section
 				}
 			}
 		}
 	}
 	visit(root)
-	if len(sections) == 0 {
-		return
-	}
-	var section *markdownDetails
-	for row := start + 1; row <= end; row++ {
-		if next := sections[row]; next != nil {
-			next.parent, section = section, next
-		}
-		m.lines[row-1].details = section
-		if section != nil && row == section.last {
-			section = section.parent
-		}
-	}
-}
-
-const disclosurePrefix = "critty://details?"
-
-func detailsURI(line int, before bool) string {
-	if before {
-		line = -line
-	}
-	return disclosurePrefix + strconv.Itoa(line)
-}
-
-func detailsRef(uri string) (lineRef, bool) {
-	raw, ok := strings.CutPrefix(uri, disclosurePrefix)
-	if !ok {
-		return lineRef{}, false
-	}
-	line, err := strconv.Atoi(raw)
-	if err != nil || line == 0 {
-		return lineRef{}, false
-	}
-	if line < 0 {
-		return lineRef{line: -line, side: "old"}, true
-	}
-	return lineRef{line: line}, true
-}
-
-func (t *FileTab) detailsOpen(section *markdownDetails) bool {
-	open, overridden := t.markdown.details[section]
-	if overridden {
-		return open
-	}
-	return section.initiallyOpen
-}
-
-func (t *FileTab) setDetailsOpen(section *markdownDetails, open bool) {
-	if t.markdown.details == nil {
-		t.markdown.details = make(map[*markdownDetails]bool)
-	}
-	t.markdown.details[section] = open
-}
-
-func (t *FileTab) toggleDetails(ref lineRef) bool {
-	line := t.markdownParsedLine(ref.line, ref.side == "old")
-	if line == nil || line.details == nil || line.details.first != ref.line {
-		return false
-	}
-	t.setDetailsOpen(line.details, !t.detailsOpen(line.details))
-	return true
-}
-
-func (t *FileTab) detailsLineHidden(ref lineRef, search bool) bool {
-	line := t.markdownParsedLine(ref.line, ref.side == "old")
-	if line == nil || line.details == nil {
-		return false
-	}
-	section := line.details
-	if ref.line == section.summary || ref.line == section.last {
-		return true
-	}
-	if search {
-		return false
-	}
-	if ref.line == section.first {
-		section = section.parent
-	}
-	for ; section != nil; section = section.parent {
-		if !t.detailsOpen(section) {
-			return true
-		}
-	}
-	return false
-}
-
-func (t *FileTab) revealCursorDetails() {
-	line := t.markdownParsedLine(t.cursorLine, t.cursorSide == "old")
-	if line == nil || line.details == nil {
-		return
-	}
-	section := line.details
-	if t.cursorLine == section.summary || t.cursorLine == section.last {
-		t.cursorLine = section.first
-		t.cursorOnAnnotation = false
-	}
-	if t.cursorLine == section.first {
-		section = section.parent
-	}
-	for ; section != nil; section = section.parent {
-		t.setDetailsOpen(section, true)
-	}
-}
-
-func (m *AppModel) searchingDetails() bool {
-	return m.isearch.active && m.isearch.target == searchFiles
-}
-
-func (m *AppModel) toggleMarkdownDetails(ref lineRef) bool {
-	if len(m.tabs) == 0 || !m.tab().toggleDetails(ref) {
-		return false
-	}
-	t := m.tab()
-	if t.detailsLineHidden(lineRef{line: t.cursorLine, side: t.cursorSide}, false) {
-		t.cursorLine, t.cursorSide = ref.line, ref.side
-		t.cursorOnAnnotation, t.cursorOnForm, t.cursorAnnoIdx = false, false, 0
-	}
-	m.rebuildContent()
-	m.scrollToCursor()
-	return true
 }

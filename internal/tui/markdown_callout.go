@@ -2,7 +2,7 @@ package tui
 
 import (
 	"image/color"
-	"sort"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -169,6 +169,7 @@ type calloutHeader struct {
 	kind  calloutKind
 	end   int
 	label string
+	fold  byte
 }
 
 func parseCalloutHeader(raw string) (calloutHeader, bool) {
@@ -181,7 +182,9 @@ func parseCalloutHeader(raw string) (calloutHeader, bool) {
 	}
 	name := raw[2:end]
 	stop := end + 1
+	var fold byte
 	if stop < len(raw) && (raw[stop] == '+' || raw[stop] == '-') {
+		fold = raw[stop]
 		stop++
 	}
 	title := strings.TrimLeft(raw[stop:], " \t")
@@ -190,18 +193,15 @@ func parseCalloutHeader(raw string) (calloutHeader, bool) {
 	if strings.TrimSpace(title) == "" {
 		label = strings.ToUpper(name[:1]) + strings.ToLower(name[1:])
 	}
-	return calloutHeader{calloutType(name), stop, label}, true
+	return calloutHeader{kind: calloutType(name), end: stop, label: label, fold: fold}, true
 }
 
-func (m *markdownSource) applyCallouts(root ast.Node, data []byte, context parser.Context, base int, offsets []int, incomplete bool) {
+func (m *markdownSource) applyCallouts(root ast.Node, data []byte, context parser.Context, base int, offsets []int, lineAt func(int) int, incomplete bool, folds map[int]*markdownFold) {
 	quotes, _ := context.Get(calloutQuotes).(map[ast.Node][]quotePrefix)
-	lineAt := func(pos int) int {
-		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > pos })-1)
-	}
 	var visit func(ast.Node)
 	visit = func(n ast.Node) {
 		if prefixes := quotes[n]; len(prefixes) > 0 {
-			m.applyCallout(n, prefixes, data, base, offsets, lineAt, incomplete)
+			m.applyCallout(n, prefixes, data, base, offsets, lineAt, incomplete, folds)
 		}
 		for child := n.FirstChild(); child != nil; child = child.NextSibling() {
 			visit(child)
@@ -210,7 +210,7 @@ func (m *markdownSource) applyCallouts(root ast.Node, data []byte, context parse
 	visit(root)
 }
 
-func (m *markdownSource) applyCallout(n ast.Node, prefixes []quotePrefix, data []byte, base int, offsets []int, lineAt func(int) int, incomplete bool) {
+func (m *markdownSource) applyCallout(n ast.Node, prefixes []quotePrefix, data []byte, base int, offsets []int, lineAt func(int) int, incomplete bool, folds map[int]*markdownFold) {
 	paragraph, ok := n.FirstChild().(*ast.Paragraph)
 	if !ok || len(paragraph.Source()) == 0 {
 		return
@@ -221,7 +221,8 @@ func (m *markdownSource) applyCallout(n ast.Node, prefixes []quotePrefix, data [
 		return
 	}
 	row := lineAt(first.Start)
-	if incomplete && ((base > 0 && row == 0) || lineAt(prefixes[len(prefixes)-1].start) == len(offsets)-1) {
+	last := lineAt(prefixes[len(prefixes)-1].start)
+	if incomplete && ((base > 0 && row == 0) || last == len(offsets)-1) {
 		return
 	}
 	for _, prefix := range prefixes {
@@ -247,6 +248,7 @@ func (m *markdownSource) applyCallout(n ast.Node, prefixes []quotePrefix, data [
 					m.lines[base+row].replaceTokenRange(at, at, "▎ ", markdownCalloutBar, header.kind)
 					m.lines[base+row].calloutBody = true
 					present[row] = true
+					last = max(last, row)
 				}
 			}
 		}
@@ -256,6 +258,13 @@ func (m *markdownSource) applyCallout(n ast.Node, prefixes []quotePrefix, data [
 	}
 	continueParagraphs(n)
 	line := &m.lines[base+row]
+	if header.fold != 0 && last > row && (!incomplete || last < len(offsets)-1) {
+		firstLine := base + row + 1
+		folds[firstLine] = &markdownFold{
+			first: firstLine, last: base + last + 1, calloutHeader: line,
+			initiallyOpen: header.fold == '+',
+		}
+	}
 	from := first.Start - offsets[row]
 	line.replaceTokenRange(from, from+header.end, calloutIcon(header.kind, m.symbols)+header.label, markdownCalloutTitle, header.kind)
 	line.wrapStart, line.wrapExtra = from, 2
@@ -267,6 +276,35 @@ func (m *markdownSource) applyCallout(n ast.Node, prefixes []quotePrefix, data [
 				line.tokens[i].callout = header.kind
 			}
 		}
+	}
+}
+
+func (m *markdownSource) addCalloutControls(before bool) {
+	for i := range m.lines {
+		line := &m.lines[i]
+		section := line.fold
+		if section == nil || section.calloutHeader != line {
+			continue
+		}
+		uri := foldURI(section.first, before)
+		first := slices.IndexFunc(line.tokens, func(token markdownToken) bool {
+			return token.style&markdownCalloutTitle != 0
+		})
+		if first < 0 {
+			continue
+		}
+		for j := first; j < len(line.tokens); j++ {
+			token := &line.tokens[j]
+			if token.style&markdownCalloutTitle != 0 && token.uri == "" {
+				token.uri = uri
+			}
+		}
+		title := line.tokens[first]
+		end := len(line.source)
+		line.tokens = append(line.tokens, markdownToken{
+			start: end, end: end, text: trailingDisclosureGlyph(m.symbols, !section.initiallyOpen), uri: uri,
+			style: markdownCalloutTitle | markdownFoldToggle, callout: title.callout, decoration: closingDecoration,
+		})
 	}
 }
 

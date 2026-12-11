@@ -11,6 +11,7 @@
 - Expand Obsidian note embeds, including headings and blocks, in formatted Markdown.  A blue bar marks the indented text, and the line number appears only on the first row.
 - Open and close Markdown `<details>` sections with Enter or by clicking their summaries.  Sections start closed unless the opening tag includes `open`.
 - Find open and closed branches and sections by the shared cyan indicators in the file tree, outline, and formatted Markdown.
+- Open and close Obsidian callouts marked with `+` or `-`.  A `+` starts open, and a `-` starts closed.
 
 ## 3.0.0
 

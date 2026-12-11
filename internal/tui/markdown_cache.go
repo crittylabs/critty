@@ -8,14 +8,14 @@ import (
 )
 
 type markdownCache struct {
-	doc     *document.Document
-	diff    *gitpkg.DiffInfo
-	content string
-	partial bool
-	after   *markdownSource
-	before  *markdownSource
-	wiki    *wikiEmbedCache
-	details map[*markdownDetails]bool
+	doc        *document.Document
+	diff       *gitpkg.DiffInfo
+	content    string
+	partial    bool
+	after      *markdownSource
+	before     *markdownSource
+	wiki       *wikiEmbedCache
+	foldStates map[*markdownFold]bool
 }
 
 func (t *FileTab) ensureMarkdownCache() {
@@ -44,6 +44,10 @@ func (t *FileTab) ensureMarkdownCache() {
 		cache.before = parseMarkdownWithSyntax(lines, known, t.syntax, t.symbols)
 		cache.markLinkChanges(info)
 	}
+	cache.after.addCalloutControls(false)
+	if cache.before != nil {
+		cache.before.addCalloutControls(true)
+	}
 	t.markdown = cache
 }
 
@@ -69,11 +73,11 @@ func (t *FileTab) markdownDisplayLine(line int, before bool, fallback string, in
 	if t.markdownSourceView {
 		return parsed.renderTokens(inline, base, changed, images, true)
 	}
-	if section := parsed.details; section != nil && section.first == line {
-		uri := detailsURI(line, before)
+	if section := parsed.fold; section != nil && section.first == line && section.label != "" {
+		uri := foldURI(line, before)
 		header := markdownLine{source: fallback, tokens: []markdownToken{
 			{end: len(fallback), text: section.label, uri: uri, style: markdownBold | markdownAtomic},
-			{start: len(fallback), end: len(fallback), text: trailingDisclosureGlyph(t.symbols, !t.detailsOpen(section)), uri: uri,
+			{start: len(fallback), end: len(fallback), text: trailingDisclosureGlyph(t.symbols, !t.foldOpen(section)), uri: uri,
 				style: markdownFoldToggle, decoration: closingDecoration},
 		}}
 		return header.renderTokens(inline, base, changed, nil, false)
