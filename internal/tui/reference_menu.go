@@ -159,6 +159,9 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 		} else if target, ok := imageLink(uri); ok {
 			destination.destination = target.label()
 			add(destination)
+		} else if line := markdownFootnoteLine(uri); line > 0 {
+			destination.destination = "Footnote " + referenceRangeLabel(line, 0, line, 0)
+			add(destination)
 		} else if uri != "" {
 			destination.destination = uri
 			add(destination)

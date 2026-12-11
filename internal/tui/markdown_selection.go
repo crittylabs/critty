@@ -26,6 +26,12 @@ var markdownSourceRanges = parser.NewContextKey()
 // titles. This avoids parsing Markdown punctuation a second time for copying.
 type sourceInlineParser struct{ parser.InlineParser }
 
+func (p sourceInlineParser) CloseBlock(parent ast.Node, reader text.Reader, context parser.Context) {
+	if closer, ok := p.InlineParser.(parser.CloseBlocker); ok {
+		closer.CloseBlock(parent, reader, context)
+	}
+}
+
 func (p sourceInlineParser) Parse(parent ast.Node, reader text.Reader, context parser.Context) ast.Node {
 	_, before := reader.Position()
 	n := p.InlineParser.Parse(parent, reader, context)

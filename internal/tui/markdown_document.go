@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser), parser.WithBlockParsers(
+	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser, extension.NewFootnoteParser()), parser.WithBlockParsers(
 		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
 		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)))
 	markdownInlineParser = paragraphParser()
@@ -133,6 +133,7 @@ type markdownSource struct {
 	syntax          *syntax.Rules
 	symbols         icons.Set
 	hasCodeBlocks   bool
+	footnoteLinks   bool
 }
 
 func parseMarkdownSource(lines []string, known map[int]bool, suggestion ...chroma.Lexer) *markdownSource {
@@ -140,7 +141,11 @@ func parseMarkdownSource(lines []string, known map[int]bool, suggestion ...chrom
 }
 
 func parseMarkdownWithSyntax(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, suggestion ...chroma.Lexer) *markdownSource {
-	result := &markdownSource{syntax: rules, symbols: symbols, lines: make([]markdownLine, len(lines)), source: strings.Join(lines, "\n"), offsets: make([]int, len(lines))}
+	return parseMarkdownContent(lines, known, rules, symbols, true, suggestion...)
+}
+
+func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, footnoteLinks bool, suggestion ...chroma.Lexer) *markdownSource {
+	result := &markdownSource{syntax: rules, symbols: symbols, footnoteLinks: footnoteLinks, lines: make([]markdownLine, len(lines)), source: strings.Join(lines, "\n"), offsets: make([]int, len(lines))}
 	if len(suggestion) > 0 {
 		result.suggestionLexer = suggestion[0]
 	}
@@ -189,6 +194,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	lineAt := func(offset int) int {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
+	refs := collectMarkdownReferences(root, data, context)
 	fences, _ := context.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
 	var visit func(ast.Node, *markdownMark)
 	visit = func(n ast.Node, item *markdownMark) {
@@ -273,7 +279,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 					}
 				}
 			}
-			m.parseBlock(data, segments, offsets, start, edits, lineAt)
+			m.parseBlock(data, segments, offsets, start, edits, lineAt, refs)
 			m.markParagraphWrapping(n, segments, start, offsets, lineAt)
 			return
 		case *ast.CodeBlock:
@@ -341,6 +347,15 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		}
 	}
 	visit(root, nil)
+	for _, note := range refs.footnotes {
+		if note.number == 0 {
+			continue
+		}
+		row := lineAt(note.start)
+		from, to := note.start-offsets[row], note.end-offsets[row]
+		token := markdownFootnoteDefinitionToken(from, to, note.number)
+		edits[row] = append(edits[row], markdownEdit{from, to, []markdownToken{token}})
+	}
 	for i, replacements := range edits {
 		if len(replacements) == 0 {
 			continue
@@ -388,12 +403,12 @@ func (markdownHeadingIDs) Generate(value []byte, _ ast.NodeKind) []byte {
 	}, string(value)))
 }
 
-// Parse only paragraph content here. Reference definitions from another block
-// are deliberately unavailable, and a list/quote prefix cannot start a new
-// block after it has already been classified by the document parser.
+// Parse only paragraph content here. A projected heading or table cell cannot
+// start a footnote definition after classification by the document parser.
 func paragraphParser() parser.Parser {
 	return parser.New(parser.WithDefaultParsers(false),
-		parser.WithBlockParsers(util.Prioritized(parser.NewParagraphParser(), 1000)),
+		parser.WithBlockParsers(util.Prioritized[parser.BlockParser](projectedMarkdownParagraph{parser.NewParagraphParser()}, 998),
+			util.Prioritized(parser.NewParagraphParser(), 1000)),
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](mathParser{}, 50),
 			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewCodeSpanParser()}, 100),
@@ -401,10 +416,14 @@ func paragraphParser() parser.Parser {
 			util.Prioritized(parser.NewAutoLinkParser(), 300),
 			util.Prioritized(parser.NewRawHTMLParser(), 400),
 			util.Prioritized(parser.NewEmphasisParser(), 500)),
-		parser.WithExtensions(extension.LinkifyParser))
+		parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
 }
 
-func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offsets []int, base int, edits [][]markdownEdit, lineAt func(int) int) {
+type projectedMarkdownParagraph struct{ parser.BlockParser }
+
+func (projectedMarkdownParagraph) Trigger() []byte { return []byte{'['} }
+
+func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offsets []int, base int, edits [][]markdownEdit, lineAt func(int) int, refs markdownReferences) {
 	projection := projectMarkdownSegments(data, segments)
 	input := []byte(projection.text)
 	output := make(map[int][]markdownToken)
@@ -485,6 +504,20 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			return
 		case *mathNode:
 			emit(node.start, node.end, "", style, uri)
+			return
+		case *extast.FootnoteReference:
+			note := refs.footnotes[node.Label.Str(input)]
+			i := node.Label.Index()
+			from, to := projection.sourceOffset(i.Start-2), projection.sourceOffset(i.Stop+1)
+			row := lineAt(from)
+			note.number = node.Index
+			destination := ""
+			if m.footnoteLinks {
+				destination = markdownFootnoteURI(base + lineAt(note.start) + 1)
+			}
+			token := markdownFootnoteReferenceToken(from-offsets[row], to-offsets[row], node.Index, destination)
+			token.style |= style
+			output[row] = append(output[row], token)
 			return
 		case *ast.Text:
 			i := node.Value.Index()
@@ -617,7 +650,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			render(child, style, uri)
 		}
 	}
-	context := parser.NewContext()
+	context := refs.context
 	context.Set(markdownSourceRanges, ranges)
 	root := markdownInlineParser.Parse(input, parser.WithContext(context))
 	// Keep the tokenizer's raw-text state across inline HTML nodes.

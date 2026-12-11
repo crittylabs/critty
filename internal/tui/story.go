@@ -193,6 +193,14 @@ func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
 }
 
 func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
+	if line := markdownFootnoteLine(uri); line > 0 {
+		if rows, ok := m.story.layout.lineRanges[line]; ok {
+			m.story.setCursor(rows.start)
+			m.story.revealCursor()
+			return nil
+		}
+		return m.reportLocationError("Footnote definition is unavailable.")
+	}
 	if m.navigateCommentReference(uri) || m.followQuotedThreads(quotedThreadIDs(uri)) {
 		return nil
 	}

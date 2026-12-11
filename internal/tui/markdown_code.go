@@ -224,7 +224,7 @@ func (m *markdownSource) setSyntaxTokens(output map[int][]markdownToken) {
 func (m *markdownSource) highlightMarkdownSuggestion(projection markdownProjection, base int) {
 	// The replacement is source code. Parse it on its own, without inheriting
 	// suggestion syntax for any fences it contains.
-	source := parseMarkdownWithSyntax(strings.Split(projection.text, "\n"), nil, m.syntax, m.symbols)
+	source := parseMarkdownContent(strings.Split(projection.text, "\n"), nil, m.syntax, m.symbols, false)
 	output := make(map[int][]markdownToken)
 	for i, line := range source.lines {
 		if line.source == "" {

@@ -17,7 +17,7 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 )
 
-var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser))
+var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
 
 type linkOpenErrorMsg string
 
@@ -151,6 +151,13 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 			add(span.uri, "", span.start, span.end)
 		}
 		return choices
+	}
+	if parsed != nil {
+		for _, token := range parsed.tokens {
+			if markdownFootnoteLine(token.uri) != 0 {
+				add(token.uri, token.text, token.start, token.end)
+			}
+		}
 	}
 	links := markdownLinkRefs(source)
 	for _, span := range m.documentLinkSpans(line, before) {
@@ -301,6 +308,9 @@ func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) 
 }
 
 func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
+	if line := markdownFootnoteLine(destination); line > 0 {
+		return m.followMarkdownFootnote(line), true
+	}
 	if cmd, ok := m.openLinkedImage(destination, false); ok {
 		return cmd, true
 	}

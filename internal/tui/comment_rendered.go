@@ -42,7 +42,7 @@ func (m *AppModel) parsedComment(body string, lexer chroma.Lexer) *commentRender
 	}
 	cached := m.renderedBodies[key]
 	if cached == nil {
-		cached = &commentRenderedBody{source: parseMarkdownWithSyntax(strings.Split(body, "\n"), nil, m.syntax, m.icons, lexer)}
+		cached = &commentRenderedBody{source: parseMarkdownContent(strings.Split(body, "\n"), nil, m.syntax, m.icons, false, lexer)}
 		for i := range cached.source.lines {
 			linkCommentURLsAfterPunctuation(&cached.source.lines[i])
 		}

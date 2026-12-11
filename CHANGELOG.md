@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Read numbered footnotes in Markdown and follow a reference to its definition.
+
 ## 3.0.0
 
 ### Upgrading from v2
