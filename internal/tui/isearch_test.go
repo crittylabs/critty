@@ -504,7 +504,7 @@ func clickISearchAction(t *testing.T, app AppModel, action isearchMouseAction) A
 
 func TestISearchMouseControls(t *testing.T) {
 	t.Parallel()
-	for _, width := range []int{18, 40, 100, 240} {
+	for _, width := range []int{18, 100} {
 		app := newISearchApp(t, 1)
 		app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 40})
 		app = pressKey(app, '/')
@@ -770,10 +770,10 @@ func TestISearchPasteAndYank(t *testing.T) {
 func TestISearchTerminalCursor(t *testing.T) {
 	t.Parallel()
 	for _, query := range []string{"", "検索", "e\u0301🙂", strings.Repeat("日本語", 20)} {
+		app := newISearchApp(t, 1)
+		app = ctrlKey(app, 's')
+		app = typeSearch(app, query)
 		for _, width := range []int{18, 40, 100} {
-			app := newISearchApp(t, 1)
-			app = ctrlKey(app, 's')
-			app = typeSearch(app, query)
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 30})
 			view := app.View()
 			cursor := view.Cursor

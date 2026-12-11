@@ -130,28 +130,41 @@ func TestRenderedContentLayoutTracksWrappedLines(t *testing.T) {
 }
 
 func TestMarkdownInlineFormattingAcrossWrap(t *testing.T) {
-	for _, source := range []string{
-		"before `code with several words across rows` after",
-		"before **bold with several words across rows** after",
-		"before [a label with several words across rows](https://example.org/a_(b)) after",
+	for _, tc := range []struct {
+		name, source, want string
+	}{
+		{"code", "before `code with several words across rows` after", "before ▍code with several words across rows▋ after"},
+		{"bold", "before **bold with several words across rows** after", "before bold with several words across rows after"},
+		{"link", "before [a label with several words across rows](https://example.org/a_(b)) after", "before a label with several words across rows ↗ after"},
 	} {
-		t.Run(source, func(t *testing.T) {
-			app := newScrollTestApp("test.md", []string{source, ""}, true, 32, 24)
+		t.Run(tc.name, func(t *testing.T) {
+			app := newScrollTestApp("test.md", []string{tc.source, "tail"}, true, 32, 24)
+			app.tab().deletedAfter = map[int][]gitpkg.DeletedLine{
+				0: {{OldLineNum: 1, Content: tc.source}},
+			}
 			app.rebuildContent()
-			want := strings.Join(strings.Fields(ansi.Strip(highlightMarkdown(source))), "")
-			var text strings.Builder
+
 			rows := strings.Split(app.contentViewport.GetContent(), "\n")
-			sourceRows := app.contentLayout.lineRanges[1]
-			for _, row := range rows[sourceRows.start:sourceRows.end] {
-				// Content rows have a seven-column source gutter.
-				text.WriteString(strings.Join(strings.Fields(ansi.Strip(ansi.Cut(row, 7, 1000))), ""))
+			want := strings.Join(strings.Fields(tc.want), "")
+			for side, rowRange := range map[string]renderedRange{
+				"current": app.contentLayout.lineRanges[1],
+				"deleted": app.contentLayout.oldRanges[1],
+			} {
+				if rowRange.end-rowRange.start < 2 {
+					t.Fatalf("%s line did not wrap: %+v", side, rowRange)
+				}
+				var text strings.Builder
+				for _, row := range rows[rowRange.start:rowRange.end] {
+					content := ansi.Cut(row, app.sourceGutterWidth(), ansi.StringWidth(row))
+					text.WriteString(strings.Join(strings.Fields(ansi.Strip(content)), ""))
+				}
+				if got := text.String(); got != want {
+					t.Fatalf("%s wrapped text = %q, want %q", side, got, want)
+				}
 			}
-			if got := text.String(); got != want {
-				t.Fatalf("wrapped text = %q, want %q", got, want)
-			}
-			deleted := strings.Join(deletedDisplayLines(source, "", nil, true, 20, nil), "")
-			if got := strings.Join(strings.Fields(ansi.Strip(deleted)), ""); got != want {
-				t.Fatalf("deleted text = %q, want %q", got, want)
+			tail := app.contentLayout.lineRanges[2]
+			if tail.end-tail.start != 1 {
+				t.Fatalf("tail line did not occupy one row: %+v", tail)
 			}
 		})
 	}
@@ -198,27 +211,6 @@ func TestWrappedMarkdownCells(t *testing.T) {
 	}
 }
 
-func TestDeletedMarkdownLinesWrap(t *testing.T) {
-	longLine := strings.Repeat("word ", 100)
-	app := newScrollTestApp("test.md", []string{"current"}, true, 80, 24)
-	app.tabs[0].deletedAfter = map[int][]gitpkg.DeletedLine{
-		0: {{OldLineNum: 1, Content: longLine}},
-	}
-
-	lines := deletedDisplayLines(longLine, "", nil, true, app.contentViewport.Width()-8, nil)
-	if len(lines) < 2 {
-		t.Fatalf("expected deleted Markdown line to wrap, got %d display line", len(lines))
-	}
-	app.rebuildContent()
-	oldRange := app.contentLayout.oldRanges[1]
-	if got := oldRange.end - oldRange.start; got != len(lines) {
-		t.Errorf("deleted line range has %d rows, want %d", got, len(lines))
-	}
-	if got := app.contentLayout.lineRanges[1].end - app.contentLayout.lineRanges[1].start; got != 1 {
-		t.Errorf("source line range has %d rows, want 1", got)
-	}
-}
-
 func TestInlineDiffDisplayLinesPreserveTextAndBackgrounds(t *testing.T) {
 	initAdaptiveStyles(true)
 	before := "Review code files with your coding agent."
@@ -242,7 +234,8 @@ func TestInlineDiffDisplayLinesPreserveTextAndBackgrounds(t *testing.T) {
 		{"new", after, diff.InlineChanges[1], diffAddedTextBg},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := strings.Join(inlineDiffDisplayLines(tc.segments, true, 80, diffCommonTextBg, tc.changed, nil), "\n")
+			line := &parseMarkdownSource([]string{tc.want}, nil).lines[0]
+			got := line.render(tc.segments, diffCommonTextBg, tc.changed, nil)
 			if text := ansi.Strip(got); text != tc.want {
 				t.Fatalf("rendered text = %q, want %q", text, tc.want)
 			}
@@ -276,8 +269,8 @@ func TestInlineDiffMarkdownRestoresSegmentBackgrounds(t *testing.T) {
 		{Content: "- **common** `code` tail ", Changed: false},
 		{Content: "**changed** `code` tail", Changed: true},
 	}
-	rendered := strings.Join(inlineDiffDisplayLines(
-		segments, true, 200, diffCommonTextBg, diffAddedTextBg, nil), "\n")
+	line := &parseMarkdownSource([]string{segments[0].Content + segments[1].Content}, nil).lines[0]
+	rendered := line.render(segments, diffCommonTextBg, diffAddedTextBg, nil)
 	commonBackground := bgToAnsi(diffCommonTextBg.GetBackground())
 	changedBackground := bgToAnsi(diffAddedTextBg.GetBackground())
 	if !strings.Contains(rendered, "\x1b[m"+commonBackground) {

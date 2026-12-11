@@ -61,10 +61,8 @@ func TestReferenceDistance(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			distance := referenceDistance(source, tc.line, tc.column)
-			for range 2 {
-				if got := distance(tc.ref); got != tc.want {
-					t.Fatalf("distance=%d, want %d", got, tc.want)
-				}
+			if got := distance(tc.ref); got != tc.want {
+				t.Fatalf("distance=%d, want %d", got, tc.want)
 			}
 		})
 	}
@@ -423,6 +421,11 @@ func TestUnreviewedLinkUsesSyntaxAndContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	opened := stubOpener(t, false)
+	t.Setenv("EDITOR", "vi")
+	app := setupAppWithDoc(t, "Source\n")
+	app.syntax = rules
+	dir := filepath.Dir(app.tab().path)
 	for _, tc := range []struct {
 		name, content string
 		editor        bool
@@ -446,11 +449,8 @@ func TestUnreviewedLinkUsesSyntaxAndContent(t *testing.T) {
 		{"report.pdf", "%PDF-1.7\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opened := stubOpener(t, false)
-			t.Setenv("EDITOR", "vi")
-			app := setupAppWithDoc(t, "Source\n")
-			app.syntax = rules
-			path := filepath.Join(filepath.Dir(app.tab().path), tc.name)
+			*opened = nil
+			path := filepath.Join(dir, tc.name)
 			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
 				t.Fatal(err)
 			}

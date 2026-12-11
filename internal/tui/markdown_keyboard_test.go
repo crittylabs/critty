@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/crittylabs/critty/v3/internal/icons"
 
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 )
@@ -36,7 +37,7 @@ func TestMarkdownKeyboard(t *testing.T) {
 			if got := ansi.Strip(parsed.lines[0].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)); got != tt.want {
 				t.Fatalf("document = %q, want %q", got, tt.want)
 			}
-			if got := ansi.Strip(highlightInline(tt.source)); got != tt.want {
+			if got := ansi.Strip(highlightInlineReferences(tt.source, mdLinkStyle, mdCodeStyle, icons.Plain, nil)); got != tt.want {
 				t.Fatalf("inline = %q, want %q", got, tt.want)
 			}
 		})

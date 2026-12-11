@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 func TestInlineMarkdownParser(t *testing.T) {
@@ -33,7 +36,7 @@ func TestInlineMarkdownParser(t *testing.T) {
 	} {
 		t.Run(tc.source, func(t *testing.T) {
 			t.Parallel()
-			got := highlightInline(tc.source)
+			got := highlightInlineReferences(tc.source, mdLinkStyle, mdCodeStyle, icons.Plain, nil)
 			if text := ansi.Strip(got); text != tc.text {
 				t.Fatalf("text = %q, want %q; raw=%q", text, tc.text, got)
 			}
@@ -48,11 +51,17 @@ func TestInlineMarkdownParser(t *testing.T) {
 	}
 }
 
-func TestInlineMarkdownPreservesImageLinks(t *testing.T) {
+func TestMarkdownPreservesImageLinks(t *testing.T) {
 	t.Parallel()
+	const source = "![picture](https://example.org/a**b**.png)"
 	uri := imageTarget{url: "https://example.org/a**b**.png"}.uri()
-	got := highlightInline(linkedText(uri, "![picture](https://example.org/a**b**.png)"))
-	if !strings.Contains(got, ansi.SetHyperlink(uri)) {
-		t.Fatalf("image target changed: %q", got)
+	doc := parseMarkdownSource([]string{source}, nil)
+	for name, got := range map[string]string{
+		"document": doc.lines[0].render(nil, lipgloss.Style{}, lipgloss.Style{}, []linkSpan{{start: 0, end: len(source), uri: uri}}),
+		"inline":   highlightInlineReferences(linkedText(uri, source), mdLinkStyle, mdCodeStyle, icons.Plain, nil),
+	} {
+		if !strings.Contains(got, ansi.SetHyperlink(uri)) || !strings.Contains(ansi.Strip(got), "picture") {
+			t.Errorf("%s image target or label changed: %q", name, got)
+		}
 	}
 }

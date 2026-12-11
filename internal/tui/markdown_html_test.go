@@ -8,6 +8,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 func TestMarkdownHTMLHighlightsSyntaxAndPreservesSource(t *testing.T) {
@@ -79,7 +81,7 @@ func TestMarkdownHTMLPaletteAdaptsToBackground(t *testing.T) {
 		}
 		for _, view := range []string{
 			doc.lines[0].render(nil, lipgloss.Style{}, lipgloss.Style{}, nil),
-			highlightInline(source),
+			highlightInlineReferences(source, mdLinkStyle, mdCodeStyle, icons.Plain, nil),
 		} {
 			if !hasForeground(view, tag, "span") || !hasForeground(view, attr, "lang") || !hasForeground(view, value, `"en"`) {
 				t.Errorf("dark=%t: HTML palette missing from render", dark)

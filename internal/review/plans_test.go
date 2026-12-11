@@ -30,8 +30,8 @@ func TestResolveSlugFromHeading(t *testing.T) {
 	}
 }
 
-func TestSavePlanVersion(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
+func TestPlanVersionAndSessionPersistence(t *testing.T) {
+	setupStateDir(t)
 
 	v1, err := SavePlanVersionAt(PlanStorageDir("my-plan"), []byte("first\n"))
 	if err != nil || v1 != 1 {
@@ -50,12 +50,6 @@ func TestSavePlanVersion(t *testing.T) {
 	if err != nil || string(first) != "first\n" {
 		t.Errorf("v001.md = %q, err = %v", first, err)
 	}
-}
-
-func TestOpenPlanSessionKeyStability(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Chdir(t.TempDir())
-
 	a, err := OpenPlanSession("my-plan")
 	if err != nil {
 		t.Fatal(err)

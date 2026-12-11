@@ -1309,7 +1309,8 @@ func TestDimRenderedKeepsGraphicFillsConnected(t *testing.T) {
 			initAdaptiveStyles(dark)
 			surround := lipgloss.NewStyle().Background(lipgloss.LightDark(dark)(
 				lipgloss.Color("#cccccc"), lipgloss.Color("#252525")))
-			code := highlightInline("Run **`a`**.")
+			codeLine := &parseMarkdownSource([]string{"Run **`a`**."}, nil).lines[0]
+			code := codeLine.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
 			code = inlineBackground(surround, code)
 			runes, cells := renderedCells(dimRendered(code, 8, 1))
 			if string(runes) != "Run ▍a▋." {

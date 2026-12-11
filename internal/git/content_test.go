@@ -31,20 +31,27 @@ func TestTextContentsPreserveBytesAndRevision(t *testing.T) {
 	runGit(t, dir, "add", "plain.txt")
 	writeFile(t, dir, "plain.txt", []byte("working\n"))
 	files = append(files, FileChange{Path: "deleted.txt", Status: StatusDeleted}, FileChange{Path: "binary.bin", Binary: true})
-	for _, scope := range []string{"range", "staged", "all", "unstaged"} {
-		t.Run(scope, func(t *testing.T) {
-			s := ReviewSource{Scope: scope, Head: "HEAD"}
+	for _, tc := range []struct{ scope, plain, link string }{
+		{"range", "no final newline", "plain.txt"},
+		{"staged", "staged\n", "plain.txt"},
+		{"all", "working\n", "working\n"},
+		{"unstaged", "working\n", "working\n"},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			s := ReviewSource{Scope: tc.scope, Head: "HEAD"}
 			contents, err := s.TextContents(files)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(contents) != len(files)-2 {
-				t.Fatalf("loaded %d files, want %d", len(contents), len(files)-2)
+			if len(contents) != len(data)+1 || string(contents["link.txt"]) != tc.link {
+				t.Fatalf("loaded %d files with link content %q, want %d files with %q", len(contents), contents["link.txt"], len(data)+1, tc.link)
 			}
-			for _, file := range files[:len(files)-2] {
-				want, err := s.Content(file.Path)
-				if err != nil || !bytes.Equal(contents[file.Path], want) {
-					t.Fatalf("%q: content differs from individual read, err=%v", file.Path, err)
+			for path, want := range data {
+				if path == "plain.txt" {
+					want = []byte(tc.plain)
+				}
+				if got, ok := contents[path]; !ok || !bytes.Equal(got, want) {
+					t.Fatalf("%q: content differs from fixture", path)
 				}
 			}
 			if _, err := s.TextContents([]FileChange{{Path: "missing.txt"}}); err == nil {

@@ -31,100 +31,65 @@ func TestMarkdownKeepsOriginalTokensOnLexerFailure(t *testing.T) {
 }
 
 func TestMarkdownCodeBlocks(t *testing.T) {
-	for _, tt := range []struct {
+	for _, tc := range []struct {
 		name, source, highlighted string
+		language                  string
+		known                     bool
 	}{
-		{"go", "```go\nvar count = 42\n```", "var"},
-		{"alias and info", "~~~js title=example\nconst count = 42;\n~~~", "const"},
-		{"attributes", "```{#example .go .numberLines startFrom=\"10\"}\nvar count = 42\n```", "var"},
-		{"quoted attributes", "```{title=\".python and spaces\" .go .numberLines}\nvar count = 42\n```", "var"},
-		{"invalid attributes", "```{.go title=\"unclosed}\nvar count = 42\n```", ""},
-		{"quote", "> ```python\n> count = 42\n> ```", "42"},
-		{"list", "- Example\n\n  ```go\n  var count = 42\n  ```", "var"},
-		{"Unicode and tabs", "```go\n\tvar café = \"é\"\n```", "var"},
-		{"CRLF", "```go\r\nvar count = 42\r\n```\r", "var"},
-		{"unclosed", "```go\nvar count = 42", "var"},
-		{"empty", "```go\n```", ""},
-		{"unknown", "```unknown-language\n**literal** &amp;\n```", ""},
-		{"no language", "```\n**literal** &amp;\n```", ""},
-		{"indented", "    **literal** &amp;", ""},
+		{"go and longer closing fence", "```go\nvar count = 42\n````", "var", "go", true},
+		{"alias and info", "~~~js title=\"Example code\"\nconst count = 42;\n~~~~", "const", "js", true},
+		{"attributes", "```{#example .go .numberLines startFrom=\"10\"}\nvar count = 42\n```", "var", "go", true},
+		{"quoted attributes", "```{title=\".python and spaces\" .go .numberLines}\nvar count = 42\n```", "var", "go", true},
+		{"invalid attributes", "```{.go title=\"unclosed}\nvar count = 42\n```", "", "", false},
+		{"quote", "> ```python\n> count = 42\n> ```", "42", "python", true},
+		{"CRLF", "```go\r\nvar count = 42\r\n```\r", "var", "go", true},
+		{"quote and CRLF", "> ```go\r\n> var count = 42\r\n> ````\r", "var", "go", true},
+		{"list", "- Example\n\n  ```go\n  var count = 42\n  ```", "var", "go", true},
+		{"Unicode and tabs", "```go\n\tvar café = \"é\"\n```", "var", "go", true},
+		{"unclosed", "```go\nvar count = 42", "var", "go", true},
+		{"empty", "```go\n```", "", "go", true},
+		{"unknown", "```unknown-language\n**literal** &amp;\n```", "", "unknown-language", false},
+		{"unknown class", "```{.unknown-language #example}\n**literal** &amp;\n```", "", "unknown-language", false},
+		{"no language", "```\n**literal** &amp;\n```", "", "", false},
+		{"indented", "    **literal** &amp;", "", "", false},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			parsed := parseMarkdownSource(strings.Split(tt.source, "\n"), nil)
-			found := false
-			for _, line := range parsed.lines {
-				want := displaySourceText(line.source)
-				if got := ansi.Strip(line.renderTokens(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil, true)); got != want {
-					t.Fatalf("rendered = %q, want %q", got, want)
-				}
+		t.Run(tc.name, func(t *testing.T) {
+			source := parseMarkdownSource(strings.Split(tc.source, "\n"), nil)
+			foundHighlight, foundLanguage := false, false
+			for _, line := range source.lines {
 				for _, token := range line.tokens {
 					if token.decoration == noDecoration && token.style&markdownAtomic == 0 && line.source[token.start:token.end] != token.text {
 						t.Fatalf("token lost source coordinates: %+v", token)
 					}
-					if token.syntax != 0 && strings.Contains(token.text, tt.highlighted) {
-						found = true
+					if token.syntax != 0 && strings.Contains(token.text, tc.highlighted) {
+						foundHighlight = true
 					}
-				}
-			}
-			if found != (tt.highlighted != "") {
-				t.Fatalf("syntax highlighting = %t, want %q", found, tt.highlighted)
-			}
-		})
-	}
-}
-
-func TestMarkdownCodeFenceStyles(t *testing.T) {
-	for _, tt := range []struct {
-		name, opening, language string
-		known                   bool
-	}{
-		{"supported", "```go", "go", true},
-		{"unknown", "```unknown-language", "unknown-language", false},
-		{"attributes after language", "~~~js title=\"Example code\"", "js", true},
-		{"attribute list", "```{#example .go .numberLines startFrom=\"10\"}", "go", true},
-		{"quoted value", "```{title=\".python\" .go .numberLines}", "go", true},
-		{"unknown class", "```{.unknown-language #example}", "unknown-language", false},
-		{"quote and CRLF", "> ```go\r", "go", true},
-		{"empty", "```", "", false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			prefix := ""
-			if strings.HasPrefix(tt.opening, "> ") {
-				prefix = "> "
-			}
-			marker := "````"
-			if strings.Contains(tt.opening, "~~~") {
-				marker = "~~~~"
-			}
-			parsed := parseMarkdownSource([]string{tt.opening, prefix + "var count = 42", prefix + marker}, nil)
-			for _, row := range []int{0, 2} {
-				line := parsed.lines[row]
-				foundLanguage := false
-				for _, token := range line.tokens {
-					if strings.Contains(token.text, marker[:3]) && token.style != markdownDelimiter {
-						t.Fatalf("fence is not muted: %+v", token)
-					}
-					if row == 0 && token.text == tt.language && tt.language != "" {
-						foundLanguage = true
+					if tc.language != "" && token.text == tc.language && token.syntax == 0 {
 						want := markdownDelimiter
-						if tt.known {
+						if tc.known {
 							want = markdownFenceLanguage
 						}
 						if token.style != want {
 							t.Fatalf("language style = %d, want %d", token.style, want)
 						}
+						foundLanguage = true
 					}
-					if strings.Contains(token.text, "title=") && token.style != markdownFenceAttribute {
+					if (strings.HasPrefix(token.text, "```") || strings.HasPrefix(token.text, "~~~")) && token.style != markdownDelimiter {
+						t.Fatalf("fence is not muted: %+v", token)
+					}
+					if tc.language != "" && strings.Contains(token.text, "title=") && token.style != markdownFenceAttribute {
 						t.Fatalf("attribute is not muted: %+v", token)
 					}
 				}
-				if row == 0 && tt.language != "" && !foundLanguage {
-					t.Fatal("language source span missing")
+				if want := displaySourceText(line.source); ansi.Strip(line.renderTokens(nil, lipgloss.Style{}, lipgloss.Style{}, nil, true)) != want {
+					t.Fatalf("source rendering changed %q", want)
 				}
-				want := displaySourceText(line.source)
-				if got := ansi.Strip(line.renderTokens(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil, true)); got != want {
-					t.Fatalf("rendered = %q, want %q", got, want)
-				}
+			}
+			if foundHighlight != (tc.highlighted != "") {
+				t.Fatalf("syntax highlighting = %t, want %q", foundHighlight, tc.highlighted)
+			}
+			if tc.language != "" && !foundLanguage {
+				t.Fatal("language source span missing")
 			}
 		})
 	}

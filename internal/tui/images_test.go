@@ -38,15 +38,13 @@ func previewPNG(t *testing.T, width, height int) []byte {
 
 func TestTextReviewDoesNotProbeImages(t *testing.T) {
 	app := setupParallelAppWithDoc(t, "# Text only\n\nNo image previews.\n")
-	out := &previewOutput{changed: make(chan struct{}, 1)}
-	p := tea.NewProgram(app, tea.WithInput(strings.NewReader("")), tea.WithOutput(out), tea.WithWindowSize(80, 24), tea.WithoutSignalHandler())
-	timer := time.AfterFunc(350*time.Millisecond, p.Quit)
-	defer timer.Stop()
-	if _, err := p.Run(); err != nil {
-		t.Fatal(err)
+	if app.images.checking {
+		t.Fatal("loading a text review started an image capability check")
 	}
-	if strings.Contains(out.output(), "a=T,f=32") {
-		t.Fatal("text review sent an image capability query")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	app, _ = updateApp(app, app.findMarkdownImages()())
+	if app.images.checking || app.prepareImage() != nil {
+		t.Fatal("text without previews scheduled an image capability check")
 	}
 }
 
@@ -460,33 +458,45 @@ func TestImageProbeExhaustionAndManualRecheck(t *testing.T) {
 		t.Run(fmt.Sprintf("mouse=%t", mouse), func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "source\n")
 			app.images = newImageDisplay()
+			exhaust := func() {
+				for attempt := 0; attempt < maxImageProbeAttempts; attempt++ {
+					id := app.images.probeID
+					app, _ = updateApp(app, imageProbeMsg{id})
+					app, _ = updateApp(app, imageProbeTimeoutMsg{id})
+				}
+				if app.images.checking || !strings.Contains(app.imagesButton(), app.icons.Glyph(icons.Unavailable, "⚠︎")) {
+					t.Fatal("unanswered probes did not finish")
+				}
+			}
 			app.images.checking = true
-			for attempt := 0; attempt < maxImageProbeAttempts; attempt++ {
-				id := app.images.probeID
-				app, _ = updateApp(app, imageProbeMsg{id})
-				app, _ = updateApp(app, imageProbeTimeoutMsg{id})
+			exhaust()
+			recheck := func(msg tea.Msg) {
+				previous := app.images.probeID
+				var cmd tea.Cmd
+				app, cmd = updateApp(app, msg)
+				if cmd == nil || !app.images.checking || app.images.hidden || app.images.probeID == previous || app.images.attempts != 0 {
+					t.Fatalf("%T did not start a fresh probe cycle", msg)
+				}
+				app, _ = updateApp(app, imageProbeTimeoutMsg{previous})
+				if !app.images.checking || app.images.attempts != 0 {
+					t.Fatal("old timeout ended the manual check")
+				}
 			}
-			if app.images.checking || !strings.Contains(app.imagesButton(), app.icons.Glyph(icons.Unavailable, "⚠︎")) {
-				t.Fatal("unanswered probes did not finish")
-			}
-			oldID := app.images.probeID
-			var cmd tea.Cmd
+			key := tea.KeyPressMsg{Code: 'I', Text: "I"}
 			if mouse {
 				app.width, app.height = 100, 40
 				app.recalculateLayout()
 				_, layout := app.renderReviewScreen()
-				app, cmd = updateApp(app, tea.MouseClickMsg{X: layout.imagesButton.left, Y: layout.imagesButton.top, Button: tea.MouseLeft})
+				recheck(tea.MouseClickMsg{X: layout.imagesButton.left, Y: layout.imagesButton.top, Button: tea.MouseLeft})
 			} else {
-				app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'I', Text: "I"})
+				// Automatic retries have a limit, but separate manual checks do not.
+				for range maxImageProbeAttempts {
+					recheck(key)
+					exhaust()
+				}
+				recheck(key)
 			}
-			if cmd == nil || !app.images.checking || app.images.hidden || app.images.probeID == oldID || app.images.attempts != 0 {
-				t.Fatal("manual recheck did not start a fresh probe cycle")
-			}
-			previous := app.images.probeID
-			app, _ = updateApp(app, tea.KeyPressMsg{Code: 'I', Text: "I"})
-			if app.images.probeID == previous || app.images.hidden {
-				t.Fatal("repeated recheck did not restart the running probe")
-			}
+			recheck(key)
 			id := app.images.probeID
 			app, _ = updateApp(app, imageProbeMsg{id})
 			app, _ = updateApp(app, uv.KittyGraphicsEvent{Options: kitty.Options{ID: id}, Payload: []byte("OK")})
@@ -495,30 +505,6 @@ func TestImageProbeExhaustionAndManualRecheck(t *testing.T) {
 				t.Fatal("manual recheck did not restore previews")
 			}
 		})
-	}
-}
-
-func TestImageManualRecheckHasNoAttemptLimit(t *testing.T) {
-	t.Parallel()
-	app := setupPrivateAppWithDoc(t, "source\n")
-	for cycle := 0; cycle < 5; cycle++ {
-		previous := app.images.probeID
-		app, _ = updateApp(app, tea.KeyPressMsg{Code: 'I', Text: "I"})
-		if !app.images.checking || app.images.attempts != 0 || app.images.probeID == previous {
-			t.Fatalf("cycle %d: manual check did not restart", cycle)
-		}
-		app, _ = updateApp(app, imageProbeTimeoutMsg{previous})
-		if !app.images.checking || app.images.attempts != 0 {
-			t.Fatal("old timeout ended the manual check")
-		}
-		for attempt := 0; attempt < maxImageProbeAttempts; attempt++ {
-			id := app.images.probeID
-			app, _ = updateApp(app, imageProbeMsg{id})
-			app, _ = updateApp(app, imageProbeTimeoutMsg{id})
-		}
-		if app.images.checking {
-			t.Fatal("automatic retries did not stop")
-		}
 	}
 }
 
@@ -835,6 +821,36 @@ func TestPreviewReadsReviewedImage(t *testing.T) {
 	after := app.loadImage(false)().(imageLoadedMsg)
 	if before.err != nil || before.width != 4 || after.err != nil || after.width != 7 {
 		t.Fatal("renamed comparison did not read the old path")
+	}
+
+	// The lightbox must resolve the same revisions even after the old
+	// worktree file disappears.
+	if err := os.Remove("画像.png"); err != nil {
+		t.Fatal(err)
+	}
+	source := &gitpkg.ReviewSource{Scope: "all", Base: "HEAD"}
+	app = NewCodeReviewApp([]gitpkg.FileChange{{
+		Path: "renamed.png", OldPath: "画像.png", Status: gitpkg.StatusRenamed, Binary: true,
+	}}, "HEAD", AppConfig{Source: source})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app.images.enabled = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	if app.modal != lightboxModal || app.lightbox.target.path != "画像.png" || !app.lightbox.target.before {
+		t.Fatalf("renamed Before target: %+v", app.lightbox.target)
+	}
+	loaded := app.loadLightboxImage(app.lightbox.target)().(lightboxLoadedMsg)
+	if loaded.err != nil || loaded.width != 4 || loaded.height != 2 {
+		t.Fatalf("Before did not read the original Git image: %+v", loaded)
+	}
+	app, cmd := updateApp(app, loaded)
+	if app.lightbox.image.id == 0 || len(rawMessages(cmd)) < 2 {
+		t.Fatal("Before was not transmitted and placed")
+	}
+	app = pressKey(app, tea.KeyRight)
+	loaded = app.loadLightboxImage(app.lightbox.target)().(lightboxLoadedMsg)
+	if app.lightbox.target.path != "renamed.png" || app.lightbox.target.before || loaded.err != nil || loaded.width != 7 {
+		t.Fatalf("After did not read the new image: target=%+v image=%+v", app.lightbox.target, loaded)
 	}
 }
 

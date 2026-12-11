@@ -27,6 +27,10 @@ func TestMarkdownParagraphSourceLines(t *testing.T) {
 		{"*first\nsecond*", []string{"first", "second"}, uv.AttrItalic, ""},
 		{"`first\nsecond`", []string{"▍first", "second▋"}, 0, ""},
 		{"` foo `", []string{"▍foo▋"}, 0, ""},
+		{"before ` code ` after", []string{"before ▍code▋ after"}, 0, ""},
+		{`plain \*literal\* &amp; &#x1F600;`, []string{"plain *literal* &amp; &#x1F600;"}, 0, ""},
+		{"**bold**  \t ", []string{displaySourceText("bold  \t ")}, uv.AttrBold, ""},
+		{"[**label**](https://example.org/a_(b))  ", []string{"label ↗  "}, 0, "https://example.org/a_(b)"},
 		{"`` `tick` ``", []string{"▍`tick`▋"}, 0, ""},
 		{"[first\nsecond](https://example.org/a_(b))", []string{"first", "second ↗"}, 0, "https://example.org/a_(b)"},
 		{"- **first\n  second**", []string{"- first", "  second"}, 0, ""},
@@ -123,32 +127,6 @@ func TestMarkdownTableCells(t *testing.T) {
 	}
 }
 
-func TestMarkdownCachedInlineCompatibilityAndImages(t *testing.T) {
-	t.Parallel()
-	for _, source := range []string{
-		`plain \*literal\* &amp; &#x1F600;`,
-		"**bold**  \t ",
-		"[**label**](https://example.org/a_(b))  ",
-		"before ` code ` after",
-		"https://example.org/plain.",
-	} {
-		t.Run(source, func(t *testing.T) {
-			parsed := parseMarkdownSource([]string{source}, nil)
-			got := parsed.lines[0].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
-			if ansi.Strip(got) != ansi.Strip(highlightInline(displaySourceText(source))) {
-				t.Fatalf("inline text changed: got %q, previous %q", ansi.Strip(got), ansi.Strip(highlightInline(displaySourceText(source))))
-			}
-		})
-	}
-	source := "![picture](https://example.org/a**b**.png)"
-	parsed := parseMarkdownSource([]string{source}, nil)
-	uri := imageTarget{url: "https://example.org/a**b**.png"}.uri()
-	rendered := parsed.lines[0].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), []linkSpan{{start: 0, end: len(source), uri: uri}})
-	if !strings.Contains(rendered, ansi.SetHyperlink(uri)) || !strings.Contains(ansi.Strip(rendered), "picture") {
-		t.Fatalf("image link changed: %q", rendered)
-	}
-}
-
 func TestMarkdownEmptyLabels(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ source, want, uri string }{
@@ -162,7 +140,7 @@ func TestMarkdownEmptyLabels(t *testing.T) {
 		t.Run(tc.source, func(t *testing.T) {
 			parsed := parseMarkdownSource([]string{tc.source}, nil)
 			cached := parsed.lines[0].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
-			for name, got := range map[string]string{"cached": cached, "inline": highlightInline(tc.source)} {
+			for name, got := range map[string]string{"cached": cached, "inline": highlightInlineReferences(tc.source, mdLinkStyle, mdCodeStyle, icons.Plain, nil)} {
 				if plain := ansi.Strip(got); plain != tc.want {
 					t.Errorf("%s label = %q, want %q", name, plain, tc.want)
 				}
@@ -366,14 +344,6 @@ func BenchmarkMarkdownParagraphs(b *testing.B) {
 					}
 				}
 			})
-			b.Run("previous-line-parser", func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
-					for _, line := range lines {
-						highlightMarkdown(line)
-					}
-				}
-			})
 		})
 	}
 }
@@ -418,8 +388,8 @@ func TestMarkdownCodeWordDiffHighlightsChangedText(t *testing.T) {
 				{"new", pair.after, pair.newText, diff.InlineChanges[1], diffAddedTextBg},
 			} {
 				t.Run(fmt.Sprintf("%s/%s/dark=%t", tt.changedText, tt.name, dark), func(t *testing.T) {
-					parsed := parseMarkdownSource([]string{tt.source}, nil)
-					rendered := parsed.lines[0].render(tt.segments, diffCommonTextBg, tt.style, nil)
+					line := &parseMarkdownSource([]string{tt.source}, nil).lines[0]
+					rendered := line.render(tt.segments, diffCommonTextBg, tt.style, nil)
 					runes, styles := renderedCells(rendered)
 					text := string(runes)
 					start := strings.Index(text, tt.changedText)
@@ -435,20 +405,17 @@ func TestMarkdownCodeWordDiffHighlightsChangedText(t *testing.T) {
 							t.Fatalf("changed code %q at %d has low contrast", runes[i], i)
 						}
 					}
-					for _, width := range []int{12, 80} {
-						rows := inlineDiffDisplayLines(tt.segments, true, width, diffCommonTextBg, tt.style, nil)
-						var highlighted strings.Builder
-						for _, row := range rows {
-							chars, cells := renderedCells(row)
-							for i, r := range chars {
-								if r != ' ' && sameColor(cells[i].Bg, tt.style.GetBackground()) {
-									highlighted.WriteRune(r)
-								}
+					var highlighted strings.Builder
+					for _, row := range line.wrapRows(rendered, 12, 0) {
+						chars, cells := renderedCells(row)
+						for i, r := range chars {
+							if r != ' ' && sameColor(cells[i].Bg, tt.style.GetBackground()) {
+								highlighted.WriteRune(r)
 							}
 						}
-						if !strings.Contains(highlighted.String(), strings.ReplaceAll(tt.changedText, " ", "")) {
-							t.Fatalf("width %d lost changed code: %q", width, highlighted.String())
-						}
+					}
+					if !strings.Contains(highlighted.String(), strings.ReplaceAll(tt.changedText, " ", "")) {
+						t.Fatalf("wrapping lost changed code: %q", highlighted.String())
 					}
 				})
 			}

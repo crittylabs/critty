@@ -84,28 +84,39 @@ func TestResolveCommit(t *testing.T) {
 			t.Errorf("ResolveCommit(%q) = %+v, %v; want %+v", alias, got, err, want)
 		}
 	}
-	for _, tc := range []struct {
+	cases := []struct {
 		ref, path, before, after string
 		status                   ChangeStatus
 	}{
 		{"root", "file.txt", "", "root\n", StatusAdded},
 		{"next", "file.txt", "root\n", "next\n", StatusModified},
 		{"HEAD", "side.txt", "", "side\n", StatusAdded},
-	} {
-		t.Run(tc.ref, func(t *testing.T) {
-			s, err := ResolveCommit(tc.ref)
+	}
+	sources := make([]ReviewSource, 0, len(cases))
+	commits := make([]Commit, 0, len(cases))
+	for _, tc := range cases {
+		s := next
+		if tc.ref != "next" {
+			s, err = ResolveCommit(tc.ref)
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("resolve %s: %v", tc.ref, err)
 			}
+		}
+		sources = append(sources, s)
+		commits = append(commits, Commit{ID: s.Head})
+	}
+	details, err := ReadCommitDetails(commits)
+	if err != nil || len(details) != len(cases) {
+		t.Fatalf("commit details: got %d, want %d, error %v", len(details), len(cases), err)
+	}
+	for i, tc := range cases {
+		t.Run(tc.ref, func(t *testing.T) {
+			s := sources[i]
 			files, err := s.Files()
 			if err != nil || len(files) != 1 || files[0].Path != tc.path || files[0].Status != tc.status {
 				t.Fatalf("files=%+v err=%v", files, err)
 			}
-			details, err := ReadCommitDetails([]Commit{{ID: s.Head}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			stats := details[0].Files
+			stats := details[i].Files
 			if len(stats) != 1 || stats[0].FileChange != files[0] || stats[0].Added != 1 || stats[0].Deleted != strings.Count(tc.before, "\n") {
 				t.Fatalf("unexpected commit stats: %+v", stats)
 			}

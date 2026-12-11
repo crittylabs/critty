@@ -17,6 +17,7 @@ func TestMarkdownSubscriptAndSuperscript(t *testing.T) {
 		{"Value<sub>&#50;</sub>.", "Value₂."},
 		{"Text <sup>TM</sup> and <sub>2</sup>.", "Text <sup>TM</sup> and <sub>2</sup>."},
 		{"Missing <sub>2", "Missing <sub>2"},
+		{"`x<sup>2</sup>`", "▍x<sup>2</sup>▋"},
 	} {
 		t.Run(test.input, func(t *testing.T) {
 			source := parseMarkdownSource([]string{test.input}, nil)
@@ -44,13 +45,5 @@ func TestMarkdownScriptsPreserveSourceForCopy(t *testing.T) {
 	end := line.sourceOffset(len("H₂"), true)
 	if got := parsed.copySourceRange(start, end); got != "<sub>2</sub>" {
 		t.Fatalf("copied = %q", got)
-	}
-}
-
-func TestMarkdownScriptsInsideCodeStayLiteral(t *testing.T) {
-	const source = "`x<sup>2</sup>`"
-	line := &parseMarkdownSource([]string{source}, nil).lines[0]
-	if got := ansi.Strip(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)); got != "▍x<sup>2</sup>▋" {
-		t.Fatalf("code span = %q", got)
 	}
 }

@@ -79,10 +79,13 @@ func TestFinishSummaryPreservesAllFeedbackWithoutAttachmentBodies(t *testing.T) 
 				t.Fatal(err)
 			}
 			cfg := &config.Config{Prompts: map[string]string{
-				"on_finish_approved":   "inline:Custom approved heading",
-				"on_finish_unresolved": "inline:Custom feedback heading",
+				"on_finish_approved":   "inline:Custom approval for {{.session_key}}",
+				"on_finish_unresolved": "inline:Custom feedback for {{.session_key}}",
 			}}
 			payload := buildFinishPayload(t, cfg, sess, &reviewMode{docPath: "file.md"}, verdict == review.VerdictApprove)
+			if (payload.NextCommand == "") != (verdict == review.VerdictApprove) {
+				t.Fatalf("wrong continuation: %+v", payload)
+			}
 			useSummaryPath(t, filepath.Join(t.TempDir(), "summary.json"))
 			launch := &launchSummary{
 				Launcher:      "custom:review",
@@ -95,6 +98,10 @@ func TestFinishSummaryPreservesAllFeedbackWithoutAttachmentBodies(t *testing.T) 
 			}
 			if !strings.Contains(out, body) || !strings.Contains(stderr, "verdict: "+string(verdict)) {
 				t.Fatal("complete finish output changed")
+			}
+			if !strings.HasPrefix(out, "Custom ") || !strings.Contains(out, " for "+sess.Key) ||
+				!strings.Contains(out, "Overall instructions") || !strings.Contains(out, "Review verdict: "+string(verdict)) {
+				t.Fatalf("custom prompt hid the submission: %s", out)
 			}
 			data, err := os.ReadFile(summaryPath)
 			if err != nil {
@@ -110,7 +117,8 @@ func TestFinishSummaryPreservesAllFeedbackWithoutAttachmentBodies(t *testing.T) 
 			if summary.Launch == nil || summary.Launch.Launcher != launch.Launcher || summary.Launch.TerminalError != launch.TerminalError || len(summary.Launch.Failures) != 1 || summary.Launch.Failures[0] != launch.Failures[0] {
 				t.Fatalf("lost launcher diagnostics: %+v", summary.Launch)
 			}
-			if summary.ReviewComment == nil || len(summary.Comments) != 2 || !summary.Comments[1].Resolved || len(summary.Comments[1].Replies) != 1 {
+			if summary.ReviewComment == nil || summary.ReviewComment.Body != "Overall instructions" ||
+				len(summary.Comments) != 2 || !summary.Comments[1].Resolved || len(summary.Comments[1].Replies) != 1 {
 				t.Fatalf("lost feedback: %+v", summary)
 			}
 			if !strings.Contains(summary.Comments[1].Body, "attachments/context.png") || summary.ImageBase != sess.Dir {

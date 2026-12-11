@@ -1,11 +1,9 @@
 package tui
 
 import (
-	"bytes"
 	"fmt"
 	"image"
 	"image/color"
-	"image/png"
 	"reflect"
 	"strings"
 	"testing"
@@ -511,17 +509,14 @@ func TestMathPreviewKeepsSourceAndImageNavigation(t *testing.T) {
 }
 
 func TestMathPreviewFollowsTextSize(t *testing.T) {
+	data := previewPNG(t, 24, 32)
 	for _, cell := range []cellSize{{}, {width: 8, height: 16}, {width: 20, height: 40}, {width: 9, height: 20}} {
 		t.Run(fmt.Sprintf("%dx%d", cell.width, cell.height), func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "$x$\n")
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
 			app.images.cell, app.images.enabled = cell, true
-			var data bytes.Buffer
-			if err := png.Encode(&data, image.NewNRGBA(image.Rect(0, 0, 24, 32))); err != nil {
-				t.Fatal(err)
-			}
 			for _, inline := range []bool{false, true} {
-				msg := app.images.encode(data.Bytes(), imageLoadedMsg{rendered: true, renderInline: inline})
+				msg := app.images.encode(data, imageLoadedMsg{rendered: true, renderInline: inline})
 				if msg.err != nil {
 					t.Fatal(msg.err)
 				}
@@ -548,11 +543,7 @@ func TestBlockMathKeepsScaleAcrossWidths(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, "$$x$$\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.cell = cellSize{width: 8, height: 16}
-	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewNRGBA(image.Rect(0, 0, 2400, 43))); err != nil {
-		t.Fatal(err)
-	}
-	msg := app.images.encode(data.Bytes(), imageLoadedMsg{rendered: true})
+	msg := app.images.encode(previewPNG(t, 2400, 43), imageLoadedMsg{rendered: true})
 	if msg.err != nil {
 		t.Fatal(msg.err)
 	}
@@ -574,11 +565,7 @@ func TestMathPlacementDoesNotLetterboxLongFormulas(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, "$$x$$\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 160, Height: 40})
 	app.images.cell = cell
-	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewNRGBA(image.Rect(0, 0, 1771, 43))); err != nil {
-		t.Fatal(err)
-	}
-	msg := app.images.encode(data.Bytes(), imageLoadedMsg{rendered: true})
+	msg := app.images.encode(previewPNG(t, 1771, 43), imageLoadedMsg{rendered: true})
 	if msg.err != nil {
 		t.Fatal(msg.err)
 	}

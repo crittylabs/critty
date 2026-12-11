@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -107,11 +108,16 @@ func TestStepCommitFromRange(t *testing.T) {
 		if app.comparison.commitSpan != singleCommit(tc.want) || app.focused != commitPane || app.source.Head != app.comparison.commits[tc.want].ID {
 			t.Fatalf("Alt+%c: got span %+v, focus %v and head %s", tc.key, app.comparison.commitSpan, app.focused, app.source.Head)
 		}
-		blocked, cmd := updateApp(app, key)
-		if blocked.comparison.commitSpan != app.comparison.commitSpan || blocked.commitRequest != nil ||
-			!blocked.notice.warning || blocked.notice.text != tc.notice || !slices.Contains(rawMessages(cmd), "\a") {
-			t.Fatalf("Alt+%c at the end of the list: got span %+v and notice %+v", tc.key, blocked.comparison.commitSpan, blocked.notice)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			blocked, cmd := updateApp(app, key)
+			if blocked.comparison.commitSpan != app.comparison.commitSpan || blocked.commitRequest != nil ||
+				!blocked.notice.warning || blocked.notice.text != tc.notice {
+				t.Fatalf("Alt+%c at the end of the list: got span %+v and notice %+v", tc.key, blocked.comparison.commitSpan, blocked.notice)
+			}
+			if !slices.Contains(rawMessages(cmd), "\a") {
+				t.Fatalf("Alt+%c at the end of the list did not ring the bell", tc.key)
+			}
+		})
 	}
 }
 

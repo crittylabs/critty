@@ -113,12 +113,13 @@ func TestWrappedMarkdownTableSelection(t *testing.T) {
 	const note = "**alpha bravo charlie delta echo foxtrot golf hotel omega**"
 	const code = "``startCode one two three 日本語 é ` four five six seven eight nine endCode``"
 	const content = "| Link | Notes | Code |\n| --- | --- | --- |\n| " + link + " | " + note + " | " + code + " |"
+	app := setupPrivateAppWithDoc(t, content)
+	app.width, app.height, app.viewMode = 145, 40, true
+	app.recalculateLayout()
+	app.rebuildContent()
 	for _, selection := range []string{"link", "note", "code", "whole"} {
 		t.Run(selection, func(t *testing.T) {
-			app := setupPrivateAppWithDoc(t, content)
-			app.width, app.height, app.viewMode = 145, 40, true
-			app.recalculateLayout()
-			app.rebuildContent()
+			t.Cleanup(app.clearTextSelection)
 			spans := app.contentLayout.textSpans
 			first, last := spans[0], spans[len(spans)-1]
 			start, end, want := 0, len(last.text), content

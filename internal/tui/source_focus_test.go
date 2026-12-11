@@ -88,14 +88,17 @@ func TestSourceFocusPreservesMarkdownFormatting(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		initAdaptiveStyles(dark)
 		for _, split := range []bool{false, true} {
+			app := patchApp(t, patch)
+			app.tab().doc.Known = nil
+			app.split = split
+			initialFocus, initialSidebar := app.focused, app.sidebarView
 			for _, side := range []string{"old", ""} {
+				app.tab().state.Comments = []review.Comment{{ID: "c_focus", StartLine: 1, Side: side, Body: "Check formatting."}}
 				for _, focus := range []string{"none", "inline", "sidebar", "selection"} {
 					t.Run(fmt.Sprintf("dark=%t/split=%t/side=%s/focus=%s", dark, split, side, focus), func(t *testing.T) {
-						app := patchApp(t, patch)
-						app.tab().doc.Known = nil
-						app.split = split
+						app.focused, app.sidebarView = initialFocus, initialSidebar
 						app.tab().cursorLine, app.tab().cursorSide = 1, side
-						app.tab().state.Comments = []review.Comment{{ID: "c_focus", StartLine: 1, Side: side, Body: "Check formatting."}}
+						app.tab().cursorOnAnnotation, app.tab().selecting = false, false
 						switch focus {
 						case "inline":
 							app.tab().cursorOnAnnotation = true

@@ -540,18 +540,18 @@ func TestExplicitApprovalRequiresConfirmations(t *testing.T) {
 }
 
 func TestResolveAllConfirmationCanBeDeclined(t *testing.T) {
+	app, ch := newFinishTestApp(t, []review.Comment{testComment()})
+	app.width, app.height = 80, 24
+	app.openFinishModal()
+	app.modalTextarea.SetValue("Preserved draft.")
 	for _, cancel := range []rune{'n', tea.KeyEscape} {
-		app, ch := newFinishTestApp(t, []review.Comment{testComment()})
-		app.width, app.height = 80, 24
-		app.openFinishModal()
-		app.modalTextarea.SetValue("Preserved draft.")
 		_, cmd := app.doFinish()
 		if isQuit(cmd) || app.modal != finishResolveModal {
 			t.Fatal("missing resolve-all confirmation")
 		}
 		app, cmd = pressKeyCmd(app, cancel)
 		if isQuit(cmd) || app.modal != finishModal || app.modalTextarea.Value() != "Preserved draft." {
-			t.Fatal("declining did not return with the draft")
+			t.Fatalf("declining with %q did not return with the draft", cancel)
 		}
 		if app.tab().state.Comments[0].Resolved || app.session.CJ.RoundState.Finished || len(app.session.CJ.ReviewComments) != 0 {
 			t.Fatal("declining resolved or submitted feedback")
@@ -561,14 +561,14 @@ func TestResolveAllConfirmationCanBeDeclined(t *testing.T) {
 			t.Fatal("declining emitted a finish event")
 		default:
 		}
-		_, cmd = app.doFinish()
-		if isQuit(cmd) || app.modal != finishResolveModal {
-			t.Fatal("retry skipped confirmation")
-		}
-		app, cmd = pressKeyCmd(app, 'y')
-		if !isQuit(cmd) || !takeEvent(t, ch).Approved || !app.tab().state.Comments[0].Resolved {
-			t.Fatal("confirmation did not resolve and approve")
-		}
+	}
+	_, cmd := app.doFinish()
+	if isQuit(cmd) || app.modal != finishResolveModal {
+		t.Fatal("retry skipped confirmation")
+	}
+	app, cmd = pressKeyCmd(app, 'y')
+	if !isQuit(cmd) || !takeEvent(t, ch).Approved || !app.tab().state.Comments[0].Resolved {
+		t.Fatal("confirmation did not resolve and approve")
 	}
 }
 
@@ -639,17 +639,18 @@ func TestResolveAllConfirmationFitsAndBackWorksByMouse(t *testing.T) {
 }
 
 func TestFinishAbortDeclineKeepsReviewOpen(t *testing.T) {
+	app, ch := newFinishTestApp(t, []review.Comment{testComment()})
+	app.openFinishModal()
+	app.modalTextarea.SetValue("Preserve this draft.")
 	for _, key := range []rune{'n', tea.KeyEscape, tea.KeyEnter, 'q'} {
-		app, ch := newFinishTestApp(t, []review.Comment{testComment()})
-		app.openFinishModal()
-		app.modalTextarea.SetValue("Preserve this draft.")
-		app, cmd := pressKeyCmd(app, 'q')
+		var cmd tea.Cmd
+		app, cmd = pressKeyCmd(app, 'q')
 		if isQuit(cmd) || app.modal != finishAbortModal {
 			t.Fatal("abort did not ask")
 		}
 		app, cmd = pressKeyCmd(app, key)
 		if isQuit(cmd) || app.modal != finishModal || app.modalTextarea.Value() != "Preserve this draft." || app.tab().state.Comments[0].Resolved || app.session.CJ.RoundState.Finished {
-			t.Fatal("declining abort changed the review")
+			t.Fatalf("declining abort with %q changed the review", key)
 		}
 		select {
 		case <-ch:
@@ -755,80 +756,82 @@ func TestFinishCtrlSReturnsToSelectedVerdict(t *testing.T) {
 }
 
 func TestFinishVerdictGroupNavigation(t *testing.T) {
+	app, ch := newFinishTestApp(t, nil)
 	for _, initial := range []review.Verdict{review.VerdictApprove, review.VerdictComment} {
-		t.Run(string(initial), func(t *testing.T) {
-			app, ch := newFinishTestApp(t, nil)
-			if initial == review.VerdictComment {
-				app.tab().state.Comments = []review.Comment{{ID: "new", Author: app.author, Body: "Feedback", ReviewRound: app.reviewRound()}}
+		if initial == review.VerdictComment {
+			app.tab().state.Comments = []review.Comment{{ID: "new", Author: app.author, Body: "Feedback", ReviewRound: app.reviewRound()}}
+		}
+		app.openFinishModal()
+		if app.finishVerdict != initial || app.modalFocus != app.finishVerdictFocus() {
+			t.Fatalf("initial focus does not match the default verdict %s", initial)
+		}
+	}
+	content, _ := app.finishChoices(80, 0)
+	plain := ansi.Strip(content)
+	if strings.Index(plain, "Approve") > strings.Index(plain, "Comment") || strings.Index(plain, "Comment") > strings.Index(plain, "Reject") {
+		t.Fatalf("wrong choice order: %s", plain)
+	}
+	for _, step := range []struct {
+		key     rune
+		verdict review.Verdict
+	}{
+		{'a', review.VerdictApprove},
+		{tea.KeyRight, review.VerdictComment},
+		{tea.KeyRight, review.VerdictReject},
+		{tea.KeyRight, review.VerdictApprove},
+		{tea.KeyLeft, review.VerdictReject},
+		{tea.KeyLeft, review.VerdictComment},
+		{tea.KeyLeft, review.VerdictApprove},
+		{'c', review.VerdictComment},
+		{'r', review.VerdictReject},
+		{'A', review.VerdictApprove},
+		{'R', review.VerdictReject},
+		{'C', review.VerdictComment},
+	} {
+		var cmd tea.Cmd
+		app, cmd = pressKeyCmd(app, step.key)
+		if isQuit(cmd) || app.modal != finishModal {
+			t.Fatal("selection submitted the review")
+		}
+		if app.finishVerdict != step.verdict || app.modalFocus != app.finishVerdictFocus() {
+			t.Fatalf("key %d: verdict = %s, focus = %d", step.key, app.finishVerdict, app.modalFocus)
+		}
+		// Check the round trip to the editor once for each verdict.
+		if step.key != 'a' && step.key != 'c' && step.key != 'r' {
+			continue
+		}
+		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyTab, Mod: tea.ModShift}, {Code: tea.KeyUp}} {
+			app, _ = updateApp(app, key)
+			if app.modalFocus != finishText || !app.modalTextarea.Focused() {
+				t.Fatal("Shift+Tab/Up did not focus the editor")
 			}
-			app.openFinishModal()
-			if app.finishVerdict != initial || app.modalFocus != app.finishVerdictFocus() {
-				t.Fatal("initial focus does not match the default verdict")
+			app = pressKey(app, tea.KeyTab)
+			if app.modalFocus != app.finishVerdictFocus() || app.modalTextarea.Focused() {
+				t.Fatal("Tab did not return to the selected verdict")
 			}
-			content, _ := app.finishChoices(80, 0)
-			plain := ansi.Strip(content)
-			if strings.Index(plain, "Approve") > strings.Index(plain, "Comment") || strings.Index(plain, "Comment") > strings.Index(plain, "Reject") {
-				t.Fatalf("wrong choice order: %s", plain)
-			}
-			for _, step := range []struct {
-				key     rune
-				verdict review.Verdict
-			}{
-				{'a', review.VerdictApprove},
-				{tea.KeyRight, review.VerdictComment},
-				{tea.KeyRight, review.VerdictReject},
-				{tea.KeyRight, review.VerdictApprove},
-				{tea.KeyLeft, review.VerdictReject},
-				{tea.KeyLeft, review.VerdictComment},
-				{tea.KeyLeft, review.VerdictApprove},
-				{'c', review.VerdictComment},
-				{'r', review.VerdictReject},
-				{'A', review.VerdictApprove},
-				{'R', review.VerdictReject},
-				{'C', review.VerdictComment},
-			} {
-				var cmd tea.Cmd
-				app, cmd = pressKeyCmd(app, step.key)
-				if isQuit(cmd) || app.modal != finishModal {
-					t.Fatal("selection submitted the review")
-				}
-				if app.finishVerdict != step.verdict || app.modalFocus != app.finishVerdictFocus() {
-					t.Fatalf("key %d: verdict = %s, focus = %d", step.key, app.finishVerdict, app.modalFocus)
-				}
-				for _, key := range []tea.KeyPressMsg{{Code: tea.KeyTab, Mod: tea.ModShift}, {Code: tea.KeyUp}} {
-					app, _ = updateApp(app, key)
-					if app.modalFocus != finishText || !app.modalTextarea.Focused() {
-						t.Fatal("Shift+Tab/Up did not focus the editor")
-					}
-					app = pressKey(app, tea.KeyTab)
-					if app.modalFocus != app.finishVerdictFocus() || app.modalTextarea.Focused() {
-						t.Fatal("Tab did not return to the selected verdict")
-					}
-				}
-			}
-			select {
-			case <-ch:
-				t.Fatal("navigation submitted the review")
-			default:
-			}
-			app.modalFocus = finishReject
-			app, cmd := pressKeyCmd(app, ' ')
-			if isQuit(cmd) || app.finishVerdict != review.VerdictReject {
-				t.Fatal("Space did not select the focused radio")
-			}
-			app, cmd = pressKeyCmd(app, tea.KeyEnter)
-			if !isQuit(cmd) || takeEvent(t, ch).Approved || app.session.CJ.RoundState.Verdict != review.VerdictReject {
-				t.Fatal("Enter did not submit the selected verdict")
-			}
-		})
+		}
+	}
+	select {
+	case <-ch:
+		t.Fatal("navigation submitted the review")
+	default:
+	}
+	app.modalFocus = finishReject
+	app, cmd := pressKeyCmd(app, ' ')
+	if isQuit(cmd) || app.finishVerdict != review.VerdictReject {
+		t.Fatal("Space did not select the focused radio")
+	}
+	app, cmd = pressKeyCmd(app, tea.KeyEnter)
+	if !isQuit(cmd) || takeEvent(t, ch).Approved || app.session.CJ.RoundState.Verdict != review.VerdictReject {
+		t.Fatal("Enter did not submit the selected verdict")
 	}
 }
 
 func TestFinishButtonsUpFocusesVerdict(t *testing.T) {
+	app, _ := newFinishTestApp(t, nil)
+	app.openFinishModal()
+	app.modalTextarea.SetValue("Preserved draft")
 	for _, focus := range []int{finishSubmit, finishBack, finishAbort} {
-		app, _ := newFinishTestApp(t, nil)
-		app.openFinishModal()
-		app.modalTextarea.SetValue("Preserved draft")
 		app.modalFocus = focus
 		app = pressKey(app, tea.KeyUp)
 		if app.modalFocus != app.finishVerdictFocus() || app.modalTextarea.Focused() || app.modalTextarea.Value() != "Preserved draft" {

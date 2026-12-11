@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -118,6 +119,9 @@ func TestRestoreSavedDocumentAndDiffWithoutProcess(t *testing.T) {
 		}
 		if loaded.CJ.ReviewComments[0].Body != "retain this" || restored.internalMode() != mode.internalMode() {
 			t.Fatal("saved review changed during stop and resume")
+		}
+		if mode.docPath != "" && !slices.Equal(loaded.CJ.CliArgs, []string{"a.md"}) {
+			t.Fatalf("saved document arguments = %q, want [a.md]", loaded.CJ.CliArgs)
 		}
 		if restored.patch != nil && restored.patch.Raw != patch.Raw {
 			t.Fatal("diff snapshot was not restored")

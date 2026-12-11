@@ -42,10 +42,9 @@ func TestLauncherOrderAndFinalError(t *testing.T) {
 		error    string
 		failures []string
 	}{
-		{"mux then custom", []string{"mux", "mux", usable}, nil, usable, "", []string{"mux"}},
 		{"custom then mux", []string{usable, "mux"}, nil, usable, "", nil},
 		{"failed then usable", []string{failed, failed, usable}, nil, usable, "", []string{failed}},
-		{"multiple failures", []string{"mux", failed, usable}, nil, usable, "", []string{"mux", failed}},
+		{"ordered and deduplicated failures", []string{"mux", "mux", failed, usable}, nil, usable, "", []string{"mux", failed}},
 		{"custom is final", []string{"mux", failed}, nil, "", "custom unavailable", nil},
 		{"mux is final", []string{failed, "mux"}, tmuxContext{pane: "%1"}, "", "no usable review launcher", nil},
 		{"implicit mux", []string{failed}, tmuxContext{pane: "%1"}, "", "no usable review launcher", nil},
@@ -253,22 +252,19 @@ func TestCustomLauncherFailureStages(t *testing.T) {
 	for _, operation := range []string{"check", "open", "close"} {
 		t.Run(operation, func(t *testing.T) {
 			file := launcherScript(t, filepath.Join(dir, operation), "cat > /dev/null\n[ \"$1\" != "+shellEscape(operation)+" ]\n")
-			launcher, err := newCustomLauncher(file, nil, &reviewMode{sessionKey: "0123456789ab"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = launcher.check()
+			mode := &reviewMode{sessionKey: "0123456789ab"}
 			if operation == "check" {
-				if err == nil {
-					t.Fatal("check failure lost")
-				}
-				got, err := selectReviewLauncher([]string{"custom:" + file}, nil, &reviewMode{sessionKey: "0123456789ab"})
-				if !errors.Is(err, errNoReviewLauncher) || got != nil {
+				got, err := selectReviewLauncher([]string{"custom:" + file}, nil, mode)
+				if !errors.Is(err, errNoReviewLauncher) || !strings.Contains(err.Error(), "custom launcher check:") || got != nil {
 					t.Fatalf("check failure lost: %v %v", got, err)
 				}
 				return
 			}
+			launcher, err := newCustomLauncher(file, nil, mode)
 			if err != nil {
+				t.Fatal(err)
+			}
+			if err := launcher.check(); err != nil {
 				t.Fatal(err)
 			}
 			launch, err := launcher.open(nil)

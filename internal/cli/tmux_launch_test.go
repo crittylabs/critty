@@ -56,21 +56,6 @@ func tmuxCall(calls [][]string, name string) []string {
 	return nil
 }
 
-func TestBuiltinTMUXLaunch(t *testing.T) {
-	calls := mockTMUXLaunch(t, "")
-	launch, err := spawnTMUXPane(&reviewMode{sessionKey: "0123456789ab"}, tmuxContext{}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	spawn := tmuxCall(*calls, "split-window")
-	if !slices.Contains(spawn, "-d") || !strings.Contains(spawn[len(spawn)-1], "_tui --session '0123456789ab'") {
-		t.Fatalf("incorrect TUI launch: %v", spawn)
-	}
-	if launch.pane != "%99" || launch.source.pane != "%7" {
-		t.Fatalf("incorrect pane ownership: %+v", launch)
-	}
-}
-
 func TestBuiltinTMUXFloatingGeometry(t *testing.T) {
 	calls := mockTMUXLaunch(t, "")
 	if _, err := spawnTMUXPane(&reviewMode{sessionKey: "0123456789ab"}, tmuxContext{}, true); err != nil {
@@ -133,6 +118,13 @@ func TestBuiltinTMUXFocusAndClose(t *testing.T) {
 			launch, err := spawnTMUXPane(&reviewMode{sessionKey: "0123456789ab"}, tmuxContext{}, false)
 			if err != nil {
 				t.Fatal(err)
+			}
+			spawn := tmuxCall(*calls, "split-window")
+			if !slices.Contains(spawn, "-d") || !strings.Contains(spawn[len(spawn)-1], "_tui --session '0123456789ab'") {
+				t.Fatalf("incorrect TUI launch: %v", spawn)
+			}
+			if launch.pane != "%99" || launch.source.pane != "%7" {
+				t.Fatalf("incorrect pane ownership: %+v", launch)
 			}
 			if (tmuxCall(*calls, "select-pane") != nil) != tc.wantFocus {
 				t.Fatalf("incorrect focus decision: %v", *calls)

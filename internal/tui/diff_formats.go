@@ -823,9 +823,9 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 			}
 		}
 	} else if ref.side == "old" {
-		rows = deletedDisplayLines(line.text, line.styled, line.inline, false, textWidth, decorate)
+		rows = deletedDisplayLines(line.text, line.styled, line.inline, textWidth, decorate)
 	} else if len(line.inline) > 0 {
-		rows = inlineDiffDisplayLines(line.inline, t.isMarkdown, textWidth, diffCommonTextBg, diffAddedTextBg, decorate)
+		rows = inlineDiffDisplayLines(line.inline, textWidth, diffCommonTextBg, diffAddedTextBg, decorate)
 	} else {
 		text := line.styled
 		if decorate != nil {

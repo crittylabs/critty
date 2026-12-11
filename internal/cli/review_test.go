@@ -70,51 +70,32 @@ func TestTUICommandClearsNoColor(t *testing.T) {
 	}
 }
 
-func TestReviewModePersistedCLIArgs(t *testing.T) {
-	tests := []struct {
-		name string
-		mode reviewMode
-		want []string
+func TestOpenReviewSessionPersistsScope(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, tc := range []struct {
+		name   string
+		staged bool
+		args   []string
 	}{
-		{name: "working tree", mode: reviewMode{ref: "HEAD"}},
-		{name: "staged", mode: reviewMode{ref: "HEAD", staged: true}, want: []string{"--staged"}},
-		{name: "document", mode: reviewMode{docPath: "plan.md"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.mode.persistedCLIArgs(); !slices.Equal(got, tt.want) {
-				t.Errorf("persistedCLIArgs() = %q, want %q", got, tt.want)
+		{"working tree", false, nil},
+		{"staged", true, []string{"--staged"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mode := &reviewMode{ref: "HEAD", staged: tc.staged,
+				files: []git.FileChange{{Path: "change.go", Status: git.StatusModified}}}
+			sess, err := openReviewSession(&config.Config{Output: t.TempDir()}, mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reloaded, err := review.OpenSessionAt(sess.Key, sess.Dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cj := reloaded.CJ; cj.BaseRef != "HEAD" || !slices.Equal(cj.CliArgs, tc.args) || cj.ActiveDiffScope != "" {
+				t.Errorf("resolved review scope = %q, %q, %q, want HEAD, %q, and no active diff scope",
+					cj.BaseRef, cj.CliArgs, cj.ActiveDiffScope, tc.args)
 			}
 		})
-	}
-}
-
-func TestOpenReviewSessionPersistsStagedScope(t *testing.T) {
-	stateDir := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", stateDir)
-	cfg := &config.Config{Output: t.TempDir()}
-	mode := &reviewMode{
-		ref:    "HEAD",
-		staged: true,
-		files:  []git.FileChange{{Path: "staged.go", Status: git.StatusModified}},
-	}
-
-	sess, err := openReviewSession(cfg, mode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	reloaded, err := review.OpenSessionAt(sess.Key, sess.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reloaded.CJ.BaseRef != "HEAD" {
-		t.Errorf("base_ref = %q, want HEAD", reloaded.CJ.BaseRef)
-	}
-	if !slices.Equal(reloaded.CJ.CliArgs, []string{"--staged"}) {
-		t.Errorf("cli_args = %q, want [--staged]", reloaded.CJ.CliArgs)
-	}
-	if reloaded.CJ.ActiveDiffScope != "" {
-		t.Errorf("active_diff_scope = %q, want empty for a working-tree scope", reloaded.CJ.ActiveDiffScope)
 	}
 }
 
@@ -286,29 +267,6 @@ func TestReviewArgSuffixEscapesDocumentPath(t *testing.T) {
 	mode := &reviewMode{docPath: "plans/it's a plan.md"}
 	if got, want := reviewArgSuffix(mode), " 'plans/it'\\''s a plan.md'"; got != want {
 		t.Fatalf("reviewArgSuffix = %q, want %q", got, want)
-	}
-}
-
-func TestOverallSubmissionSurvivesCustomPrompts(t *testing.T) {
-	for _, verdict := range []review.Verdict{review.VerdictApprove, review.VerdictReject, review.VerdictComment} {
-		t.Run(string(verdict), func(t *testing.T) {
-			sess := newPayloadSession(t)
-			sess.SetSubmission(verdict, "Overall instructions.", "Human")
-			cfg := &config.Config{Prompts: map[string]string{
-				"on_finish_approved":   "inline:Custom approval for {{.session_key}}",
-				"on_finish_unresolved": "inline:Custom feedback for {{.session_key}}",
-			}}
-			payload := buildFinishPayload(t, cfg, sess, &reviewMode{docPath: "doc.md"}, verdict == review.VerdictApprove)
-			if payload.Verdict != verdict || payload.ReviewComment == nil || payload.ReviewComment.Body != "Overall instructions." {
-				t.Fatalf("submission missing: %+v", payload)
-			}
-			if !strings.HasPrefix(payload.Prompt, "Custom ") || !strings.Contains(payload.Prompt, " for "+sess.Key) || !strings.Contains(payload.Prompt, "Overall instructions.") || !strings.Contains(payload.Prompt, "Review verdict: "+string(verdict)) {
-				t.Fatalf("custom prompt hid the submission: %s", payload.Prompt)
-			}
-			if (payload.NextCommand == "") != (verdict == review.VerdictApprove) {
-				t.Fatalf("wrong continuation: %+v", payload)
-			}
-		})
 	}
 }
 

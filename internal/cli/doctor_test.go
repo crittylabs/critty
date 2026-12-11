@@ -518,34 +518,32 @@ func TestDoctorDesktopLaunchers(t *testing.T) {
 		{"unsupported", "freebsd", "", nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			for _, available := range []bool{false, true} {
-				r := doctorReport{}
-				var checked []string
-				r.checkDesktopLaunchers(tt.platform, terminalbinding.Origin{WSLDistribution: tt.wsl}, func(name string) error {
-					checked = append(checked, name)
-					if !available {
-						return fmt.Errorf("missing %s", name)
-					}
+			r := doctorReport{}
+			var checked []string
+			r.checkDesktopLaunchers(tt.platform, terminalbinding.Origin{WSLDistribution: tt.wsl}, func(name string) error {
+				checked = append(checked, name)
+				if len(checked) == 2 {
 					return nil
-				})
-				if !slices.Equal(checked, tt.want) {
-					t.Fatalf("checked %v, want %v", checked, tt.want)
 				}
-				if len(tt.want) == 0 {
-					if d := diagnosticFor(t, r, "launchers/desktop-terminal"); d.Status != "info" {
-						t.Fatalf("unsupported: %+v", d)
-					}
-					continue
+				return fmt.Errorf("missing %s", name)
+			})
+			if !slices.Equal(checked, tt.want) {
+				t.Fatalf("checked %v, want %v", checked, tt.want)
+			}
+			if len(tt.want) == 0 {
+				if d := diagnosticFor(t, r, "launchers/desktop-terminal"); d.Status != "info" {
+					t.Fatalf("unsupported: %+v", d)
 				}
-				for _, name := range tt.want {
-					d := diagnosticFor(t, r, "launchers/"+name)
-					if available {
-						if d.Status != "ok" {
-							t.Fatalf("available: %+v", d)
-						}
-					} else if d.Status != "warn" || d.Advice == "" || d.Message != "missing "+name {
-						t.Fatalf("unavailable: %+v", d)
+				return
+			}
+			for i, name := range tt.want {
+				d := diagnosticFor(t, r, "launchers/"+name)
+				if i == 1 {
+					if d.Status != "ok" {
+						t.Errorf("available: %+v", d)
 					}
+				} else if d.Status != "warn" || d.Advice == "" || d.Message != "missing "+name {
+					t.Errorf("unavailable: %+v", d)
 				}
 			}
 		})

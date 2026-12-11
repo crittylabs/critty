@@ -1784,7 +1784,10 @@ def scenarios() -> None:
         form.text("Keep this form review draft.")
         form.wait_screen("Keep this form review draft.", "overall draft input")
         form.click(r"1/1 (?:💬|\uea6b)", last=True)
-        form.settle()
+        wait_until(
+            lambda: "Overall comment (optional)" not in form.screen(),
+            "thread counter closes the Submit dialog",
+        )
         assert not form.result.exists(), "counter click submitted the review"
         form.keys("q", "BTab", "C-s", "Tab", "Tab", "Tab", "Enter")
         wait_until(

@@ -265,7 +265,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				}
 				rows = t.markdownWrapRows(del.OldLineNum, true, content, textWidth, decorate)
 			} else {
-				rows = deletedDisplayLines(del.Content, cached, del.Inline, false, textWidth, decorate)
+				rows = deletedDisplayLines(del.Content, cached, del.Inline, textWidth, decorate)
 			}
 			for wi, content := range rows {
 				if isSidebarHighlight {
@@ -393,7 +393,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				content := t.markdownDisplayLine(lineNum, false, line, inlineChanges, m.documentLinkSpans(lineNum, false))
 				rows = t.markdownWrapRows(lineNum, false, content, textWidth, decorate)
 			} else {
-				rows = inlineDiffDisplayLines(inlineChanges, false, textWidth, diffCommonTextBg, diffAddedTextBg, decorate)
+				rows = inlineDiffDisplayLines(inlineChanges, textWidth, diffCommonTextBg, diffAddedTextBg, decorate)
 			}
 			for wi, styledLine := range rows {
 				layout.appendSourceBlock(&b, m.sourceRowGutter(lineNum, false, wi, marker, numStr)+styledLine, lineTarget, t.markdownHanging(lineNum, false, wi, textWidth))
@@ -883,15 +883,6 @@ var (
 	reTableSep   = regexp.MustCompile(`^\s*\|[\s:]*[-]+[\s:|-]*\|\s*$`)
 )
 
-// highlightMarkdown applies markdown syntax highlighting to a single line.
-func highlightMarkdown(line string) string {
-	return highlightMarkdownWith(line, highlightInline)
-}
-
-func highlightMarkdownBlock(line string) string {
-	return highlightMarkdownWith(line, func(s string) string { return s })
-}
-
 func markdownHeadingStyle(level int) lipgloss.Style {
 	if level >= 1 && level <= len(mdHeadingStyles) {
 		return mdHeadingStyles[level-1]
@@ -899,33 +890,24 @@ func markdownHeadingStyle(level int) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-func highlightMarkdownWith(line string, inline func(string) string) string {
+func highlightMarkdownBlock(line string) string {
 	trimmed := strings.TrimSpace(line)
 
 	level := len(trimmed) - len(strings.TrimLeft(trimmed, "#"))
 	if level >= 1 && level <= len(mdHeadingStyles) && level < len(trimmed) && (trimmed[level] == ' ' || trimmed[level] == '\t') {
-		return markdownHeadingStyle(level).Render(inline(line))
+		return markdownHeadingStyle(level).Render(line)
 	}
 
 	if reTableSep.MatchString(line) {
 		return mdTableSepStyle.Render(line)
 	}
 	if reTableRow.MatchString(line) {
-		cells := strings.Split(line, "|")
-		var parts []string
-		for i, cell := range cells {
-			if i == 0 || i == len(cells)-1 {
-				parts = append(parts, cell)
-			} else {
-				parts = append(parts, inline(cell))
-			}
-		}
-		return strings.Join(parts, mdTablePipe.Render("|"))
+		return strings.ReplaceAll(line, "|", mdTablePipe.Render("|"))
 	}
 
 	if loc := reBlockquote.FindStringSubmatchIndex(line); loc != nil {
 		rest := line[loc[4]:loc[5]]
-		return mdBlockquoteBar.Render("▎") + " " + mdBlockquoteStyle.Render(inline(rest))
+		return mdBlockquoteBar.Render("▎") + " " + mdBlockquoteStyle.Render(rest)
 	}
 
 	if loc := reCheckbox.FindStringSubmatchIndex(line); loc != nil {
@@ -933,23 +915,23 @@ func highlightMarkdownWith(line string, inline func(string) string) string {
 		checked := line[loc[4]:loc[5]]
 		rest := line[loc[6]:loc[7]]
 		if checked == "x" || checked == "X" {
-			return indent + mdCheckboxDone.Render("☑︎") + " " + mdCheckboxDoneText.Render(inline(rest))
+			return indent + mdCheckboxDone.Render("☑︎") + " " + mdCheckboxDoneText.Render(rest)
 		}
-		return indent + mdCheckboxOpen.Render("☐") + " " + inline(rest)
+		return indent + mdCheckboxOpen.Render("☐") + " " + rest
 	}
 
 	if loc := reListItem.FindStringSubmatchIndex(line); loc != nil {
 		indent := line[loc[2]:loc[3]]
 		rest := line[loc[4]:loc[5]]
-		return mdListMarkerStyle.Render(indent) + inline(rest)
+		return mdListMarkerStyle.Render(indent) + rest
 	}
 	if loc := reNumList.FindStringSubmatchIndex(line); loc != nil {
 		marker := line[loc[2]:loc[3]]
 		rest := line[loc[4]:loc[5]]
-		return mdListMarkerStyle.Render(marker) + inline(rest)
+		return mdListMarkerStyle.Render(marker) + rest
 	}
 
-	return inline(line)
+	return line
 }
 
 // gutterMarkers holds the one-column gutter markers rendered once per rebuild.
@@ -1124,21 +1106,7 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 
 // inlineDiffDisplayLines renders an inline diff wrapped to width.  decorate,
 // when not nil, highlights search matches before wrapping.
-func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, isMarkdown bool, width int, base, changed lipgloss.Style, decorate func(string) (string, bool)) []string {
-	if isMarkdown {
-		var source strings.Builder
-		for _, segment := range segments {
-			source.WriteString(segment.Content)
-		}
-		parsed := parseMarkdownSource([]string{source.String()}, nil)
-		parsed.lines[0].previewWidth = width
-		line := &parsed.lines[0]
-		content := line.render(segments, base, changed, nil)
-		if decorate != nil {
-			content, _ = decorate(content)
-		}
-		return line.wrapRows(content, width, 0)
-	}
+func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, width int, base, changed lipgloss.Style, decorate func(string) (string, bool)) []string {
 	var b strings.Builder
 	for _, segment := range segments {
 		content := displaySourceText(segment.Content)
@@ -1155,25 +1123,18 @@ func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, isMarkdown bool, wi
 	return strings.Split(lipgloss.Wrap(line, width, ""), "\n")
 }
 
-func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, isMarkdown bool, width int, decorate func(string) (string, bool)) []string {
+func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, width int, decorate func(string) (string, bool)) []string {
 	if len(inline) > 0 {
-		return inlineDiffDisplayLines(inline, isMarkdown, width, diffCommonTextBg, diffDeletedTextBg, decorate)
+		return inlineDiffDisplayLines(inline, width, diffCommonTextBg, diffDeletedTextBg, decorate)
 	}
 	display := content
 	if cached != "" {
 		display = cached
 	}
 	display = displaySourceText(display)
-	if isMarkdown {
-		display = highlightMarkdown(display)
-	}
 	if decorate != nil {
 		display, _ = decorate(display)
 	}
 	lines := strings.Split(lipgloss.Wrap(inlineDiffBackground(diffDeletedLineBg, display), width, ""), "\n")
 	return lines
-}
-
-func highlightInline(line string) string {
-	return highlightInlineReferences(line, mdLinkStyle, mdCodeStyle, icons.Plain, nil)
 }

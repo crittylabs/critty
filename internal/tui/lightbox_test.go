@@ -469,49 +469,6 @@ func TestLightboxCyclesImageRevisions(t *testing.T) {
 	}
 }
 
-func TestLightboxLoadsRenamedBeforeImage(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
-	runGitIn(t, dir, "init", "-q")
-	runGitIn(t, dir, "config", "user.name", "Test")
-	runGitIn(t, dir, "config", "user.email", "test@example.com")
-	if err := os.WriteFile("old.png", previewPNG(t, 160, 80), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGitIn(t, dir, "add", "old.png")
-	runGitIn(t, dir, "commit", "-qm", "base")
-	if err := os.Rename("old.png", "new.png"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("new.png", previewPNG(t, 320, 160), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	source := &gitpkg.ReviewSource{Scope: "all", Base: "HEAD"}
-	app := NewCodeReviewApp([]gitpkg.FileChange{{Path: "new.png", OldPath: "old.png", Status: gitpkg.StatusRenamed, Binary: true}}, "HEAD", AppConfig{Source: source})
-	app, _ = updateApp(app, app.loadDocuments()())
-	app.images.enabled = true
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
-	if app.modal != lightboxModal || app.lightbox.target.path != "old.png" || !app.lightbox.target.before {
-		t.Fatalf("renamed Before target: %+v", app.lightbox.target)
-	}
-	msg := app.loadLightboxImage(app.lightbox.target)().(lightboxLoadedMsg)
-	if msg.err != nil || msg.width != 160 || msg.height != 80 {
-		t.Fatalf("Before did not read the original Git image: %+v", msg)
-	}
-	app, cmd := updateApp(app, msg)
-	if app.lightbox.image.id == 0 || len(rawMessages(cmd)) < 2 {
-		t.Fatal("Before was not transmitted and placed")
-	}
-	app = pressKey(app, tea.KeyRight)
-	msg = app.loadLightboxImage(app.lightbox.target)().(lightboxLoadedMsg)
-	if app.lightbox.target.path != "new.png" || app.lightbox.target.before || msg.err != nil || msg.width != 320 {
-		t.Fatalf("After did not read the new image: target=%+v image=%+v", app.lightbox.target, msg)
-	}
-}
-
 func TestStandaloneImageLightbox(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "image.png")
 	if err := os.WriteFile(path, previewPNG(t, 160, 80), 0o644); err != nil {
@@ -540,11 +497,13 @@ func TestLightboxZoomReversesAtLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		width, height int
+		wheel         bool
 	}{
-		{"icon", 16, 16},
-		{"uneven", 31, 31},
-		{"gradient", 960, 540},
-		{"banner", 1134, 340},
+		{"icon", 16, 16, false},
+		{"uneven", 31, 31, false},
+		{"uneven wheel", 31, 31, true},
+		{"gradient", 960, 540, false},
+		{"banner", 1134, 340, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := NewApp("image.png", AppConfig{})
@@ -553,33 +512,33 @@ func TestLightboxZoomReversesAtLimits(t *testing.T) {
 			app.images.cell = cellSize{width: 13, height: 27}
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 35})
 			app.openLightbox(imageTarget{path: "image.png"}, inlineImage{id: 101, width: tc.width, height: tc.height}, nil)
-			for _, wheel := range []bool{false, true} {
-				for _, in := range []bool{true, false, true, false} {
-					for range len(lightboxZoomLevels) + 2 {
-						var msg tea.Msg = tea.KeyPressMsg{Code: '-'}
-						if in {
-							msg = tea.KeyPressMsg{Code: '+'}
-						}
-						if wheel {
-							button := tea.MouseWheelDown
-							if in {
-								button = tea.MouseWheelUp
-							}
-							msg = tea.MouseWheelMsg{Button: button}
-						}
-						app, _ = updateApp(app, msg)
-						img := app.lightbox.image
-						app, _ = updateApp(app, lightboxReadyMsg{id: img.id, columns: img.columns, rows: img.rows})
-					}
-					level := lightboxZoomLevels[0]
+			// Both controls dispatch to the same zoom logic. Exercise wheel
+			// input once with uneven cells instead of repeating every size.
+			for _, in := range []bool{true, false, true, false} {
+				for range len(lightboxZoomLevels) + 2 {
+					var msg tea.Msg = tea.KeyPressMsg{Code: '-'}
 					if in {
-						level = lightboxZoomLevels[len(lightboxZoomLevels)-1]
+						msg = tea.KeyPressMsg{Code: '+'}
 					}
-					cols, rows := app.lightboxCells(level)
+					if tc.wheel {
+						button := tea.MouseWheelDown
+						if in {
+							button = tea.MouseWheelUp
+						}
+						msg = tea.MouseWheelMsg{Button: button}
+					}
+					app, _ = updateApp(app, msg)
 					img := app.lightbox.image
-					if img.columns != cols || img.rows != rows || !img.ready {
-						t.Fatalf("wheel=%v in=%v: zoom stuck at %d%% (%dx%d), want %dx%d", wheel, in, app.lightboxPercent(), img.columns, img.rows, cols, rows)
-					}
+					app, _ = updateApp(app, lightboxReadyMsg{id: img.id, columns: img.columns, rows: img.rows})
+				}
+				level := lightboxZoomLevels[0]
+				if in {
+					level = lightboxZoomLevels[len(lightboxZoomLevels)-1]
+				}
+				cols, rows := app.lightboxCells(level)
+				img := app.lightbox.image
+				if img.columns != cols || img.rows != rows || !img.ready {
+					t.Fatalf("in=%v: zoom stuck at %d%% (%dx%d), want %dx%d", in, app.lightboxPercent(), img.columns, img.rows, cols, rows)
 				}
 			}
 		})

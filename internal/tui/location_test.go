@@ -114,13 +114,14 @@ func TestGotoLineAndEditorFallback(t *testing.T) {
 }
 
 func TestGotoLineButtons(t *testing.T) {
-	for _, focus := range []int{1, 2} {
-		app := setupAppWithDoc(t, "one\ntwo\nthree")
-		app.width, app.height = 80, 24
-		app.recalculateLayout()
-		app.rebuildContent()
-		app.updateCommentSidebar()
-		app.tab().cursorLine = 1
+	app := setupAppWithDoc(t, "one\ntwo\nthree")
+	app.width, app.height = 80, 24
+	app.recalculateLayout()
+	app.rebuildContent()
+	app.updateCommentSidebar()
+	app.tab().cursorLine = 1
+
+	for _, tc := range []struct{ focus, line int }{{2, 1}, {1, 3}} {
 		app.openGotoLine()
 		app.lineInput.SetValue("3")
 		content, _ := app.locationModalContent(40)
@@ -129,7 +130,7 @@ func TestGotoLineButtons(t *testing.T) {
 		}
 		clicked := false
 		for _, region := range app.modalMouseRegions() {
-			if region.action.focus == focus {
+			if region.action.focus == tc.focus {
 				app, _ = clickMouseCmd(app, region.rect.left, region.rect.top)
 				clicked = true
 				break
@@ -138,27 +139,24 @@ func TestGotoLineButtons(t *testing.T) {
 		if !clicked || app.modal != noModal {
 			t.Fatal("dialog button was not clickable")
 		}
-		want := 1
-		if focus == 1 {
-			want = 3
+		if app.tab().cursorLine != tc.line {
+			t.Fatalf("cursor = %d, want %d", app.tab().cursorLine, tc.line)
 		}
-		if app.tab().cursorLine != want {
-			t.Fatalf("cursor = %d, want %d", app.tab().cursorLine, want)
-		}
-		app.openGotoLine()
-		app.lineInput.SetValue("2")
-		app = pressKey(app, tea.KeyTab)
-		if app.modalFocus != 2 || app.lineInput.Focused() {
-			t.Fatal("Tab did not focus Cancel")
-		}
-		app = pressKey(app, tea.KeyTab)
-		if app.modalFocus != 1 || app.lineInput.Focused() {
-			t.Fatal("Tab did not focus Go")
-		}
-		app = pressKey(app, tea.KeyEnter)
-		if app.tab().cursorLine != 2 || app.modal != noModal {
-			t.Fatal("focused Go did not navigate")
-		}
+	}
+
+	app.openGotoLine()
+	app.lineInput.SetValue("2")
+	app = pressKey(app, tea.KeyTab)
+	if app.modalFocus != 2 || app.lineInput.Focused() {
+		t.Fatal("Tab did not focus Cancel")
+	}
+	app = pressKey(app, tea.KeyTab)
+	if app.modalFocus != 1 || app.lineInput.Focused() {
+		t.Fatal("Tab did not focus Go")
+	}
+	app = pressKey(app, tea.KeyEnter)
+	if app.tab().cursorLine != 2 || app.modal != noModal {
+		t.Fatal("focused Go did not navigate")
 	}
 }
 
