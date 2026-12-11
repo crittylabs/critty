@@ -13,6 +13,7 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
 	"github.com/yuin/goldmark/v2/util"
+	"golang.org/x/net/html"
 
 	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/syntax"
@@ -513,6 +514,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	input := []byte(projection.text)
 	output := make(map[int][]markdownToken)
 	highlight := highlightNone
+	var literalTags map[string]int
 	appendToken := func(row int, token markdownToken) {
 		token.highlight = highlight
 		output[row] = append(output[row], token)
@@ -645,20 +647,29 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				emit(i.Start, i.Stop, "", style, uri)
 				return
 			}
-			// Preserve individual source ranges so word diffs and selections
-			// on either side of an escape retain their original coordinates.
+			// Preserve individual source ranges for word diffs and selections.
+			prose := len(literalTags) == 0 && style&markdownLink == 0
 			start := i.Start
-			for j := start; j+1 < i.Stop; j++ {
-				if input[j] != '\\' || !util.IsPunct(input[j+1]) {
-					continue
+			for j := start; j < i.Stop; {
+				var replacement string
+				end := j + 1
+				switch {
+				case input[j] == '\\' && end < i.Stop && util.IsPunct(input[end]):
+					replacement, end = string(input[end:end+1]), end+1
+				case input[j] == ':' && prose && end < i.Stop:
+					if glyph, stop := markdownEmojiAt(projection.text, j, i.Stop); glyph != "" {
+						replacement, end = glyph, stop
+					}
 				}
-				emit(start, j, "", style, uri)
-				offset := projection.sourceOffset(j)
-				row := lineAt(offset)
-				column := offset - offsets[row]
-				appendToken(row, markdownToken{start: column, end: column + 2, text: string(input[j+1 : j+2]), style: style | markdownAtomic, uri: uri})
-				j++
-				start = j + 1
+				if replacement != "" {
+					emit(start, j, "", style, uri)
+					from := projection.sourceOffset(j)
+					row := lineAt(from)
+					appendToken(row, markdownToken{start: from - offsets[row], end: from - offsets[row] + end - j,
+						text: replacement, style: style | markdownAtomic, uri: uri})
+					start = end
+				}
+				j = end
 			}
 			emit(start, i.Stop, "", style, uri)
 			return
@@ -767,6 +778,20 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			if indices := node.Value.Indices(); len(indices) > 0 {
 				from, to := indices[0].Start, indices[len(indices)-1].Stop
 				raw := string(input[from:to])
+				name, kind := markdownInlineHTMLTag(raw)
+				switch name {
+				case "code", "pre", "kbd", "samp", "tt", "script", "style":
+					if kind == html.StartTagToken {
+						if literalTags == nil {
+							literalTags = make(map[string]int)
+						}
+						literalTags[name]++
+					} else if literalTags[name] > 1 {
+						literalTags[name]--
+					} else {
+						delete(literalTags, name)
+					}
+				}
 				if markdownHTMLBreak(raw) {
 					global := projection.sourceOffset(from)
 					row := lineAt(global)

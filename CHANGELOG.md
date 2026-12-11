@@ -4,6 +4,7 @@
 
 ### Added
 
+- Read known GitHub emoji shortcodes as Unicode emoji in formatted Markdown.  A shortcode must stand on its own, with whitespace or a text boundary on both sides.
 - Read numbered footnotes in Markdown, jump to a definition, and use ↩ to return to the reference you followed.  When you open a definition directly, choose from its references.
 - Follow Markdown reference links in formatted view.  Link definitions stay visible in a muted color, with underlined destinations you can open directly.
 - Read Obsidian highlights in Markdown, including all six colors written with markers such as `==🔴text==`.
