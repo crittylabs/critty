@@ -184,13 +184,14 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	if t.doc == nil {
 		return nil
 	}
+	t.ensureMarkdownCache()
 	if m.splitPatchDocument(t) {
 		var lines []lineRef
 		for _, row := range m.documentPatch(t).rows {
-			if row.left > 0 {
+			if row.left > 0 && !t.detailsLineHidden(lineRef{line: row.left}, m.searchingDetails()) {
 				lines = append(lines, lineRef{line: row.left})
 			}
-			if row.right > 0 && row.right != row.left {
+			if row.right > 0 && row.right != row.left && !t.detailsLineHidden(lineRef{line: row.right}, m.searchingDetails()) {
 				lines = append(lines, lineRef{line: row.right})
 			}
 		}
@@ -203,16 +204,25 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	for _, index := range m.lineOrder(t) {
 		line := index + 1
 		for _, del := range t.deletedAfter[line-1] {
-			lines = append(lines, lineRef{side: "old", line: del.OldLineNum})
+			ref := lineRef{side: "old", line: del.OldLineNum}
+			if !t.detailsLineHidden(ref, m.searchingDetails()) {
+				lines = append(lines, ref)
+			}
 		}
 		if t.doc.HasLine(line) {
-			lines = append(lines, lineRef{line: line})
+			ref := lineRef{line: line}
+			if !t.detailsLineHidden(ref, m.searchingDetails()) {
+				lines = append(lines, ref)
+			}
 		} else if m.expandableContext(t) && (line == 1 || t.doc.HasLine(line-1)) {
 			lines = append(lines, m.contextRow(t, line)...)
 		}
 	}
 	for _, del := range t.deletedAfter[t.doc.LineCount()] {
-		lines = append(lines, lineRef{side: "old", line: del.OldLineNum})
+		ref := lineRef{side: "old", line: del.OldLineNum}
+		if !t.detailsLineHidden(ref, m.searchingDetails()) {
+			lines = append(lines, ref)
+		}
 	}
 	if m.expandableContext(t) {
 		lines = append(lines, m.contextRow(t, t.doc.LineCount()+1)...)

@@ -78,6 +78,9 @@ func (m *AppModel) rebuildContent() {
 	t.ensureHighlightCache()
 	m.syncOutline()
 	m.prepareRenderedDisplay()
+	if !m.searchingDetails() {
+		t.revealCursorDetails()
+	}
 	t.unread = false
 	if m.splitPatchDocument(t) {
 		m.rebuildPatchDocument(m.documentPatch(t))
@@ -221,6 +224,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		dels := t.deletedAfter[afterLine]
 		cachedHL := t.deletedLineCache[afterLine]
 		for di, del := range dels {
+			if t.detailsLineHidden(lineRef{line: del.OldLineNum, side: "old"}, m.searchingDetails()) {
+				continue
+			}
 			target := contentMouseTarget{line: del.OldLineNum, side: "old"}
 			isCursor := t.cursorSide == "old" && del.OldLineNum == t.cursorLine
 			isSelected := selectedLine(del.OldLineNum, "old")
@@ -296,6 +302,10 @@ func (m *AppModel) rebuildDocumentContent() {
 			if lineNum == 1 || t.doc.HasLine(lineNum-1) {
 				m.renderContextGap(&layout, &b, "       ⋯ context not included in diff", lineNum, contentWidth)
 			}
+			continue
+		}
+
+		if t.detailsLineHidden(lineRef{line: lineNum}, m.searchingDetails()) {
 			continue
 		}
 

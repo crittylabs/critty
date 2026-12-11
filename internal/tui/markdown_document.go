@@ -21,14 +21,15 @@ import (
 var (
 	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser, extension.NewFootnoteParser()), parser.WithBlockParsers(
 		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
-		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)),
+		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799),
+		util.Prioritized[parser.BlockParser](detailsTagParser{}, 899)),
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
 			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)))
 	markdownInlineParser = paragraphParser()
 )
 
-type markdownStyle uint16
+type markdownStyle uint32
 
 type markdownDecoration uint8
 
@@ -57,6 +58,7 @@ const (
 	markdownQuoteBar
 	markdownHTML
 	markdownHeadingMarker
+	markdownFoldToggle
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -75,6 +77,7 @@ type markdownToken struct {
 }
 
 type markdownLine struct {
+	details          *markdownDetails
 	source           string
 	headingLevel     int
 	headingEdge      *markdownLine
@@ -203,6 +206,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	lineAt := func(offset int) int {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
+	m.collectDetails(root, start, end, lineAt)
 	refs := collectMarkdownReferences(root, data, context)
 	for _, def := range context.LinkDefinitions() {
 		// Reference destinations must own their bytes in the projected parse.

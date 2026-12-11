@@ -1625,6 +1625,10 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if msg.String() == "enter" && m.focused == contentPane && !t.selecting && !t.cursorOnAnnotation &&
+		m.toggleMarkdownDetails(lineRef{line: t.cursorLine, side: t.cursorSide}) {
+		return m, nil
+	}
 	if contextSide(t.cursorSide) && m.focused == contentPane {
 		switch msg.String() {
 		case "left", "right":
@@ -4408,7 +4412,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 				return m, nil
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
-				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) {
+				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) || strings.HasPrefix(uri, disclosurePrefix) {
 					return m, m.focusStoryReference(uri)
 				}
 				if cmd, ok := m.activateReference(uri); ok {
@@ -4985,7 +4989,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 		if !m.story.selection.hasText() {
 			uri := m.story.selection.link
 			m.clearStoryTextSelection()
-			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) {
+			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) || strings.HasPrefix(uri, disclosurePrefix) {
 				return m, m.focusStoryReference(uri)
 			}
 			if uri != "" {
@@ -5625,7 +5629,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		jumps.items = append(jumps.items, helpItem{keys: "M-G", desc: "focus the outline"})
 	}
 	jumps.items = append(jumps.items,
-		helpItem{keys: "o/M-o · click", desc: "follow or choose a link or image"},
+		helpItem{keys: "o/M-o · Enter · click", desc: "follow or choose links/images / toggle Markdown details"},
 		helpItem{keys: "M-b/M-f", desc: "move by word in caret mode"},
 		helpItem{keys: "M-B/M-F · M-←/M-→", desc: "go back/forward in navigation history (also M-b/M-f outside caret mode)"},
 	)

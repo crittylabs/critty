@@ -257,6 +257,8 @@ var (
 	mdHrStyle             = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#646464"))
 
+	disclosureStyle = lipgloss.NewStyle().Foreground(lipgloss.Cyan)
+
 	mdLinkStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.BrightCyan).
 			Underline(true)
@@ -703,4 +705,18 @@ func colorToAnsi(c color.Color, base int) string {
 	}
 	// RGBA() returns 16-bit values; scale to 8-bit.
 	return fmt.Sprintf("\033[%d;2;%d;%d;%dm", base+8, r>>8, g>>8, b>>8)
+}
+
+func disclosureGlyph(collapsed bool) string {
+	if collapsed {
+		return "▸ "
+	}
+	return "▾ "
+}
+
+func trailingDisclosureGlyph(symbols icons.Set, collapsed bool) string {
+	if collapsed {
+		return " " + symbols.Glyph(icons.AngleRight, "›")
+	}
+	return " " + symbols.Glyph(icons.AngleDown, "⌄")
 }

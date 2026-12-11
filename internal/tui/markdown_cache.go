@@ -15,6 +15,7 @@ type markdownCache struct {
 	after   *markdownSource
 	before  *markdownSource
 	wiki    *wikiEmbedCache
+	details map[*markdownDetails]bool
 }
 
 func (t *FileTab) ensureMarkdownCache() {
@@ -67,6 +68,15 @@ func (t *FileTab) markdownDisplayLine(line int, before bool, fallback string, in
 	parsed := &source.lines[line-1]
 	if t.markdownSourceView {
 		return parsed.renderTokens(inline, base, changed, images, true)
+	}
+	if section := parsed.details; section != nil && section.first == line {
+		uri := detailsURI(line, before)
+		header := markdownLine{source: fallback, tokens: []markdownToken{
+			{end: len(fallback), text: section.label, uri: uri, style: markdownBold | markdownAtomic},
+			{start: len(fallback), end: len(fallback), text: trailingDisclosureGlyph(t.symbols, !t.detailsOpen(section)), uri: uri,
+				style: markdownFoldToggle, decoration: closingDecoration},
+		}}
+		return header.renderTokens(inline, base, changed, nil, false)
 	}
 	if parsed.hasOwnBackground() {
 		base = lipgloss.Style{}

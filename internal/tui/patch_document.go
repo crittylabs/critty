@@ -179,6 +179,9 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 		return m.diffCell(line, width, m.diffCellTextWidth(wrapWidth), false, gutter)
 	}
 	annotations := func(n int) {
+		if t.detailsLineHidden(lineRef{line: n}, m.searchingDetails()) {
+			return
+		}
 		for i, ann := range m.annotationsAfterLine(n, "") {
 			focused := m.focused == contentPane && t.cursorOnAnnotation && t.cursorLine == n && t.cursorAnnoIdx == i
 			if m.viewMode || ann.drifted && m.threadCollapsed(ann.id, ann.resolved, true, focused) {

@@ -242,25 +242,18 @@ func (m *AppModel) syncFileTree() {
 	m.scrollToTreeCursor()
 }
 
-func treeDisclosure(collapsed bool) string {
-	if collapsed {
-		return "▸ "
-	}
-	return "▾ "
-}
-
 // treeRowText renders the horizontally scrollable part of row i.
 func (m *AppModel) treeRowText(i int) string {
 	row := m.fileTree.rows[i]
 	var icon string
 	label := row.name
 	if row.isDir {
-		icon = treeDisclosure(row.collapsed)
+		icon = disclosureGlyph(row.collapsed)
 		label += "/"
 	}
 	style := lipgloss.NewStyle().Foreground(textSecondary)
 	if row.isDir {
-		style = style.Foreground(lipgloss.Cyan)
+		style = style.Foreground(disclosureStyle.GetForeground())
 		if row.path == "\x00attachments" {
 			style = style.Foreground(lipgloss.Magenta)
 		}

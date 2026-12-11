@@ -108,6 +108,9 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if token.style&markdownHTML != 0 {
 		style = markdownHTMLStyle(style, token.syntax)
 	}
+	if token.style&markdownFoldToggle != 0 {
+		style = style.Foreground(disclosureStyle.GetForeground())
+	}
 	return style
 }
 

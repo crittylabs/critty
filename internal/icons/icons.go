@@ -126,6 +126,8 @@ const (
 	ToggleOn
 	Unavailable
 	GitHub
+	AngleRight
+	AngleDown
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -172,6 +174,8 @@ var glyphs = [...]string{
 	ToggleOn:      "\uf205",
 	Unavailable:   "\ueabd",
 	GitHub:        "\U000f02a4",
+	AngleRight:    "\uf105",
+	AngleDown:     "\uf107",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.

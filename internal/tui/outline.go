@@ -325,9 +325,9 @@ func (m *AppModel) renderOutline() {
 		}
 		prefix += strings.Repeat(" ", node.depth*treeIndent)
 		if node.end > index+1 {
-			prefix += style.Render(treeDisclosure(node.collapsed))
+			prefix += disclosureStyle.Render(disclosureGlyph(node.collapsed))
 		} else {
-			prefix += strings.Repeat(" ", ansi.StringWidth(treeDisclosure(false)))
+			prefix += strings.Repeat(" ", ansi.StringWidth(disclosureGlyph(false)))
 		}
 		label := heading.displayLabel(m.icons, style, &o.palette)
 		width := max(0, o.viewport.Width()-ansi.StringWidth(prefix))

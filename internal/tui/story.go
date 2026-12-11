@@ -193,6 +193,10 @@ func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
 }
 
 func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
+	if ref, ok := detailsRef(uri); ok && m.story.tab.toggleDetails(ref) {
+		m.layoutStory()
+		return nil
+	}
 	if link, ok := wikiLinkFromURI(uri); ok {
 		return m.followWikiLink(link, true)
 	}
@@ -351,6 +355,10 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case key.Matches(msg, keys.PrevChange):
 		story.moveReference(-1)
 	case key.Matches(msg, keys.Confirm):
+		if story.tab.toggleDetails(lineRef{line: story.sourceLine(story.cursor)}) {
+			m.layoutStory()
+			return nil, true
+		}
 		if story.reference >= 0 {
 			return m.focusStoryReference(story.refs[story.reference].uri), true
 		}
