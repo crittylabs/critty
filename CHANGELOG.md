@@ -13,6 +13,10 @@
 - Find open and closed branches and sections by the shared cyan indicators in the file tree, outline, and formatted Markdown.
 - Open and close Obsidian callouts marked with `+` or `-`.  A `+` starts open, and a `-` starts closed.
 
+### Changed
+
+- Use a muted amber border for pending comments in light terminals.
+
 ## 3.0.0
 
 ### Upgrading from v2

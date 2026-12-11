@@ -117,7 +117,7 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 			rail = lipgloss.NewStyle().Foreground(aiThreadStyle().GetForeground())
 		} else if pending {
 			border.Top, border.Bottom, border.Left, border.Right = "╌", "╌", "┆", "┆"
-			rail = lipgloss.NewStyle().Foreground(pendingCommentBadgeStyle().GetBackground())
+			rail = rail.Foreground(ld(lipgloss.Color("#DCC99C"), pendingCommentBadgeStyle().GetBackground()))
 		}
 		id := replyID
 		if id == "" {
