@@ -22,11 +22,13 @@ var (
 	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser, extension.NewFootnoteParser()), parser.WithBlockParsers(
 		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
 		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799),
-		util.Prioritized[parser.BlockParser](detailsTagParser{}, 899)),
+		util.Prioritized[parser.BlockParser](detailsTagParser{}, 899),
+		util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898)),
 		parser.WithInlineParsers(
 			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
 			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
-			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502)))
+			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502),
+			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)))
 	markdownInlineParser = paragraphParser()
 )
 
@@ -62,6 +64,7 @@ const (
 	markdownFoldToggle
 	markdownBookmark
 	markdownStrikethrough
+	markdownComment
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -107,6 +110,7 @@ type markdownLine struct {
 	wrapIndent       int
 	previewTokens    []markdownToken
 	previewHidden    bool
+	commentHidden    bool
 	previewMap       []previewDisplaySpan
 	previewBands     []previewDisplayBand
 	previewWidth     int
@@ -354,6 +358,20 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				}
 			}
 			return
+		case *obsidianCommentBlock:
+			block := n.(*obsidianCommentBlock)
+			if block.closed {
+				for _, segment := range block.segments {
+					row := lineAt(segment.Start)
+					line := &m.lines[start+row]
+					from := segment.Start - offsets[row]
+					to := min(len(line.source), segment.Stop-offsets[row])
+					edits[row] = append(edits[row], markdownEdit{from, to, []markdownToken{{
+						start: from, end: to, text: line.source[from:to], style: markdownComment,
+					}}})
+				}
+			}
+			return
 		case *ast.HTMLBlock:
 			segments := n.(*ast.HTMLBlock).Value.Segments()
 			if len(segments) == 0 {
@@ -466,7 +484,8 @@ func paragraphParser() parser.Parser {
 			util.Prioritized(parser.NewRawHTMLParser(), 400),
 			util.Prioritized(parser.NewEmphasisParser(), 500),
 			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
-			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502)),
+			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502),
+			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)),
 		parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
 }
 
@@ -707,6 +726,9 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				decorate(i.Stop, suffix, style|markdownLink, uri, closingDecoration)
 			}
 			return
+		case *obsidianComment:
+			emit(node.start, node.end, "", markdownComment, "")
+			return
 		case *ast.RawHTML:
 			if indices := node.Value.Indices(); len(indices) > 0 {
 				from, to := indices[0].Start, indices[len(indices)-1].Stop
@@ -720,7 +742,11 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				}
 				for _, token := range markdownHTMLTokens(raw) {
 					to := from + len(token.Value)
-					emitSyntax(from, to, "", style|markdownHTML, uri, token.Type)
+					htmlStyle := style | markdownHTML
+					if token.Type == chroma.Comment {
+						htmlStyle |= markdownComment
+					}
+					emitSyntax(from, to, "", htmlStyle, uri, token.Type)
 					from = to
 				}
 			}

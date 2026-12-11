@@ -59,7 +59,10 @@ func markdownMermaidRefs(source string) []markdownImage {
 	data := []byte(source)
 	context := parser.NewContext()
 	fenceParser := locatedFenceParser{parser.NewFencedCodeBlockParser()}
-	root := parser.New(parser.WithBlockParsers(util.Prioritized[parser.BlockParser](fenceParser, 699))).Parse(data, parser.WithContext(context))
+	root := parser.New(parser.WithBlockParsers(
+		util.Prioritized[parser.BlockParser](fenceParser, 699),
+		util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898),
+	)).Parse(data, parser.WithContext(context))
 	fences, _ := context.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
 	var refs []markdownImage
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {

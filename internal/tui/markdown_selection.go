@@ -122,6 +122,8 @@ func collectMarkdownMarkup(n ast.Node, source []byte, ranges map[ast.Node]markdo
 		label := node.Label.Index()
 		ranges[n] = markdownMarkup{start: i.Start, contentStart: label.Start, contentEnd: label.Stop, end: i.Stop, link: true, autoURI: node.Destination.Str(source)}
 		return i.Start, i.Stop
+	case *obsidianComment:
+		return node.start, node.end
 	case *ast.RawHTML:
 		i := node.Value.Indices()
 		if len(i) > 0 {

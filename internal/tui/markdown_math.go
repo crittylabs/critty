@@ -12,7 +12,12 @@ import (
 var (
 	mathKind = ast.NewNodeKind("Math")
 	// Image discovery uses the same parser to keep math contents literal.
-	markdownReferenceParser = parser.New(parser.WithInlineParsers(util.Prioritized[parser.InlineParser](mathParser{}, 50)))
+	markdownReferenceParser = parser.New(
+		parser.WithBlockParsers(util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898)),
+		parser.WithInlineParsers(
+			util.Prioritized[parser.InlineParser](mathParser{}, 50),
+			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)),
+	)
 )
 
 type mathNode struct {

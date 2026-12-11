@@ -14,6 +14,7 @@
 - Find open and closed branches and sections by the shared cyan indicators in the file tree, outline, and formatted Markdown.
 - Open and close Obsidian callouts marked with `+` or `-`.  A `+` starts open, and a `-` starts closed.
 - Read Markdown strikethrough written with one or two tildes.
+- Hide Obsidian and HTML comments when reading rendered Markdown.  Comments remain visible in a muted color during reviews.
 
 ### Changed
 

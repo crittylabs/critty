@@ -500,6 +500,7 @@ func (m *AppModel) prepareRenderedDisplay() {
 	if t.markdown == nil {
 		return
 	}
+	hideComments := m.hidesMarkdownComments(t)
 	for _, source := range []*markdownSource{t.markdown.after, t.markdown.before} {
 		if source == nil {
 			continue
@@ -536,6 +537,7 @@ func (m *AppModel) prepareRenderedDisplay() {
 		for i := range source.lines {
 			source.lines[i].previewTokens = nil
 			source.lines[i].previewHidden = false
+			source.lines[i].commentHidden = false
 			source.lines[i].previewBands = nil
 			source.lines[i].previewScroll = nil
 			source.lines[i].previewWidth = max(1, wrapWidth-m.sourceGutterWidth()-1)
@@ -543,17 +545,21 @@ func (m *AppModel) prepareRenderedDisplay() {
 				source.lines[i].previewWidth = max(1, (wrapWidth-3)/2-m.sourceGutterWidth()-1)
 			}
 		}
-		if t.markdownSourceView || !m.images.enabled || m.images.hidden || m.isearch.active || t.selecting {
-			continue
+		if !t.markdownSourceView && m.images.enabled && !m.images.hidden && !m.isearch.active && !t.selecting {
+			var refs []markdownImage
+			for _, ref := range t.markdownImages {
+				if ref.before == before {
+					ref.renderOffset = t.horizontalOffsets[ref.renderFirst]
+					refs = append(refs, ref)
+				}
+			}
+			projectRenderedDisplay(source, refs, m.sourceGutterWidth())
 		}
-		var refs []markdownImage
-		for _, ref := range t.markdownImages {
-			if ref.before == before {
-				ref.renderOffset = t.horizontalOffsets[ref.renderFirst]
-				refs = append(refs, ref)
+		if hideComments {
+			for i := range source.lines {
+				source.lines[i].hideComments()
 			}
 		}
-		projectRenderedDisplay(source, refs, m.sourceGutterWidth())
 	}
 }
 

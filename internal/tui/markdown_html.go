@@ -144,8 +144,10 @@ func markdownHTMLTokens(source string) []chroma.Token {
 		switch kind {
 		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
 			tokens = append(tokens, markdownTagTokens(raw)...)
-		case html.CommentToken, html.DoctypeToken:
+		case html.CommentToken:
 			tokens = append(tokens, chroma.Token{Type: chroma.Comment, Value: raw})
+		case html.DoctypeToken:
+			tokens = append(tokens, chroma.Token{Type: chroma.CommentPreproc, Value: raw})
 		default:
 			tokens = append(tokens, chroma.Token{Value: raw})
 		}
@@ -192,7 +194,7 @@ func markdownHTMLStyle(style lipgloss.Style, kind chroma.TokenType) lipgloss.Sty
 		foreground = ld(lipgloss.Color("#405D70"), lipgloss.Color("#91ADBD"))
 	case chroma.LiteralString:
 		foreground = ld(lipgloss.Color("#495D37"), lipgloss.Color("#A9B894"))
-	case chroma.Punctuation, chroma.Operator, chroma.Comment:
+	case chroma.Punctuation, chroma.Operator, chroma.Comment, chroma.CommentPreproc:
 		foreground = ld(lipgloss.Color("#565A62"), lipgloss.Color("#99A4B0"))
 	default:
 		return style

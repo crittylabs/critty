@@ -185,7 +185,11 @@ func (m *markdownSource) highlightSyntaxSegments(projection markdownProjection, 
 		if kind == chroma.Error {
 			kind = chroma.Text
 		}
-		m.projectSyntaxToken(projection, base, markdownToken{start: pos, end: end, syntax: kind, style: style}, output)
+		tokenStyle := style
+		if style&markdownHTML != 0 && kind == chroma.Comment {
+			tokenStyle |= markdownComment
+		}
+		m.projectSyntaxToken(projection, base, markdownToken{start: pos, end: end, syntax: kind, style: tokenStyle}, output)
 		pos = end
 		return true
 	})

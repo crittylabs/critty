@@ -78,6 +78,7 @@ func (m *AppModel) rebuildContent() {
 	t.ensureHighlightCache()
 	m.syncOutline()
 	m.prepareRenderedDisplay()
+	t.moveOffHiddenMarkdownComment()
 	if !m.searchingFoldedText() {
 		t.revealCursorFolds()
 	}
@@ -305,7 +306,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			continue
 		}
 
-		if t.foldLineHidden(lineRef{line: lineNum}, m.searchingFoldedText()) {
+		if t.foldLineHidden(lineRef{line: lineNum}, m.searchingFoldedText()) || t.markdownCommentLineHidden(lineNum) {
 			continue
 		}
 

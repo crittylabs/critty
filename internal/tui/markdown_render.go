@@ -111,6 +111,9 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if token.style&markdownHTML != 0 {
 		style = markdownHTMLStyle(style, token.syntax)
 	}
+	if token.style&markdownComment != 0 {
+		return mdHrStyle.Inherit(style)
+	}
 	if token.style&markdownBookmark != 0 {
 		return markdownBookmarkStyle(token.decoration)
 	}
@@ -187,7 +190,7 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 			continue
 		}
 		style := markdownTokenStyle(token, line.quoted && !line.calloutBody && !line.codeBlock, foreground)
-		if !source && line.headingLevel > 0 && token.style&markdownBookmark == 0 {
+		if !source && line.headingLevel > 0 && token.style&(markdownBookmark|markdownComment) == 0 {
 			ink := headingStyle.GetForeground()
 			switch {
 			case token.style&markdownKeyboard != 0:

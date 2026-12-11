@@ -211,7 +211,7 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 		}
 		if t.doc.HasLine(line) {
 			ref := lineRef{line: line}
-			if !t.foldLineHidden(ref, m.searchingFoldedText()) {
+			if !t.foldLineHidden(ref, m.searchingFoldedText()) && !t.markdownCommentLineHidden(line) {
 				lines = append(lines, ref)
 			}
 		} else if m.expandableContext(t) && (line == 1 || t.doc.HasLine(line-1)) {
