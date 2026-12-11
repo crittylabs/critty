@@ -21,7 +21,8 @@ import (
 var (
 	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser, extension.NewFootnoteParser()), parser.WithBlockParsers(
 		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
-		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)))
+		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799)),
+		parser.WithInlineParsers(util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)))
 	markdownInlineParser = paragraphParser()
 )
 
@@ -62,6 +63,7 @@ type markdownToken struct {
 	start, end int
 	text       string
 	style      markdownStyle
+	highlight  markdownHighlightColor
 	uri        string
 	sourceEnd  int
 	syntax     chroma.TokenType
@@ -440,7 +442,8 @@ func paragraphParser() parser.Parser {
 			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewLinkParser()}, 200),
 			util.Prioritized(parser.NewAutoLinkParser(), 300),
 			util.Prioritized(parser.NewRawHTMLParser(), 400),
-			util.Prioritized(parser.NewEmphasisParser(), 500)),
+			util.Prioritized(parser.NewEmphasisParser(), 500),
+			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501)),
 		parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
 }
 
@@ -452,6 +455,11 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	projection := projectMarkdownSegments(data, segments)
 	input := []byte(projection.text)
 	output := make(map[int][]markdownToken)
+	highlight := highlightNone
+	appendToken := func(row int, token markdownToken) {
+		token.highlight = highlight
+		output[row] = append(output[row], token)
+	}
 	recordLink := func(span markdownMarkup, uri string) {
 		from, to := projection.sourceOffset(span.start), projection.sourceOffset(span.end)
 		if to <= from {
@@ -484,7 +492,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				if style&markdownKeyboard != 0 && style&markdownCode == 0 {
 					part = string(text.NewDecoder().Decode([]byte(part)))
 				}
-				output[line] = append(output[line], markdownToken{start: column, end: end, text: part, style: style, uri: uri, syntax: kind, sourceEnd: min(column+stop-from, len(m.lines[base+line].source))})
+				appendToken(line, markdownToken{start: column, end: end, text: part, style: style, uri: uri, syntax: kind, sourceEnd: min(column+stop-from, len(m.lines[base+line].source))})
 			}
 			if value != "" && len(value) >= stop-from {
 				value = value[stop-from:]
@@ -499,7 +507,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 		global := projection.sourceOffset(offset)
 		row := lineAt(global)
 		column := global - offsets[row]
-		output[row] = append(output[row], markdownToken{
+		appendToken(row, markdownToken{
 			start: column, end: column + 1, text: glyph, style: style | markdownCodePadding | markdownAtomic, uri: uri,
 		})
 	}
@@ -509,10 +517,18 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 		global := projection.sourceOffset(offset)
 		row := lineAt(global)
 		column := global - offsets[row]
-		output[row] = append(output[row], markdownToken{start: column, end: column, text: value, style: style, uri: uri, decoration: kind})
+		appendToken(row, markdownToken{start: column, end: column, text: value, style: style, uri: uri, decoration: kind})
 	}
 	render = func(n ast.Node, style markdownStyle, uri string) {
 		switch node := n.(type) {
+		case *markdownHighlightNode:
+			outer := highlight
+			highlight = node.color
+			for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+				render(child, style, uri)
+			}
+			highlight = outer
+			return
 		case *keyboardNode:
 			if containsKeyboard(node) {
 				break
@@ -542,7 +558,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			}
 			token := markdownFootnoteReferenceToken(from-offsets[row], to-offsets[row], node.Index, destination)
 			token.style |= style
-			output[row] = append(output[row], token)
+			appendToken(row, token)
 			return
 		case *ast.Text:
 			i := node.Value.Index()
@@ -561,7 +577,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 				offset := projection.sourceOffset(j)
 				row := lineAt(offset)
 				column := offset - offsets[row]
-				output[row] = append(output[row], markdownToken{start: column, end: column + 2, text: string(input[j+1 : j+2]), style: style | markdownAtomic, uri: uri})
+				appendToken(row, markdownToken{start: column, end: column + 2, text: string(input[j+1 : j+2]), style: style | markdownAtomic, uri: uri})
 				j++
 				start = j + 1
 			}
@@ -610,7 +626,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 					suffix = remoteImageMark(m.symbols, false, nil)
 					decoration = remoteImageDecoration
 				}
-				output[row] = append(output[row], markdownToken{
+				appendToken(row, markdownToken{
 					start: column, end: column + 1, text: m.symbols.Glyph(icons.MarkdownImage, "!"),
 					style: style | markdownAtomic, uri: uri,
 				})
@@ -660,7 +676,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 					global := projection.sourceOffset(from)
 					row := lineAt(global)
 					column := global - offsets[row]
-					output[row] = append(output[row], markdownBreakToken(column, column+len(raw)))
+					appendToken(row, markdownBreakToken(column, column+len(raw)))
 					return
 				}
 				for _, token := range markdownHTMLTokens(raw) {

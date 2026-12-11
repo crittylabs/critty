@@ -180,6 +180,14 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 			}
 			style = style.Foreground(ink).Bold(style.GetBold() || headingStyle.GetBold())
 		}
+		if token.highlight != highlightNone {
+			fill := token.highlight.background(terminalIsDark)
+			ink := style.GetForeground()
+			if _, unset := ink.(lipgloss.NoColor); ink == nil || unset {
+				ink = lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#202124"), lipgloss.Color("#F1F3F5"))
+			}
+			style = style.Foreground(readableDiffForeground(ink, fill)).Background(fill)
+		}
 		uri := token.uri
 		write := func(value string, isChanged bool) {
 			background := base
@@ -195,7 +203,7 @@ func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, chan
 				tokenStyle = inlineCodeEdgeStyle(tokenStyle, value == inlineCodeOpenBlock)
 			} else if diff || isChanged {
 				bg := tokenStyle.GetBackground()
-				if source || token.style&(markdownCode|markdownKeyboard) == 0 && token.yamlState == "" || isChanged {
+				if isChanged || token.highlight == highlightNone && (source || token.style&(markdownCode|markdownKeyboard) == 0 && token.yamlState == "") {
 					bg = background.GetBackground()
 				}
 				tokenStyle = tokenStyle.Background(bg)

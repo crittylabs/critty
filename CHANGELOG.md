@@ -6,6 +6,7 @@
 
 - Read numbered footnotes in Markdown and follow a reference to its definition.
 - Follow Markdown reference links in formatted view.  Link definitions stay visible in a muted color, with underlined destinations you can open directly.
+- Read Obsidian highlights in Markdown, including all six colors written with markers such as `==🔴text==`.
 
 ## 3.0.0
 

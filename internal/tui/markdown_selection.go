@@ -86,6 +86,9 @@ func (p sourceInlineParser) Parse(parent ast.Node, reader text.Reader, context p
 }
 
 func collectMarkdownMarkup(n ast.Node, source []byte, ranges map[ast.Node]markdownMarkup) (int, int) {
+	if highlight, ok := n.(*markdownHighlightNode); ok {
+		highlight.stripMarker()
+	}
 	first, last := len(source), 0
 	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
 		a, b := collectMarkdownMarkup(child, source, ranges)
@@ -95,6 +98,11 @@ func collectMarkdownMarkup(n ast.Node, source []byte, ranges map[ast.Node]markdo
 		return r.start, r.end
 	}
 	switch node := n.(type) {
+	case *markdownHighlightNode:
+		r := markdownMarkup{start: node.Pos(), contentStart: node.contentStart,
+			contentEnd: node.contentEnd, end: node.contentEnd + 2, emphasis: true}
+		ranges[n] = r
+		return r.start, r.end
 	case *keyboardNode:
 		ranges[n] = markdownMarkup{start: node.start, contentStart: node.contentStart, contentEnd: node.contentEnd, end: node.end}
 		return node.start, node.end

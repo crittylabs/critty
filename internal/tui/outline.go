@@ -166,6 +166,8 @@ func outlineHeadingText(n ast.Node, source []byte) string {
 	var visit func(ast.Node)
 	visit = func(n ast.Node) {
 		switch n := n.(type) {
+		case *markdownHighlightNode:
+			n.stripMarker()
 		case *ast.Text:
 			b.WriteString(n.Value.Value(source))
 			if n.SoftLineBreak() || n.HardLineBreak() {
