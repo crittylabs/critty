@@ -191,6 +191,12 @@ func TestStoryMarkdownAndLineComments(t *testing.T) {
 	if buttons := app.story.layout.codeCopyButtons; len(buttons) != 1 || buttons[0].body != "package example\n" {
 		t.Fatalf("Story code copy buttons = %+v", buttons)
 	}
+	focus := app.focused
+	app.focused, app.sidebarView = commentPane, storyView
+	app.story.setCursor(app.story.layout.codeCopyButtons[0].rect.top)
+	app, cmd := pressKeyCmd(app, 'o')
+	assertCopiedText(t, app, cmd, "package example\n")
+	app.focused = focus
 	wrapped := app.story.layout.lineRanges[3].start + 1
 	if app.story.sourceLine(wrapped) != 3 {
 		t.Fatalf("expected line 3 to wrap, got line %d", app.story.sourceLine(wrapped))

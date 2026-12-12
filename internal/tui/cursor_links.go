@@ -105,6 +105,11 @@ func (m *AppModel) openReferenceAtCursor() tea.Cmd {
 	if !t.isCode {
 		choices = append(choices, m.markdownDestinations(t.cursorLine, t.cursorSide == "old")...)
 	}
+	if m.focused == contentPane {
+		if copy, ok := t.markdownCodeChoice(t.cursorLine, t.cursorSide == "old"); ok {
+			choices = append(choices, copy)
+		}
+	}
 	if cmd, ok := m.openLineDestinations(choices, false); ok {
 		return cmd
 	}

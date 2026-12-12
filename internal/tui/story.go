@@ -425,6 +425,9 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 				}
 			}
 		}
+		if copy, ok := story.tab.markdownCodeChoice(line, false); ok {
+			choices = append(choices, copy)
+		}
 		cmd, _ := m.openLineDestinations(choices, true)
 		return cmd, true
 	case key.Matches(msg, keys.FileComment):

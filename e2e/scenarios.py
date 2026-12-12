@@ -1052,9 +1052,8 @@ def scenarios() -> None:
         report(
             "image attachments retain dimensions, comments, and saved pixels across resume"
         )
-        (WORK / "copy-text.md").write_text(
-            'Before `sample` after.\nLink: [long label](https://example.org/a_(b) "title")\n'
-        )
+        copy_source = 'Before `sample` after.\nLink: [long label](https://example.org/a_(b) "title")'
+        (WORK / "copy-text.md").write_text(copy_source + "\n\n```sh\nprintf 'sample'\n```\n")
         copying = Round("copy-text", ["review", "copy-text.md"])
         tmux("resize-pane", "-t", copying.pane, "-x", "100")
         inline_code = "Before ▍sample▋ after."
@@ -1140,12 +1139,30 @@ def scenarios() -> None:
         copying.keys("C-y", "C-s")
         wait_until(
             lambda: any(
-                c["body"] == (WORK / "copy-text.md").read_text().rstrip("\n")
+                c["body"] == copy_source
                 and c["start_line"] == 1
                 and c["end_line"] == 2
                 for c in copying.comments()
             ),
             "selected source range pasted without Markdown display changes",
+        )
+        wait_until(
+            lambda: "Add Comment (lines 1-2)" not in copying.screen(),
+            "selection comment editor closed",
+        )
+        copying.keys("M-g")
+        copying.wait_screen("Go to line", "open source line finder")
+        copying.text("5")
+        copying.keys("Enter")
+        copying.wait_screen("printf", "jumped to the fenced code")
+        copying.keys("M-o")
+        copying.wait_screen("Copied text", "M-o copies the code block")
+        copying.keys("Enter")
+        copying.wait_screen("Add Comment (line 5)", "comment editor for copied code")
+        copying.keys("C-y", "C-s")
+        wait_until(
+            lambda: any(c["body"] == "printf 'sample'" for c in copying.comments()),
+            "fenced code body pasted without the fence",
         )
         copying.finish(False)
         report(

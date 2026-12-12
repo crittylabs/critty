@@ -264,9 +264,28 @@ func (m *AppModel) clickCodeCopyButton(mouse tea.Mouse) tea.Cmd {
 func (m *AppModel) copyMarkdownCodeAt(buttons []codeCopyButton, mouse tea.Mouse) tea.Cmd {
 	for _, button := range buttons {
 		if button.rect.contains(mouse) {
-			m.textSelection = contentTextSelection{}
-			return tea.Batch(m.copyText(button.body), m.flashNotice(copiedTextNotice))
+			return m.copyMarkdownCode(button.body)
 		}
 	}
 	return nil
+}
+
+func (m *AppModel) copyMarkdownCode(body string) tea.Cmd {
+	m.textSelection = contentTextSelection{}
+	return tea.Batch(m.copyText(body), m.flashNotice(copiedTextNotice))
+}
+
+func (t *FileTab) markdownCodeChoice(line int, before bool) (referenceChoice, bool) {
+	if t.markdownSourceView {
+		return referenceChoice{}, false
+	}
+	parsed := t.markdownParsedLine(line, before)
+	if parsed == nil || parsed.fenceOpening == 0 {
+		return referenceChoice{}, false
+	}
+	opening := t.markdownParsedLine(parsed.fenceOpening, before)
+	if opening == nil || opening.copyCode == "" || opening.previewTokens != nil {
+		return referenceChoice{}, false
+	}
+	return referenceChoice{destination: "Copy code", copyCode: opening.copyCode}, true
 }

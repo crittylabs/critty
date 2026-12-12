@@ -5705,7 +5705,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		jumps.items = append(jumps.items, helpItem{keys: "M-G", desc: "focus the outline"})
 	}
 	jumps.items = append(jumps.items,
-		helpItem{keys: "o/M-o · Enter · click", desc: "follow or choose links/images / toggle Markdown folds"},
+		helpItem{keys: "o/M-o · RET · click", desc: "open links and images, copy code, toggle folds"},
 		helpItem{keys: "M-b/M-f", desc: "move by word in caret mode"},
 		helpItem{keys: "M-B/M-F · M-←/M-→", desc: "go back/forward in navigation history (also M-b/M-f outside caret mode)"},
 	)

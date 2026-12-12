@@ -16,6 +16,7 @@ import (
 type referenceChoice struct {
 	uri, label, destination string
 	heading                 string
+	copyCode                string
 }
 
 type referenceMenu struct {
@@ -132,7 +133,9 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 	}
 	for _, destination := range destinations {
 		uri, label := destination.uri, destination.label
-		if id := commentNavigationID(uri, "comment"); id != "" {
+		if destination.copyCode != "" {
+			add(destination)
+		} else if id := commentNavigationID(uri, "comment"); id != "" {
 			if row, ok := m.commentDestination(id, true); ok {
 				if label != "" {
 					row.label = label
@@ -273,7 +276,7 @@ func (m *AppModel) openDestinationList(menu referenceMenu) (tea.Cmd, bool) {
 	case 0:
 		return nil, false
 	case 1:
-		return m.openListedDestination(menu.rows[0].uri, menu.story)
+		return m.openListedDestination(menu.rows[0], menu.story)
 	}
 	groups := make(map[string]int)
 	var order [][]referenceChoice
@@ -292,11 +295,14 @@ func (m *AppModel) openDestinationList(menu referenceMenu) (tea.Cmd, bool) {
 	return nil, true
 }
 
-func (m *AppModel) openListedDestination(uri string, story bool) (tea.Cmd, bool) {
-	if story {
-		return m.focusStoryReference(uri), true
+func (m *AppModel) openListedDestination(choice referenceChoice, story bool) (tea.Cmd, bool) {
+	if choice.copyCode != "" {
+		return m.copyMarkdownCode(choice.copyCode), true
 	}
-	return m.activateReference(uri)
+	if story {
+		return m.focusStoryReference(choice.uri), true
+	}
+	return m.activateReference(choice.uri)
 }
 
 func (menu *referenceMenu) move(step int) {
@@ -311,7 +317,7 @@ func (m *AppModel) chooseReference(index int) tea.Cmd {
 		if menu.wiki != nil {
 			return m.chooseWikiFile(*menu.wiki, index)
 		}
-		cmd, _ := m.openListedDestination(menu.rows[index].uri, menu.story)
+		cmd, _ := m.openListedDestination(menu.rows[index], menu.story)
 		return cmd
 	}
 	return nil

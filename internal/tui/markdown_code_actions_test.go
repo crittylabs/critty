@@ -33,6 +33,22 @@ func TestMarkdownCodeActions(t *testing.T) {
 	app, cmd := clickMouseCmd(app, left+rect.left, top+rect.top-app.contentViewport.YOffset())
 	assertCopiedText(t, app, cmd, body)
 
+	app.tab().cursorLine = 3
+	app, cmd = pressKeyCmd(app, 'o')
+	assertCopiedText(t, app, cmd, body)
+	choice, ok := app.tab().markdownCodeChoice(3, false)
+	if !ok {
+		t.Fatal("missing copy action for the fence")
+	}
+	app.openLineDestinations([]referenceChoice{{uri: "https://example.org"}, choice}, false)
+	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 2 ||
+		app.linkChoices.rows[1].destination != "Copy code" {
+		t.Fatalf("link candidates = %+v", app.linkChoices.rows)
+	}
+	app = pressKey(app, tea.KeyDown)
+	app, cmd = pressKeyCmd(app, tea.KeyEnter)
+	assertCopiedText(t, app, cmd, body)
+
 	app.tab().cursorLine = 5 // Blank code line.
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'h', Mod: tea.ModAlt})
 	start, end := app.selectionRange()
@@ -95,6 +111,12 @@ func TestMarkdownSplitCodeActions(t *testing.T) {
 			capColumn = rect.right - 1
 		}
 		app, cmd = clickMouseCmd(app, left+capColumn, top+rect.top-app.contentViewport.YOffset())
+		assertCopiedText(t, app, cmd, want)
+		app.tab().cursorLine, app.tab().cursorSide = 2, ""
+		if i == 0 {
+			app.tab().cursorSide = "old"
+		}
+		app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
 		assertCopiedText(t, app, cmd, want)
 	}
 	app.tab().cursorLine, app.tab().cursorSide = 2, "old"
