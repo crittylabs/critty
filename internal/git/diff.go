@@ -509,10 +509,19 @@ func IsGitRepo() bool {
 
 // CurrentBranch returns the current branch name, or "HEAD" when detached.
 func CurrentBranch() (string, error) {
-	if out, err := gitCommand("symbolic-ref", "--quiet", "--short", "HEAD"); err == nil {
+	return CurrentBranchAt("")
+}
+
+// CurrentBranchAt returns the branch for dir, or the working directory if dir is empty.
+func CurrentBranchAt(dir string) (string, error) {
+	var at []string
+	if dir != "" {
+		at = []string{"-C", dir}
+	}
+	if out, err := gitCommand(append(at, "symbolic-ref", "--quiet", "--short", "HEAD")...); err == nil {
 		return strings.TrimSpace(out), nil
 	}
-	out, err := gitCommand("rev-parse", "--abbrev-ref", "HEAD")
+	out, err := gitCommand(append(at, "rev-parse", "--abbrev-ref", "HEAD")...)
 	if err != nil {
 		return "", err
 	}

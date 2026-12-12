@@ -61,7 +61,7 @@ func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
 	showLines := !m.hideLineNumbers
 	cfg := AppConfig{ReadOnly: true, Syntax: m.syntax, NerdFonts: bool(m.icons),
 		LineNumbers: &showLines, Project: m.project, GitProject: m.gitProject, Branch: m.branch,
-		Topic: m.topic, Version: m.version, MaxWrapWidth: m.maxWrapWidth, Split: m.split}
+		HideBranch: m.hideBranch, Topic: m.topic, Version: m.version, MaxWrapWidth: m.maxWrapWidth, Split: m.split}
 	return func() tea.Msg {
 		result := commitLoadedMsg{request: request, commits: commits}
 		if span.index < 0 || span.index > span.last || span.last >= len(commits) {

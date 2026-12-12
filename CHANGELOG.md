@@ -4,6 +4,7 @@
 
 ### Added
 
+- Browse files with `critty DIR` or `critty FILE`.  Files starts at the nearest Git or Obsidian root, or at your home directory or the filesystem root.  Open folders on demand, reach the ellipsis to show more entries, or select `..` to go up.  The file pane shows the current file.
 - Read known GitHub emoji shortcodes as Unicode emoji in formatted Markdown.  A shortcode must stand on its own, with whitespace or a text boundary on both sides.
 - Read numbered footnotes in Markdown, jump to a definition, and use ↩ to return to the reference you followed.  When you open a definition directly, choose from its references.
 - Follow Markdown reference links in formatted view.  Link definitions stay visible in a muted color, with underlined destinations you can open directly.
@@ -24,6 +25,7 @@
 ### Changed
 
 - Use a muted amber border for pending comments in light terminals.
+- Hide the branch label on detached HEAD.  Pass `--topic ''` to hide both the topic and branch labels.
 
 ## 3.0.0
 

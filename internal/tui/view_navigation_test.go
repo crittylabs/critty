@@ -358,6 +358,16 @@ func TestViewNavigationReloadAndStaleLoads(t *testing.T) {
 		t.Fatal("stale load replaced a later navigation")
 	}
 	followViewTestLink(t, &app, "next.md")
+	app.locationError = "Preserve the current notice"
+	doc, epoch := app.tab().doc, app.reload.epoch
+	cmd = app.requestReload(false)
+	if cmd == nil {
+		t.Fatal("unchanged linked file cannot be checked")
+	}
+	if next := app.finishViewLink(cmd().(viewLinkLoadedMsg)); next != nil ||
+		app.tab().doc != doc || app.reload.busy || app.locationError == "" {
+		t.Fatal("unchanged reload replaced the document, its notice, or its watcher")
+	}
 	if err := os.WriteFile(path, []byte("# Next\nnew\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +377,7 @@ func TestViewNavigationReloadAndStaleLoads(t *testing.T) {
 	}
 	before := len(app.browsing.back)
 	app.finishViewLink(cmd().(viewLinkLoadedMsg))
-	if app.tab().doc.Content != "# Next\nnew\n" || app.reload.busy || len(app.browsing.back) != before {
+	if app.tab().doc.Content != "# Next\nnew\n" || app.reload.busy || app.reload.epoch != epoch || len(app.browsing.back) != before {
 		t.Fatal("reload did not refresh the linked file without adding history")
 	}
 }

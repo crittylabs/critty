@@ -93,7 +93,8 @@ type reviewMode struct {
 	documents         []review.AttachedDocument
 	replaceDocuments  bool
 	documentsPrepared bool
-	docPath           string               // non-empty for single-document and plan modes
+	docPath           string // non-empty for a document, browser, or plan
+	docDirectory      bool
 	documentSnapshot  *review.SnapshotFile // fallback when the live document is unavailable
 	historyFiles      map[string]review.SnapshotFile
 	expectedBranch    string
@@ -183,6 +184,9 @@ func runReviewInput(args []string, viewOnly bool) error {
 	}
 	if err := mode.validateTarget(); err != nil {
 		return err
+	}
+	if mode.docDirectory && (!viewOnly || len(mode.documents) > 0) {
+		return fmt.Errorf("pass a directory to the file viewer without review attachments")
 	}
 	if err := validateWatchMode(mode); err != nil {
 		return err
@@ -416,11 +420,21 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		info, err := os.Stat(filePath)
+		if os.IsNotExist(err) {
 			return nil, fmt.Errorf("file not found: %s", filePath)
 		}
-		mode := &reviewMode{docPath: filePath}
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("not a regular file: %s", filePath)
+		}
+		mode := &reviewMode{docPath: filePath, docDirectory: info.IsDir()}
 		if line > 0 {
+			if mode.docDirectory {
+				return nil, fmt.Errorf("a directory has no line or column: %s", filePath)
+			}
 			doc, err := document.Load(filePath)
 			if err != nil {
 				return nil, err

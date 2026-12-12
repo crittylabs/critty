@@ -103,6 +103,7 @@ type AppConfig struct {
 	Project          string
 	GitProject       string
 	Branch           string
+	HideBranch       bool
 	Topic            string
 	Version          string
 	Session          *review.Session
@@ -152,6 +153,7 @@ type AppModel struct {
 	sourceBacklinks sourceBacklinks
 	readOnly        bool
 	browsing        viewNavigation
+	browser         *fileBrowser
 	reload          reloadState
 	images          imageDisplay
 	remoteImages    *remoteimage.Client
@@ -174,6 +176,7 @@ type AppModel struct {
 	project       string
 	gitProject    string
 	branch        string
+	hideBranch    bool
 	topic         string
 	version       string
 	width, height int
@@ -495,6 +498,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		project:          cfg.Project,
 		gitProject:       cfg.GitProject,
 		branch:           cfg.Branch,
+		hideBranch:       cfg.HideBranch,
 		topic:            cfg.Topic,
 		version:          cfg.Version,
 		filePath:         filePath,
@@ -614,6 +618,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		project:         cfg.Project,
 		gitProject:      cfg.GitProject,
 		branch:          cfg.Branch,
+		hideBranch:      cfg.HideBranch,
 		topic:           cfg.Topic,
 		version:         cfg.Version,
 		tabs:            tabs,
@@ -687,13 +692,17 @@ func (m *AppModel) addDocuments(docs []review.AttachedDocument) {
 
 func (m AppModel) Init() tea.Cmd {
 	var tick, bell tea.Cmd
-	if m.reload.watch && m.CanWatch() {
+	if m.reload.watch && m.CanWatch() && (m.browser == nil || len(m.tabs) > 0) {
 		tick = m.startInputWatches()
 	}
 	if m.finishPromptWarning != "" {
 		bell = tea.Raw("\a")
 	}
-	return tea.Batch(m.loadDocuments(), tea.RequestBackgroundColor, m.reportProgramStatus(), tick, bell)
+	var documents tea.Cmd
+	if m.browser == nil || len(m.tabs) > 0 {
+		documents = m.loadDocuments()
+	}
+	return tea.Batch(documents, tea.RequestBackgroundColor, m.reportProgramStatus(), tick, bell)
 }
 
 func (m AppModel) loadDocuments() tea.Cmd {
@@ -847,7 +856,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
 			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
@@ -857,7 +866,7 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
 			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
@@ -1206,6 +1215,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 		m.images.cell = cellPixelSize()
 		m.recalculateLayout()
+		if m.browser != nil && len(m.tabs) == 0 {
+			m.syncFileTree()
+		}
 		if len(m.tabs) > 0 && m.tab().state != nil {
 			m.rebuildContent()
 			m.updateCommentSidebar()
@@ -1294,6 +1306,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.resumeEditorDraft()
 		return m, cmd
 
+	case browserDirectoryLoaded:
+		return m, m.finishBrowserDirectory(msg)
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
 	case wikiLinkResolvedMsg:
@@ -1525,6 +1539,20 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if len(m.tabs) == 0 {
+		if m.browser != nil {
+			if key.Matches(msg, keys.Help) {
+				m.modal = helpModal
+				return m, nil
+			}
+			switch msg.String() {
+			case "/", "ctrl+s", "?", "ctrl+r":
+				m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
+				return m, nil
+			}
+			if m.handleFileTreeKey(msg) {
+				return m, nil
+			}
+		}
 		if key.Matches(msg, keys.Quit) {
 			m.leaveCommit()
 			if m.readOnly {
@@ -3202,7 +3230,7 @@ func (m *AppModel) mainPaneHeight() int {
 	headerHeight := m.headerHeight()
 	tabBarHeight := m.tabBarHeight()
 	footerHeight := 0
-	if len(m.tabs) > 0 && m.tab().state != nil {
+	if m.browser != nil || len(m.tabs) > 0 && m.tab().state != nil {
 		footerHeight = m.footerHeight()
 	}
 	// The tab bar serves as the top border of the content pane; one row
@@ -3491,6 +3519,9 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 
 func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	if len(m.tabs) == 0 {
+		if m.browser != nil {
+			return m.emptyBrowserHeader(), renderedHeaderLayout{}
+		}
 		return m.renderReviewBar(), renderedHeaderLayout{}
 	}
 	t := m.tab()
@@ -3510,6 +3541,9 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 
 	if m.gitProject != "" && t.path != overallCommentsPath {
 		displayPath = m.paths.treePath(displayPath)
+	}
+	if m.browser != nil {
+		displayPath = browserLabel(displayPath)
 	}
 	rawPath := displayPath
 	if t.path != overallCommentsPath {
@@ -3679,22 +3713,27 @@ func (m AppModel) headerPosition(percentStyle lipgloss.Style) (position, percent
 }
 
 func (m AppModel) headerBreadcrumb() string {
+	project := m.gitProject
+	if m.browser != nil {
+		project = m.project
+	}
+	branch := m.displayBranch()
 	projectStyle := headerPathStyle.Background(headerProjectBackground)
 	branchStyle := headerPathStyle.Background(headerBranchBackground)
 	edge := func(from, to lipgloss.Style) string {
 		return from.Render(" ") + m.headerRightDivider(from, to)
 	}
 	var breadcrumb string
-	if m.gitProject != "" {
+	if project != "" {
 		next := headerPathStyle
-		if m.branch != "" {
+		if branch != "" {
 			next = branchStyle
 		}
-		breadcrumb = projectStyle.Render(" "+m.icons.Join(m.icons.Glyph(icons.Project, "▱"), headerLabel(m.gitProject))) +
+		breadcrumb = projectStyle.Render(" "+m.icons.Join(m.icons.Glyph(icons.Project, "▱"), headerLabel(project))) +
 			edge(projectStyle, next)
 	}
-	if m.branch != "" {
-		breadcrumb += branchStyle.Render(" "+m.icons.Join(m.icons.Glyph(icons.Branch, "⎇"), headerLabel(m.branch))) +
+	if branch != "" {
+		breadcrumb += branchStyle.Render(" "+m.icons.Join(m.icons.Glyph(icons.Branch, "⎇"), headerLabel(branch))) +
 			edge(branchStyle, headerPathStyle)
 	}
 	if breadcrumb != "" {
@@ -3880,10 +3919,18 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 }
 
 func (m AppModel) branchLabel(style lipgloss.Style) string {
-	if m.branch == "" {
+	branch := m.displayBranch()
+	if branch == "" {
 		return ""
 	}
-	return style.Bold(false).Render(" (" + m.icons.Label(icons.Branch, headerLabel(m.branch)) + ")")
+	return style.Bold(false).Render(" (" + m.icons.Label(icons.Branch, headerLabel(branch)) + ")")
+}
+
+func (m AppModel) displayBranch() string {
+	if m.hideBranch || m.branch == "HEAD" {
+		return ""
+	}
+	return m.branch
 }
 
 func headerLabel(value string) string {
@@ -3972,7 +4019,7 @@ func (m AppModel) renderView() tea.View {
 		return v
 	}
 
-	if m.width == 0 || (len(m.tabs) == 0 && !m.multiFile) || (len(m.tabs) > 0 && m.tab().state == nil) {
+	if m.width == 0 || (len(m.tabs) == 0 && !m.multiFile && m.browser == nil) || (len(m.tabs) > 0 && m.tab().state == nil) {
 		v := tea.NewView("Loading...")
 		v.AltScreen = true
 		v.ReportFocus = true
@@ -4024,6 +4071,9 @@ func (m AppModel) placeModalCursor(v *tea.View, regions []modalMouseRegion) {
 
 func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	if len(m.tabs) == 0 {
+		if m.browser != nil {
+			return m.renderEmptyBrowser()
+		}
 		return m.renderEmptyReview()
 	}
 	t := m.tab()
@@ -4129,6 +4179,9 @@ func (m *AppModel) tabLabels() []tabLabel {
 	}
 	for i, t := range m.tabs {
 		label := t.displayPath()
+		if m.browser != nil {
+			label = browserLabel(label)
+		}
 		path := ""
 		if t.attachment != nil {
 			label = t.attachment.Name
@@ -4271,6 +4324,15 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m.handleHelpClick(mouse)
 	}
 	if len(m.tabs) == 0 {
+		if m.browser != nil && m.modal == noModal {
+			if close, ok := buttonRect(m.emptyBrowserHeader(), 0, m.submitButton()); ok && close.contains(mouse) {
+				return m, tea.Quit
+			}
+			return m, m.handleEmptyBrowserMouse(mouse)
+		}
+		if m.browser != nil && m.modal == openExternalModal {
+			return m.handleLocationModalMouse(mouse)
+		}
 		return m.handleEmptyReviewClick(msg)
 	}
 	m.hoveredCommentAdd = nil
@@ -5128,7 +5190,7 @@ func (m *AppModel) highlightedCommentLines() (int, int, string) {
 }
 
 func (m AppModel) singleFileView() bool {
-	return m.readOnly && len(m.tabs) == 1
+	return m.browser == nil && m.readOnly && len(m.tabs) == 1
 }
 
 func (m AppModel) sidebarVisible() bool {
@@ -5150,6 +5212,9 @@ func (m AppModel) commentPanelWidth() int {
 }
 
 func (m AppModel) sidebarMinimumWidth() int {
+	if m.browser != nil {
+		return min(18, m.width/3)
+	}
 	if m.story.document != nil {
 		return 33 // room for the compact Story, Files, and Comments tabs
 	}
@@ -5202,7 +5267,7 @@ func (m AppModel) sidebarBorderColor() color.Color {
 }
 
 func (m AppModel) sidebarViews() []sidebarView {
-	if m.singleFileView() {
+	if m.browser != nil || m.singleFileView() {
 		return []sidebarView{filesView}
 	}
 	if m.story.document != nil {
@@ -5214,9 +5279,11 @@ func (m AppModel) sidebarViews() []sidebarView {
 // sidebarTabs renders the sidebar's tabs in order, marking the active view.
 func (m AppModel) sidebarTabs() []string {
 	openThreads := 0
-	for _, item := range m.tab().sidebarItems {
-		if !item.resolved {
-			openThreads++
+	if len(m.tabs) > 0 {
+		for _, item := range m.tab().sidebarItems {
+			if !item.resolved {
+				openThreads++
+			}
 		}
 	}
 	labels := []string{
@@ -5351,7 +5418,7 @@ func (m *AppModel) headerHeight() int {
 	if m.wheelFrame != nil && m.wheelFrame.headerHeight > 0 {
 		return m.wheelFrame.headerHeight
 	}
-	if m.width > 0 && (len(m.tabs) > 0 || m.comparison.active()) {
+	if m.width > 0 && (len(m.tabs) > 0 || m.browser != nil || m.comparison.active()) {
 		return lipgloss.Height(m.renderHeader())
 	}
 	return 1
@@ -5397,6 +5464,9 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 	if len(m.tabs) == 0 {
+		if m.browser != nil && m.modal == noModal {
+			return m, m.handleEmptyBrowserMouse(msg.Mouse())
+		}
 		return m, nil
 	}
 	if m.isTextModal() {
@@ -5803,6 +5873,13 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
 		}
 		treeControls.items = append(treeControls.items, helpItem{keys: "click ▸ or ▾ (Outline)", desc: "toggle a branch"})
+		if m.browser != nil {
+			treeControls.items = append(treeControls.items,
+				helpItem{keys: "RET · click", desc: "open a file or toggle a folder"},
+				helpItem{keys: "…", desc: "scroll to the ellipsis to show more entries"},
+				helpItem{keys: "..", desc: "browse the parent of the Files root"},
+			)
+		}
 		if !m.readOnly && m.session != nil && m.sidebarView == filesView {
 			treeControls.items = append(treeControls.items,
 				helpItem{keys: "space / click ☐ or ☑", desc: "toggle Viewed in Files without switching files"},

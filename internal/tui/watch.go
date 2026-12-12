@@ -40,6 +40,9 @@ type watchChangedMsg struct {
 }
 
 func (m AppModel) startWatch() tea.Cmd {
+	if m.browser != nil && len(m.tabs) == 0 {
+		return nil
+	}
 	epoch, ctx := m.reload.epoch, m.reload.context
 	if ctx == nil {
 		ctx = context.Background()

@@ -20,7 +20,7 @@ var maxWrapWidth int
 var maxWrapWidthFlag *pflag.Flag
 
 var rootCmd = &cobra.Command{
-	Use:     "critty [file[:LINE[:COLUMN]]]",
+	Use:     "critty [file[:LINE[:COLUMN]] | directory]",
 	Version: versionString(),
 	Short:   "Review code, make choices, and approve actions with your coding agent",
 	Long: "Critty is a terminal UI for reviewing code and documents, making choices, " +
@@ -29,7 +29,7 @@ var rootCmd = &cobra.Command{
 		"with or without a code diff. " +
 		"It provides an interactive TUI for humans and scriptable CLI commands for agents.\n\n" +
 		"Run `critty` to review the current git changes, `critty --staged` to review only the index, " +
-		"`critty <file>` to view a document without saving, `critty review <file>` to review it, " +
+		"`critty <file>` to view a document and browse its parent, `critty <directory>` to browse files, `critty review <file>` to review a document, " +
 		"or `critty sessions resume <id>` to resume a saved review.  Use `critty view` for a read-only view in the current terminal without saving a session.\n\n" + documentPositionHelp,
 	Args:              validateReviewInputArgs,
 	ValidArgsFunction: completeRootFiles,

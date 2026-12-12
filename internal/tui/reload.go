@@ -108,6 +108,9 @@ func (m *AppModel) resumeReload() tea.Cmd {
 }
 
 func (m *AppModel) requestReload(force bool) tea.Cmd {
+	if m.browser != nil && len(m.tabs) == 0 {
+		return nil
+	}
 	if m.readOnly && len(m.tabs) > 0 && m.tab().viewDocument {
 		if m.reloadBlocked() || m.reload.busy {
 			m.reload.pending = m.reload.pending || force
@@ -117,7 +120,7 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 		if force {
 			m.remoteImages.Refresh()
 		}
-		return m.loadViewLink(m.tab().path, "", true, false)
+		return m.loadViewLink(viewLinkLoadedMsg{path: m.tab().path, reload: true, force: force, keepTreeFocus: m.browser != nil && m.fileTreeFocused()})
 	}
 	if !m.canReload() || m.err != nil {
 		return nil

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -20,9 +21,9 @@ import (
 var reviewDemo bool
 
 var viewCmd = &cobra.Command{
-	Use:     "view [file[:LINE[:COLUMN]]]",
+	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a supplied diff, or attachments in the current terminal.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments in the current terminal.  Files starts at the nearest Git or Obsidian root, or at the home directory or filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -57,11 +58,32 @@ func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	var browserPath, browserRoot, branch, gitProject string
+	projectRoot := cfg.ProjectRoot
+	if !mode.code() && !reviewDemo && len(mode.documents) == 0 {
+		var err error
+		browserPath, err = filepath.Abs(mode.docPath)
+		if err != nil {
+			return err
+		}
+		var gitRoot bool
+		browserRoot, gitRoot = tui.FindFileBrowserRoot(browserPath, mode.docDirectory)
+		projectRoot = browserRoot
+		if gitRoot {
+			gitProject = reviewGitProject(browserRoot)
+			branch, _ = gitpkg.CurrentBranchAt(browserRoot)
+		}
+	} else {
+		gitProject = reviewGitProject(projectRoot)
+		branch, _ = gitpkg.CurrentBranch()
+	}
 	project := reviewProjectName
 	if !headerFlagSpecified("project") {
-		project = reviewProject(cfg.ProjectRoot)
+		project = gitProject
+		if project == "" && projectRoot != "" {
+			project = filepath.Base(projectRoot)
+		}
 	}
-	branch, _ := gitpkg.CurrentBranch()
 	appCfg := tui.AppConfig{
 		MaxWrapWidth:     configuredWrapWidth(cfg),
 		LineNumbers:      cfg.LineNumbers,
@@ -73,11 +95,12 @@ func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
 		MermaidFonts:     cfg.MermaidFonts,
 		RemoteImageHosts: cfg.RemoteImageHosts,
 		Branch:           branch,
+		HideBranch:       headerFlagSpecified("topic") && reviewTopic == "",
 		Context:          ctx,
 		Watch:            reviewWatch,
 		Documents:        mode.documents,
 		Project:          project,
-		GitProject:       reviewGitProject(cfg.ProjectRoot),
+		GitProject:       gitProject,
 		Topic:            reviewTopic,
 		Version:          versionString(),
 		ReadOnly:         !reviewDemo,
@@ -107,9 +130,12 @@ func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
 		}
 	}
 	var model tui.AppModel
-	if mode.code() {
+	switch {
+	case mode.code():
 		model = tui.NewCodeReviewApp(mode.files, mode.ref, appCfg)
-	} else {
+	case browserPath != "":
+		model = tui.NewFileBrowser(browserPath, browserRoot, mode.docDirectory, appCfg)
+	default:
 		model = tui.NewApp(mode.docPath, appCfg)
 	}
 	if reviewWatch && !model.CanWatch() {

@@ -519,7 +519,7 @@ func (m *AppModel) handleFilesSidebarClick(column, row int) tea.Cmd {
 	index := row + m.fileTree.viewport.YOffset()
 	if column == 0 && index >= 0 && index < len(m.fileTree.rows) {
 		selected := m.fileTree.rows[index]
-		if !selected.isDir && m.canMarkViewed(&m.tabs[selected.tabIndex]) {
+		if !selected.isDir && selected.tabIndex >= 0 && m.canMarkViewed(&m.tabs[selected.tabIndex]) {
 			return m.toggleViewed(&m.tabs[selected.tabIndex])
 		}
 	}

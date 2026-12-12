@@ -1,0 +1,208 @@
+package tui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func browserTestMessage[T any](t *testing.T, cmd tea.Cmd) T {
+	t.Helper()
+	var result T
+	var run func(tea.Cmd) bool
+	run = func(cmd tea.Cmd) bool {
+		if cmd == nil {
+			return false
+		}
+		switch msg := cmd().(type) {
+		case T:
+			result = msg
+			return true
+		case tea.BatchMsg:
+			for _, child := range msg {
+				if run(child) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !run(cmd) {
+		t.Fatalf("no %T scheduled", result)
+	}
+	return result
+}
+
+func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(root, "sub")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range fileBrowserPageSize + 2 {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("file-%03d.txt", i)), []byte("root file"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	child := filepath.Join(nested, "inside.md")
+	if err := os.WriteFile(child, []byte("# Nested file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	app := NewFileBrowser(root, root, true, AppConfig{Project: "Display Project"})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	tree := &app.fileTree
+	if len(app.tabs) != 0 || len(tree.rows) != fileBrowserPageSize+3 || !tree.rows[len(tree.rows)-1].more {
+		t.Fatalf("initial tree has %d rows and %d tabs", len(tree.rows), len(app.tabs))
+	}
+	rows := strings.Split(ansi.Strip(app.View().Content), "\n")
+	if app.headerHeight() != 2 || !strings.Contains(rows[0], "Close") ||
+		!strings.Contains(rows[0], "Display Project") || !strings.Contains(rows[1], "Display Project") {
+		t.Fatalf("missing two-row browser header: %q", rows[:2])
+	}
+	_, top, _, bottom := app.contentBounds()
+	width := app.contentPaneWidth()
+	for _, row := range rows[top:bottom] {
+		if pane := ansi.Cut(row, 0, width); strings.Trim(pane, "│ ") != "" {
+			t.Fatalf("content pane is not empty: %q", pane)
+		}
+	}
+	if app.browser.directories[nested].loaded || !tree.rows[3].collapsed {
+		t.Fatal("collapsed directory was read before opening")
+	}
+
+	app = pressKey(pressKey(app, 'j'), 'j')
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	if app.fileTree.rows[4].path != child || len(app.tabs) != 0 {
+		t.Fatal("opening a directory did not reveal its child without opening a file")
+	}
+	app = pressKey(app, 'j')
+	if len(app.tabs) != 0 {
+		t.Fatal("moving the Files cursor opened a tab")
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if len(app.tabBarItems()) != 1 || app.tab().path != child || !strings.Contains(app.tab().doc.Content, "Nested file") {
+		t.Fatal("selecting a file did not open the expected document")
+	}
+
+	app.toggleSidebarView()
+	app = pressKey(app, 'G')
+	tree = &app.fileTree
+	if len(tree.rows) != fileBrowserPageSize+7 || tree.rows[len(tree.rows)-1].more || tree.rows[tree.cursor].path != filepath.Join(root, "file-126.txt") {
+		t.Fatalf("page continuation has %d rows and selected %+v", len(tree.rows), tree.rows[tree.cursor])
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if len(app.tabs) != 1 || filepath.Base(app.tab().path) != "file-126.txt" {
+		t.Fatal("the newly opened file should replace the active tab")
+	}
+	app.stepViewHistory(false)
+	if len(app.tabs) != 1 || app.tab().path != child {
+		t.Fatal("Back did not restore the previous file in the same tab")
+	}
+}
+
+func TestFileBrowserRevealsInitialFileBeyondFirstPage(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range fileBrowserPageSize + 1 {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("file-%03d.txt", i)), []byte("text"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(root, "file-128.txt")
+	app := NewFileBrowser(path, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != path || row.tabIndex != 0 {
+		t.Fatalf("initial file was not revealed: %+v", row)
+	}
+	app.appendBrowserPage(root, -1)
+	count := 0
+	for _, row := range app.fileTree.rows {
+		if row.path == path {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("initial file appears %d times", count)
+	}
+}
+
+func TestFileBrowserProjectRootsAndParent(t *testing.T) {
+	project := filepath.Join(t.TempDir(), "worktree")
+	vault := filepath.Join(project, "vault")
+	nested := filepath.Join(vault, "notes")
+	if err := os.MkdirAll(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".git"), []byte("gitdir: /fixture/git"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, git := fileBrowserRoot(nested, ""); got != project || !git {
+		t.Fatalf("Git worktree starts at %q (Git: %t), want %q", got, git, project)
+	}
+	if err := os.Mkdir(filepath.Join(vault, ".obsidian"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(nested, "start.md")
+	if err := os.WriteFile(path, []byte("# Start"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	root, git := FindFileBrowserRoot(path, false)
+	if root != vault || git {
+		t.Fatalf("vault starts at %q (Git: %t), want %q", root, git, vault)
+	}
+	app := NewFileBrowser(path, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	if app.browser.root.path != vault || app.fileTree.rows[app.fileTree.cursor].path != path {
+		t.Fatal("nearest vault did not show the current file and its ancestors")
+	}
+
+	app.toggleSidebarView()
+	app = pressKey(app, 'g')
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	if app.browser.root.path != project || app.fileTree.rows[app.fileTree.cursor].path != vault {
+		t.Fatal("parent entry did not move up and keep the old root selected")
+	}
+	if len(app.tabs) != 1 || app.tab().path != path {
+		t.Fatal("moving up replaced the current file")
+	}
+}
+
+func TestFileBrowserRootWithoutMarkers(t *testing.T) {
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	nested := filepath.Join(home, "notes", "archive")
+	if err := os.MkdirAll(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := fileBrowserRoot(nested, home); got != home {
+		t.Fatalf("starts at %q, want home %q", got, home)
+	}
+	other := filepath.Join(base, "outside")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := fileBrowserRoot(other, home); got != filepath.VolumeName(other)+string(filepath.Separator) {
+		t.Fatalf("starts at %q, want filesystem root", got)
+	}
+}

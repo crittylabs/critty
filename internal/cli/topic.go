@@ -17,7 +17,7 @@ var reviewProjectName string
 var headerCommands []*cobra.Command
 
 func addHeaderFlags(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&reviewTopic, "topic", "", "header topic (defaults to the Git review branch; empty hides it)")
+	cmd.Flags().StringVar(&reviewTopic, "topic", "", "header topic (defaults to the Git review branch; empty hides topic and branch labels)")
 	cmd.Flags().StringVar(&reviewProjectName, "project", "", "header project name (defaults to the repository or directory name; empty hides it)")
 	headerCommands = append(headerCommands, cmd)
 }

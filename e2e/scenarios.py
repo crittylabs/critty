@@ -646,7 +646,7 @@ def transient_views() -> None:
     env = environment()
     env.update(XDG_STATE_HOME=str(state), XDG_CONFIG_HOME=str(config))
     for args in [
-        ["init", "-q"],
+        ["init", "-q", "-b", "view-branch"],
         ["config", "user.name", "Test"],
         ["config", "user.email", "test@example.com"],
     ]:
@@ -686,6 +686,11 @@ def transient_views() -> None:
             check=True,
         ).stdout
     )
+    browser = work / "browser"
+    folder = browser / "nested"
+    folder.mkdir(parents=True)
+    (browser / ".obsidian").mkdir()
+    (folder / "child.md").write_text("# Directory browser sample\n")
     editor = root / "demo-editor"
     editor.write_text(
         "#!/bin/sh\n"
@@ -715,8 +720,9 @@ def transient_views() -> None:
 
     for name, args in [
         ("view-git", ["view"]),
-        ("view-doc", ["view", "notes.md"]),
+        ("view-doc", ["view", "notes.md", "--topic="]),
         ("implicit-view-doc", ["notes.md:3", "--watch"]),
+        ("browse-directory", ["browser", "--project=Sample Vault"]),
         ("view-patch", ["view", "--diff=input.diff"]),
         ("demo-forms", ["review", "--demo", "--null", "--attachment=form.md"]),
     ]:
@@ -836,15 +842,38 @@ def transient_views() -> None:
             )
             tmux("send-keys", "-t", pane, "y")
         else:
+            if name == "browse-directory":
+                wait_until(
+                    lambda: (
+                        "nested/" in (page := screen())
+                        and "Close" in page.splitlines()[0]
+                        and "Sample Vault" in page.splitlines()[0]
+                        and "Sample Vault" in page.splitlines()[1]
+                        and "view-branch" not in page.splitlines()[1]
+                    ),
+                    "directory viewer shows its root below the top bar",
+                )
+                assert "child.md" not in screen(), screen()
+                tmux("send-keys", "-t", pane, "Down", "Down", "Enter")
+                wait_until(lambda: "child.md" in screen(), "open a directory on demand")
+                tmux("send-keys", "-t", pane, "Down", "Enter")
+                wait_until(
+                    lambda: "Directory browser sample" in screen(),
+                    "open a file from Files",
+                )
+            elif name == "implicit-view-doc":
+                wait_until(lambda: "guide.md" in screen(), "file viewer lists siblings")
+                assert "view-branch" in screen().splitlines()[1], screen()
             tmux("send-keys", "-t", pane, "Enter", "f", "Space")
             tmux("send-keys", "-l", "-t", pane, "\x1be")
             wait_until(
                 lambda: "editing is disabled" in screen(),
-                "view external editor refused",
+                f"{name}: view external editor refused",
             )
             assert "Type your" not in screen(), screen()
             assert snapshot() == before, "view wrote files after edit keys"
             if name == "view-doc":
+                assert "view-branch" not in "\n".join(screen().splitlines()[:2]), screen()
                 verify_terminal_caret(pane, screen)
                 tmux(
                     "send-keys",

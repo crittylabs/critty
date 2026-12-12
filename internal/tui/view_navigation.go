@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"fmt"
 	"maps"
 	"net/url"
 	"os"
@@ -29,14 +30,17 @@ type viewNavigation struct {
 }
 
 type viewLinkLoadedMsg struct {
-	request     uint64
-	path        string
-	fragment    string
-	doc         *document.Document
-	unsupported bool
-	reload      bool
-	wiki        bool
-	err         error
+	request       uint64
+	path          string
+	fragment      string
+	doc           *document.Document
+	unsupported   bool
+	reload        bool
+	force         bool
+	wiki          bool
+	fromBrowser   bool
+	keepTreeFocus bool
+	err           error
 }
 
 func (m *AppModel) currentViewVisit() viewVisit {
@@ -111,20 +115,26 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 	if !regularFile(path) {
 		return m.reportLocationError("File does not exist on disk.")
 	}
-	return m.loadViewLink(path, fragment, false, wiki)
+	return m.loadViewLink(viewLinkLoadedMsg{path: path, fragment: fragment, wiki: wiki})
 }
 
-func (m *AppModel) loadViewLink(path, fragment string, reload, wiki bool) tea.Cmd {
-	m.browsing.request++
-	request := m.browsing.request
+func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
+	if !msg.reload {
+		m.browsing.request++
+		m.reload.busy = false
+	}
+	msg.request = m.browsing.request
 	return func() tea.Msg {
-		msg := viewLinkLoadedMsg{request: request, path: path, fragment: fragment, reload: reload, wiki: wiki}
-		data, err := os.ReadFile(path)
+		if msg.fromBrowser && !regularFile(msg.path) {
+			msg.err = fmt.Errorf("not a regular file")
+			return msg
+		}
+		data, err := os.ReadFile(msg.path)
 		msg.err = err
 		if err == nil {
-			msg.unsupported = !imagePath(path) && (!utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 || bytes.HasPrefix(data, []byte("%PDF-")))
+			msg.unsupported = !imagePath(msg.path) && (!utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 || bytes.HasPrefix(data, []byte("%PDF-")))
 			if !msg.unsupported {
-				msg.doc = document.FromContent(path, data)
+				msg.doc = document.FromContent(msg.path, data)
 			}
 		}
 		return msg
@@ -136,9 +146,18 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		return nil
 	}
 	if msg.reload {
+		if len(m.tabs) == 0 || m.tab().path != msg.path {
+			return nil
+		}
 		m.reload.busy = false
+		if !msg.force && msg.doc != nil && m.tab().doc != nil && msg.doc.Hash == m.tab().doc.Hash {
+			return nil
+		}
 	}
 	if msg.err != nil {
+		if msg.fromBrowser {
+			return m.reportBrowserFileError(msg.path, msg.err)
+		}
 		if !msg.reload {
 			return m.reportLocationError("Cannot open file: " + msg.err.Error())
 		}
@@ -159,29 +178,46 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if !ok {
 		return m.reportLocationError("Anchor not found: " + msg.fragment)
 	}
-	origin := m.currentViewVisit()
-	if !msg.reload {
-		m.browsing.back = appendViewVisit(m.browsing.back, origin)
-		m.browsing.forward = nil
-	} else {
-		tab.markdownSourceView = origin.tab.markdownSourceView
-		if origin.tab.doc.Content == tab.doc.Content && origin.tab.markdownImages != nil {
-			tab.markdownImages = origin.tab.markdownImages
-			tab.markdownImagesPending = true
+	var old []FileTab
+	if len(m.tabs) > 0 {
+		origin := m.currentViewVisit()
+		old = []FileTab{*m.tab()}
+		if !msg.reload {
+			m.browsing.back = appendViewVisit(m.browsing.back, origin)
+		} else {
+			tab.markdownSourceView = origin.tab.markdownSourceView
+			if origin.tab.doc != nil && origin.tab.doc.Hash == tab.doc.Hash && origin.tab.markdownImages != nil {
+				tab.markdownImages = origin.tab.markdownImages
+				tab.markdownImagesPending = true
+			}
+			tab.cursorLine = min(origin.tab.cursorLine, max(1, len(tab.doc.Lines)))
+			tab.contentOffset, tab.commentOffset = origin.tab.contentOffset, origin.tab.commentOffset
 		}
-		tab.cursorLine = min(origin.tab.cursorLine, max(1, len(tab.doc.Lines)))
-		tab.contentOffset, tab.commentOffset = origin.tab.contentOffset, origin.tab.commentOffset
+	}
+	if !msg.reload {
+		m.browsing.forward = nil
 	}
 	if msg.fragment != "" {
 		tab.cursorLine = line
 	}
-	old := *m.tab()
-	m.tabs[m.activeTab] = tab
+	if len(m.tabs) == 0 {
+		m.tabs = []FileTab{tab}
+	} else {
+		m.tabs[m.activeTab] = tab
+	}
 	m.refreshViewDocument(!msg.reload)
+	if msg.keepTreeFocus && m.sidebarVisible() {
+		m.focused = commentPane
+		m.renderFileTree()
+	}
 	if msg.fragment != "" {
 		m.scrollToCursor()
 	}
-	return tea.Batch(m.releaseRetiredMarkdownImages([]FileTab{old}), m.restartViewWatch())
+	release := m.releaseRetiredMarkdownImages(old)
+	if msg.reload {
+		return release
+	}
+	return tea.Batch(release, m.restartViewWatch())
 }
 
 func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {

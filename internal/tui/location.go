@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -286,7 +287,7 @@ func (m *AppModel) confirmSourceEditor() tea.Cmd {
 	m.modal = noModal
 	var cmd tea.Cmd
 	if external {
-		cmd = m.openLink(m.pendingLocation.path, false)
+		cmd = m.openLink((&url.URL{Path: m.pendingLocation.path}).String(), false)
 	} else {
 		cmd = m.openSourceEditor(m.pendingLocation)
 	}

@@ -73,6 +73,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		MermaidFonts:     cfg.MermaidFonts,
 		RemoteImageHosts: cfg.RemoteImageHosts,
 		Branch:           branch,
+		HideBranch:       sess.Meta.Topic != nil && topic == "",
 		Context:          ctx,
 		Watch:            reviewWatch,
 		Documents:        documents.Documents,

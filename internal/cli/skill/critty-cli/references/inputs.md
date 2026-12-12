@@ -86,7 +86,7 @@ Supplied diffs and saved plan versions remain snapshots.  Committed comparisons 
 ```bash
 critty review --staged --project 'Critty' --topic 'Header display'
 critty sessions resume <id> --topic 'Revised header'
-critty review --topic ''                   # hide the topic label
+critty review --topic ''                   # hide the topic and branch labels
 ```
 
 Overrides persist in the session until replaced; an empty value hides the label.  They do not change scope or session selection.

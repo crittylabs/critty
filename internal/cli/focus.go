@@ -68,7 +68,7 @@ func validateReviewInputArgs(cmd *cobra.Command, args []string) error {
 func documentFocus(args []string) (path string, line, column int, err error) {
 	switch len(args) {
 	case 1:
-		if info, err := os.Stat(args[0]); err == nil && !info.IsDir() {
+		if _, err := os.Stat(args[0]); err == nil {
 			return args[0], 0, 0, nil
 		}
 		return parseFocus(args[0])

@@ -36,6 +36,8 @@ type treeRow struct {
 	depth     int
 	isDir     bool
 	collapsed bool
+	more      bool
+	up        bool
 	tabIndex  int // index into AppModel.tabs for files
 }
 
@@ -62,6 +64,8 @@ type treeNode struct {
 	path     string
 	isDir    bool
 	tabIndex int
+	more     bool
+	up       bool
 	children []*treeNode
 }
 
@@ -120,7 +124,7 @@ func visibleTreeRows(root *treeNode, collapsed map[string]bool) []treeRow {
 	var walk func(node *treeNode, depth int)
 	walk = func(node *treeNode, depth int) {
 		for _, child := range node.children {
-			row := treeRow{name: child.name, path: child.path, depth: depth, isDir: child.isDir, tabIndex: child.tabIndex}
+			row := treeRow{name: child.name, path: child.path, depth: depth, isDir: child.isDir, up: child.up, tabIndex: child.tabIndex}
 			if child.isDir {
 				row.collapsed = collapsed[child.path]
 			}
@@ -128,6 +132,9 @@ func visibleTreeRows(root *treeNode, collapsed map[string]bool) []treeRow {
 			if child.isDir && !row.collapsed {
 				walk(child, depth+1)
 			}
+		}
+		if node.more {
+			rows = append(rows, treeRow{name: "…", path: node.path, depth: depth, more: true, tabIndex: -1})
 		}
 	}
 	walk(root, 0)
@@ -216,6 +223,10 @@ func (m *AppModel) orderTabsByTree() {
 // elsewhere, moves the cursor to it, unfolding its directories.
 func (m *AppModel) syncFileTree() {
 	tree := &m.fileTree
+	if m.browser != nil {
+		m.syncBrowserTree()
+		return
+	}
 	if len(m.tabs) == 0 {
 		tree.rows = nil
 		tree.lines = nil
@@ -245,11 +256,19 @@ func (m *AppModel) syncFileTree() {
 // treeRowText renders the horizontally scrollable part of row i.
 func (m *AppModel) treeRowText(i int) string {
 	row := m.fileTree.rows[i]
+	if row.more {
+		return lipgloss.NewStyle().Foreground(textSecondary).Render(row.name)
+	}
+	if row.up {
+		return lipgloss.NewStyle().Foreground(disclosureStyle.GetForeground()).Render(row.name)
+	}
 	var icon string
 	label := row.name
 	if row.isDir {
 		icon = disclosureGlyph(row.collapsed)
-		label += "/"
+		if !strings.HasSuffix(label, "/") {
+			label += "/"
+		}
 	}
 	style := lipgloss.NewStyle().Foreground(textSecondary)
 	if row.isDir {
@@ -257,7 +276,7 @@ func (m *AppModel) treeRowText(i int) string {
 		if row.path == "\x00attachments" {
 			style = style.Foreground(lipgloss.Magenta)
 		}
-	} else if m.tabs[row.tabIndex].attachment != nil {
+	} else if row.tabIndex >= 0 && m.tabs[row.tabIndex].attachment != nil {
 		style = style.Foreground(warning)
 	}
 	if !row.isDir && row.tabIndex == m.activeTab {
@@ -275,14 +294,18 @@ func (m *AppModel) treeRowText(i int) string {
 		icon = m.renderFileTypeIcon(kind, style)
 	}
 	if !row.isDir && m.icons == icons.Nerd {
-		tab := &m.tabs[row.tabIndex]
-		icon = m.renderFileTypeIcon(fileIcon(tab.displayPath(), tab.isBinary), style)
+		if row.tabIndex >= 0 {
+			tab := &m.tabs[row.tabIndex]
+			icon = m.renderFileTypeIcon(fileIcon(tab.displayPath(), tab.isBinary), style)
+		} else {
+			icon = m.renderFileTypeIcon(fileIcon(row.name, false), style)
+		}
 	}
 	text := icon + style.Render(label)
 	if row.isDir && row.path == "" {
 		text += m.branchLabel(lipgloss.NewStyle().Foreground(textSecondary))
 	}
-	if !row.isDir {
+	if !row.isDir && row.tabIndex >= 0 {
 		if counts := m.tabs[row.tabIndex].changeSummary(m.width > 0 && m.width < 100, m.icons); counts != "" {
 			text += " " + counts
 		}
@@ -319,7 +342,7 @@ func (m *AppModel) updateFileTreeHover(mouse tea.Mouse) {
 		if mouse.X >= left && mouse.X < right && row >= 0 && row < tree.viewport.Height() {
 			if index := row + tree.viewport.YOffset(); index < len(tree.rows) {
 				entry := tree.rows[index]
-				if !entry.isDir && m.canMarkViewed(&m.tabs[entry.tabIndex]) {
+				if !entry.isDir && entry.tabIndex >= 0 && m.canMarkViewed(&m.tabs[entry.tabIndex]) {
 					path = entry.path
 				}
 			}
@@ -342,7 +365,7 @@ func (m *AppModel) treeRowLayout(i int, indicators []fileIndicators) (prefix str
 	width := m.fileTree.viewport.Width()
 	// Keep the last cell empty on rows without a marker.
 	room := max(0, width-1)
-	if !row.isDir {
+	if !row.isDir && row.tabIndex >= 0 {
 		gutter = indicators[row.tabIndex].fit(width)
 		room = max(0, room-ansi.StringWidth(gutter))
 	}
@@ -364,7 +387,7 @@ func (m *AppModel) renderFileTree() {
 func (m *AppModel) refreshFileTreeRow(path string) {
 	tree := &m.fileTree
 	for i, row := range tree.rows {
-		if row.isDir || m.tabs[row.tabIndex].path != path {
+		if row.isDir || row.tabIndex < 0 || m.tabs[row.tabIndex].path != path {
 			continue
 		}
 		line := m.renderFileTreeRow(i, m.tabIndicators())
@@ -463,6 +486,11 @@ func (m *AppModel) setTreeCursor(i int) {
 		tree.hscroll = 0
 	}
 	row := tree.rows[tree.cursor]
+	if m.browser != nil {
+		m.renderFileTree()
+		m.scrollToTreeCursor()
+		return
+	}
 	if !row.isDir && row.tabIndex != m.activeTab {
 		tree.syncedTab = row.tabIndex
 		m.selectTab(row.tabIndex)
@@ -484,7 +512,7 @@ func (m *AppModel) toggleTreeDir(i int) {
 		} else {
 			tree.collapsed[node.path] = true
 		}
-		if len(node.children) != 1 || !node.children[0].isDir {
+		if m.browser != nil || len(node.children) != 1 || !node.children[0].isDir {
 			break
 		}
 		node = node.children[0]
@@ -561,7 +589,17 @@ func (tree *fileTree) rebuildRows(selected treeRow) {
 }
 
 func (m *AppModel) refreshTreeRows(selected treeRow) {
-	m.fileTree.rebuildRows(selected)
+	if m.browser != nil {
+		m.syncBrowserTree()
+		for i, row := range m.fileTree.rows {
+			if row.path == selected.path && row.more == selected.more && row.up == selected.up {
+				m.fileTree.cursor = i
+				break
+			}
+		}
+	} else {
+		m.fileTree.rebuildRows(selected)
+	}
 	m.renderFileTree()
 	m.scrollToTreeCursor()
 }
@@ -571,8 +609,11 @@ func (m *AppModel) descendTreeLevel(row treeRow) {
 	for _, child := range tree.root.children {
 		tree.expandTreeLevels(child, row.depth+1)
 	}
-	if !row.isDir {
+	if !row.isDir || m.browser != nil {
 		m.refreshTreeRows(row)
+		if row.isDir {
+			m.setTreeCursor(tree.cursor + 1)
+		}
 		return
 	}
 	tree.rebuildRows(row)
@@ -666,6 +707,8 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, keys.Confirm):
 		if row.isDir {
 			m.toggleTreeDir(tree.cursor)
+		} else if m.browser != nil {
+			m.openBrowserRow(row, true)
 		} else {
 			m.focused = contentPane
 			m.updateCommentSidebar()
@@ -701,10 +744,25 @@ func (m *AppModel) handleFileTreeClick(row int) {
 		return
 	}
 	m.setTreeCursor(row)
+	if m.browser != nil {
+		m.openBrowserRow(tree.rows[tree.cursor], false)
+	}
 }
 
 // toggleSidebarView cycles through the available views and focuses the sidebar.
 func (m *AppModel) toggleSidebarView() {
+	if m.browser != nil {
+		if m.focused == commentPane && len(m.tabs) > 0 {
+			m.focused = contentPane
+		} else {
+			m.focused, m.viewMode, m.sidebarView = commentPane, false, filesView
+			m.outline.focused = false
+		}
+		m.recalculateLayout()
+		m.updateCommentSidebar()
+		m.rebuildContent()
+		return
+	}
 	if m.singleFileView() {
 		if m.focused == commentPane {
 			m.focused = contentPane

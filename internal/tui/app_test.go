@@ -1470,13 +1470,13 @@ func TestProjectBranchLabels(t *testing.T) {
 			bar := ansi.Strip(app.renderReviewBar())
 			root := ansi.Strip(app.treeRowText(0))
 			wantRoot := "sample/"
-			if branch != "" {
+			if branch != "" && branch != "HEAD" {
 				wantRoot += " (" + branch + ")"
 				if strings.Contains(bar, "⎇ "+branch) {
 					t.Fatalf("branch should only appear in the file row: %q", bar)
 				}
 			}
-			if !strings.Contains(bar, "▱ sample ") || !strings.Contains(bar, "◇ Review") || !strings.Contains(root, wantRoot) {
+			if !strings.Contains(bar, "▱ sample ") || !strings.Contains(bar, "◇ Review") || !strings.HasSuffix(root, wantRoot) {
 				t.Fatalf("branch label: header %q, tree %q", bar, root)
 			}
 			for _, width := range []int{30, 60, 100} {
