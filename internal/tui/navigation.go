@@ -892,6 +892,7 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
 
 func (m *AppModel) scrollToCursor() {
 	t := m.tab()
+	height := m.sourceRevealHeight()
 	if t.cursorOnAnnotation {
 		id := m.selectedCommentID()
 		if c, drifted := m.driftedComment(id); (m.viewMode || drifted) && m.threadCollapsed(id, c.Resolved, drifted, m.focused == contentPane) {
@@ -902,8 +903,8 @@ func (m *AppModel) scrollToCursor() {
 						if marker.rect.top < top {
 							m.contentViewport.SetYOffset(marker.rect.top)
 						}
-						if marker.rect.bottom > top+m.contentViewport.Height() {
-							m.contentViewport.SetYOffset(marker.rect.bottom - m.contentViewport.Height())
+						if marker.rect.bottom > top+height {
+							m.contentViewport.SetYOffset(marker.rect.bottom - height)
 						}
 						return
 					}
@@ -922,7 +923,7 @@ func (m *AppModel) scrollToCursor() {
 			}
 		}
 		if start >= 0 {
-			m.contentViewport.SetYOffset(max(0, min(start, end-m.contentViewport.Height())))
+			m.contentViewport.SetYOffset(max(0, min(start, end-height)))
 		}
 		return
 	}
@@ -934,14 +935,13 @@ func (m *AppModel) scrollToCursor() {
 		return
 	}
 
-	vpHeight := m.contentViewport.Height()
 	currentTop := m.contentViewport.YOffset()
 
 	if r.start < currentTop {
 		m.contentViewport.SetYOffset(r.start)
 	}
-	if r.end > currentTop+vpHeight {
-		m.contentViewport.SetYOffset(r.end - vpHeight)
+	if r.end > currentTop+height {
+		m.contentViewport.SetYOffset(r.end - height)
 	}
 }
 

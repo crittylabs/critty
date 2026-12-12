@@ -4526,7 +4526,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m, m.toggleViewedFromContent()
 	}
 	m.viewedFocused = false
-	if len(m.browsing.back) > 0 || len(m.browsing.forward) > 0 {
+	if m.hasViewHistory(false) || m.hasViewHistory(true) {
 		_, layout := m.renderReviewScreen()
 		if layout.hasBackButton && layout.backButton.contains(mouse) {
 			return m, m.stepViewHistory(false)

@@ -215,7 +215,7 @@ func (m *AppModel) revealCaret() {
 		m.scrollHorizontalBlock(*block, block.window.reveal(x, x+max(1, width))-block.window.offset)
 	}
 	top := m.contentViewport.YOffset()
-	m.contentViewport.SetYOffset(max(span.row-m.contentViewport.Height()+1, min(top, span.row)))
+	m.contentViewport.SetYOffset(max(span.row-m.sourceRevealHeight()+1, min(top, span.row)))
 }
 
 func (m *AppModel) contentCaret() *tea.Cursor {

@@ -162,6 +162,23 @@ func TestStoryLinksUseTheDestinationPane(t *testing.T) {
 		}
 	}
 
+	_, layout := app.renderReviewScreen()
+	if !layout.hasBackButton {
+		t.Fatal("Story history has no Back button")
+	}
+	app = clickMouse(app, layout.backButton.left, layout.backButton.top)
+	if app.focused != commentPane || app.story.sourceLine(app.story.cursor) != 1 {
+		t.Fatal("Back button did not return to the Story link")
+	}
+	_, layout = app.renderReviewScreen()
+	if !layout.hasForwardButton {
+		t.Fatal("Story history has no Forward button")
+	}
+	app = clickMouse(app, layout.forwardButton.left, layout.forwardButton.top)
+	if app.focused != commentPane || app.story.sourceLine(app.story.cursor) != line {
+		t.Fatal("Forward button did not return to the Story destination")
+	}
+
 	app.story.setCursor(app.story.layout.lineRanges[line+1].start)
 	app.story.revealCursor()
 	app = pressKey(app, 'o')

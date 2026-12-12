@@ -228,6 +228,14 @@ func (m *AppModel) viewedButton() (mouseRect, string) {
 	return mouseRect{left: right - width, right: right, top: bottom - 1, bottom: bottom}, label
 }
 
+func (m *AppModel) sourceRevealHeight() int {
+	height := m.contentViewport.Height()
+	if _, button := m.viewedButton(); height > 1 && button != "" {
+		return height - 1
+	}
+	return height
+}
+
 func (m *AppModel) renderViewedButton(content string) string {
 	rect, button := m.viewedButton()
 	if button == "" {

@@ -16,6 +16,21 @@ import (
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
+func TestViewedKeepsFinalSourceRowReadable(t *testing.T) {
+	const last = "Final source fragment."
+	app := setupPrivateAppWithDoc(t, strings.Repeat("Previous line\n", 40)+last)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 54, Height: 24})
+	app = pressKey(app, 'G')
+	button, label := app.viewedButton()
+	if label == "" {
+		t.Fatal("Viewed button is missing")
+	}
+	rows := strings.Split(ansi.Strip(app.View().Content), "\n")
+	if !strings.Contains(strings.Join(rows[:button.top], "\n"), "fragment.") {
+		t.Fatalf("final fragment is not visible above Viewed: %q", rows[button.top-2:button.bottom])
+	}
+}
+
 func TestViewedSurvivesResumeAndClearsOnReload(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, "# Source\n")
 	attachment := filepath.Join(t.TempDir(), "notes.md")

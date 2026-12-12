@@ -40,7 +40,8 @@
 
 ### Fixed
 
-- Follow same-page links within the Story pane and see the destination briefly highlighted.  Use `M-b` and `M-f` to retrace jumps within Story.  Links to other reviewed files switch the active file.
+- Follow same-page links within the Story pane and see the destination briefly highlighted.  Use Back and Forward or `M-b` and `M-f` to retrace jumps within Story.  Links to other reviewed files switch the active file.
+- Read the current source line above the Viewed button, even when the last line wraps in a narrow pane.
 
 ## 3.0.0
 

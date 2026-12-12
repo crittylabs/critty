@@ -331,19 +331,28 @@ func (m *AppModel) syncViewWatch() tea.Cmd {
 	return nil
 }
 
-func (m AppModel) viewHistoryButton(forward bool) string {
-	backCount, forwardCount := len(m.browsing.back), len(m.browsing.forward)
+func (m AppModel) hasViewHistory(forward bool) bool {
 	if m.storyFocused() {
-		backCount, forwardCount = len(m.story.back), len(m.story.forward)
+		if forward {
+			return len(m.story.forward) > 0
+		}
+		return len(m.story.back) > 0
 	}
-	label, count := "Back", backCount
+	if forward {
+		return len(m.browsing.forward) > 0
+	}
+	return len(m.browsing.back) > 0
+}
+
+func (m AppModel) viewHistoryButton(forward bool) string {
+	if !m.hasViewHistory(forward) {
+		return ""
+	}
+	label := "Back"
 	kind := icons.Back
 	if forward {
-		label, count = "Forward", forwardCount
+		label = "Forward"
 		kind = icons.Forward
-	}
-	if count == 0 {
-		return ""
 	}
 	return renderBarButton(m.icons.Label(kind, label), "")
 }
