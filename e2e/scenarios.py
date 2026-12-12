@@ -144,7 +144,8 @@ class Round:
         return next((line.split()[0] for line in panes if "_tui" in line), None)
 
     def screen(self) -> str:
-        return tmux("capture-pane", "-p", "-t", self.pane)
+        # tmux can capture a cursor advance as a literal tab.
+        return tmux("capture-pane", "-p", "-t", self.pane).expandtabs()
 
     def keys(self, *keys: str) -> None:
         tmux("send-keys", "-t", self.pane, *keys)
@@ -168,8 +169,7 @@ class Round:
 
     def click(self, pattern: str, last: bool = False) -> None:
         def target() -> tuple[int, int] | None:
-            # tmux can capture a cursor advance as a literal tab.
-            rows = list(enumerate(self.screen().expandtabs().splitlines(), 1))
+            rows = list(enumerate(self.screen().splitlines(), 1))
             for y, row in reversed(rows) if last else rows:
                 if match := re.search(pattern, row):
                     # The frame and selector glyphs on these rows occupy one cell.
@@ -1895,16 +1895,17 @@ def scenarios() -> None:
         form.keys("g")
         form.keys("j", "Space", "j", "j", "Space")
         form.keys("q")
-        form.wait_screen("Overall comment (optional)", "form Submit dialog")
-        # The preceding narrow-pane scenario covers clicking the textarea.
-        # Here the header and Submit counters are the mouse targets.
-        form.keys("BTab")
+        form.click(r"Overall comment \(optional\)")
         wait_until(
             lambda: tmux("display-message", "-p", "-t", form.pane, "#{cursor_flag}") == "1",
             "overall draft editor focused",
         )
         form.text("Keep this form review draft.")
-        form.wait_screen("Keep this form review draft.", "overall draft input")
+        try:
+            form.wait_screen("Keep this form review draft.", "overall draft input")
+        except AssertionError:
+            print(repr(tmux("capture-pane", "-p", "-t", form.pane)), flush=True)
+            raise
         form.click(r"1/1 (?:💬|\uea6b)", last=True)
         wait_until(
             lambda: "Overall comment (optional)" not in form.screen(),
