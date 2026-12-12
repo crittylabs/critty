@@ -1883,6 +1883,7 @@ def scenarios() -> None:
                 str(ROOT / "form-result.json"),
             ],
         )
+        tmux("resize-pane", "-t", form.pane, "-x", "100")
         form.comment("Pending form review thread.")
         form.click(r"0/1 (?:💬|\uea6b)")
         form.keys("r")
@@ -1894,7 +1895,14 @@ def scenarios() -> None:
         form.keys("g")
         form.keys("j", "Space", "j", "j", "Space")
         form.keys("q")
-        form.click(r"Overall comment \(optional\)")
+        form.wait_screen("Overall comment (optional)", "form Submit dialog")
+        # The preceding narrow-pane scenario covers clicking the textarea.
+        # Here the header and Submit counters are the mouse targets.
+        form.keys("BTab")
+        wait_until(
+            lambda: tmux("display-message", "-p", "-t", form.pane, "#{cursor_flag}") == "1",
+            "overall draft editor focused",
+        )
         form.text("Keep this form review draft.")
         form.wait_screen("Keep this form review draft.", "overall draft input")
         form.click(r"1/1 (?:💬|\uea6b)", last=True)
