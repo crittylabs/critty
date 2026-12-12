@@ -168,10 +168,11 @@ class Round:
 
     def click(self, pattern: str, last: bool = False) -> None:
         def target() -> tuple[int, int] | None:
-            rows = list(enumerate(self.screen().splitlines(), 1))
+            # tmux can capture a cursor advance as a literal tab.
+            rows = list(enumerate(self.screen().expandtabs().splitlines(), 1))
             for y, row in reversed(rows) if last else rows:
                 if match := re.search(pattern, row):
-                    # Button rows contain spaces and single-cell frame/selector glyphs.
+                    # The frame and selector glyphs on these rows occupy one cell.
                     return match.start() + 1, y
             return None
 
