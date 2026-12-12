@@ -3804,6 +3804,8 @@ func (m AppModel) headerPosition(percentStyle lipgloss.Style) (position, percent
 	number := fmt.Sprint(start)
 	isSource := side != "old" && t.doc != nil
 	switch {
+	case t.viewPage != nil && t.cursorSide == expandDown:
+		number = "…"
 	case isSource && start > total:
 		number = "EOF"
 	case t.selecting:
@@ -3825,7 +3827,9 @@ func (m AppModel) headerPosition(percentStyle lipgloss.Style) (position, percent
 	}
 	if t.doc != nil {
 		position += style.Render(fmt.Sprintf(":%d", total))
-		if total > 0 {
+		if t.viewPage != nil {
+			position += style.Render("+")
+		} else if total > 0 {
 			pct := 100 * min(max(t.cursorLine, 0), total) / total
 			percent = percentStyle.Render(fmt.Sprintf(" %3d%% ", pct))
 		}

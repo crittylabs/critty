@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -32,6 +34,10 @@ func TestViewFileLoadsMoreFromTheContentPane(t *testing.T) {
 				app.browsing.pendingPage != nil || app.tab().doc.Content != first ||
 				!strings.Contains(ansi.Strip(app.View().Content), "Load more") {
 				t.Fatal("> did not move to Load more without reading the next page")
+			}
+			position, percent := app.headerPosition(lipgloss.NewStyle())
+			if !strings.HasSuffix(strings.TrimSpace(ansi.Strip(position)), fmt.Sprintf("…:%d+", viewPageLines)) || percent != "" {
+				t.Fatalf("expected a partial line count at Load more, got %q (%q)", ansi.Strip(position), percent)
 			}
 			var cmd tea.Cmd
 			if method == "mouse" {
