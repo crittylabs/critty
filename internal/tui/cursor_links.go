@@ -292,11 +292,6 @@ func (m AppModel) linkArgument(destination string, editor bool) (string, bool) {
 }
 
 func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) {
-	if !editor && len(m.tabs) > 0 {
-		if d := m.tab().attachment; d != nil && d.Source == "" {
-			return "", false
-		}
-	}
 	u, err := url.Parse(destination)
 	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.Path == "" {
 		return "", false
@@ -313,7 +308,11 @@ func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) 
 				}
 			}
 		} else if m.tab().attachment != nil {
-			base = m.sourcePath(m.tab().attachment.Source)
+			if source := m.tab().attachment.Source; source != "" {
+				base = m.sourcePath(source)
+			} else {
+				return "", false
+			}
 		}
 		path = filepath.Join(filepath.Dir(base), path)
 	}

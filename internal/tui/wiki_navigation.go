@@ -36,9 +36,7 @@ func (m *AppModel) followWikiLink(link wikiLink, story bool) tea.Cmd {
 	if link.path == "" {
 		if story {
 			line, ok := wikiFragmentLine(&m.story.tab, link.fragment)
-			if rows, rendered := m.story.layout.lineRanges[line]; ok && rendered {
-				m.story.setCursor(rows.start)
-				m.story.revealCursor()
+			if ok && m.focusStoryLine(line) {
 				return nil
 			}
 			return m.reportLocationError("Wiki link target not found: #" + link.fragment)

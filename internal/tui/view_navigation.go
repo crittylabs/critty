@@ -63,7 +63,7 @@ func (m *AppModel) currentViewVisit() viewVisit {
 	return viewVisit{tab: tab}
 }
 
-func appendViewVisit(history []viewVisit, visit viewVisit) []viewVisit {
+func appendViewVisit[T any](history []T, visit T) []T {
 	if len(history) == viewHistoryLimit {
 		copy(history, history[1:])
 		history = history[:len(history)-1]
@@ -231,6 +231,10 @@ func (m *AppModel) newViewTab(path string, doc *document.Document) FileTab {
 }
 
 func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
+	if m.storyFocused() {
+		m.stepStoryHistory(forward)
+		return nil
+	}
 	from, to := &m.browsing.back, &m.browsing.forward
 	if forward {
 		from, to = to, from
@@ -328,10 +332,14 @@ func (m *AppModel) syncViewWatch() tea.Cmd {
 }
 
 func (m AppModel) viewHistoryButton(forward bool) string {
-	label, count := "Back", len(m.browsing.back)
+	backCount, forwardCount := len(m.browsing.back), len(m.browsing.forward)
+	if m.storyFocused() {
+		backCount, forwardCount = len(m.story.back), len(m.story.forward)
+	}
+	label, count := "Back", backCount
 	kind := icons.Back
 	if forward {
-		label, count = "Forward", len(m.browsing.forward)
+		label, count = "Forward", forwardCount
 		kind = icons.Forward
 	}
 	if count == 0 {

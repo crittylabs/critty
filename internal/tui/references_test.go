@@ -89,6 +89,88 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	}
 }
 
+func TestStoryLinksUseTheDestinationPane(t *testing.T) {
+	story := review.AttachedDocument{
+		ID: "a_story", Name: "story.md", Story: true,
+		Content: "[Jump](#destination)\n\n" + strings.Repeat("Text\n\n", 20) +
+			"## Destination\n[Other file](target.md#section)\n",
+	}
+	app := NewApp("target.md", AppConfig{Documents: []review.AttachedDocument{story}})
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		tab.state = &fileReview{}
+		body := "# Target\n\n## Section\n"
+		if tab.attachment != nil {
+			body = story.Content
+			app.activeTab = i
+		}
+		tab.doc = document.FromContent(tab.path, []byte(body))
+	}
+	app.width, app.height = 100, 24
+	app.recalculateLayout()
+	app.rebuildContent()
+	contentPath, contentLine := app.tab().path, app.tab().cursorLine
+	line := 43
+
+	for _, method := range []string{"click", "keyboard"} {
+		app.story.setCursor(0)
+		app.story.revealCursor()
+		if method == "click" {
+			cells, _ := linkCells(app.story.viewport.View(), "#destination")
+			if len(cells) == 0 {
+				t.Fatal("Story has no clickable fragment link")
+			}
+			left, top, _, _ := app.commentBounds()
+			app = clickMouse(app, left+paneHorizontalPadding+cells[0].X, top+cells[0].Y)
+		} else {
+			app, _ = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+		}
+		if app.tab().path != contentPath || app.tab().cursorLine != contentLine ||
+			app.focused != commentPane || app.sidebarView != storyView ||
+			app.story.sourceLine(app.story.cursor) != line || app.story.viewport.YOffset() == 0 {
+			t.Fatalf("%s did not jump only in Story: Story line %d, offset %d, content %s line %d, focus %v, error %q",
+				method, app.story.sourceLine(app.story.cursor), app.story.viewport.YOffset(),
+				app.tab().path, app.tab().cursorLine, app.focused, app.locationError)
+		}
+	}
+
+	viewStory := func() string { return app.story.view(true, true) }
+	if before, after := viewStory(), app.renderStoryJumpFlash(viewStory()); before == after ||
+		sameColor(sourceWordStyle(t, before, "Destination").Bg, sourceWordStyle(t, after, "Destination").Bg) {
+		t.Fatal("Story did not highlight the destination")
+	}
+	content := app.contentViewport.View()
+	if app.renderSourceJumpFlash(content, app.contentViewport.Width()) != content {
+		t.Fatal("Story jump highlighted the content pane")
+	}
+	app, _ = updateApp(app, sourceJumpFlashExpiredMsg(app.sourceFlash.generation))
+	if app.renderStoryJumpFlash(viewStory()) != viewStory() {
+		t.Fatal("Story highlight did not expire")
+	}
+
+	for _, step := range []struct {
+		key  rune
+		line int
+	}{{'b', 1}, {'f', line}} {
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: step.key, Mod: tea.ModAlt})
+		if app.tab().path != contentPath || app.tab().cursorLine != contentLine ||
+			app.focused != commentPane || app.story.sourceLine(app.story.cursor) != step.line {
+			t.Fatalf("M-%c did not navigate Story history to line %d", step.key, step.line)
+		}
+		if step.key == 'b' && app.story.viewport.YOffset() != 0 {
+			t.Fatal("M-b did not restore the Story viewport")
+		}
+	}
+
+	app.story.setCursor(app.story.layout.lineRanges[line+1].start)
+	app.story.revealCursor()
+	app = pressKey(app, 'o')
+	if app.tab().path != "target.md" || app.tab().cursorLine != 3 || app.focused != contentPane || app.sidebarView != storyView {
+		t.Fatalf("cross-file Story link did not switch the content tab: %s line %d, focus %v, error %q",
+			app.tab().path, app.tab().cursorLine, app.focused, app.locationError)
+	}
+}
+
 func TestSourceBacklinksOpenStoryAndCommentOrigins(t *testing.T) {
 	story := review.AttachedDocument{
 		ID: "a_story", Name: "story.md", Source: "/missing/story.md", Story: true,

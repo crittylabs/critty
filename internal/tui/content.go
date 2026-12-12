@@ -72,7 +72,7 @@ func (m *AppModel) rebuildContent() {
 	}
 	t := m.tab()
 	m.sourceJump.clearIfMoved(t)
-	if !m.sourceFlash.matches(t) {
+	if !m.sourceFlash.story && !m.sourceFlash.matches(t) {
 		m.sourceFlash.active = false
 	}
 	t.ensureHighlightCache()

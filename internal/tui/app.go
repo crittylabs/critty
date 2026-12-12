@@ -4573,12 +4573,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
 				m.flashClickedLink(uri, mouse)
-				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) || strings.HasPrefix(uri, foldPrefix) {
-					return m, m.focusStoryReference(uri)
-				}
-				if cmd, ok := m.activateReference(uri); ok {
-					return m, cmd
-				}
+				return m, m.focusStoryReference(uri)
 			}
 			m.focused = commentPane
 			m.rebuildContent()
@@ -5201,12 +5196,8 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 			uri := m.story.selection.link
 			m.clearStoryTextSelection()
 			m.flashClickedLink(uri, msg.Mouse())
-			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) || strings.HasPrefix(uri, foldPrefix) {
-				return m, m.focusStoryReference(uri)
-			}
 			if uri != "" {
-				cmd, _ := m.activateReference(uri)
-				return m, cmd
+				return m, m.focusStoryReference(uri)
 			}
 		}
 		return m, nil
@@ -5492,7 +5483,7 @@ func (m AppModel) renderSidebarPane() string {
 	rightPadding := paneHorizontalPadding
 	switch m.sidebarView {
 	case storyView:
-		view = m.story.view(m.focused == commentPane, !m.readOnly)
+		view = m.renderStoryJumpFlash(m.story.view(m.focused == commentPane, !m.readOnly))
 		thumbs = append(thumbs, viewportScrollThumb(0, m.story.viewport))
 	case filesView:
 		view = m.renderFilesSidebar()
@@ -6068,7 +6059,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			{keys: "s/t · click Story", desc: "focus the sidebar / switch views"},
 			{keys: "↑/↓ · PgUp/PgDn", desc: "move by row / scroll the walkthrough"},
 			{keys: "←/→ · horizontal wheel · ◀/▶", desc: "scroll a table"},
-			{keys: "n/N · enter · click", desc: "select next or previous reference / jump to source"},
+			{keys: "n/N", desc: "select the next or previous reference"},
+			{keys: "enter · o/M-o · click", desc: "follow a reference within Story or switch to its file"},
+			{keys: "M-b/M-f · M-←/M-→", desc: "go back or forward within Story"},
 		}
 		if !m.readOnly {
 			items = append(items, helpItem{keys: "c / click + · f", desc: "comment on a Story line / the whole walkthrough"})

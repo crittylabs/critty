@@ -38,6 +38,10 @@
 - Use a muted amber border for pending comments in light terminals.
 - Hide the branch label on detached HEAD.  Pass `--topic ''` to hide both the topic and branch labels.
 
+### Fixed
+
+- Follow same-page links within the Story pane and see the destination briefly highlighted.  Use `M-b` and `M-f` to retrace jumps within Story.  Links to other reviewed files switch the active file.
+
 ## 3.0.0
 
 ### Upgrading from v2

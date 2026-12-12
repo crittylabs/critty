@@ -23,16 +23,21 @@ type storyReference struct {
 	row int
 }
 
+type storyVisit struct {
+	line, wrappedRow, screenRow int
+}
+
 type storySidebar struct {
-	document  *review.AttachedDocument
-	tab       FileTab
-	viewport  viewport.Model
-	selection contentTextSelection
-	layout    renderedContentLayout
-	refs      []storyReference
-	links     []storyReference
-	cursor    int
-	reference int
+	document      *review.AttachedDocument
+	tab           FileTab
+	viewport      viewport.Model
+	selection     contentTextSelection
+	layout        renderedContentLayout
+	refs          []storyReference
+	links         []storyReference
+	cursor        int
+	reference     int
+	back, forward []storyVisit
 }
 
 func (m *AppModel) selectStoryStartFile() {
@@ -114,7 +119,7 @@ func (m *AppModel) layoutStory() {
 				}
 				ref := storyReference{uri: uri, row: row}
 				story.links = append(story.links, ref)
-				if _, ok := sourceLink(uri); ok || commentNavigationID(uri, "comment") != "" || len(quotedThreadIDs(uri)) > 0 {
+				if _, ok := sourceLink(uri); ok || strings.HasPrefix(uri, "#") || commentNavigationID(uri, "comment") != "" || len(quotedThreadIDs(uri)) > 0 {
 					story.refs = append(story.refs, ref)
 				}
 			}
@@ -217,10 +222,8 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 			}
 			return m.openFootnoteReferences(cache, definition, true)
 		}
-		if rows, ok := story.layout.lineRanges[line]; ok {
-			story.setCursor(rows.start)
+		if m.focusStoryLine(line) {
 			cache.footnoteVisit = footnoteVisit{definition: definition, origin: footnoteOriginFromURI(uri)}
-			story.revealCursor()
 			return nil
 		}
 		return m.reportLocationError("Footnote definition is unavailable.")
@@ -235,13 +238,92 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 		}
 		return m.reportLocationError("Story reference is outside the current review.")
 	}
-	if u, err := url.Parse(uri); err == nil && u.Scheme == "" && u.Host == "" && u.Path != "" && !filepath.IsAbs(u.Path) {
-		u.Path = filepath.Join(filepath.Dir(m.sourcePath(m.story.document.Source)), u.Path)
-		u.RawPath = ""
-		uri = u.String()
+	if u, err := url.Parse(uri); err == nil && u.Scheme == "" && u.Host == "" && u.Opaque == "" {
+		story := &m.story
+		origin := story.document.Source
+		if u.Path != "" && !filepath.IsAbs(u.Path) {
+			base := m.sourcePath("")
+			if origin != "" {
+				base = filepath.Dir(m.sourcePath(origin))
+			}
+			u.Path = filepath.Join(base, filepath.FromSlash(u.Path))
+			u.RawPath = ""
+			uri = u.String()
+		}
+		if u.Fragment != "" && (u.Path == "" || origin != "" && m.sourcePath(origin) == filepath.Clean(u.Path)) {
+			if line, ok := sourceFragmentLine(&story.tab, u.Fragment); ok && m.focusStoryLine(line) {
+				return nil
+			}
+			return m.reportLocationError("Anchor not found: " + u.Fragment)
+		}
 	}
 	cmd, _ := m.activateReference(uri)
 	return cmd
+}
+
+func (m *AppModel) focusStoryLine(line int) bool {
+	rows, ok := m.storyRowsForLine(line)
+	if ok {
+		m.jumpToStoryRow(rows.start)
+	}
+	return ok
+}
+
+func (m *AppModel) storyRowsForLine(line int) (renderedRange, bool) {
+	story := &m.story
+	if story.tab.foldLineHidden(lineRef{line: line}, false) {
+		story.tab.cursorLine = line
+		story.tab.revealCursorFolds()
+		line = story.tab.cursorLine
+		m.layoutStory()
+	}
+	rows, ok := story.layout.lineRanges[line]
+	return rows, ok
+}
+
+func (m *AppModel) jumpToStoryRow(row int) {
+	story := &m.story
+	if visit := story.currentVisit(); visit.line > 0 && row != story.cursor {
+		story.back = appendViewVisit(story.back, visit)
+		story.forward = nil
+	}
+	m.moveStoryToRow(row, story.viewport.Height()/3)
+}
+
+func (m *AppModel) moveStoryToRow(row, screenRow int) {
+	story := &m.story
+	m.locationError = ""
+	m.focused = commentPane
+	story.setCursor(row)
+	story.viewport.SetYOffset(story.cursor - screenRow)
+	story.revealCursor()
+	m.sourceFlash.start(story.tab.path, story.sourceLine(story.cursor), true)
+}
+
+func (story *storySidebar) currentVisit() storyVisit {
+	line := story.sourceLine(story.cursor)
+	return storyVisit{line: line, wrappedRow: story.cursor - story.layout.lineRanges[line].start,
+		screenRow: story.cursor - story.viewport.YOffset()}
+}
+
+func (m *AppModel) stepStoryHistory(forward bool) {
+	story := &m.story
+	from, to := &story.back, &story.forward
+	if forward {
+		from, to = to, from
+	}
+	if len(*from) == 0 {
+		return
+	}
+	visit := (*from)[len(*from)-1]
+	*from = (*from)[:len(*from)-1]
+	current := story.currentVisit()
+	if rows, ok := m.storyRowsForLine(visit.line); ok {
+		if current.line > 0 {
+			*to = appendViewVisit(*to, current)
+		}
+		m.moveStoryToRow(min(rows.start+visit.wrappedRow, rows.end-1), visit.screenRow)
+	}
 }
 
 func (m *AppModel) focusStoryFootnoteOrigin(origin footnoteOrigin, definition int) tea.Cmd {
@@ -254,8 +336,7 @@ func (m *AppModel) focusStoryFootnoteOrigin(origin footnoteOrigin, definition in
 	target := origin.uri(definition)
 	for _, link := range story.links {
 		if link.uri == target {
-			story.setCursor(link.row)
-			story.revealCursor()
+			m.jumpToStoryRow(link.row)
 			return nil
 		}
 	}
@@ -367,7 +448,7 @@ func (m *AppModel) openStoryComment(file bool) {
 
 func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	story := &m.story
-	if m.focused != commentPane || m.sidebarView != storyView || !m.sidebarVisible() || story.document == nil {
+	if !m.storyFocused() {
 		return nil, false
 	}
 	switch {
@@ -444,4 +525,8 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	story.revealCursor()
 	return nil, true
+}
+
+func (m AppModel) storyFocused() bool {
+	return m.focused == commentPane && m.sidebarView == storyView && m.sidebarVisible() && m.story.document != nil
 }

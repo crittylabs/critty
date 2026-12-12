@@ -16,18 +16,22 @@ type sourceJumpFlash struct {
 	line       int
 	generation uint64
 	active     bool
+	story      bool
 }
 
 type sourceJumpFlashExpiredMsg uint64
 
 func (m *AppModel) startSourceJumpFlash() {
 	tab := m.tab()
-	m.sourceFlash = sourceJumpFlash{path: tab.path, line: tab.cursorLine,
-		generation: m.sourceFlash.generation + 1, active: true}
+	m.sourceFlash.start(tab.path, tab.cursorLine, false)
+}
+
+func (f *sourceJumpFlash) start(path string, line int, story bool) {
+	*f = sourceJumpFlash{path: path, line: line, generation: f.generation + 1, active: true, story: story}
 }
 
 func (f sourceJumpFlash) matches(tab *FileTab) bool {
-	return f.active && tab.path == f.path && tab.cursorLine == f.line &&
+	return f.active && !f.story && tab.path == f.path && tab.cursorLine == f.line &&
 		tab.cursorSide == "" && !tab.cursorOnAnnotation
 }
 
@@ -45,31 +49,57 @@ func (m *AppModel) renderSourceJumpFlash(content string, width int) string {
 		return content
 	}
 	rows := strings.Split(content, "\n")
-	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#F8F9A5"), lipgloss.Color("#F4F66D"))
-	columnBackground := sourceJumpColumnStyle().GetBackground()
 	for i, row := range rows {
 		y := i + m.contentViewport.YOffset()
 		target, ok := m.contentMouseTargetAt(width-1, y)
-		if !ok || target.line != flash.line || target.side != "" || target.annotation || target.passive || target.endOfFile ||
-			strings.ContainsRune(row, kitty.Placeholder) {
+		if !ok || target.line != flash.line || target.side != "" || target.annotation || target.passive || target.endOfFile {
 			continue
 		}
 		left := width - 1 - m.contentColumnOffset(width-1, y)
-		lines := uv.NewStyledString(row).Lines(ansi.GraphemeWidth)
-		if len(lines) == 0 {
-			continue
-		}
-		cells := lines[0]
-		for column, cell := range cells {
-			if column < left || cell.Width == 0 || cell.Style.Bg == columnBackground ||
-				cell.Style.Bg == isearchCurrentStyle.GetBackground() ||
-				cell.Style.Bg == textSelectionBg.GetBackground() {
-				continue
-			}
-			cells[column].Style.Fg = lipgloss.Black
-			cells[column].Style.Bg = background
-		}
-		rows[i] = cells.Render()
+		rows[i] = paintSourceJumpRow(row, left)
 	}
 	return strings.Join(rows, "\n")
+}
+
+func (m *AppModel) renderStoryJumpFlash(view string) string {
+	flash, story := m.sourceFlash, &m.story
+	if !flash.active || !flash.story || m.focused != commentPane ||
+		story.tab.path != flash.path || story.sourceLine(story.cursor) != flash.line {
+		return view
+	}
+	rows := strings.Split(view, "\n")
+	for i, row := range rows {
+		y := i + story.viewport.YOffset()
+		if y >= len(story.layout.rows) {
+			break
+		}
+		target := story.layout.rows[y]
+		if target.line == flash.line && !target.annotation && !target.passive && !target.endOfFile {
+			rows[i] = paintSourceJumpRow(row, storyGutterWidth)
+		}
+	}
+	return strings.Join(rows, "\n")
+}
+
+func paintSourceJumpRow(row string, left int) string {
+	if strings.ContainsRune(row, kitty.Placeholder) {
+		return row
+	}
+	lines := uv.NewStyledString(row).Lines(ansi.GraphemeWidth)
+	if len(lines) == 0 {
+		return row
+	}
+	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#F8F9A5"), lipgloss.Color("#F4F66D"))
+	columnBackground := sourceJumpColumnStyle().GetBackground()
+	cells := lines[0]
+	for column, cell := range cells {
+		if column < left || cell.Width == 0 || cell.Style.Bg == columnBackground ||
+			cell.Style.Bg == isearchCurrentStyle.GetBackground() ||
+			cell.Style.Bg == textSelectionBg.GetBackground() {
+			continue
+		}
+		cells[column].Style.Fg = lipgloss.Black
+		cells[column].Style.Bg = background
+	}
+	return cells.Render()
 }
