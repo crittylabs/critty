@@ -28,6 +28,7 @@ type modalMouseAction struct {
 type modalMouseRegion struct {
 	rect   mouseRect
 	action modalMouseAction
+	button bool
 }
 
 type modalButtonSpec struct {
@@ -62,6 +63,7 @@ func layoutButtonRow(specs []modalButtonSpec, width, top, gap int) (string, []mo
 				right: x + buttonWidth, bottom: y + lipgloss.Height(spec.rendered),
 			},
 			action: spec.action,
+			button: true,
 		})
 		x += buttonWidth
 	}

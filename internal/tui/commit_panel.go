@@ -86,7 +86,10 @@ func (m AppModel) appendCommitMessage(log *commitLog, commit gitpkg.Commit, d gi
 	head += line.Render(strings.Repeat("─", max(0, width-ansi.StringWidth(head)-1)) + "╮")
 	if buttonX+ansi.StringWidth(button) <= width {
 		row := len(log.rows)
-		log.buttons = append(log.buttons, codeCopyButton{mouseRect{left: buttonX, right: buttonX + ansi.StringWidth(button), top: row, bottom: row + 1}, commit.ID})
+		log.buttons = append(log.buttons, codeCopyButton{
+			rect: mouseRect{left: buttonX, right: buttonX + ansi.StringWidth(button), top: row, bottom: row + 1},
+			body: commit.ID,
+		})
 	}
 	log.addRow(ansi.Truncate(head, width, ""), label+id, ansi.StringWidth(rail))
 	innerWidth := max(1, width-2)
@@ -320,6 +323,9 @@ func (m *AppModel) clickCommitPanel(mouse tea.Mouse) (bool, tea.Cmd) {
 		}
 		for _, button := range log.buttons {
 			if button.rect.contains(local) {
+				rect := button.rect
+				rect.translate(mouse.X-local.X, mouse.Y-local.Y)
+				m.flashActionRect(rect)
 				return true, m.copyCommitID(button.body)
 			}
 		}

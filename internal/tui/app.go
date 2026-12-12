@@ -297,6 +297,8 @@ type AppModel struct {
 	notice               footerNotice
 	sourceJump           sourceJumpHighlight
 	sourceFlash          sourceJumpFlash
+	actionFlash          *actionFlash
+	actionInput          bool
 	isearch              isearchState
 	isearchInput         lineEditor // query editor opened with `M-e`
 	searchHistory        *searchhistory.Store
@@ -790,6 +792,44 @@ func codeDiff(path, oldPath, ref string, staged bool) (*gitpkg.DiffInfo, error) 
 }
 
 func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg:
+		m.actionInput = true
+	}
+	model, cmd := m.updateFrame(msg)
+	var flash *actionFlash
+	switch app := model.(type) {
+	case AppModel:
+		flash = app.actionFlash
+		app.actionInput = false
+		model = app
+	case *AppModel:
+		flash = app.actionFlash
+		app.actionInput = false
+	}
+	if expire := flash.schedule(m.actionFlash); expire != nil {
+		cmd = tea.Sequence(expire, cmd)
+	}
+	return model, cmd
+}
+
+func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case actionFlashExpiredMsg:
+		if m.actionFlash == msg.flash {
+			m.actionFlash = nil
+		}
+		return m, nil
+	case tea.MouseClickMsg:
+		if flash := m.actionFlash; flash != nil && (m.modal != noModal && flash.modal != m.modal || flash.path != m.actionFile()) {
+			// The new screen has not been shown yet.
+			m.actionFlash = nil
+			return m, nil
+		}
+		m.actionFlash = nil
+	case tea.KeyPressMsg, tea.MouseWheelMsg, tea.WindowSizeMsg:
+		m.actionFlash = nil
+	}
 	if motion, ok := msg.(tea.MouseMotionMsg); ok && m.paneResize.divider != noDivider {
 		cmd := m.queuePaneResize(motion.Mouse())
 		return m, cmd
@@ -1472,6 +1512,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			msg = tea.KeyPressMsg{Code: tea.KeyEscape}
 		}
 	}
+	if m.modal != noModal && !m.isearch.active {
+		m.flashModalKeyButton(msg)
+	}
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerKey(msg)
 	}
@@ -1545,6 +1588,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return model, tea.Batch(cmd, next)
 	}
 	if m.modal == noModal && !m.isearch.active {
+		m.flashReviewKeyButton(msg)
 		if key.Matches(msg, keys.CommitPicker) {
 			return m, m.openCommitPicker()
 		}
@@ -4038,6 +4082,11 @@ func (c *cachedView) render(m *AppModel) tea.View {
 }
 
 func (m AppModel) View() tea.View {
+	if m.actionFlash != nil && m.err == nil {
+		v := tea.NewView(m.actionFlash.frame)
+		v.AltScreen, v.ReportFocus, v.MouseMode = true, true, tea.MouseModeAllMotion
+		return v
+	}
 	if view := m.paneResize.view; view != nil {
 		return view.render(&m)
 	}
@@ -4339,6 +4388,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			m.modalOpeningClick = mouse
 		}
 	}()
+	m.flashClickedButton(mouse)
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerClick(mouse)
 	}
@@ -4451,7 +4501,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m.handleLightboxMouse(mouse)
 	}
 	if m.isTextModal() {
-		if cmd, ok := m.openImageLink(m.referenceAt(mouse.X, mouse.Y)); ok {
+		uri := m.referenceAt(mouse.X, mouse.Y)
+		if _, ok := imageLink(uri); ok {
+			m.flashClickedLink(uri, mouse)
+		}
+		if cmd, ok := m.openImageLink(uri); ok {
 			return m, cmd
 		}
 		return m.handleTextModalMouse(mouse)
@@ -4466,6 +4520,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m, nil
 	}
 	if rect, button := m.viewedButton(); button != "" && rect.contains(mouse) {
+		m.flashActionRect(rect)
 		m.focused, m.viewedFocused = contentPane, true
 		m.clearTextSelection()
 		return m, m.toggleViewedFromContent()
@@ -4494,7 +4549,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			point.X -= left + paneHorizontalPadding
 			point.Y += story.viewport.YOffset() - top
 			if line := story.sourceLine(point.Y); line > 0 {
-				if cmd := m.copyMarkdownCodeAt(story.layout.codeCopyButtons, point); cmd != nil {
+				if cmd := m.copyMarkdownCodeAt(story.layout.codeCopyButtons, point, mouse.X-point.X, mouse.Y-point.Y); cmd != nil {
 					return m, cmd
 				}
 				if m.scrollStoryTable(line, 0, true, point.X) {
@@ -4517,6 +4572,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 				return m, nil
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
+				m.flashClickedLink(uri, mouse)
 				if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) || strings.HasPrefix(uri, foldPrefix) {
 					return m, m.focusStoryReference(uri)
 				}
@@ -4538,8 +4594,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 			if m.textSelection.dragging {
 				pendingTextLink = uri
-			} else if cmd, ok := m.activateReference(uri); ok {
-				return m, cmd
+			} else {
+				m.flashClickedLink(uri, mouse)
+				if cmd, ok := m.activateReference(uri); ok {
+					return m, cmd
+				}
 			}
 		}
 	}
@@ -4602,6 +4661,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		}
 		for _, item := range m.tabBarItems() {
 			if mouse.X >= item.left && mouse.X < item.left+item.width {
+				if item.target != m.activeTab {
+					m.flashActionRect(mouseRect{left: item.left, right: item.left + item.width, top: mouse.Y, bottom: mouse.Y + 1})
+				}
 				m.selectTab(item.target)
 				return m, nil
 			}
@@ -4616,6 +4678,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			m.focused = contentPane
 			for _, button := range m.contentLayout.contextButtons {
 				if button.contains(tea.Mouse{X: x, Y: y}) {
+					rect := button.mouseRect
+					rect.translate(left, top-m.contentViewport.YOffset())
+					m.flashActionRect(rect)
 					return m, m.expandContext(button.action)
 				}
 			}
@@ -4678,7 +4743,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			if !t.selecting && target.annotation {
 				point := tea.Mouse{X: mouse.X - left, Y: mouse.Y - top + m.contentViewport.YOffset()}
 				for _, region := range m.contentLayout.actions {
-					if m.handleCommentHeaderClick(region, point) {
+					if m.handleCommentHeaderClick(region, point, mouse) {
 						return m, nil
 					}
 				}
@@ -4716,7 +4781,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			m.selectSidebarItem(i)
 			if !t.selecting {
 				for _, region := range m.sidebarActions {
-					if m.handleCommentHeaderClick(region, point) {
+					if m.handleCommentHeaderClick(region, point, mouse) {
 						return m, nil
 					}
 				}
@@ -4733,19 +4798,28 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	return m, nil
 }
 
-func (m *AppModel) handleCommentHeaderClick(region commentHeaderRegion, point tea.Mouse) bool {
+func (m *AppModel) handleCommentHeaderClick(region commentHeaderRegion, point, screen tea.Mouse) bool {
+	flash := func(rect mouseRect) {
+		rect.translate(screen.X-point.X, screen.Y-point.Y)
+		m.flashActionRect(rect)
+	}
 	switch {
 	case region.resolve.contains(point):
+		flash(region.resolve)
 		m.clickResolve(region.id)
 	case region.up.contains(point):
+		flash(region.up)
 		m.jumpToComment(-1, true)
 	case region.down.contains(point):
+		flash(region.down)
 		m.jumpToCommentOrFinish(1, true)
 	case region.delete.contains(point):
+		flash(region.delete)
 		m.openCommentDelete(region.id)
 	default:
 		for _, button := range region.threadActions {
 			if button.rect.contains(point) {
+				flash(button.rect)
 				if button.edit {
 					m.openPendingMessage(button.threadID, button.replyID)
 				} else {
@@ -5093,6 +5167,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 			link := m.comparison.log.files[m.comparison.cursor]
 			x := msg.X - 1
 			if pressedFile == link.path && x >= link.left && x < link.right {
+				m.flashActionRect(mouseRect{left: link.left + 1, right: link.right + 1, top: msg.Y, bottom: msg.Y + 1})
 				cmd := m.openCommitFile(link)
 				return m, cmd
 			}
@@ -5125,6 +5200,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 		if !m.story.selection.hasText() {
 			uri := m.story.selection.link
 			m.clearStoryTextSelection()
+			m.flashClickedLink(uri, msg.Mouse())
 			if _, ok := sourceLink(uri); ok || markdownFootnoteLine(uri) > 0 || isWikiLinkURI(uri) || strings.HasPrefix(uri, foldPrefix) {
 				return m, m.focusStoryReference(uri)
 			}
@@ -5151,6 +5227,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 		if !m.hasTextSelection() && m.textSelection.link != "" {
 			uri := m.textSelection.link
 			m.clearTextSelection()
+			m.flashClickedLink(uri, msg.Mouse())
 			cmd, _ := m.activateReference(uri)
 			return m, cmd
 		}

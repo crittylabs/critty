@@ -17,6 +17,7 @@ type referenceChoice struct {
 	uri, label, destination string
 	heading                 string
 	copyCode                string
+	codeRef                 lineRef
 }
 
 type referenceMenu struct {
@@ -296,6 +297,9 @@ func (m *AppModel) openDestinationList(menu referenceMenu) (tea.Cmd, bool) {
 }
 
 func (m *AppModel) openListedDestination(choice referenceChoice, story bool) (tea.Cmd, bool) {
+	if m.actionFlash == nil {
+		m.flashReferenceChoice(choice, story)
+	}
 	if choice.copyCode != "" {
 		return m.copyMarkdownCode(choice.copyCode), true
 	}
@@ -311,6 +315,11 @@ func (menu *referenceMenu) move(step int) {
 
 func (m *AppModel) chooseReference(index int) tea.Cmd {
 	menu := m.linkChoices
+	if m.actionFlash == nil && index >= 0 && index < len(menu.rows) {
+		m.flashModalAction(func(action modalMouseAction) bool {
+			return action.pick && action.pickIndex == index
+		})
+	}
 	m.linkChoices = referenceMenu{}
 	m.modal = noModal
 	if index >= 0 && index < len(menu.rows) {

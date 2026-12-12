@@ -295,7 +295,9 @@ func newFinishTestApp(t *testing.T, comments []review.Comment) (AppModel, chan F
 }
 
 func updateApp(app AppModel, msg tea.Msg) (AppModel, tea.Cmd) {
-	updated, cmd := app.Update(msg)
+	// Most interaction tests inspect the state after the activation frame.
+	// Leave the timer and transitional view for the tests that exercise them.
+	updated, cmd := app.updateFrame(msg)
 	switch v := updated.(type) {
 	case AppModel:
 		return v, cmd

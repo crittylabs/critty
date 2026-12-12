@@ -397,7 +397,9 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if story.reference >= 0 {
-			return m.focusStoryReference(story.refs[story.reference].uri), true
+			ref := story.refs[story.reference]
+			m.flashReferenceChoice(referenceChoice{uri: ref.uri}, true)
+			return m.focusStoryReference(ref.uri), true
 		}
 		m.openStoryComment(false)
 	case msg.String() == "o" || msg.String() == "alt+o":

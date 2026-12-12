@@ -277,6 +277,7 @@ func (m *AppModel) toggleForm(line int) bool {
 		if line < item.Line || line > item.EndLine {
 			continue
 		}
+		m.flashFormControl(line)
 		m.tab().cursorOnForm = true
 		if item.Rank {
 			layout := m.rankLayout(d, item.ID)

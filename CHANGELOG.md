@@ -27,6 +27,7 @@
 
 ### Changed
 
+- See a brief highlight on activated buttons and links, including the Copy button on Markdown code blocks.
 - Read unordered Markdown lists with middle dots in place of hyphen and asterisk bullets.
 - See `↩` at the end of a wrapped content row and `↪` at the start of its continuation.  Both marks appear inside the borders of Markdown code blocks.
 - Use Backspace or `C-h` in Files or Outline to move to the parent and keep the branch expanded.

@@ -21,7 +21,7 @@ func codeCopyButtonLabel(symbols icons.Set) string {
 func renderCodeCopyButton(label, underlay string) string {
 	style := modalBtnNormalLabel.Padding(0)
 	width := ansi.StringWidth(label)
-	cells := fenceRowCells(underlay, width)
+	cells := terminalRowCells(underlay, width)
 	ink := style.GetBackground()
 	fill := readableDiffForeground(mdHrStyle.GetForeground(), ink)
 	edge := lipgloss.NewStyle().Foreground(fill)
@@ -40,6 +40,7 @@ func fenceCellBackground(style uv.Style) color.Color {
 type codeCopyButton struct {
 	rect mouseRect
 	body string
+	ref  lineRef
 }
 
 type markdownFenceEdge struct {
@@ -123,7 +124,7 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 		if !framedEdge && line.fenceOpening > 0 && (line.fenceEdge.width == 0 || span.offset > 0) {
 			start := t.markdownParsedLine(line.fenceOpening, span.ref.side == "old")
 			if start != nil && textRight < right {
-				cells := fenceRowCells(row, right)
+				cells := terminalRowCells(row, right)
 				rail := left + start.fenceInset()
 				if span.left == rail+2 {
 					if cells[left].Content == "↪" {
@@ -146,7 +147,7 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 				button := renderCodeCopyButton(label, ansi.Cut(row, buttonLeft, buttonRight))
 				row = ansi.Cut(row, 0, buttonLeft) + button + ansi.Cut(row, buttonRight, ansi.StringWidth(row))
 				rect := mouseRect{left: buttonLeft, right: buttonRight, top: span.row, bottom: span.row + 1}
-				m.contentLayout.codeCopyButtons = append(m.contentLayout.codeCopyButtons, codeCopyButton{rect, line.copyCode})
+				m.contentLayout.codeCopyButtons = append(m.contentLayout.codeCopyButtons, codeCopyButton{rect, line.copyCode, span.ref})
 				placed[key] = true
 			}
 		}
@@ -188,13 +189,13 @@ func (m *AppModel) frameMarkdownPreviewRow(ref lineRef, row string, width int) s
 	}
 	current := m.sourceCursorVisible() && ref.line == m.tab().cursorLine && ref.side == m.tab().cursorSide
 	row = shadeCodeRow(strings.Repeat(" ", left+1)+row, left+1, width-1)
-	cells := fenceRowCells(row, width)
+	cells := terminalRowCells(row, width)
 	line.paintFence(cells, left, "│", false, current)
 	line.paintFence(cells, width-1, "│", false, current)
 	return cells.Render()
 }
 
-func fenceRowCells(row string, width int) uv.Line {
+func terminalRowCells(row string, width int) uv.Line {
 	// Draw into terminal columns so wide characters occupy more than one cell.
 	screen := uv.NewScreenBuffer(max(width, ansi.StringWidth(row)), 1)
 	screen.Method = ansi.GraphemeWidth
@@ -221,7 +222,7 @@ func (line *markdownLine) paintFence(cells uv.Line, column int, text string, rep
 }
 
 func (m *AppModel) frameMarkdownFence(row string, line *markdownLine, left, markerWidth, textRight, railRight, right int, current bool) string {
-	cells := fenceRowCells(row, right)
+	cells := terminalRowCells(row, right)
 	edge := line.fenceEdge
 	start, end := "╰", "╯"
 	markerEnd := left + markerWidth
@@ -268,12 +269,15 @@ func (m *AppModel) clickCodeCopyButton(mouse tea.Mouse) tea.Cmd {
 	}
 	mouse.X -= left
 	mouse.Y += m.contentViewport.YOffset() - top
-	return m.copyMarkdownCodeAt(m.contentLayout.codeCopyButtons, mouse)
+	return m.copyMarkdownCodeAt(m.contentLayout.codeCopyButtons, mouse, left, top-m.contentViewport.YOffset())
 }
 
-func (m *AppModel) copyMarkdownCodeAt(buttons []codeCopyButton, mouse tea.Mouse) tea.Cmd {
+func (m *AppModel) copyMarkdownCodeAt(buttons []codeCopyButton, mouse tea.Mouse, left, top int) tea.Cmd {
 	for _, button := range buttons {
 		if button.rect.contains(mouse) {
+			rect := button.rect
+			rect.translate(left, top)
+			m.flashActionRect(rect)
 			return m.copyMarkdownCode(button.body)
 		}
 	}
@@ -297,5 +301,9 @@ func (t *FileTab) markdownCodeChoice(line int, before bool) (referenceChoice, bo
 	if opening == nil || opening.copyCode == "" || opening.previewTokens != nil {
 		return referenceChoice{}, false
 	}
-	return referenceChoice{destination: "Copy code", copyCode: opening.copyCode}, true
+	side := ""
+	if before {
+		side = "old"
+	}
+	return referenceChoice{destination: "Copy code", copyCode: opening.copyCode, codeRef: lineRef{line: parsed.fenceOpening, side: side}}, true
 }
