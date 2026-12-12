@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/gofrs/flock"
 	"github.com/spf13/cobra"
@@ -26,6 +25,7 @@ func newPRCommand(client github.Client) *cobra.Command {
 		Short: "Review a GitHub pull request in the terminal",
 		Long: "Open a saved review of a github.com pull request using the account authenticated in gh. " +
 			"With no argument, use the PR for the current branch. A PR URL works outside a checkout. " +
+			"If the current directory has no matching Git remote, the terminal asks where to review. Use the current directory or choose another with Tab completion. When ghq is available, Critty offers an existing or new checkout. " +
 			"Critty loads the diff, commits, PR and CI overviews, review comments, replies, and Viewed marks. " +
 			"Choose Exit in the TUI submission dialog to save a draft for later or discard your changes. " +
 			"Choose Pending to save a draft on GitHub. A final verdict publishes the review and saved changes to GitHub. Use critty pr submit SESSION to publish a saved draft from the CLI.",
@@ -103,17 +103,35 @@ func init() {
 }
 
 func openPR(ctx context.Context, client github.Client, args []string, noFetch bool) error {
-	var err error
-	var pr github.PullRequest
-	if noFetch {
-		pr, err = loadFetchedPR(args)
-	} else {
-		pr, _, err = fetchPR(ctx, client, args)
+	open := func() error {
+		var err error
+		var pr github.PullRequest
+		if noFetch {
+			pr, err = loadFetchedPR(args)
+		} else {
+			pr, _, err = fetchPR(ctx, client, args)
+		}
+		if err != nil {
+			return err
+		}
+		return openLoadedPR(pr, nil)
 	}
+	if len(args) != 1 {
+		return open()
+	}
+	ref, err := github.ParseRef(args[0])
+	if err != nil {
+		return open()
+	}
+	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	return openLoadedPR(pr, nil)
+	dir, err := choosePRDirectory(ctx, cwd, ref, !noFetch)
+	if err != nil || dir == "" {
+		return err
+	}
+	return inPRDirectory(cwd, dir, open)
 }
 
 func openLoadedPR(pr github.PullRequest, transfer *prTransfer) error {
@@ -202,10 +220,10 @@ func createPRSession(cfg *config.Config, pr github.PullRequest, transfer *prTran
 }
 
 func prCommitStore(ctx context.Context, workdir string, ref github.Ref) *git.RemoteCommits {
-	store := &git.RemoteCommits{URL: fmt.Sprintf("https://github.com/%s/%s.git", ref.Owner, ref.Repo)}
+	store := &git.RemoteCommits{URL: prRepositoryURL(ref)}
 	store.Dir = git.MatchingGitDir(ctx, workdir, ref.MatchesGitRemote)
 	if store.Dir == "" {
-		store.Dir = filepath.Join(workdir, ".critty", "pr-commits", strings.ToLower(ref.Owner), strings.ToLower(ref.Repo)+".git")
+		store.Dir = filepath.Join(workdir, prCommitCachePath(ref))
 		store.Standalone = true
 	}
 	return store

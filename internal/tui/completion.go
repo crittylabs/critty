@@ -177,12 +177,14 @@ func (m *AppModel) completionItems(token completionToken, kind form.InputType) [
 			dir = filepath.Join(home, strings.TrimPrefix(dir, "~/"))
 		}
 	}
-	dir = m.sourcePath(dir)
-	listing := &m.completion.listing
+	return m.completion.listing.items(m.sourcePath(dir), token.query, kind)
+}
+
+func (listing *completionListing) items(dir, query string, kind form.InputType) []completionItem {
 	if listing.dir != dir {
 		*listing = completionListing{dir: dir, entries: readCompletionDir(dir)}
 	}
-	items := filterCompletionItems(listing.entries, token.query)
+	items := filterCompletionItems(listing.entries, query)
 	if kind != form.InputDirectory {
 		return items
 	}
@@ -205,19 +207,29 @@ func (m *AppModel) refreshCompletion() {
 		return
 	}
 	row, column := m.modalTextarea.Line(), m.modalTextarea.Column()
-	line := []rune(strings.Split(m.modalTextarea.Value(), "\n")[row])
+	line := strings.Split(m.modalTextarea.Value(), "\n")[row]
 	kind := m.pathInputType()
-	key := completionKey{row: row, column: column, line: string(line), kind: kind}
+	key := completionKey{row: row, column: column, line: line, kind: kind}
+	c.refresh(key, func(token completionToken) []completionItem {
+		return m.completionItems(token, kind)
+	})
+}
+
+func (c *completionState) refresh(key completionKey, candidates func(completionToken) []completionItem) {
 	if key == c.key {
 		return
 	}
 	c.key = key
 	c.items, c.selected, c.offset = nil, -1, 0
-	token, ok := findCompletionToken(line, column)
-	if kind != "" {
-		token, ok = findPathCompletionToken(line, column), true
+	line := []rune(key.line)
+	var token completionToken
+	valid := true
+	if key.kind != "" {
+		token = findPathCompletionToken(line, key.column)
+	} else {
+		token, valid = findCompletionToken(line, key.column)
 	}
-	if !ok {
+	if !valid {
 		c.token, c.dismissed = completionToken{}, false
 		return
 	}
@@ -226,39 +238,45 @@ func (m *AppModel) refreshCompletion() {
 		return
 	}
 	c.dismissed = false
-	c.items = m.completionItems(token, kind)
+	c.items = candidates(token)
 }
 
 // handleCompletionKey consumes the menu keys while candidates exist, so Tab
 // completes even when the menu has no room on screen.
 func (m *AppModel) handleCompletionKey(msg tea.KeyPressMsg) bool {
-	c := &m.completion
-	if m.modalFocus != 0 || !c.active() {
+	return m.modalFocus == 0 && m.completion.handleKey(msg, m.acceptCompletion)
+}
+
+func (c *completionState) handleKey(msg tea.KeyPressMsg, accept func()) bool {
+	if !c.active() {
 		return false
 	}
 	switch msg.String() {
 	case "tab":
-		m.acceptCompletion()
+		accept()
 	case "enter":
 		if c.selected < 0 {
 			return false
 		}
-		m.acceptCompletion()
+		accept()
 	case "down":
-		m.moveCompletion(1)
+		c.move(1)
 	case "up":
-		m.moveCompletion(-1)
+		c.move(-1)
 	case "esc":
-		c.dismissed, c.dismissedRaw = true, c.token.raw
-		c.items, c.selected = nil, -1
+		c.dismiss()
 	default:
 		return false
 	}
 	return true
 }
 
-func (m *AppModel) moveCompletion(delta int) {
-	c := &m.completion
+func (c *completionState) dismiss() {
+	c.dismissed, c.dismissedRaw = true, c.token.raw
+	c.items, c.selected = nil, -1
+}
+
+func (c *completionState) move(delta int) {
 	n := len(c.items)
 	switch {
 	case c.selected < 0 && delta > 0:
@@ -276,6 +294,17 @@ func (m *AppModel) moveCompletion(delta int) {
 	}
 }
 
+func pathCompletionEnd(line []rune, cursor int, directory bool) int {
+	end := cursor
+	for end < len(line) && line[end] != '/' {
+		end++
+	}
+	if directory && end < len(line) {
+		end++
+	}
+	return end
+}
+
 // acceptCompletion replaces the query with the candidate. A file ends the
 // reference with a space; a directory keeps the menu open on its entries.
 func (m *AppModel) acceptCompletion() {
@@ -286,13 +315,7 @@ func (m *AppModel) acceptCompletion() {
 	if c.token.plain {
 		// Replace the rest of this component when the cursor is within it.
 		line := []rune(c.key.line)
-		end := c.key.column
-		for end < len(line) && line[end] != '/' {
-			end++
-		}
-		if item.dir && end < len(line) && line[end] == '/' {
-			end++
-		}
+		end := pathCompletionEnd(line, c.key.column, item.dir)
 		for range end - c.key.column {
 			m.modalTextarea, _ = m.modalTextarea.Update(tea.KeyPressMsg{Code: tea.KeyDelete})
 		}
@@ -319,14 +342,18 @@ func (m *AppModel) acceptCompletion() {
 }
 
 func renderCompletionMenu(items []completionItem, selected, offset, maxWidth int) string {
-	rows := items[offset:min(len(items), offset+completionMenuRows)]
+	return renderCompletionMenuRows(items, selected, offset, maxWidth, completionMenuRows)
+}
+
+func renderCompletionMenuRows(items []completionItem, selected, offset, maxWidth, rowLimit int) string {
+	rows := items[offset:min(len(items), offset+rowLimit)]
 	width := 0
 	for _, item := range rows {
 		width = max(width, ansi.StringWidth(item.label()))
 	}
 	width = max(1, min(width, maxWidth-4))
 	border := lipgloss.RoundedBorder()
-	thumb := newScrollThumb(0, len(items), completionMenuRows, offset)
+	thumb := newScrollThumb(0, len(items), rowLimit, offset)
 	horizontal := strings.Repeat(border.Top, width+2)
 	lines := []string{completionMenuStyle.Render(border.TopLeft + horizontal + border.TopRight)}
 	for i, item := range rows {
@@ -375,18 +402,22 @@ func (m AppModel) completionLayout(regions []modalMouseRegion, width, height int
 		x -= ansi.StringWidth(string(line[c.token.start:min(len(line), c.key.column)]))
 		x = max(x, region.rect.left)
 		menu := renderCompletionMenu(c.items, c.selected, c.offset, width)
-		menuWidth, menuHeight := lipgloss.Width(menu), lipgloss.Height(menu)
-		top := y + 1
-		if top+menuHeight > height {
-			top = y - menuHeight
-		}
-		if top < 0 {
-			return "", mouseRect{}
-		}
-		left := max(0, min(x, width-menuWidth))
-		return menu, mouseRect{left: left, right: left + menuWidth, top: top, bottom: top + menuHeight}
+		return placeCompletionMenu(menu, x, y, width, height)
 	}
 	return "", mouseRect{}
+}
+
+func placeCompletionMenu(menu string, x, y, width, height int) (string, mouseRect) {
+	menuWidth, menuHeight := lipgloss.Width(menu), lipgloss.Height(menu)
+	top := y + 1
+	if top+menuHeight > height {
+		top = y - menuHeight
+	}
+	if top < 0 {
+		return "", mouseRect{}
+	}
+	left := max(0, min(x, width-menuWidth))
+	return menu, mouseRect{left: left, right: left + menuWidth, top: top, bottom: top + menuHeight}
 }
 
 func (m *AppModel) handleCompletionClick(mouse tea.Mouse) bool {
@@ -394,13 +425,17 @@ func (m *AppModel) handleCompletionClick(mouse tea.Mouse) bool {
 		return false
 	}
 	_, rect := m.completionLayout(m.modalMouseRegions(), m.width, m.height)
+	return m.completion.click(mouse, rect, m.completion.offset, m.acceptCompletion)
+}
+
+func (c *completionState) click(mouse tea.Mouse, rect mouseRect, offset int, accept func()) bool {
 	if !rect.contains(mouse) {
 		return false
 	}
-	index := m.completion.offset + mouse.Y - rect.top - 1
-	if mouse.Y > rect.top && mouse.Y < rect.bottom-1 && index < len(m.completion.items) {
-		m.completion.selected = index
-		m.acceptCompletion()
+	index := offset + mouse.Y - rect.top - 1
+	if mouse.Y > rect.top && mouse.Y < rect.bottom-1 && index < len(c.items) {
+		c.selected = index
+		accept()
 	}
 	return true
 }

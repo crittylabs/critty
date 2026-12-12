@@ -4,6 +4,7 @@
 
 ### Added
 
+- Choose where to review a GitHub PR by URL when the current directory has no matching checkout.  Use the current directory or enter a directory with completion.  With `ghq`, Critty offers to use a matching checkout or clone to the location configured for that repository.  Critty asks before creating a missing directory you enter.
 - Browse files with `critty DIR` or `critty FILE`.  Files starts at the nearest Git or Obsidian root, or at your home directory or the filesystem root.  Open folders on demand, reach the ellipsis to show more entries, or select `..` to go up.  Use `Tab` and `Shift+Tab` to open the next or previous file in the tree.
 - Copy a Markdown code block with `o` or `M-o`.  When a line has other link destinations, choose Copy code from the same menu.
 - Read known GitHub emoji shortcodes as Unicode emoji in formatted Markdown.  A shortcode must stand on its own, with whitespace or a text boundary on both sides.

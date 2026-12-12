@@ -94,3 +94,13 @@ func (r *doctorReport) checkGitHubCLI() {
 	}
 	r.add(check, "ok", message, "")
 }
+
+func (r *doctorReport) checkGHQ() {
+	const check = "github/ghq"
+	path, err := lookPath("ghq")
+	if err != nil {
+		r.add(check, "info", "not on PATH (optional repository finder)", "")
+		return
+	}
+	r.add(check, "ok", "available: "+path, "")
+}

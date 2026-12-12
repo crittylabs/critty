@@ -61,6 +61,7 @@ func (r doctorReport) write(w io.Writer, asJSON bool) error {
 var doctorSections = map[string]string{
 	"integrations": "Integrations",
 	"git":          "Git",
+	"github":       "GitHub pull requests",
 	"ai":           "AI reviews",
 	"images":       "Images",
 	"svg":          "SVG previews",
@@ -198,7 +199,7 @@ func newDoctorCommand() *cobra.Command {
 		Use: "doctor", Aliases: []string{"check"},
 		Short: "Diagnose integrations, review history, launchers and previews",
 		Long: `Check project and global integrations against this build, Git 2.31+,
-GitHub CLI 2.48.0+ for pull request reviews,
+GitHub CLI 2.48.0+ and optional ghq for pull request reviews,
 Python and MCP requirements for restricted AI reviews, desktop terminal launchers, and multiplexer
 image settings. Math checks locate RaTeX and LaTeX/dvipng on PATH.
 RaTeX autodetection reads PNG CLI help; no formulas are rendered and TeX
@@ -229,6 +230,7 @@ warnings or informational results. The former check command remains an alias.`,
 			r.checkIntegrations(integrations())
 			r.checkGit()
 			r.checkGitHubCLI()
+			r.checkGHQ()
 			r.checkAI(python)
 			r.checkImages()
 			r.checkSVG()

@@ -20,7 +20,9 @@ The full diff of a committed comparison displays the right endpoint, which may d
 
 ### GitHub pull requests
 
-Open a pull request with `critty pr review [number | URL]` or the shorthand `critty pr [number | URL]`.  Omit the argument to use the PR for the current branch.  `critty doctor` checks whether `gh` is on PATH.
+Open a pull request with `critty pr review [number | URL]` or the shorthand `critty pr [number | URL]`.  Omit the argument to use the PR for the current branch.  `critty doctor` checks for `gh` and optional `ghq` on PATH.
+
+With a PR URL and an interactive terminal, Critty asks where to review if the current directory has no matching Git remote.  Use the current directory or choose from the directory completion menu, starting with the current directory's parent path.  When available, the first choice uses a matching checkout found by `ghq list` or clones to the free destination `ghq get` would use for the repository's HTTPS URL.  Critty accepts the current directory directly and asks before creating a missing directory.  Choosing a different existing directory with an unrelated remote repeats the choice from there.  Without an interactive terminal, the review uses the invocation directory.
 
 Use `critty pr fetch [number | URL]` to prepare a review without launching the TUI. Its JSON result names the metadata and unified diff files, the Git directory for reading source, the base and head SHAs, and a snapshot ID. `critty pr review SNAPSHOT --no-fetch` opens those exact inputs even after another fetch. Use the same number or current branch from the fetch directory, or the PR URL, with `--no-fetch` to select cached inputs. A cache miss reports an error. Opening a PR normally refreshes it. Submission always checks the reviewed revision and GitHub account.
 

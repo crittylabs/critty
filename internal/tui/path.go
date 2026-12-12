@@ -156,6 +156,13 @@ func (p *pathDisplay) render(path string, base lipgloss.Style, tab, fileBold boo
 	return p.renderWithin(path, base, tab, fileBold, 0)
 }
 
+func abbreviateHome(path, home string) (string, bool) {
+	if home != "" && (path == home || strings.HasPrefix(path, home+string(filepath.Separator))) {
+		return "~" + strings.TrimPrefix(path, home), true
+	}
+	return path, false
+}
+
 func (p *pathDisplay) renderWithin(path string, base lipgloss.Style, tab, fileBold bool, width int) string {
 	base = base.Padding(0)
 	if path != "" {
@@ -165,10 +172,8 @@ func (p *pathDisplay) renderWithin(path string, base lipgloss.Style, tab, fileBo
 		p = &pathDisplay{}
 	}
 	dir := p.cwd
-	home := p.home != "" && (path == p.home || strings.HasPrefix(path, p.home+string(filepath.Separator)))
-	if home {
-		path = "~" + strings.TrimPrefix(path, p.home)
-	} else if filepath.IsAbs(path) {
+	path, home := abbreviateHome(path, p.home)
+	if !home && filepath.IsAbs(path) {
 		dir = filepath.VolumeName(path) + string(filepath.Separator)
 	}
 	parts := strings.Split(filepath.ToSlash(path), "/")
