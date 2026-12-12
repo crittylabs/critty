@@ -168,6 +168,13 @@ func (m *prDirectory) key(msg tea.KeyPressMsg) tea.Cmd {
 				return lineEditorPasteMsg{text: value, err: err}
 			}
 		}
+		if isPathBackspace(msg, m.editor.hasSelection()) {
+			if value, ok := deletePathComponent(m.editor.Value(), m.editor.Position()); ok {
+				m.editor.replace(value)
+				m.ring.interrupt()
+				return nil
+			}
+		}
 		return m.editor.edit(msg, &m.ring)
 	}
 	return nil

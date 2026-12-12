@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -38,10 +40,20 @@ func (m *AppModel) applyTextareaInput(msg tea.Msg) tea.Cmd {
 	if _, ok := msg.(tea.PasteMsg); ok {
 		m.editorMark = false
 	}
-	if m.pathInputType() != "" {
-		if press, ok := msg.(tea.KeyPressMsg); ok && key.Matches(press, m.modalTextarea.KeyMap.InsertNewline) {
-			m.modalSubmit()
-			return nil
+	pathInput := m.pathInputType() != ""
+	if press, ok := msg.(tea.KeyPressMsg); ok && isPathBackspace(press, m.modalTextarea.HasSelection()) &&
+		m.backspaceTextareaPath(pathInput) {
+		if pathInput {
+			m.resizePathInput()
+		}
+		return nil
+	}
+	if pathInput {
+		if press, ok := msg.(tea.KeyPressMsg); ok {
+			if key.Matches(press, m.modalTextarea.KeyMap.InsertNewline) {
+				m.modalSubmit()
+				return nil
+			}
 		}
 		if paste, ok := msg.(tea.PasteMsg); ok {
 			text, valid := singleLinePath(paste.Content)
@@ -54,10 +66,53 @@ func (m *AppModel) applyTextareaInput(msg tea.Msg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	m.modalTextarea, cmd = m.modalTextarea.Update(msg)
-	if m.pathInputType() != "" {
+	if pathInput {
 		m.resizePathInput()
 	}
 	return cmd
+}
+
+func isPathBackspace(msg tea.KeyPressMsg, selected bool) bool {
+	return msg.Code == tea.KeyBackspace && msg.Mod == 0 && !selected
+}
+
+func (m *AppModel) backspaceTextareaPath(pathInput bool) bool {
+	value, row, cursor := m.modalTextarea.Value(), m.modalTextarea.Line(), m.modalTextarea.Column()
+	if pathInput {
+		if parent, ok := deletePathComponent(value, cursor); ok {
+			m.setTextareaValueAt(parent, row, utf8.RuneCountInString(parent))
+			return true
+		}
+		return false
+	}
+	lines := strings.Split(value, "\n")
+	line := []rune(lines[row])
+	if cursor == 0 || line[cursor-1] != '/' || cursor < len(line) && !unicode.IsSpace(line[cursor]) {
+		return false
+	}
+	token, ok := findCompletionToken(line, cursor)
+	if !ok || token.dir == "~/" {
+		return false
+	}
+	parent, ok := deletePathComponent(token.raw, cursor-token.start-1)
+	if !ok {
+		return false
+	}
+	lines[row] = string(line[:token.start+1]) + parent + string(line[cursor:])
+	m.setTextareaValueAt(strings.Join(lines, "\n"), row, token.start+1+utf8.RuneCountInString(parent))
+	return true
+}
+
+// deletePathComponent finds the parent path when the cursor follows a trailing slash.
+func deletePathComponent(value string, cursor int) (string, bool) {
+	if !strings.HasSuffix(value, "/") || cursor != utf8.RuneCountInString(value) {
+		return "", false
+	}
+	path := strings.TrimRight(value, "/")
+	if path == "~" || path == filepath.VolumeName(value) {
+		return "", false
+	}
+	return path[:strings.LastIndexByte(path, '/')+1], true
 }
 
 // Clipboard and external editors commonly append a final line ending.

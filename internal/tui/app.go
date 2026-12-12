@@ -5844,6 +5844,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "C-k/C-u/C-w · M-d", desc: "kill text"},
 		{keys: "C-y/M-y", desc: "yank or cycle through the kill ring"},
 		{keys: "@path · tab · ↑/↓ · RET", desc: "complete paths · choose a result · accept or save a path answer"},
+		{keys: "Backspace (paths)", desc: "after a trailing /, remove one path component in fields and @references"},
 	}, innerWidth}
 	if m.readOnly {
 		editing.items = []helpItem{

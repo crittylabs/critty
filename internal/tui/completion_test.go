@@ -133,6 +133,25 @@ func TestFileCompletionFlow(t *testing.T) {
 	}
 }
 
+func TestReferenceCompletionBackspacePreservesSurroundingText(t *testing.T) {
+	app := newCompletionApp(t)
+	const before = "First line\nSee @src/my\\ folder/ here."
+	const after = "First line\nSee @src/ here."
+	column := len([]rune("See @src/my\\ folder/"))
+	app.setTextareaValueAt(before, 1, column)
+	editorMessage(&app, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if got := app.modalTextarea.Value(); got != after || app.modalTextarea.Column() != len([]rune("See @src/")) {
+		t.Fatalf("backspace left %q at column %d", got, app.modalTextarea.Column())
+	}
+	if got := strings.Join(completionLabels(app), ","); got != "app.go,my file.md,日本.md" {
+		t.Fatalf("parent candidates = %q", got)
+	}
+	editorMeta(&app, 'z')
+	if got := app.modalTextarea.Value(); got != before || app.modalTextarea.Column() != column {
+		t.Fatalf("undo left %q at column %d", got, app.modalTextarea.Column())
+	}
+}
+
 func TestFileCompletionDismissAndFallthrough(t *testing.T) {
 	t.Parallel()
 	app := newCompletionApp(t)

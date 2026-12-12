@@ -98,6 +98,24 @@ func TestPathCompletionExistingSuffixAndUnicode(t *testing.T) {
 	}
 }
 
+func TestFormPathBackspaceDeletesOneComponent(t *testing.T) {
+	app := pathCompletionApp(t, `type=directory default='日本語/my folder/'`)
+	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
+	editorMessage(&app, backspace)
+	if got := app.modalTextarea.Value(); got != "日本語/" {
+		t.Fatalf("backspace left %q", got)
+	}
+	editorMeta(&app, 'z')
+	if got := app.modalTextarea.Value(); got != "日本語/my folder/" || app.modalTextarea.Column() != len([]rune(got)) {
+		t.Fatalf("undo left %q at column %d", got, app.modalTextarea.Column())
+	}
+	editorMessage(&app, tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift})
+	editorMessage(&app, backspace)
+	if got := app.modalTextarea.Value(); got != "日本語/my folder" {
+		t.Fatalf("backspace over selected slash left %q", got)
+	}
+}
+
 func TestPathDefaultsAndSingleLineEditing(t *testing.T) {
 	app := pathCompletionApp(t, `type=path default='new report.md' required`)
 	d := &app.forms.Documents[0]

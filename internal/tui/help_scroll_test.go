@@ -253,7 +253,7 @@ func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
 	if app.helpOffset != last-3 || app.View().Content == bottom {
 		t.Fatal("reversing direction did not scroll and redraw Help")
 	}
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 120})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 200})
 	if thumb, _ := helpScrollControls(app); app.wheelFrame != nil || thumb >= 0 {
 		t.Fatal("Help resize retained the old wheel frame or scrollbar")
 	}

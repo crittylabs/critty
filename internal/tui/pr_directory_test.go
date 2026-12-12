@@ -206,3 +206,21 @@ func TestPRDirectoryCompletionMenuMouseAndKeyboard(t *testing.T) {
 		t.Fatalf("keyboard completion = %q, submitted %q", got, m.result)
 	}
 }
+
+func TestPRDirectoryBackspaceReturnsToParentCandidates(t *testing.T) {
+	cwd := t.TempDir()
+	project := filepath.Join(cwd, "My Project")
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := newPRDirectory(PRDirectoryOptions{Directory: cwd})
+	m.selectChoice(prDirectoryOther)
+	m.editor.SetValue(project + "/")
+	m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if got := m.editor.Value(); got != cwd+"/" {
+		t.Fatalf("backspace left %q", got)
+	}
+	if items := m.completion.items; len(items) != 1 || items[0].label() != "My Project/" {
+		t.Fatalf("expected parent candidates, got %v", items)
+	}
+}

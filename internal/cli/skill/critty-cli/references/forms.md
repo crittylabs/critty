@@ -25,6 +25,8 @@ Use `type=file`, `type=directory`, or `type=path` instead of `text` for a single
 
 Add `existing` to require a nonempty path to exist when saved.  Use `required` to require an answer.
 
+At a trailing `/`, Backspace removes one path component.  For example, `reports/drafts/` becomes `reports/`.
+
 `default="..."` supplies initial input for a standalone field or an input attached to a choice or checkbox.  Quote paths containing spaces using shell-style quotes inside the annotation.  A standalone default has `human: false` until the reviewer saves it, even unchanged.  Selecting a control with associated input accepts its current input, including a default, and opens the editor.  Closing that editor leaves a valid selection and input in place.  If a proposed path is invalid, selecting the control opens its editor without committing the new selection; a valid Save confirms it.  Closing that invalid draft keeps the previous selection.  A select-all containing an invalid path opens that input before applying the group; fix it and select the group again.  For associated inputs, `required` and `consent` apply to selecting the control; use a separate required field when an input value must be provided independently.
 
 ```markdown
