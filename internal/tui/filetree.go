@@ -654,6 +654,10 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	}
 	row := tree.rows[tree.cursor]
 	switch {
+	case key.Matches(msg, keys.TreeParent):
+		if parent, ok := m.treeParentRow(tree.cursor); ok {
+			m.setTreeCursor(parent)
+		}
 	case key.Matches(msg, keys.TreeLeft):
 		if row.isDir && !row.collapsed {
 			tree.collapsed[row.path] = true

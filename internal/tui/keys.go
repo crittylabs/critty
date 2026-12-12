@@ -85,6 +85,7 @@ type keyMap struct {
 	TreeCollapseSiblings key.Binding
 	TreeDescendLevel     key.Binding
 	TreeAscendLevel      key.Binding
+	TreeParent           key.Binding
 	TreeLimitLevel       key.Binding
 	ScrollLeft           key.Binding
 	ScrollRight          key.Binding
@@ -147,6 +148,7 @@ var keys = keyMap{
 	TreeCollapseSiblings: key.NewBinding(key.WithKeys("}", "shift+]", "shift+}"), key.WithHelp("}", "collapse sibling branches of the focused row and its ancestors")),
 	TreeDescendLevel:     key.NewBinding(key.WithKeys("+", "shift+=", "shift++"), key.WithHelp("+", "show all branches through the next level and move to the first child")),
 	TreeAscendLevel:      key.NewBinding(key.WithKeys("-"), key.WithHelp("-", "move up one level and hide deeper rows in other branches")),
+	TreeParent:           key.NewBinding(key.WithKeys("backspace", "ctrl+h"), key.WithHelp("Backspace/C-h", "move to the parent branch")),
 	TreeLimitLevel:       key.NewBinding(key.WithKeys("="), key.WithHelp("=", "limit other branches to the current level")),
 	ScrollLeft:           key.NewBinding(key.WithKeys("(", "shift+(", "shift+9"), key.WithHelp("(", "scroll left")),
 	ScrollRight:          key.NewBinding(key.WithKeys(")", "shift+)", "shift+0"), key.WithHelp(")", "scroll right")),

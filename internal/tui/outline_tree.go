@@ -82,6 +82,10 @@ func (m *AppModel) handleOutlineTreeKey(msg tea.KeyPressMsg) bool {
 	node := &tree.nodes[current]
 	hasChildren := node.end > current+1
 	switch {
+	case key.Matches(msg, keys.TreeParent):
+		if node.parent >= 0 {
+			next = node.parent
+		}
 	case key.Matches(msg, keys.TreeLeft):
 		if hasChildren && !node.collapsed {
 			node.collapsed = true

@@ -253,7 +253,16 @@ func TestFileTreeCursorSelectsFilesAndKeysFoldDirectories(t *testing.T) {
 	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != "b/x.go" {
 		t.Fatalf("right on an open directory: cursor = %q, want b/x.go", row.path)
 	}
-	app = pressKey(app, tea.KeyLeft)
+	app = pressKey(app, tea.KeyBackspace)
+	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != "b" || app.fileTree.collapsed["b"] {
+		t.Fatalf("Backspace from a child left %+v", row)
+	}
+	root := app.fileTree.cursor
+	app = ctrlKey(app, 'h')
+	if app.fileTree.cursor >= root || app.fileTree.collapsed["b"] {
+		t.Fatal("C-h on an expanded directory did not move to its parent")
+	}
+	app.setTreeCursor(root)
 	app = pressKey(app, tea.KeyEnter) // fold again
 	if !app.fileTree.collapsed["b"] {
 		t.Fatal("enter on a directory did not toggle it")

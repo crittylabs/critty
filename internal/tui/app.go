@@ -5924,7 +5924,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
 		treeControls := helpGroup{"Tree controls", []helpItem{{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up or down one visible row"}}, innerWidth}
 		for _, binding := range []key.Binding{
-			keys.TreeLeft, keys.TreeRight, keys.TreeDescendLevel, keys.TreeAscendLevel, keys.TreeLimitLevel,
+			keys.TreeLeft, keys.TreeRight, keys.TreeParent, keys.TreeDescendLevel, keys.TreeAscendLevel, keys.TreeLimitLevel,
 			keys.TreeExpandBranch, keys.TreeCollapseBranch, keys.TreeExpandAll, keys.TreeCollapseSiblings,
 		} {
 			help := binding.Help()
