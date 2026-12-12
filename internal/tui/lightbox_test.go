@@ -309,6 +309,7 @@ func TestMarkdownRemoteVideoPreviewOpensURL(t *testing.T) {
 	const url = "https://media.example.org/opaque"
 	app := setupAppWithDoc(t, "![Video]("+url+")\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 24})
+	app.icons = icons.Plain
 	app.tab().markdownImages = []markdownImage{{line: 1, url: url, previewSide: previewSide{attempted: true}}}
 	app.finishMarkdownVideoProbe(markdownVideoProbeMsg{
 		imageLoadedMsg: imageLoadedMsg{path: app.tab().path, markdown: 1, remoteURL: url},
@@ -318,7 +319,7 @@ func TestMarkdownRemoteVideoPreviewOpensURL(t *testing.T) {
 	lines := strings.Split(ansi.Strip(view), "\n")
 	text, _ := linkCells(view, "video=1")
 	for _, cell := range text {
-		if strings.Contains(lines[cell.Y], "Play video") {
+		if strings.Contains(lines[cell.Y], "▶️ Play video") {
 			model, cmd := clickMouseCmd(app, cell.X, cell.Y)
 			if status := openStatus(cmd); model.modal != noModal || status != "Opened "+url || len(*opened) != 1 {
 				t.Fatalf("system player: modal=%v, %q, calls %v", model.modal, status, *opened)

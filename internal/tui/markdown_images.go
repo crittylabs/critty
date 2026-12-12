@@ -597,9 +597,10 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 		}
 		target := ref.target()
 		if target.isVideo() {
-			label := m.icons.Join(m.icons.Glyph(icons.PlayCircle, "▶"), "Play video")
-			fill := lipgloss.NewStyle().Foreground(modalBtnNormalLabel.GetBackground())
-			button := m.renderTag(label, fill, modalBtnNormalLabel.GetForeground())
+			label := m.icons.Join(m.icons.Glyph(icons.PlayCircle, "▶️"), "Play video")
+			fill := lipgloss.NewStyle().Foreground(yamlMentionStyle().GetBackground())
+			ink := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#86CCFF"), lipgloss.Color("#184D83"))
+			button := m.renderTag(label, fill, ink)
 			indent := min(2, max(0, width-lipgloss.Width(button)))
 			content := strings.Repeat(" ", indent) + linkedText(target.uri(), ansi.Truncate(button, width-indent, "…"))
 			blocks = append(blocks, imagePreviewBlock{content: content})
