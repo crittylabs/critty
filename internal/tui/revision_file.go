@@ -37,7 +37,17 @@ func (m *AppModel) openRevisionFile(t *FileTab) tea.Cmd {
 	if before && t.oldPath != "" {
 		path = t.oldPath
 	}
-	return m.viewRevisionPath(path, line, before)
+	if t.textconv.Command != "" || t.isBinary {
+		line = 0
+	}
+	source, ctx := *m.revisionFiles, m.revisionContext()
+	return func() tea.Msg {
+		file, cleanup, err := source.Checkout(ctx, path, before)
+		if err != nil {
+			return sourceEditorReadyMsg{err: err}
+		}
+		return prepareSourceEditor(file, line, cleanup)
+	}
 }
 
 func (m *AppModel) viewRevisionPath(path string, line int, before bool) tea.Cmd {

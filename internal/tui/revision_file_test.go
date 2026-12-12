@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"slices"
@@ -14,6 +15,9 @@ import (
 )
 
 func TestRevisionContextActivation(t *testing.T) {
+	t.Setenv("EDITOR", "vi")
+	editorGotoCache.Store("vi", false)
+	t.Cleanup(func() { editorGotoCache.Delete("vi") })
 	repo := newGitRepo(t)
 	content := strings.Repeat("omitted above\n", 40) + "added\n" + strings.Repeat("omitted below\n", 80)
 	if err := os.WriteFile("sample.txt", []byte(content), 0o600); err != nil {
@@ -122,7 +126,7 @@ func TestRevisionContextActivation(t *testing.T) {
 		if ready.err != nil {
 			t.Fatal(ready.err)
 		}
-		if ready.cmd.Args[1] != "view" {
+		if ready.cmd.Args[0] != "vi" || ready.cmd.Args[1] != fmt.Sprintf("+%d", m.tab().cursorLine) {
 			t.Fatal(ready.cmd.Args)
 		}
 		file := ready.cmd.Args[len(ready.cmd.Args)-1]
@@ -130,6 +134,9 @@ func TestRevisionContextActivation(t *testing.T) {
 		ready.cleanup()
 		if err != nil || string(got) != content {
 			t.Fatalf("viewing %q, %v", got, err)
+		}
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatalf("temporary revision survived cleanup: %v", err)
 		}
 	}
 }

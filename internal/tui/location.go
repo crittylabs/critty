@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
@@ -100,17 +101,77 @@ func (m *AppModel) reportLocationError(reason string) tea.Cmd {
 	return tea.Raw("\a")
 }
 
-func (m *AppModel) openSourceEditor(location sourceLocation) tea.Cmd {
-	if m.readOnly {
-		m.locationError = "View: editing is disabled"
+func (m *AppModel) openFocusedSourceEditor(tab *FileTab) tea.Cmd {
+	m.locationError = ""
+	if tab.path == overallCommentsPath {
 		return nil
 	}
+	if m.revisionFiles != nil && tab.attachment == nil && !tab.outsideChanges {
+		return m.openRevisionFile(tab)
+	}
+	line := max(1, tab.cursorLine)
+	if !m.readOnly {
+		return m.openSourceEditor(sourceLocation{path: tab.path, line: line})
+	}
+	if tab.isDeleted || tab.diff != nil && tab.cursorSide == "old" {
+		if m.source == nil {
+			return m.reportLocationError("The complete old revision is unavailable.")
+		}
+		source, path := *m.source, tab.path
+		if tab.oldPath != "" {
+			path = tab.oldPath
+		}
+		if tab.isBinary || tab.textconv.Command != "" {
+			line = 0
+		}
+		return func() tea.Msg {
+			data, err := source.BeforeContent(path)
+			if err != nil {
+				return sourceEditorReadyMsg{err: err}
+			}
+			return prepareSnapshotEditor(path, line, string(data))
+		}
+	}
+
+	path := m.sourcePath(tab.path)
+	staged := m.staged || m.source != nil && m.source.Scope == "staged"
+	if !staged && m.patch == nil && tab.attachment == nil && m.documentSnapshot == nil && regularFile(path) {
+		return m.openDiskSourceEditor(sourceLocation{path: tab.path, line: line})
+	}
+	if staged && tab.isBinary && m.patch == nil && tab.attachment == nil {
+		indexPath := tab.path
+		return func() tea.Msg {
+			data, err := gitpkg.FileContentFromIndex(indexPath)
+			if err != nil {
+				return sourceEditorReadyMsg{err: err}
+			}
+			return prepareSnapshotEditor(path, 0, string(data))
+		}
+	}
+	if tab.doc == nil || tab.doc.Known != nil {
+		return m.reportLocationError("The complete file is unavailable.")
+	}
+	if tab.attachment != nil {
+		path = tab.attachment.Name
+	}
+	content := tab.doc.Content
+	return func() tea.Msg { return prepareSnapshotEditor(path, line, content) }
+}
+
+func (m *AppModel) openSourceEditor(location sourceLocation) tea.Cmd {
+	if m.readOnly {
+		return nil
+	}
+	return m.openDiskSourceEditor(location)
+}
+
+func (m *AppModel) openDiskSourceEditor(location sourceLocation) tea.Cmd {
 	for _, tab := range m.tabs {
 		if tab.path == location.path {
 			if tab.attachment != nil {
 				location.path = tab.attachment.Source
 			}
-			if tab.textconv.Command != "" {
+			if tab.textconv.Command != "" || tab.isBinary {
 				location.line = 0
 			}
 			break
@@ -121,8 +182,7 @@ func (m *AppModel) openSourceEditor(location sourceLocation) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		cmd, err := sourceEditorCommand(location.path, location.line)
-		return sourceEditorReadyMsg{cmd: cmd, err: err}
+		return prepareSourceEditor(location.path, location.line, nil)
 	}
 }
 

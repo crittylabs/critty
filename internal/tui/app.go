@@ -1674,11 +1674,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if msg.String() == "alt+e" {
-		if m.revisionFiles != nil && t.attachment == nil && !t.outsideChanges && t.path != overallCommentsPath {
-			return m, m.openRevisionFile(t)
-		}
-		m.locationError = ""
-		return m, m.openSourceEditor(sourceLocation{path: t.path, line: max(1, t.cursorLine)})
+		return m, m.openFocusedSourceEditor(t)
 	}
 	if msg.String() == "alt+g" {
 		return m, m.openGotoLine()
@@ -5804,10 +5800,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste into the query or read the clipboard while editing"},
 	}, innerWidth}
 
-	sourceAction := "open the source in the external editor"
-	if m.revisionFiles != nil {
-		sourceAction = "open the selected revision read-only"
-	}
 	view := helpGroup{"View", []helpItem{
 		{keys: "S · ←/→", desc: "toggle split diff · switch sides"},
 		{keys: "w · click Diff", desc: "toggle whitespace filtering"},
@@ -5815,7 +5807,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
 		{keys: keys.Watch.Help().Key, desc: "toggle watching for updates"},
 		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
-		{keys: "M-e", desc: sourceAction},
+		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
 		{keys: "M-u", desc: "toggle Markdown source"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},

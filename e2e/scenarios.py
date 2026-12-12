@@ -649,6 +649,7 @@ def transient_views() -> None:
         ["init", "-q", "-b", "view-branch"],
         ["config", "user.name", "Test"],
         ["config", "user.email", "test@example.com"],
+        ["commit", "--allow-empty", "-qm", "Initial commit"],
     ]:
         subprocess.run(["git", *args], cwd=work, env=env, check=True)
     note = work / "notes.md"
@@ -700,6 +701,17 @@ def transient_views() -> None:
         "printf '%s' 'Disposable demo comment' > \"$1\"\n"
     )
     editor.chmod(0o700)
+    source_editor = root / "source-editor"
+    editor_args = root / "source-editor-args"
+    editor_content = root / "source-editor-content"
+    source_editor.write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = --help ] && exit 0\n'
+        'for file do :; done\n'
+        f'printf "%s\\n" "$@" > {shlex.quote(str(editor_args))}\n'
+        f'cat "$file" > {shlex.quote(str(editor_content))}\n'
+    )
+    source_editor.chmod(0o700)
     before = snapshot()
     # CLI tests cover the flag matrix.  Check one rejected invocation per mode
     # here because the E2E contract is that startup does not mutate user files.
@@ -721,6 +733,7 @@ def transient_views() -> None:
     for name, args in [
         ("view-git", ["view"]),
         ("view-doc", ["view", "notes.md", "--topic="]),
+        ("view-commit", ["view", "--scope=HEAD"]),
         ("implicit-view-doc", ["notes.md:3", "--watch"]),
         ("browse-directory", ["browser", "--project=Sample Vault"]),
         ("view-patch", ["view", "--diff=input.diff"]),
@@ -735,7 +748,7 @@ def transient_views() -> None:
                     "root": str(root),
                     "binary": str(BINARY),
                     "tmux": str(TMUX),
-                    "editor": str(editor),
+                    "editor": str(editor if name.startswith("demo") else source_editor),
                 }
             )
         )
@@ -761,11 +774,11 @@ def transient_views() -> None:
         control = "Submit" if demo else "Close"
         wait_until(lambda control=control: control in screen(), "transient UI rendered")
         header = screen().partition(control)[0]
-        if name in ("view-git", "view-patch"):
+        if name in ("view-git", "view-patch", "view-commit"):
             assert re.search(r"[±] diff\b", header), header
         else:
             assert not re.search(r"\b(?:documents?|diff)\b", header), header
-        assert snapshot() == before, "transient mode wrote files during startup"
+        assert snapshot() == before, f"{name}: transient mode wrote files during startup"
         if demo:
             assert "Demo · not saved" not in screen()
             tmux("send-keys", "-t", pane, "M-?")
@@ -865,13 +878,33 @@ def transient_views() -> None:
                 wait_until(lambda: "guide.md" in screen(), "file viewer lists siblings")
                 assert "view-branch" in screen().splitlines()[1], screen()
             tmux("send-keys", "-t", pane, "Enter", "f", "Space")
-            tmux("send-keys", "-l", "-t", pane, "\x1be")
-            wait_until(
-                lambda: "editing is disabled" in screen(),
-                f"{name}: view external editor refused",
-            )
             assert "Type your" not in screen(), screen()
             assert snapshot() == before, "view wrote files after edit keys"
+            if name in ("view-doc", "view-commit"):
+                editor_content.unlink(missing_ok=True)
+                tmux("send-keys", "-l", "-t", pane, "\x1be")
+                expected = (
+                    note.read_text()
+                    if name == "view-doc"
+                    else "# Notes\n\nOriginal content.\n"
+                )
+                wait_until(
+                    lambda expected=expected: (
+                        editor_content.exists() and editor_content.read_text() == expected
+                    ),
+                    f"{name}: external editor receives the displayed file",
+                )
+                target = Path(editor_args.read_text().splitlines()[-1])
+                if name == "view-commit":
+                    assert target.resolve() != note.resolve() and target.name == note.name, target
+                    wait_until(
+                        lambda target=target: not target.exists(),
+                        "temporary commit file removed",
+                    )
+                else:
+                    assert target.resolve() == note.resolve(), target
+                wait_until(lambda: "Close" in screen(), "viewer restored after the editor")
+                assert snapshot() == before, "opening the editor changed the fixture"
             if name == "view-doc":
                 assert "view-branch" not in "\n".join(screen().splitlines()[:2]), screen()
                 verify_terminal_caret(pane, screen)

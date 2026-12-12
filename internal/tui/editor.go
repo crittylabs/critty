@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,29 @@ func (m *AppModel) openExternalEditor() tea.Cmd {
 
 func externalEditorCommand(path string) (*exec.Cmd, error) {
 	return sourceEditorCommand(path, 0)
+}
+
+func prepareSourceEditor(path string, line int, cleanup func()) sourceEditorReadyMsg {
+	cmd, err := sourceEditorCommand(path, line)
+	if err != nil && cleanup != nil {
+		cleanup()
+		cleanup = nil
+	}
+	return sourceEditorReadyMsg{cmd: cmd, cleanup: cleanup, err: err}
+}
+
+func prepareSnapshotEditor(name string, line int, content string) sourceEditorReadyMsg {
+	dir, err := os.MkdirTemp("", "critty-editor-")
+	if err != nil {
+		return sourceEditorReadyMsg{err: err}
+	}
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	path := filepath.Join(dir, filepath.Base(name))
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		cleanup()
+		return sourceEditorReadyMsg{err: err}
+	}
+	return prepareSourceEditor(path, line, cleanup)
 }
 
 var (

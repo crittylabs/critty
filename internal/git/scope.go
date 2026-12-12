@@ -420,6 +420,12 @@ func (s ReviewSource) Content(path string) ([]byte, error) {
 	}
 }
 
+// BeforeContent returns the original blob on the old side of the comparison.
+func (s ReviewSource) BeforeContent(path string) ([]byte, error) {
+	out, err := gitCommand("cat-file", "blob", "--", s.previewRef(path, true))
+	return []byte(out), err
+}
+
 // PreviewContent bounds reads before loading binary data into memory.
 func (s ReviewSource) PreviewContent(path string, before bool, limit int64) ([]byte, error) {
 	data, _, err := s.previewContent(path, before, limit, false)
