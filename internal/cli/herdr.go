@@ -207,7 +207,7 @@ func spawnTUIHerdrTab(mode *reviewMode, herdr herdrContext) (herdrLaunch, error)
 		launch.restoreFocus()
 		return herdrLaunch{}, fmt.Errorf("failed to focus Herdr TUI tab: %w", err)
 	}
-	fmt.Fprintln(os.Stderr, "Opened review in Herdr TUI tab")
+	mode.reportReviewOpen("in Herdr TUI tab")
 	return launch, nil
 }
 

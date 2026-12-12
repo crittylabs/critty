@@ -266,6 +266,7 @@ def child(path: str) -> None:
             [str(BINARY), *job["args"]],
             cwd=directory,
             env=env,
+            start_new_session=job.get("no_tty", False),
             stdout=out,
             stderr=err,
             check=False,
@@ -715,6 +716,7 @@ def transient_views() -> None:
         f'cat "$file" > {shlex.quote(str(editor_content))}\n'
     )
     source_editor.chmod(0o700)
+    (work / ".critty.toml").write_text('launchers = ["tmux-split"]\n')
     before = snapshot()
     # CLI tests cover the flag matrix.  Check one rejected invocation per mode
     # here because the E2E contract is that startup does not mutate user files.
@@ -736,6 +738,8 @@ def transient_views() -> None:
     for name, args in [
         ("view-git", ["view"]),
         ("view-doc", ["view", "notes.md", "--topic="]),
+        ("view-split", ["view", "--launcher=tmux-split", "notes.md:3", "--topic="]),
+        ("view-no-tty", ["notes.md:3", "--topic="]),
         ("view-commit", ["view", "--scope=HEAD"]),
         ("implicit-view-doc", ["notes.md:3", "--watch"]),
         ("browse-directory", ["browser", "--project=Sample Vault"]),
@@ -752,6 +756,7 @@ def transient_views() -> None:
                     "binary": str(BINARY),
                     "tmux": str(TMUX),
                     "editor": str(editor if name.startswith("demo") else source_editor),
+                    "no_tty": name == "view-no-tty",
                 }
             )
         )
@@ -770,6 +775,16 @@ def transient_views() -> None:
             ),
         )
 
+        launched = name in ("view-split", "view-no-tty")
+        if launched:
+            source = pane
+
+            def split_pane(source: str = source) -> str | None:
+                panes = tmux("list-panes", "-t", source, "-F", "#{pane_id}")
+                return next((p for p in panes.splitlines() if p != source), None)
+
+            pane = wait_until(split_pane, "viewer opened in its own split")
+
         def screen(pane: str = pane) -> str:
             return tmux("capture-pane", "-p", "-t", pane)
 
@@ -777,6 +792,10 @@ def transient_views() -> None:
         control = "Submit" if demo else "Close"
         wait_until(lambda control=control: control in screen(), "transient UI rendered")
         header = screen().partition(control)[0]
+        if launched:
+            wait_until(lambda: "Changed content." in screen(), "launched document")
+            assert "view-branch" not in "\n".join(screen().splitlines()[:2]), screen()
+            assert not (root / f"{name}.exit.json").exists()
         if name in ("view-git", "view-patch", "view-commit"):
             assert re.search(r"[±] diff\b", header), header
         else:
@@ -965,7 +984,10 @@ def transient_views() -> None:
         wait_until(result_path.exists, "transient UI closed")
         assert json.loads(result_path.read_text())["code"] == 0
         assert not (root / f"{name}.stdout").read_text()
-        assert not (root / f"{name}.stderr").read_text()
+        diagnostic = (root / f"{name}.stderr").read_text()
+        assert not diagnostic, (name, diagnostic)
+        if launched:
+            assert pane not in tmux("list-panes", "-a", "-F", "#{pane_id}").splitlines()
         assert snapshot() == before, "transient mode wrote files on exit"
     report(
         "explicit and implicit file views stay read-only; demo edits and submits without review files, exports, or migration"

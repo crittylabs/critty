@@ -172,7 +172,7 @@ func spawnWorkspaceReview(mode *reviewMode, c workspaceContext) (workspaceLaunch
 	if result.Terminal.Worktree != c.place.Workspace || result.Terminal.Host != "local" {
 		return l, errors.Join(fmt.Errorf("Orca created a review outside the recorded local workspace"), l.close())
 	}
-	fmt.Fprintln(os.Stderr, "Opened review in Orca terminal")
+	mode.reportReviewOpen("in Orca terminal")
 	return l, nil
 }
 

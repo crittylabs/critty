@@ -180,7 +180,7 @@ func spawnRexReview(mode *reviewMode, c rexContext) (rexLaunch, error) {
 	if err := launch.focusWindow(result.Window); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: Rex review opened without app focus: %v. Select the review tab manually.\n", err)
 	}
-	fmt.Fprintln(os.Stderr, "Opened review in Rex tab")
+	mode.reportReviewOpen("in Rex tab")
 	return launch, nil
 }
 

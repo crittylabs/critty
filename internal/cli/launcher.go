@@ -21,13 +21,19 @@ var reviewLauncherNames []string
 var errNoReviewLauncher = errors.New("no usable review launcher")
 
 func init() {
-	rootCmd.PersistentFlags().StringArrayVar(&reviewLauncherNames, "launcher", nil, "review launcher (repeat to set priority, default mux, desktop-terminal): mux, tmux, tmux-floating, tmux-split, herdr, herdr-app, cmux, zellij, orca, rex, desktop-terminal, "+strings.Join(desktopNames, ", ")+", or custom:EXECUTABLE")
+	rootCmd.PersistentFlags().StringArrayVar(&reviewLauncherNames, "launcher", nil, "review or viewer launcher (repeat to set priority, view prefers the current terminal unless specified): mux, tmux, tmux-floating, tmux-split, herdr, herdr-app, cmux, zellij, orca, rex, desktop-terminal, "+strings.Join(desktopNames, ", ")+", or custom:EXECUTABLE")
 }
 
 type reviewLauncher struct {
 	name  string
 	check func() error
 	open  func(*reviewMode) (reviewLaunch, error)
+}
+
+func (mode *reviewMode) reportReviewOpen(format string, args ...any) {
+	if mode.viewScript == "" {
+		fmt.Fprintf(os.Stderr, "Opened review "+format+"\n", args...)
+	}
 }
 
 func resolveReviewLauncher(names []string, mode *reviewMode) (*reviewLauncher, bool, error) {

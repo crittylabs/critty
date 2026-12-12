@@ -210,7 +210,11 @@ func spawnTUIHerdrAppTab(mode *reviewMode, c herdrAppContext) (herdrAppLaunch, e
 	}
 	bin, err := lookPath("herdr-app")
 	if err != nil {
-		return spawnTUIHerdrCoreTab(c, core, space, cwd, command)
+		launch, err := spawnTUIHerdrCoreTab(c, core, space, cwd, command)
+		if err == nil {
+			mode.reportReviewOpen("in Herdr tab; without herdr-app, the tab is not focused")
+		}
+		return launch, err
 	}
 	reply, err := herdrAppDo(bin, "tab.new", map[string]any{
 		"space":  space,
@@ -232,7 +236,7 @@ func spawnTUIHerdrAppTab(mode *reviewMode, c herdrAppContext) (herdrAppLaunch, e
 		l.restoreFocus()
 		return herdrAppLaunch{}, fmt.Errorf("focusing Herdr tab: %w", errors.Join(err, cleanupErr))
 	}
-	fmt.Fprintln(os.Stderr, "Opened review in Herdr tab")
+	mode.reportReviewOpen("in Herdr tab")
 	return l, nil
 }
 
@@ -254,6 +258,5 @@ func spawnTUIHerdrCoreTab(c herdrAppContext, core, space, cwd, command string) (
 	if json.Unmarshal(out, &reply) != nil || reply.Address == "" {
 		return herdrAppLaunch{}, fmt.Errorf("missing terminal address in hc run reply")
 	}
-	fmt.Fprintln(os.Stderr, "Opened review in Herdr tab; without herdr-app, the tab is not focused")
 	return herdrAppLaunch{context: c, core: core, terminal: reply.Address, space: space}, nil
 }

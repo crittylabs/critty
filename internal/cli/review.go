@@ -107,6 +107,7 @@ type reviewMode struct {
 	planContent       []byte // replacement plan input, saved after acquiring the run lock
 	patch             *git.Patch
 	sessionKey        string // exact saved session opened by the TUI
+	viewScript        string // temporary entry point for a sessionless viewer
 	source            *git.ReviewSource
 	focusPath         string
 	focusLine         int
@@ -193,7 +194,7 @@ func runReviewInput(args []string, viewOnly bool) error {
 	}
 
 	if reviewDemo || viewOnly {
-		return runTransientReview(cfg, mode)
+		return runTransientReview(cfg, mode, args)
 	}
 
 	sess, err := openReviewSession(cfg, mode)
@@ -697,6 +698,9 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		}
 	}
 
+	if mode.viewScript != "" {
+		return envPrefix + " /bin/sh " + shellEscape(mode.viewScript) + " " + shellEscape(crittyBin), nil
+	}
 	if mode.sessionKey == "" {
 		return "", fmt.Errorf("missing review session ID")
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -23,7 +24,7 @@ var reviewDemo bool
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments in the current terminal.  Files starts at the nearest Git or Obsidian root, or at the home directory or filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  Files starts at the nearest Git or Obsidian root, or at the home directory or filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -43,7 +44,10 @@ func validateTransientFlags(cmd *cobra.Command) error {
 	if reviewDemo {
 		mode = "--demo"
 	}
-	for _, name := range []string{"session", "task", "result", "summary", "terminal-request", "launcher", "clear-attachments"} {
+	if reviewDemo && cmd.Flags().Changed("launcher") {
+		return fmt.Errorf("--demo cannot be combined with --launcher")
+	}
+	for _, name := range []string{"session", "task", "result", "summary", "terminal-request", "clear-attachments"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("%s cannot be combined with --%s", mode, name)
 		}
@@ -51,10 +55,28 @@ func validateTransientFlags(cmd *cobra.Command) error {
 	return nil
 }
 
-// runTransientReview opens the current terminal without storage or an IPC server.
-func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
+// Transient modes share input validation but never create a review session.
+func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (result error) {
 	if err := resolveFocus(mode); err != nil {
 		return err
+	}
+	// A pipe supplying a diff does not prevent using the controlling terminal.
+	var tty *os.File
+	var err error
+	if tui.InteractiveTerminal() {
+		tty, err = openReviewTerminal()
+	}
+	if tty != nil {
+		defer tty.Close()
+	}
+	if !reviewDemo && os.Getenv("CRITTY_VIEW_CHILD") != "1" && (len(reviewLauncherNames) > 0 || tty == nil) {
+		return launchView(mode, args, slices.Concat(reviewLauncherNames, cfg.Launchers))
+	}
+	if err != nil {
+		return fmt.Errorf("this mode requires a foreground terminal: %w", err)
+	}
+	if tty == nil {
+		return fmt.Errorf("this mode requires an interactive foreground terminal")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -141,15 +163,6 @@ func runTransientReview(cfg *config.Config, mode *reviewMode) (result error) {
 	if reviewWatch && !model.CanWatch() {
 		return fmt.Errorf("--watch requires a live document, Git scope, or file-backed attachment")
 	}
-	// Stdin may contain a patch.  Always read interaction from the foreground TTY.
-	if !tui.InteractiveTerminal() {
-		return fmt.Errorf("this mode requires an interactive foreground terminal")
-	}
-	tty, err := openReviewTerminal()
-	if err != nil {
-		return fmt.Errorf("this mode requires a foreground terminal: %w", err)
-	}
-	defer tty.Close()
 	options := append([]tea.ProgramOption{tea.WithInput(tty), tea.WithOutput(tty)}, tmuxColorOptions(tty)...)
 	_, err = tea.NewProgram(model, options...).Run()
 	if reviewDemo {

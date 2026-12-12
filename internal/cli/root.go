@@ -30,7 +30,7 @@ var rootCmd = &cobra.Command{
 		"It provides an interactive TUI for humans and scriptable CLI commands for agents.\n\n" +
 		"Run `critty` to review the current git changes, `critty --staged` to review only the index, " +
 		"`critty <file>` to view a document and browse its parent, `critty <directory>` to browse files, `critty review <file>` to review a document, " +
-		"or `critty sessions resume <id>` to resume a saved review.  Use `critty view` for a read-only view in the current terminal without saving a session.\n\n" + documentPositionHelp,
+		"or `critty sessions resume <id>` to resume a saved review.  Use `critty view` for a read-only view without saving a session.  Use --launcher to open the viewer in a separate pane or window.\n\n" + documentPositionHelp,
 	Args:              validateReviewInputArgs,
 	ValidArgsFunction: completeRootFiles,
 	SilenceUsage:      true,

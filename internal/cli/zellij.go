@@ -144,7 +144,7 @@ func spawnTUIZellijPane(mode *reviewMode, c zellijContext) (zellijLaunch, error)
 		if !ok || target.Validate() != nil {
 			return zellijLaunch{}, fmt.Errorf("invalid pane ID in Zellij response: %q", out)
 		}
-		fmt.Fprintln(os.Stderr, "Opened review in Zellij floating pane terminal_"+id)
+		mode.reportReviewOpen("in Zellij floating pane terminal_%s", id)
 		return zellijLaunch{context: c, bin: bin, pane: id}, nil
 	}
 	return zellijLaunch{}, fmt.Errorf("invoking Zellij pane no longer exists")

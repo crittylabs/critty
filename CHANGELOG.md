@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Open a read-only viewer in another pane or window with `critty view --launcher NAME`.  The file and directory shortcuts support the same option.  Without it, Critty uses the current terminal when available and falls back to [configured and automatic launchers](https://github.com/crittylabs/critty/blob/main/internal/cli/skill/critty-cli/references/terminals.md#review-launchers) otherwise.
+
 ## 3.1.0
 
 ### Browse and search local files

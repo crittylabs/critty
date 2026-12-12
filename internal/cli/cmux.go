@@ -141,6 +141,6 @@ func spawnTUICMUXTab(mode *reviewMode, c cmuxContext) (cmuxLaunch, error) {
 		l.restoreFocus()
 		return cmuxLaunch{}, fmt.Errorf("focusing cmux tab: %w", errors.Join(err, cleanupErr))
 	}
-	fmt.Fprintln(os.Stderr, "Opened review in cmux tab")
+	mode.reportReviewOpen("in cmux tab")
 	return l, nil
 }

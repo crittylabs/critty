@@ -78,7 +78,7 @@ func spawnTMUXPane(mode *reviewMode, target tmuxContext, floating bool) (tmuxLau
 		}
 	}
 	started = true
-	fmt.Fprintf(os.Stderr, "Opened review in tmux %s pane %s; focused: %t\n", label, pane, client != "")
+	mode.reportReviewOpen("in tmux %s pane %s; focused: %t", label, pane, client != "")
 	return launch, nil
 }
 

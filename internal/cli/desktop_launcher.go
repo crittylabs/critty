@@ -218,6 +218,7 @@ func (l *desktopLaunch) open(mode *reviewMode) (reviewLaunch, error) {
 		if err := l.start(command, cwd); err != nil {
 			return nil, err
 		}
+		mode.reportReviewOpen("with %s", l.name)
 		return l, nil
 	}
 	token, err := l.call("open", command, cwd)
@@ -228,7 +229,7 @@ func (l *desktopLaunch) open(mode *reviewMode) (reviewLaunch, error) {
 	if strings.HasSuffix(l.name, "-window") && len(l.token) == 0 {
 		return nil, fmt.Errorf("launcher %s returned no window ID", l.name)
 	}
-	fmt.Fprintf(os.Stderr, "Opened review with %s\n", l.name)
+	mode.reportReviewOpen("with %s", l.name)
 	return l, nil
 }
 
@@ -313,7 +314,6 @@ func (l *desktopLaunch) start(command, cwd string) error {
 			fmt.Fprintf(os.Stderr, "critty: launcher %s: %v\n", l.name, err)
 		}
 	}()
-	fmt.Fprintf(os.Stderr, "Opened review with %s\n", l.name)
 	return nil
 }
 

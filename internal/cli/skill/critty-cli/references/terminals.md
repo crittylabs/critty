@@ -26,6 +26,8 @@ Critty waits for all candidate screen reads before selecting a single match.  Mu
 
 ## Review launchers
 
+`critty view` and the `critty FILE` and `critty DIRECTORY` shortcuts prefer the current interactive terminal, even when stdin supplies a diff.  Pass `--launcher` to open the viewer elsewhere.  With an explicit launcher or no usable terminal, Critty tries CLI entries first, then configured launchers and missing defaults in the order below.  The caller waits for the viewer to close.  Launched viewers use a private temporary directory for startup, exit status and any supplied diff.  They create no review session or IPC server.  Custom launchers receive an empty `session` string.
+
 `--launcher` applies to code, document, plan, and resumed reviews.  It is not saved in the review session; repeat an explicit user override when resuming.  Agent workflows otherwise omit it and use configured or automatic selection.
 
 Launched reviews remove `NO_COLOR` from the TUI environment, including values inherited from a multiplexer server.  This keeps an agent's plain-text tool output setting from disabling review colors.  The same rule applies to the TUI command supplied to custom launchers.  Foreground reviews and other commands continue to honor `NO_COLOR`.
