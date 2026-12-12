@@ -6024,7 +6024,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			treeControls.items = append(treeControls.items,
 				helpItem{keys: "RET · click", desc: "open a file or toggle a folder"},
 				helpItem{keys: "…", desc: "scroll to the ellipsis to show more entries"},
-				helpItem{keys: "..", desc: "browse the parent of the Files root"},
+				helpItem{keys: "Backspace/C-h at root · enter on ..", desc: "select .. / browse the parent directory"},
 			)
 		}
 		if !m.readOnly && m.session != nil && m.sidebarView == filesView {

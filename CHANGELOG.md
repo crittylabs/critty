@@ -30,7 +30,7 @@
 - See a brief highlight on activated buttons and links, including the Copy button on Markdown code blocks.
 - Read unordered Markdown lists with middle dots in place of hyphen and asterisk bullets.
 - See `↩` at the end of a wrapped content row and `↪` at the start of its continuation.  Both marks appear inside the borders of Markdown code blocks.
-- Use Backspace or `C-h` in Files or Outline to move to the parent and keep the branch expanded.
+- Use Backspace or `C-h` in Files or Outline to move to the parent and keep the branch expanded.  At the Files root, these keys select `..` when it is available.
 - See the line ending format (LF or CRLF) next to the file type in the header.  Paired carriage returns no longer appear as `^M` in file contents or diffs.
 - Press Backspace after a trailing `/` in a path field or `@path` reference to remove one path component and see the parent directory's completion candidates.
 - Use `C-c` or `C-g` to clear the current selection or close a dialog.  The footer announces when a selection starts or clears.  Use `C-x h` to select all text in the file pane or a comment editor.

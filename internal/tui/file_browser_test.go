@@ -308,7 +308,22 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 	}
 
 	app.toggleSidebarView()
-	app = pressKey(app, 'g')
+	app = pressKey(app, tea.KeyBackspace)
+	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != nested || row.collapsed {
+		t.Fatalf("Backspace did not select the open containing directory: %+v", row)
+	}
+	app = ctrlKey(app, 'h')
+	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != vault || row.collapsed {
+		t.Fatalf("C-h did not select the open browser root: %+v", row)
+	}
+	app = pressKey(app, tea.KeyBackspace)
+	if row := app.fileTree.rows[app.fileTree.cursor]; !row.up || app.browser.root.path != vault || app.fileTree.collapsed[vault] {
+		t.Fatalf("Backspace from the root did not select .. in place: %+v", row)
+	}
+	app = ctrlKey(app, 'h')
+	if row := app.fileTree.rows[app.fileTree.cursor]; !row.up || app.browser.root.path != vault {
+		t.Fatalf("C-h on .. did not leave the browser in place: %+v", row)
+	}
 	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
 	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
 	if app.browser.root.path != project || app.fileTree.rows[app.fileTree.cursor].path != vault {
