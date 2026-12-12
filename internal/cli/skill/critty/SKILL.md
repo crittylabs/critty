@@ -35,6 +35,8 @@ Start reviews with `critty review`; resume with `critty sessions resume <id>`.  
 
 Use `/critty-cli` for review input syntax, scope restrictions, attachment snapshots, focus and labels, or image support.  Use `/critty-approval` to prepare approval documents, publication drafts, and form decisions.  Retain the selected scope and input paths or diff producer for later rounds.
 
+In Critty documents, put every command the user should run in a fenced `sh` block for easy copying.
+
 ### Story
 
 Before presenting each diff review round, automatically prepare a Story if the reviewer would benefit from understanding any of these points:
