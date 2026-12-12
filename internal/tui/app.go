@@ -3630,11 +3630,19 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 		positionEdge = percent + m.headerEdge(icons.TabLeft, headerPositionStyle.GetBackground(), percentStyle)
 	}
 	right = positionEdge + right
-	syntax := m.headerSyntax(gapStyle.Foreground(ld(lipgloss.Color("#49484B"), lipgloss.Color("#D6D5D8"))))
-	if m.width > 0 && pathFrame+ansi.StringWidth(syntax+right)+8 > headerWidth {
+	metadataStyle := gapStyle.Foreground(ld(lipgloss.Color("#49484B"), lipgloss.Color("#D6D5D8")))
+	lineEnding := ""
+	if t.doc != nil && !t.isBinary && t.textconv.Command == "" && t.doc.LineEnding != "" {
+		segment := metadataStyle.Render(" " + t.doc.LineEnding + " ")
+		if m.width <= 0 || pathFrame+ansi.StringWidth(segment+right)+minPathWidth <= headerWidth {
+			lineEnding = segment
+		}
+	}
+	syntax := m.headerSyntax(metadataStyle)
+	if m.width > 0 && pathFrame+ansi.StringWidth(lineEnding+syntax+right)+8 > headerWidth {
 		syntax = ""
 	}
-	right = syntax + right
+	right = lineEnding + syntax + right
 
 	prefix := headerPathStyle.Render(" ")
 	breadcrumb := m.headerBreadcrumb()
@@ -3654,7 +3662,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	}
 	headerContent := inlineBackground(headerPathStyle, prefix+headerPathStyle.Render(displayPath+pathNote)) + pathEdge
 	spare := max(0, headerWidth-ansi.StringWidth(headerContent+right))
-	syntaxLeft := ansi.StringWidth(headerContent) + spare
+	syntaxLeft := ansi.StringWidth(headerContent) + spare + ansi.StringWidth(lineEnding)
 	headerContent += gapStyle.Render(strings.Repeat(" ", spare)) + right
 
 	progressLeft, progressTop := ansi.StringWidth(headerContent)-ansi.StringWidth(progress), 0

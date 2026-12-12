@@ -25,8 +25,11 @@ func (m *AppModel) copyFocusedContent() tea.Cmd {
 		return tea.Batch(m.copyText(s.mark.text(s.source)), m.flashNotice(copiedTextNotice))
 	}
 	var oldLines map[int]string
+	sourceLines := t.doc.Lines
 	if m.selectionSide() == "old" {
 		oldLines = t.beforeSourceLines()
+	} else if t.doc.Known == nil && strings.Contains(t.doc.Content, "\r\n") {
+		sourceLines = strings.Split(t.doc.Content, "\n")
 	}
 	var lines []string
 	for n := first; n <= last; n++ {
@@ -35,7 +38,7 @@ func (m *AppModel) copyFocusedContent() tea.Cmd {
 		if oldLines != nil {
 			text, known = oldLines[n]
 		} else if t.doc.HasLine(n) {
-			text, known = t.doc.Lines[n-1], true
+			text, known = sourceLines[n-1], true
 		}
 		if !known {
 			return m.flashWarning("Cannot copy range: source lines unavailable")

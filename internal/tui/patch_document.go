@@ -102,7 +102,7 @@ func parsePatchDocument(lines []string, source string) *patchDocumentCache {
 			if index >= len(lines) {
 				return nil
 			}
-			expected := strings.TrimSuffix(line.String(), "\n")
+			expected := document.LineText(line.String())
 			if lines[index] != expected && !(line.Op == gitdiff.OpContext && lines[index] == "" && expected == " ") {
 				return nil
 			}

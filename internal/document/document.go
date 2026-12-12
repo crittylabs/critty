@@ -8,11 +8,12 @@ import (
 )
 
 type Document struct {
-	Path    string
-	Content string
-	Lines   []string
-	Hash    string
-	Known   map[int]bool // nil for complete documents
+	Path       string
+	Content    string
+	Lines      []string
+	Hash       string
+	LineEnding string       // LF or CRLF when all line endings agree
+	Known      map[int]bool // nil for complete documents
 }
 
 func (d *Document) HasLine(n int) bool {
@@ -33,13 +34,35 @@ func FromContent(path string, data []byte) *Document {
 	content := string(data)
 	hash := fmt.Sprintf("%x", sha256.Sum256(data))
 	lines := strings.Split(content, "\n")
+	crlf := strings.Count(content, "\r\n")
+	if crlf > 0 {
+		for i := range lines[:len(lines)-1] {
+			lines[i] = strings.TrimSuffix(lines[i], "\r")
+		}
+	}
+	var lineEnding string
+	switch {
+	case crlf > 0 && crlf == len(lines)-1:
+		lineEnding = "CRLF"
+	case crlf == 0 && len(lines) > 1:
+		lineEnding = "LF"
+	}
 
 	return &Document{
-		Path:    path,
-		Content: content,
-		Lines:   lines,
-		Hash:    hash,
+		Path:       path,
+		Content:    content,
+		Lines:      lines,
+		Hash:       hash,
+		LineEnding: lineEnding,
 	}
+}
+
+// LineText removes a terminating LF or CRLF, preserving an isolated CR.
+func LineText(line string) string {
+	if text, ok := strings.CutSuffix(line, "\n"); ok {
+		return strings.TrimSuffix(text, "\r")
+	}
+	return line
 }
 
 func (d *Document) LineAt(n int) string {

@@ -258,7 +258,7 @@ func (ft *FileTab) highlightSource() {
 		mask = newOutlineMask(language, ft.doc.Content)
 		observers = append(observers, mask.observe)
 	}
-	ft.chromaLines = newCodeHighlighter(ft.lexer, observers...)(ft.doc.Content)
+	ft.chromaLines = newCodeHighlighter(ft.lexer, observers...)(strings.ReplaceAll(ft.doc.Content, "\r\n", "\n"))
 	ft.highlightPatchDocument()
 	ft.plainLines = make([]string, len(ft.chromaLines))
 	ft.displayWidths = make([]int, len(ft.chromaLines))

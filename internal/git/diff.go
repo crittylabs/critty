@@ -11,6 +11,7 @@ import (
 
 	"github.com/aymanbagabas/go-udiff/lcs"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
+	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/imageinfo"
 	"github.com/rivo/uniseg"
 )
@@ -184,7 +185,7 @@ func diffInfo(files []*gitdiff.File) *DiffInfo {
 					newLine++
 					oldLine++
 				case gitdiff.OpDelete:
-					content := strings.TrimSuffix(line.Line, "\n")
+					content := document.LineText(line.Line)
 					info.DeletedAfter[lastNewLine] = append(info.DeletedAfter[lastNewLine], DeletedLine{
 						OldLineNum: int(oldLine),
 						Content:    content,
@@ -234,7 +235,7 @@ func annotateInlineChanges(info *DiffInfo, frag *gitdiff.TextFragment, deletedBy
 
 		var added []replacementLine
 		for i < len(frag.Lines) && frag.Lines[i].Op == gitdiff.OpAdd {
-			added = append(added, replacementLine{newLine, strings.TrimSuffix(frag.Lines[i].Line, "\n")})
+			added = append(added, replacementLine{newLine, document.LineText(frag.Lines[i].Line)})
 			newLine++
 			i++
 		}
@@ -551,7 +552,7 @@ func CompareText(before, after string) *DiffInfo {
 		if change.End > change.Start {
 			block := make([]DeletedLine, change.End-change.Start)
 			for i := range block {
-				block[i] = DeletedLine{OldLineNum: change.Start + i + 1, Content: strings.TrimSuffix(old[change.Start+i], "\n")}
+				block[i] = DeletedLine{OldLineNum: change.Start + i + 1, Content: document.LineText(old[change.Start+i])}
 				removed = append(removed, &block[i])
 			}
 			info.DeletedAfter[change.ReplStart] = block
@@ -559,7 +560,7 @@ func CompareText(before, after string) *DiffInfo {
 		var added []replacementLine
 		for i := change.ReplStart; i < change.ReplEnd; i++ {
 			info.ChangedLines[i+1] = true
-			added = append(added, replacementLine{i + 1, strings.TrimSuffix(current[i], "\n")})
+			added = append(added, replacementLine{i + 1, document.LineText(current[i])})
 		}
 		info.annotateReplacement(removed, added, false)
 	}

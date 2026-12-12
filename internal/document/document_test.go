@@ -1,10 +1,33 @@
 package document
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestCRLFLeavesRawContentAndIsolatedCRIntact(t *testing.T) {
+	const raw = "first\r\nsecond\r\nlast\r"
+	doc := FromContent("test.txt", []byte(raw))
+	if doc.LineEnding != "CRLF" || doc.LineAt(1) != "first" || doc.LineAt(3) != "last\r" {
+		t.Fatalf("CRLF lines: %+v", doc)
+	}
+	if doc.Content != raw || doc.Hash != fmt.Sprintf("%x", sha256.Sum256([]byte(raw))) {
+		t.Fatal("line ending detection changed the source content or hash")
+	}
+	mixed := FromContent("mixed.txt", []byte("first\r\nsecond\n"))
+	if mixed.LineEnding != "" || mixed.LineAt(1) != "first" || mixed.LineAt(2) != "second" {
+		t.Fatalf("mixed endings: %+v", mixed)
+	}
+	if lf := FromContent("lf.txt", []byte("first\nsecond")); lf.LineEnding != "LF" {
+		t.Fatalf("LF endings: %+v", lf)
+	}
+	if single := FromContent("single.txt", []byte("first")); single.LineEnding != "" {
+		t.Fatalf("unterminated single line: %+v", single)
+	}
+}
 
 func TestLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.md")

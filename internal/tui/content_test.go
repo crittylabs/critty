@@ -15,6 +15,31 @@ import (
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
+func TestLineEndingsInFileHeaderAndSourceRows(t *testing.T) {
+	const path = "sample.go"
+	for label, ending := range map[string]string{"LF": "\n", "CRLF": "\r\n"} {
+		t.Run(label, func(t *testing.T) {
+			app := NewApp(path, AppConfig{})
+			app.width, app.height = 90, 24
+			source := "package sample" + ending + "// A comment" + ending
+			app.tab().doc = document.FromContent(path, []byte(source))
+			app.recalculateLayout()
+			app.rebuildContent()
+			header, _ := app.renderFileHeader()
+			content := ansi.Strip(app.contentViewport.GetContent())
+			if !strings.Contains(ansi.Strip(header), label+" "+app.icons.Glyph(icons.DividerLeft, "·")+" Go") ||
+				!strings.Contains(content, "package sample") || strings.Contains(content, "^M") {
+				t.Fatalf("header = %q, content = %q", ansi.Strip(header), content)
+			}
+			app.tab().isBinary = true
+			header, _ = app.renderFileHeader()
+			if strings.Contains(ansi.Strip(header), " "+label+" ") {
+				t.Fatalf("binary header has a line ending label: %q", ansi.Strip(header))
+			}
+		})
+	}
+}
+
 func TestSourceWrapMarkIsNotSelectable(t *testing.T) {
 	var rendered strings.Builder
 	layout := newRenderedContentLayout()
