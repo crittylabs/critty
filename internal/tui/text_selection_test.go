@@ -174,6 +174,7 @@ func TestTextSelectionCopyButtonFitsShortTerminal(t *testing.T) {
 		t.Fatalf("copy button is outside the terminal: %+v", layout.copyTextButton)
 	}
 	app = pressKey(app, tea.KeyEscape)
+	app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))
 	if app.contentViewport.Height() != app.height-app.headerHeight()-app.tabBarHeight()-1 {
 		t.Fatal("cancel did not restore the content height")
 	}

@@ -12,6 +12,7 @@ func modalTextareaKeyMap() textarea.KeyMap {
 	bindings := textarea.DefaultKeyMap()
 	bindings.InputBegin.SetKeys(append(bindings.InputBegin.Keys(), "alt+shift+,", "alt+shift+<")...)
 	bindings.InputEnd.SetKeys(append(bindings.InputEnd.Keys(), "alt+shift+.", "alt+shift+>")...)
+	bindings.SelectAll.SetEnabled(false)
 	return bindings
 }
 
@@ -45,6 +46,7 @@ type keyMap struct {
 	NextComment      key.Binding
 	PrevComment      key.Binding
 	Cancel           key.Binding
+	CancelSelection  key.Binding
 	Confirm          key.Binding
 	CaretMode        key.Binding
 	VisualMode       key.Binding
@@ -108,6 +110,7 @@ var keys = keyMap{
 	NextComment:      key.NewBinding(key.WithKeys("]"), key.WithHelp("]", "next thread/form item")),
 	PrevComment:      key.NewBinding(key.WithKeys("["), key.WithHelp("[", "prev thread/form item")),
 	Cancel:           key.NewBinding(key.WithKeys("esc"), key.WithHelp("ESC", "cancel")),
+	CancelSelection:  key.NewBinding(key.WithKeys("ctrl+c", "ctrl+g"), key.WithHelp("C-c/C-g", "cancel selection")),
 	Confirm:          key.NewBinding(key.WithKeys("enter"), key.WithHelp("RET", "confirm")),
 	CaretMode:        key.NewBinding(key.WithKeys("f7", "shift+enter"), key.WithHelp("F7/S-RET", "toggle caret browsing")),
 	VisualMode:       key.NewBinding(key.WithKeys("v", "ctrl+space", "ctrl+@", "ctrl+shift+@", "ctrl+shift+2"), key.WithHelp("v/C-SPC/C-@", "select lines")),

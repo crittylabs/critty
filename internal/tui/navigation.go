@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"math"
 	"sort"
 	"strings"
 
@@ -37,6 +38,42 @@ func (m *AppModel) selectSourceBlock() bool {
 	t.blockSelection = selection
 	m.rebuildContent()
 	return true
+}
+
+func (m *AppModel) selectAllSource() {
+	t := m.tab()
+	side := ""
+	first, last := 1, t.doc.LineCount()
+	// Partial diffs may begin or end outside the available source.
+	if t.cursorSide == "old" {
+		side = "old"
+		first, last = math.MaxInt, 0
+		for line := range t.beforeSourceLines() {
+			first, last = min(first, line), max(last, line)
+		}
+	} else if t.doc.Known != nil {
+		first, last = math.MaxInt, 0
+		for line, known := range t.doc.Known {
+			if known {
+				first, last = min(first, line), max(last, line)
+			}
+		}
+	}
+	if first > last {
+		return
+	}
+	m.textSelection = contentTextSelection{}
+	m.lineDrag = mouseLineDrag{}
+	m.viewedFocused = false
+	t.cursorLine, t.cursorSide = min(max(t.cursorLine, first), last), side
+	if side == "" && !t.doc.HasLine(t.cursorLine) {
+		t.cursorLine = first
+	}
+	t.cursorOnAnnotation, t.cursorOnForm, t.cursorAnnoIdx = false, false, 0
+	t.selecting, t.selectAnchor, t.selectSide = true, first, side
+	t.blockSelection = blockLineSelection{doc: t.doc, line: t.cursorLine, first: first, last: last}
+	m.rebuildContent()
+	m.scrollToCursor()
 }
 
 func (t *FileTab) paragraphSelection() blockLineSelection {

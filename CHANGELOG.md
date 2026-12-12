@@ -25,6 +25,7 @@
 
 ### Changed
 
+- Use `C-c` or `C-g` to clear the current selection or close a dialog.  The footer announces when a selection starts or clears.  Use `C-x h` to select all text in the file pane or a comment editor.
 - Open the current file in your external editor with `M-e` in the viewer.  In a commit diff, the shortcut opens a temporary copy from the side under the cursor.
 - Use a muted amber border for pending comments in light terminals.
 - Hide the branch label on detached HEAD.  Pass `--topic ''` to hide both the topic and branch labels.

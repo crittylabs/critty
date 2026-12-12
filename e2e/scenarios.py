@@ -1132,6 +1132,16 @@ def scenarios() -> None:
         )
         wait_until(lambda: "Add Reply" not in copying.screen(), "reply editor closed")
         copying.click("Before")
+        for cancel in ("C-c", "C-g"):
+            copying.keys("C-Space", "C-n")
+            copying.wait_screen("Selection started", "line selection announced")
+            copying.keys(cancel)
+            copying.wait_screen("Selection cleared", f"{cancel} cancels the selection")
+            copying.keys("M-g")
+            copying.wait_screen("Go to line", "open a dialog before trying the cancel key")
+            copying.keys(cancel)
+            wait_until(lambda: "Go to line" not in copying.screen(), f"{cancel} closes the dialog")
+            copying.click("Before")
         copying.keys("C-Space", "C-@", "C-Space", "C-n", "C-p", "C-n", "Y")
         copying.wait_screen("Copied text", "NUL selects lines and Y copies the source range")
         copying.keys("Enter")
@@ -1159,11 +1169,28 @@ def scenarios() -> None:
         copying.wait_screen("Copied text", "M-o copies the code block")
         copying.keys("Enter")
         copying.wait_screen("Add Comment (line 5)", "comment editor for copied code")
-        copying.keys("C-y", "C-s")
+        copying.keys("C-y", "C-x", "z")
+        copying.wait_screen("Undefined key: C-x z", "unsupported second key is reported")
+        copying.keys("C-x", "h")
+        copying.wait_screen("Copy text", "C-x h selects the entire comment")
+        copying.keys("C-x")
+        copying.wait_screen("h select all", "C-x waits for a second key")
+        copying.keys("C-g")
+        wait_until(
+            lambda: "h select all" not in (screen := copying.screen()) and "Copy text" in screen,
+            "C-x C-g cancels the prefix and keeps the selection",
+        )
+        copying.keys("C-g")
+        wait_until(lambda: "Copy text" not in copying.screen(), "C-g clears the selected comment")
+        copying.keys("C-s")
         wait_until(
             lambda: any(c["body"] == "printf 'sample'" for c in copying.comments()),
             "fenced code body pasted without the fence",
         )
+        wait_until(lambda: "Add Comment (line 5)" not in copying.screen(), "comment editor closed")
+        copying.keys("C-x", "h", "Enter")
+        copying.wait_screen("Add Comment (lines 1-", "C-x h selects the file contents")
+        copying.keys("C-g")
         copying.finish(False)
         report(
             "M-w/Y copy source text; C-SPC/C-@ and C-p/C-n select lines; @ copies references; editors retain copy and yank"

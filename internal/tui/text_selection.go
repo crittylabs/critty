@@ -346,6 +346,74 @@ func (m *AppModel) clearTextSelection() {
 	m.rebuildContent()
 }
 
+func (m *AppModel) rangeSelecting() bool {
+	if m.isearch.active {
+		return false
+	}
+	if m.modal != noModal {
+		if editor := m.focusedLineEditor(); editor != nil {
+			return editor.Focused() && editor.hasSelection()
+		}
+		return m.isTextModal() && m.modalTextarea.Focused() && (m.editorMark || m.modalTextarea.HasSelection())
+	}
+	if m.focused == commitPane {
+		return m.comparison.lineSelecting || m.comparison.selection.hasText()
+	}
+	return m.story.selection.hasText() || m.textSelection.marking || m.hasTextSelection() ||
+		len(m.tabs) > 0 && m.tab().selecting
+}
+
+func (m *AppModel) cancelRangeSelection() {
+	if m.modal != noModal {
+		if editor := m.focusedLineEditor(); editor != nil {
+			editor.clearSelection()
+		} else {
+			m.editorMark = false
+			m.editorDragging = false
+			m.modalTextarea.ClearSelection()
+		}
+		return
+	}
+	if m.focused == commitPane {
+		m.clearCommitSelection()
+		return
+	}
+	m.story.selection = contentTextSelection{}
+	if m.caretMode && m.textSelection.active {
+		m.textSelection.anchor = m.textSelection.cursor
+		m.textSelection.marking = false
+		m.textSelection.dragging = false
+	} else {
+		m.textSelection = contentTextSelection{}
+	}
+	m.lineDrag = mouseLineDrag{}
+	if len(m.tabs) > 0 {
+		m.tab().selecting = false
+		m.tab().blockSelection = blockLineSelection{}
+	}
+	m.rebuildContent()
+}
+
+func (m *AppModel) selectionNotice(msg tea.Msg, before bool, noticeBefore uint64) tea.Cmd {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, tea.PasteMsg:
+	default:
+		return nil
+	}
+	if m.notice.generation != noticeBefore || m.locationError != "" || m.clipboardStatus != "" {
+		return nil
+	}
+	after := m.rangeSelecting()
+	switch {
+	case !before && after:
+		return m.setFooterNotice("Selection started", false)
+	case before && !after:
+		return m.setFooterNotice("Selection cleared", false)
+	default:
+		return nil
+	}
+}
+
 func (m *AppModel) copySelectedText() tea.Cmd {
 	var text string
 	if m.story.selection.hasText() {

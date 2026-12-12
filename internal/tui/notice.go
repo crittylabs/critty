@@ -29,11 +29,16 @@ func (m *AppModel) flashError(text string) tea.Cmd {
 }
 
 func (m *AppModel) showFooterNotice(text string, warning bool) tea.Cmd {
+	cmd := m.setFooterNotice(text, warning)
+	m.relayoutNotice()
+	return cmd
+}
+
+func (m *AppModel) setFooterNotice(text string, warning bool) tea.Cmd {
 	m.notice.text = text
 	m.notice.warning = warning
 	m.notice.generation++
 	generation := m.notice.generation
-	m.relayoutNotice()
 	return tea.Tick(noticeDuration, func(time.Time) tea.Msg { return noticeExpiredMsg(generation) })
 }
 

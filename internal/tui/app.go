@@ -271,6 +271,7 @@ type AppModel struct {
 	modalOpenedAt        time.Time
 	modalOpeningClick    tea.Mouse
 	editorMark           bool // extend the textarea selection with unshifted movement keys
+	controlXPending      bool
 	editorDragging       bool // a mouse selection in the comment editor is in progress
 	editorHistory        editHistory
 	reviewUndo           []reviewEdit // resolves and deletes, oldest first
@@ -842,6 +843,8 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.wheelFrame = nil
 	}
 	emptyBefore := m.modal == finishModal && m.modalFocus == finishText && m.modalTextarea.Value() == ""
+	selectionBefore := m.rangeSelecting()
+	noticeBefore := m.notice.generation
 	previousHeaderHeight := m.headerHeight()
 	previousFooterHeight := -1
 	if m.wheelFrame == nil && len(m.tabs) > 0 && m.width > 0 && m.height > 0 {
@@ -850,23 +853,25 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
 	switch app := model.(type) {
 	case AppModel:
+		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
 			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
+		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
 			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
@@ -1350,6 +1355,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseClickMsg:
+		m.controlXPending = false
 		m.killRing.interrupt()
 		if handled, cmd := m.handleISearchMouse(msg.Mouse()); handled {
 			return m, cmd
@@ -1386,6 +1392,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.handleKeyPress(msg)
 	case tea.PasteMsg:
+		m.controlXPending = false
 		if m.isearch.active && (m.modal == noModal || m.isearch.target.modalSearch()) {
 			m.killRing.interrupt()
 			if m.isearch.editing {
@@ -1445,6 +1452,19 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.err, m.finishSaveFailed, m.modal = nil, false, noModal
 		}
 		return m, nil
+	}
+	if handled, cmd := m.handleControlX(msg); handled {
+		return m, cmd
+	}
+	if key.Matches(msg, keys.CancelSelection) {
+		if m.rangeSelecting() {
+			m.cancelRangeSelection()
+			m.locationError, m.clipboardStatus = "", ""
+			return m, m.setFooterNotice("Selection cleared", false)
+		}
+		if m.modal != noModal && !m.isearch.active {
+			msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+		}
 	}
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerKey(msg)
@@ -4829,6 +4849,37 @@ func (m *AppModel) dragTextarea(mouse tea.Mouse) {
 	}
 }
 
+func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	pending := m.controlXPending
+	m.controlXPending = false
+	editor := m.isTextModal() && m.modalTextarea.Focused()
+	source := m.modal == noModal && m.focused == contentPane && len(m.tabs) > 0 &&
+		m.tab().doc != nil && !m.tab().isBinary
+	if m.isearch.active || !editor && !source {
+		return false, nil
+	}
+	if !pending {
+		m.controlXPending = msg.String() == "ctrl+x"
+		return m.controlXPending, nil
+	}
+	switch msg.String() {
+	case "h":
+		m.locationError, m.clipboardStatus = "", ""
+		if editor {
+			m.editorMark = false
+			m.modalTextarea.SelectAll()
+		} else {
+			m.selectAllSource()
+		}
+		return true, nil
+	case "ctrl+g":
+		return true, nil
+	default:
+		m.locationError, m.clipboardStatus = "", ""
+		return true, m.setFooterNotice("Undefined key: C-x "+keyHintNames.Replace(msg.Keystroke()), true)
+	}
+}
+
 // Mark mode uses the textarea's existing Shift selections, including their
 // grapheme movement, highlighting and replacement behavior.
 func (m *AppModel) handleTextareaSelectionKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
@@ -5756,7 +5807,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "q/C-c", desc: "open the review submission dialog"},
 		{keys: "RET · click line number or +", desc: "comment on a line or selection, or unfold/open a thread"},
 		{keys: "f", desc: "comment on the whole file"},
-		{keys: "v/C-SPC/C-@ · drag gutter", desc: "select lines and move to extend the selection"},
+		{keys: "v/C-SPC/C-@ · drag gutter · C-x h", desc: "select lines or the whole file; C-c/C-g cancels"},
 		{keys: "drag text", desc: "select text"},
 		{keys: "M-h", desc: "select a paragraph/block"},
 		{keys: "r/space · R", desc: "resolve/unresolve · resolve and go to next"},
@@ -5786,7 +5837,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "C-o · M-E", desc: "edit a comment in the external editor"},
 		{keys: "M-s", desc: "insert a suggestion when available"},
 		{keys: "tab/shift+tab · RET", desc: "move focus · activate a button"},
-		{keys: "C-SPC/C-@ · drag/S-arrows (editors)", desc: "toggle mark or select directly; M-w copies"},
+		{keys: "C-SPC/C-@ · drag/S-arrows · C-x h", desc: "select text or all text in editors; C-c/C-g clears"},
 		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
 		{keys: "@", desc: "copy a source reference or comment ID"},
 		{keys: "C-v/M-v (inputs)", desc: "paste from the clipboard; comment editors also accept images"},
@@ -5796,7 +5847,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}, innerWidth}
 	if m.readOnly {
 		editing.items = []helpItem{
-			{keys: "v/C-SPC/C-@", desc: "select lines or text"},
+			{keys: "v/C-SPC/C-@ · C-x h", desc: "select a range or the whole file; C-c/C-g cancels"},
 			{keys: "M-h", desc: "select a paragraph/block"},
 			{keys: "M-w/Y", desc: "copy selected text or lines"},
 			{keys: "@", desc: "copy a file/line reference"},

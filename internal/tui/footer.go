@@ -87,6 +87,8 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 		return "Watch: checking GitHub PR…", footerNoticeStyle, false
 	case m.finishPromptWarning != "" && m.modal == noModal:
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true
+	case m.controlXPending:
+		return "C-x · h select all · C-g cancel", footerStyle, false
 	case m.notice.text != "":
 		if m.notice.warning {
 			return headerLabel(m.notice.text), footerErrorStyle, true
@@ -95,7 +97,7 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 	case m.editorMark && m.isTextModal() && m.modalTextarea.Focused() && !m.modalTextarea.HasSelection():
 		return "Mark set · move to select", footerStyle, false
 	case m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "":
-		return "ESC cancel text selection", footerStyle, false
+		return "C-c/C-g · ESC cancel selection", footerStyle, false
 	case m.height < footerMinHeight:
 		return "", footerStyle, false
 	case m.modal == commitPickerModal && m.editingCommitRange():
@@ -113,7 +115,7 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 
 func (m AppModel) footerFocusGuide() string {
 	if m.comparison.selection.hasText() || m.hasSelectedSourceText() {
-		return "ESC cancel text selection"
+		return "C-c/C-g · ESC cancel selection"
 	}
 	if m.focused == commitPane {
 		return "M-n/M-p switch commit · n/N jump to message"
@@ -124,9 +126,9 @@ func (m AppModel) footerFocusGuide() string {
 	t := m.tab()
 	if t.selecting {
 		if m.readOnly {
-			return "M-w copy lines · ESC cancel"
+			return "M-w copy lines · C-c/C-g/ESC cancel"
 		}
-		return "RET comment on lines · ESC cancel"
+		return "RET comment on lines · C-c/C-g/ESC cancel"
 	}
 	if id := m.selectedCommentID(); id != "" {
 		comment, drifted := m.driftedComment(id)

@@ -157,7 +157,8 @@ func TestYankPopSelectionAndInputLimits(t *testing.T) {
 
 func TestKillSelectionAndShareAcrossDialogs(t *testing.T) {
 	m := newKillRingApp("selected\ntext")
-	editorControl(&m, 'g')
+	editorControl(&m, 'x')
+	editorMessage(&m, tea.KeyPressMsg{Code: 'h', Text: "h"})
 	editorControl(&m, 'k')
 	if len(m.killRing.entries) != 1 || m.killRing.entries[0] != "selected\ntext" {
 		t.Fatalf("selection kill = %#v", m.killRing.entries)
@@ -215,7 +216,8 @@ func TestYankPopAfterWrappedLines(t *testing.T) {
 
 func TestKillRingIgnoresCharacterDeletionAndEmptyYank(t *testing.T) {
 	m := newKillRingApp("abc")
-	editorControl(&m, 'g')
+	editorControl(&m, 'x')
+	editorMessage(&m, tea.KeyPressMsg{Code: 'h', Text: "h"})
 	editorControl(&m, 'y')
 	editorMeta(&m, 'y')
 	if m.modalTextarea.Value() != "abc" || !m.modalTextarea.HasSelection() {
