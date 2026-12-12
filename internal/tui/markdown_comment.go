@@ -65,7 +65,10 @@ func (obsidianCommentBlockParser) Trigger() []byte { return []byte{'%'} }
 
 func (obsidianCommentBlockParser) Open(_ ast.Node, r text.Reader, _ parser.Context) (ast.Node, parser.State) {
 	line, segment := r.PeekLine()
-	if !bytes.Equal(bytes.TrimSpace(line), []byte("%%")) || !obsidianCommentBlockHasClose(r.Source()[segment.Stop:]) {
+	// Text can follow the opening delimiter. A pair on the same line
+	// belongs to the inline parser.
+	tail, startsComment := bytes.CutPrefix(bytes.TrimSpace(line), []byte("%%"))
+	if !startsComment || bytes.Contains(tail, []byte("%%")) || !obsidianCommentBlockHasClose(r.Source()[segment.Stop:]) {
 		return nil, parser.NoChildren
 	}
 	block := &obsidianCommentBlock{segments: []text.Segment{segment}}

@@ -52,9 +52,26 @@ func TestMarkdownCommentsStayMutedInReview(t *testing.T) {
 	}
 }
 
+func TestObsidianCommentContainsCodeFence(t *testing.T) {
+	const settings = "%% kanban:settings\n```\n{\"kanban-plugin\":\"board\"}\n```\n%%"
+	const example = "~~~md\n%% literal example\n%%\n~~~"
+	const inline = "%%hidden inline%% **Visible text**"
+	app := newViewNavigationApp(t, "# Board\n\n"+inline+"\n\n"+example+"\n\n"+settings+"\n")
+	display := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
+	rendered := display()
+	if !strings.Contains(rendered, "%% literal example") || !strings.Contains(rendered, "Visible text") ||
+		strings.Contains(rendered, "kanban") || strings.Contains(rendered, "hidden inline") {
+		t.Fatalf("reading view = %q", rendered)
+	}
+	app.toggleMarkdownSource()
+	if got := display(); !strings.Contains(got, "%% kanban:settings") || !strings.Contains(got, "{\"kanban-plugin\":\"board\"}") {
+		t.Fatalf("source view = %q", got)
+	}
+}
+
 func TestObsidianCommentsDoNotCreateReferences(t *testing.T) {
 	const text = "A %%![Hidden](inline.png)\n$x$%% and ![Visible](shown.png).\n\n" +
-		"%%\n![Hidden](block.png)\n\n```mermaid\ngraph LR\n```\n%%\n"
+		"%% Metadata\n![Hidden](block.png)\n\n```mermaid\ngraph LR\n```\n%%\n"
 	images := markdownImageRefs(text)
 	if len(images) != 1 || images[0].destination != "shown.png" {
 		t.Fatalf("images in comment: %+v", images)

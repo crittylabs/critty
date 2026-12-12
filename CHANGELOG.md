@@ -22,7 +22,7 @@
 - Open and close Obsidian callouts marked with `+` or `-`.  A `+` starts open, and a `-` starts closed.
 - Read Markdown strikethrough written with one or two tildes.
 - See swatches for HEX, RGB, and HSL values in source files and Markdown code.  Inline Markdown and ambiguous hash values use a color dot.
-- Hide Obsidian and HTML comments when reading rendered Markdown.  Comments remain visible in a muted color during reviews.
+- Hide Obsidian and HTML comments when reading rendered Markdown, including fenced code inside Obsidian block comments such as Kanban settings.  Comments remain visible in a muted color during reviews.
 - Read numbers and common signs in HTML `<sub>` and `<sup>` tags as subscripts and superscripts.
 
 ### Changed
