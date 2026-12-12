@@ -26,6 +26,7 @@ type imageTarget struct {
 	compare bool // a file revision with a Before/After caption
 	url     string
 	line    int
+	video   bool // a remote URL classified by the metadata probe
 }
 
 func (t imageTarget) uri() string {
@@ -35,6 +36,9 @@ func (t imageTarget) uri() string {
 	}
 	if t.url != "" {
 		q.Set("url", t.url)
+		if t.video {
+			q.Set("video", "1")
+		}
 	} else {
 		q.Set("path", t.path)
 	}
@@ -71,7 +75,7 @@ func imageLink(uri string) (imageTarget, bool) {
 	}
 	q := u.Query()
 	line, _ := strconv.Atoi(q.Get("line"))
-	t := imageTarget{path: q.Get("path"), before: q.Get("side") == "old", compare: q.Get("compare") == "1", url: q.Get("url"), line: max(0, line)}
+	t := imageTarget{path: q.Get("path"), before: q.Get("side") == "old", compare: q.Get("compare") == "1", url: q.Get("url"), line: max(0, line), video: q.Get("video") == "1"}
 	return t, t.path != "" || t.url != ""
 }
 
@@ -221,6 +225,16 @@ func (m *AppModel) loadedImage(target imageTarget) *inlineImage {
 
 // openImage enlarges a previewable image in the lightbox or uses the system opener.
 func (m *AppModel) openImage(target imageTarget) tea.Cmd {
+	if target.url != "" && target.line > 0 && len(m.tabs) > 0 && m.images.enabled && m.remoteImages.Allows(target.url) {
+		for _, ref := range m.tab().markdownImages {
+			if ref.target() == target && !ref.remoteChecked {
+				m.linkRequest++
+				return m.followLinkedImage(linkedImageRequest{
+					imageTarget: target, request: m.linkRequest, tab: m.activeTab, modal: m.modal,
+				})
+			}
+		}
+	}
 	if len(m.tabs) > 0 && (m.tab().isBinary || m.textFilePreview()) && target.line == 0 {
 		for _, candidate := range m.tab().imageTargets() {
 			if candidate == target {
@@ -268,7 +282,7 @@ func (m *AppModel) previewInLightbox(target imageTarget, siblings []imageTarget)
 }
 
 func (m AppModel) canPreviewImage(target imageTarget) bool {
-	return !linkedVideoTarget(target) && (target.url == "" || m.remoteImages.Allows(target.url))
+	return !target.isVideo() && (target.url == "" || m.remoteImages.Allows(target.url))
 }
 
 // lineImages returns the images referenced on the same document line as
@@ -280,7 +294,7 @@ func (m *AppModel) lineImages(target imageTarget) []imageTarget {
 	var targets []imageTarget
 	for _, ref := range m.tab().markdownImages {
 		if ref.renderBody == "" && ref.line == target.line && ref.before == target.before {
-			if candidate := ref.target(); !linkedVideoTarget(candidate) {
+			if candidate := ref.target(); !candidate.isVideo() {
 				targets = append(targets, candidate)
 			}
 		}

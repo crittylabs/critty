@@ -166,6 +166,30 @@ func TestIsPreviewable(t *testing.T) {
 	}
 }
 
+func TestIsVideoUsesRangeFallbackForLargeVideo(t *testing.T) {
+	client := New([]string{"media.example.org"}, 0)
+	var methods []string
+	client.http.Transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		methods = append(methods, req.Method)
+		resp := &http.Response{Request: req, Header: make(http.Header), Body: http.NoBody}
+		if req.Method == http.MethodHead {
+			resp.StatusCode = http.StatusMethodNotAllowed
+			return resp, nil
+		}
+		if got := req.Header.Get("Range"); got != "bytes=0-0" {
+			t.Fatalf("unexpected Range: %q", got)
+		}
+		resp.StatusCode = http.StatusPartialContent
+		resp.Header.Set("Content-Type", "video/mp4")
+		resp.Header.Set("Content-Range", "bytes 0-0/90000000")
+		return resp, nil
+	})
+	if !client.IsVideo(t.Context(), "https://media.example.org/opaque") ||
+		!slices.Equal(methods, []string{http.MethodHead, http.MethodGet}) {
+		t.Fatalf("extensionless video not detected: %v", methods)
+	}
+}
+
 func TestPreviewRangeFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name                          string

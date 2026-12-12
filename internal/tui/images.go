@@ -376,7 +376,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 		}
 		if !m.images.enabled {
 			if m.hasMarkdownPreviews() {
-				return m.requestImageProbe()
+				return tea.Batch(m.requestImageProbe(), m.prepareMarkdownImages())
 			}
 			return nil
 		}

@@ -26,6 +26,7 @@ type markdownImage struct {
 	path                                  string
 	url                                   string
 	destination                           string // original local Markdown destination
+	remoteChecked, remoteVideo            bool
 	size                                  image.Point
 	local                                 bool
 	renderKind                            renderedKind
@@ -50,13 +51,14 @@ func markdownImageLayout(images []markdownImage) []markdownImage {
 			refs[i].columns, refs[i].rows = img.columns, img.rows
 		}
 		refs[i].previewSide = previewSide{}
+		refs[i].remoteChecked, refs[i].remoteVideo = false, false
 		refs[i].placementFailures = 0
 	}
 	return refs
 }
 
 func (ref markdownImage) target() imageTarget {
-	return imageTarget{path: ref.path, url: ref.url, before: ref.before, line: ref.line}
+	return imageTarget{path: ref.path, url: ref.url, before: ref.before, line: ref.line, video: ref.remoteVideo}
 }
 
 type markdownImagesMsg struct {
@@ -325,6 +327,13 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 		}
 		msg := imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, remoteURL: ref.url}
 		if ref.url != "" {
+			if !ref.remoteChecked {
+				ctx := m.reload.context
+				if ctx == nil {
+					ctx = context.Background()
+				}
+				return markdownVideoProbeMsg{msg, m.remoteImages.IsVideo(ctx, ref.url)}
+			}
 			return m.loadRemotePreview(ref.url, msg)
 		}
 		if ref.local {
@@ -333,6 +342,31 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 		data, err := source.PreviewContent(ref.path, ref.before && !ref.local, maxPreviewBytes)
 		msg.err = err
 		return m.encodeImage(data, ref.path, msg)
+	}
+}
+
+type markdownVideoProbeMsg struct {
+	imageLoadedMsg
+	video bool
+}
+
+func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) {
+	if msg.remoteURL == "" {
+		return
+	}
+	for i := range m.tabs {
+		tab := &m.tabs[i]
+		if !tab.matchesImageLoad(msg.imageLoadedMsg) {
+			continue
+		}
+		ref := &tab.markdownImages[msg.markdown-1]
+		if ref.remoteChecked {
+			continue
+		}
+		ref.attempted, ref.remoteChecked, ref.remoteVideo = false, true, msg.video
+		if msg.video && i == m.activeTab {
+			m.rebuildContent()
+		}
 	}
 }
 
@@ -452,6 +486,9 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 			ref.resetPlacementFailure()
 			continue
 		}
+		if !m.images.enabled && (ref.url == "" || ref.remoteChecked) {
+			continue
+		}
 		if img := ref.image; img != nil && img.id != 0 {
 			cols, rows := m.markdownPreviewSize(*ref, img)
 			placement := *img
@@ -559,7 +596,7 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 			continue
 		}
 		target := ref.target()
-		if linkedVideoTarget(target) {
+		if target.isVideo() {
 			label := m.icons.Join(m.icons.Glyph(icons.PlayCircle, "▶"), "Play video")
 			fill := lipgloss.NewStyle().Foreground(modalBtnNormalLabel.GetBackground())
 			button := m.renderTag(label, fill, modalBtnNormalLabel.GetForeground())

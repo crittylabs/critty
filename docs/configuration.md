@@ -206,6 +206,11 @@ URLs without an extension.  Other formats, failed checks, and images known
 to exceed 5 MiB use the usual link opener.  The full image download also
 enforces the 5 MiB limit.
 
+For HTTPS URLs embedded with `![]()` in Markdown documents, Critty uses the
+same headers-only check on visible embeds.  A `video/*` response adds a
+**Play video** button that opens the original URL with the system opener.
+The button also works in terminals without image support.
+
 Each redirect must match the allowlist.  Critty fetches images over HTTPS on
 port 443, connects to public IP addresses, and allows up to three redirects.
 Requests time out after five seconds and accept up to 5 MiB per image.  SVG

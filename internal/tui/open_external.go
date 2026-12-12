@@ -92,7 +92,7 @@ func externalOpenArgument(source gitpkg.ReviewSource, target imageTarget) (strin
 		}
 		return u, nil
 	}
-	if !imagePath(target.path) && !linkedVideoTarget(target) {
+	if !imagePath(target.path) && !target.isVideo() {
 		return "", fmt.Errorf("not an image file")
 	}
 	if target.before {
@@ -123,8 +123,11 @@ func externalOpenArgument(source gitpkg.ReviewSource, target imageTarget) (strin
 	return abs, nil
 }
 
-func linkedVideoTarget(target imageTarget) bool {
-	if target.url != "" || target.before || target.line == 0 {
+func (target imageTarget) isVideo() bool {
+	if target.url != "" {
+		return target.video
+	}
+	if target.before || target.line == 0 {
 		return false
 	}
 	switch strings.ToLower(filepath.Ext(target.path)) {

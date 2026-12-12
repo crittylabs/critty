@@ -162,16 +162,34 @@ func (c *Client) Refresh() {
 
 // IsPreviewable checks an ordinary link without downloading its body.
 func (c *Client) IsPreviewable(ctx context.Context, rawURL string) bool {
+	contentType, size := c.probe(ctx, rawURL)
+	if size > maxBytes {
+		return false
+	}
+	switch contentType {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml":
+		return true
+	}
+	return false
+}
+
+// IsVideo checks whether an allowed URL serves video without reading its body.
+func (c *Client) IsVideo(ctx context.Context, rawURL string) bool {
+	contentType, _ := c.probe(ctx, rawURL)
+	return strings.HasPrefix(contentType, "video/")
+}
+
+func (c *Client) probe(ctx context.Context, rawURL string) (contentType string, size int64) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := c.request(ctx, http.MethodHead, rawURL)
 	if err != nil {
-		return false
+		return "", 0
 	}
 	defer func() { <-c.slots }()
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return false
+		return "", 0
 	}
 	switch resp.StatusCode {
 	case http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusNotImplemented:
@@ -182,32 +200,25 @@ func (c *Client) IsPreviewable(ctx context.Context, rawURL string) bool {
 		req.Header.Set("Range", "bytes=0-0")
 		resp, err = c.http.Do(req)
 		if err != nil {
-			return false
+			return "", 0
 		}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK && !(req.Method == http.MethodGet && resp.StatusCode == http.StatusPartialContent) {
-		return false
+		return "", 0
 	}
-	size := resp.ContentLength
+	size = resp.ContentLength
 	if resp.StatusCode == http.StatusPartialContent {
 		_, total, _ := strings.Cut(resp.Header.Get("Content-Range"), "/")
 		if n, err := strconv.ParseInt(total, 10, 64); err == nil {
 			size = n
 		}
 	}
-	if size > maxBytes {
-		return false
-	}
-	contentType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	contentType, _, err = mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if err != nil {
-		return false
+		return "", size
 	}
-	switch contentType {
-	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml":
-		return true
-	}
-	return false
+	return contentType, size
 }
 
 // request validates the URL and reserves a slot until the caller is done.

@@ -1091,6 +1091,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case imageLoadedMsg:
 		return m.finishImageLoad(msg)
+	case markdownVideoProbeMsg:
+		m.finishMarkdownVideoProbe(msg)
+		return m, nil
 	case imageInfoMsg:
 		for i := range m.tabs {
 			if m.tabs[i].path == msg.path {
@@ -1144,7 +1147,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.tabs[i].path == msg.path {
 				m.tabs[i].markdownImages = msg.images
 				if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
-					return linkedVideoTarget(ref.target())
+					return ref.target().isVideo()
 				}) {
 					m.rebuildContent()
 				}
