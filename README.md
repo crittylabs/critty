@@ -15,7 +15,7 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
 
-https://github.com/user-attachments/assets/142781fa-136f-4057-a140-b2011e99879d
+https://github.com/user-attachments/assets/a5579c78-ddb3-4504-9b8f-4b221d3621b2
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
@@ -79,6 +79,12 @@ critty review --staged       # Review staged changes
 critty plan design.md        # Review a versioned plan
 critty sessions resume <id>  # Continue a saved review
 ```
+
+## Browse files and read Markdown
+
+Run `critty DIR` to browse a project or Obsidian vault.  The Files pane opens folders on demand, and incremental search moves between files.  For large text files, use **Load more** to read another page.
+
+Read GitHub and Obsidian Markdown in the terminal, including footnotes, Wiki links, note embeds, highlights, and foldable callouts.  See [Read documents, patches, and images](docs/reading-and-navigation.md).
 
 ## Review a GitHub pull request with AI
 

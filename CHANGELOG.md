@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-### Added
+## 3.1.0
 
-- Choose where to review a GitHub PR by URL when the current directory has no matching checkout.  Use the current directory or enter a directory with completion.  With `ghq`, Critty offers to use a matching checkout or clone to the location configured for that repository.  Critty asks before creating a missing directory you enter.
+### Browse and search local files
+
 - Browse files with `critty DIR` or `critty FILE`.  Files starts at the nearest Git or Obsidian root, or at your home directory or the filesystem root.  Open folders on demand, reach the ellipsis to show more entries, or select `..` to go up.  Use `Tab` and `Shift+Tab` to open the next or previous file.  Incremental search with `C-s` and `C-r` searches file contents in tree order and skips unsupported files.  In other large files, it searches the first page.
-- Read large text files in pages of up to 1 MiB or 10,000 lines.  Click Load more or select it and press Enter to read the next page.  When forward incremental search reaches the end of the loaded text, choose whether to load another page or move to the next file.
+- Read large text files in pages of up to 1 MiB or 10,000 lines.  Click Load more or select it and press Enter to read the next page.  When forward incremental search reaches the end of the loaded text, press `y` to read another page or `n` to move to the next file.
+
+### Read GitHub and Obsidian Markdown
+
 - Copy a Markdown code block with `o` or `M-o`.  When a line has other link destinations, choose Copy code from the same menu.
 - Read known GitHub emoji shortcodes as Unicode emoji in formatted Markdown.  A shortcode must stand on its own, with whitespace or a text boundary on both sides.
 - Read numbered footnotes in Markdown, jump to a definition, and use ↩ to return to the reference you followed.  When you open a definition directly, choose from its references.
@@ -26,6 +30,10 @@
 - Hide Obsidian and HTML comments when reading rendered Markdown, including fenced code inside Obsidian block comments such as Kanban settings.  Comments remain visible in a muted color during reviews.
 - Read numbers and common signs in HTML `<sub>` and `<sup>` tags as subscripts and superscripts.
 
+### Review a GitHub pull request from another checkout
+
+- Choose where to review a GitHub PR by URL when the current directory has no matching checkout.  Use the current directory or enter a directory with completion.  With `ghq`, Critty offers to use a matching checkout or clone to the location configured for that repository.  Critty asks before creating a missing directory you enter.
+
 ### Changed
 
 - See a brief highlight on activated buttons and links, including the Copy button on Markdown code blocks.
@@ -43,6 +51,7 @@
 
 - Follow same-page links within the Story pane and see the destination briefly highlighted.  Use Back and Forward or `M-b` and `M-f` to retrace jumps within Story.  Links to other reviewed files switch the active file.
 - Read the current source line above the Viewed button, even when the last line wraps in a narrow pane.
+- Open videos embedded with `![]()` using **Play video** below the embed or `o` on its line.  Remote HTTPS videos use the same host allowlist as remote images.
 
 ## 3.0.0
 
