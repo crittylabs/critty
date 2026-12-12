@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
 
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
@@ -545,7 +546,7 @@ func (m *AppModel) finishMarkdownPlacement(msg markdownPlacementMsg) tea.Cmd {
 }
 
 func (m *AppModel) renderMarkdownImages(line int, before bool) string {
-	if !m.images.enabled || m.images.hidden || m.tab().markdownSourceView {
+	if m.images.hidden || m.tab().markdownSourceView {
 		return ""
 	}
 	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth())
@@ -558,6 +559,18 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 			continue
 		}
 		target := ref.target()
+		if linkedVideoTarget(target) {
+			label := m.icons.Join(m.icons.Glyph(icons.PlayCircle, "▶"), "Play video")
+			fill := lipgloss.NewStyle().Foreground(modalBtnNormalLabel.GetBackground())
+			button := m.renderTag(label, fill, modalBtnNormalLabel.GetForeground())
+			indent := min(2, max(0, width-lipgloss.Width(button)))
+			content := strings.Repeat(" ", indent) + linkedText(target.uri(), ansi.Truncate(button, width-indent, "…"))
+			blocks = append(blocks, imagePreviewBlock{content: content})
+			continue
+		}
+		if !m.images.enabled {
+			continue
+		}
 		block := imagePreviewBlock{remote: ref.url != "", allowed: m.canPreviewImage(target), failed: ref.failed}
 		switch {
 		case ref.failed:

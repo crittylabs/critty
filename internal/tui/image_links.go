@@ -268,7 +268,7 @@ func (m *AppModel) previewInLightbox(target imageTarget, siblings []imageTarget)
 }
 
 func (m AppModel) canPreviewImage(target imageTarget) bool {
-	return target.url == "" || m.remoteImages.Allows(target.url)
+	return !linkedVideoTarget(target) && (target.url == "" || m.remoteImages.Allows(target.url))
 }
 
 // lineImages returns the images referenced on the same document line as
@@ -280,7 +280,9 @@ func (m *AppModel) lineImages(target imageTarget) []imageTarget {
 	var targets []imageTarget
 	for _, ref := range m.tab().markdownImages {
 		if ref.renderBody == "" && ref.line == target.line && ref.before == target.before {
-			targets = append(targets, ref.target())
+			if candidate := ref.target(); !linkedVideoTarget(candidate) {
+				targets = append(targets, candidate)
+			}
 		}
 	}
 	return targets

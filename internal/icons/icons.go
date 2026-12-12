@@ -144,6 +144,7 @@ const (
 	Trophy
 	CheckboxProgress
 	CheckboxCancelled
+	PlayCircle
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -153,6 +154,7 @@ var glyphs = [...]string{
 	Lightbulb: "\uea61", Plus: "\uea60", Minus: "\ueb3b", Cash: "\U000f0116",
 	Key: "\ueb11", Trophy: "\U000f053a",
 	CheckboxProgress: "\U000f0856", CheckboxCancelled: "\U000f06f2",
+	PlayCircle:   "\uf01d",
 	FolderClosed: "\uea83", FolderOpen: "\ueaf7", File: "\uea7b", Code: "\ueae9",
 	Binary: "\ueae8", Image: "\ueaea", Config: "\ue615", JSON: "\ue60b",
 	Markdown: "\uf48a", Go: "\ue627", Python: "\ue73c", Rust: "\ue7a8",

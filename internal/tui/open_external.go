@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
@@ -45,7 +46,7 @@ var startOpener = func(name, arg string) error {
 	return nil
 }
 
-// openImageExternally opens an image file or web URL with the desktop's
+// openImageExternally opens an image, linked video, or web URL with the desktop's
 // default application, except in remote sessions.
 func (m *AppModel) openImageExternally(target imageTarget) tea.Cmd {
 	source := m.imageSource()
@@ -82,7 +83,7 @@ func openImageTarget(source gitpkg.ReviewSource, target imageTarget) string {
 
 // externalOpenArgument validates the target and returns an argument the
 // opener cannot mistake for an option: an http(s) URL or an absolute path to
-// an image file, extracted from the review source for the before side.
+// a media file.  Before-side images are extracted from the review source.
 func externalOpenArgument(source gitpkg.ReviewSource, target imageTarget) (string, error) {
 	if target.url != "" {
 		u, ok := webImageURL(target.url)
@@ -91,7 +92,7 @@ func externalOpenArgument(source gitpkg.ReviewSource, target imageTarget) (strin
 		}
 		return u, nil
 	}
-	if !imagePath(target.path) {
+	if !imagePath(target.path) && !linkedVideoTarget(target) {
 		return "", fmt.Errorf("not an image file")
 	}
 	if target.before {
@@ -120,4 +121,15 @@ func externalOpenArgument(source gitpkg.ReviewSource, target imageTarget) (strin
 		return "", fmt.Errorf("no such file")
 	}
 	return abs, nil
+}
+
+func linkedVideoTarget(target imageTarget) bool {
+	if target.url != "" || target.before || target.line == 0 {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(target.path)) {
+	case ".avi", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".ogv", ".webm":
+		return true
+	}
+	return false
 }

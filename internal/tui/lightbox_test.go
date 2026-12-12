@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 // linkCells returns the screen positions of cells whose hyperlink contains
@@ -215,7 +216,7 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 	regions := app.modalMouseRegions()
 	var imageRegion *modalMouseRegion
 	for i := range regions {
-		if regions[i].action.openImage {
+		if regions[i].action.openImage && !regions[i].button {
 			imageRegion = &regions[i]
 		}
 	}
@@ -268,6 +269,41 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 	}
 }
 
+func TestMarkdownVideoPreviewOpensSystemPlayer(t *testing.T) {
+	opened := stubOpener(t, false)
+	app, _ := formTestAppWithContent(t, "![Video](./clip%20one.mp4)\n")
+	dir := t.TempDir()
+	app.tab().attachment.Source = filepath.Join(dir, "media.md")
+	path := filepath.Join(dir, "clip one.mp4")
+	if err := os.WriteFile(path, []byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 24})
+	app.icons = icons.Nerd
+	app, _ = updateApp(app, app.findMarkdownImages()())
+	check := func(model AppModel, cmd tea.Cmd, n int) {
+		t.Helper()
+		if status := openStatus(cmd); model.modal != noModal || status != "Opened "+path || len(*opened) != n || (*opened)[n-1] != externalOpener()+" "+path {
+			t.Fatalf("system viewer: modal=%v, %q, calls %v", model.modal, status, *opened)
+		}
+	}
+	model, cmd := pressKeyCmd(app, 'o')
+	check(model, cmd, 1)
+	view := app.View().Content
+	lines := strings.Split(ansi.Strip(view), "\n")
+	text, _ := linkCells(view, "critty://image?")
+	want := "\ue0b6\uf01d Play video\ue0b4"
+	for _, cell := range text {
+		if before, _, ok := strings.Cut(lines[cell.Y], want); ok &&
+			cell.X == ansi.StringWidth(before+strings.TrimSuffix(want, "\ue0b4")) {
+			model, cmd := clickMouseCmd(app, cell.X, cell.Y)
+			check(model, cmd, 2)
+			return
+		}
+	}
+	t.Fatal("missing clickable Play video preview")
+}
+
 func TestExternalOpenRefusesRemoteAndUnsafeTargets(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
@@ -285,6 +321,7 @@ func TestExternalOpenRefusesRemoteAndUnsafeTargets(t *testing.T) {
 	}{
 		{imageTarget{path: "missing.png"}, "no such file"},
 		{imageTarget{path: "a.txt"}, "not an image file"},
+		{imageTarget{path: "script.command", line: 1}, "not an image file"},
 		{imageTarget{url: "ftp://example.org/a.png"}, "not a web URL"},
 	} {
 		if status := openImageTarget(gitpkg.ReviewSource{}, tc.target); !strings.Contains(status, tc.want) {

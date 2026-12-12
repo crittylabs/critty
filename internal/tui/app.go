@@ -1143,6 +1143,11 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for i := range m.tabs {
 			if m.tabs[i].path == msg.path {
 				m.tabs[i].markdownImages = msg.images
+				if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
+					return linkedVideoTarget(ref.target())
+				}) {
+					m.rebuildContent()
+				}
 			}
 		}
 		return m, nil

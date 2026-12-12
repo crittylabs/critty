@@ -98,6 +98,8 @@ Compare the Before and After previews with the format, pixel dimensions, and fil
 
 ## Inspecting an attached image in the lightbox
 
+Click **Open in viewer** or press `Enter` to open an image in the system viewer.  For local videos embedded with `![]()`, click **Play video** below the embed to open the system player.
+
 ![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/3f546555-b716-4037-ad05-53c2b2ca9da6 "Captured with v3.0.0")
 
 ## Previewing math, Mermaid diagrams, and SVG images

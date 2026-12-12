@@ -143,7 +143,7 @@ func (m AppModel) lightboxCells(percent int) (int, int) {
 	img := m.lightbox.image
 	cell := m.lightboxCell()
 	width := m.width - modalStyle.GetHorizontalFrameSize() - 2
-	height := m.height - modalStyle.GetVerticalFrameSize() - 5
+	height := m.height - modalStyle.GetVerticalFrameSize() - 6
 	width = min(width, max(1, (img.width*percent+100*cell.width-1)/(100*cell.width)))
 	height = min(height, max(1, (img.height*percent+100*cell.height-1)/(100*cell.height)))
 	return img.fitAspect(width, height, cell)
@@ -246,7 +246,10 @@ func (m AppModel) lightboxContent() (string, int, []modalMouseRegion) {
 	img := m.lightbox.image
 	frame := modalStyle.GetHorizontalFrameSize()
 	innerWidth := max(20, min(m.width-frame, max(40, img.columns+2)))
-	size := fmt.Sprintf(" (%d×%d)", img.width, img.height)
+	size := ""
+	if img.width > 0 && img.height > 0 {
+		size = fmt.Sprintf(" (%d×%d)", img.width, img.height)
+	}
 	label := m.lightbox.target.label()
 	if room := innerWidth - lipgloss.Width(size) - lipgloss.Width(m.modalCloseButton()) - 1; lipgloss.Width(label) > room && room > 1 {
 		label = ansi.TruncateLeft(label, lipgloss.Width(label)-room+1, "…")
@@ -262,20 +265,27 @@ func (m AppModel) lightboxContent() (string, int, []modalMouseRegion) {
 			action: modalMouseAction{openImage: true},
 		})
 	}
-	guide := fmt.Sprintf("%d%% · SPC/+: zoom in · BS/-: zoom out · RET/click: open with the system viewer · ESC: close", m.lightboxPercent())
+	var hints []string
 	if n := len(m.lightbox.siblings); n > 1 {
 		group := fmt.Sprintf("image %d of %d", m.lightbox.index+1, n)
 		if !m.lightbox.target.compare {
 			group += " on the line"
 		}
-		guide = fmt.Sprintf("%d%% · %s · M-o/←/→: other images · SPC/+: zoom in · BS/-: zoom out · RET/click: open with the system viewer · ESC: close",
-			m.lightboxPercent(), group)
+		hints = append(hints, group+" · M-o/←/→: browse")
+	}
+	if size != "" {
+		hints = append(hints, fmt.Sprintf("%d%% · SPC/+: zoom in · BS/-: zoom out", m.lightboxPercent()))
 	}
 	if m.locationError != "" {
 		body = lipgloss.Wrap(m.locationError, innerWidth, "")
 	}
-	guide = lipgloss.Wrap(footerStyle.Render(guide), innerWidth, "")
-	content := title + "\n" + body + "\n\n" + guide
+	prefix := title + "\n" + body + "\n\n"
+	buttons, buttonRegions := layoutModalButtonRow([]modalButtonSpec{
+		{rendered: m.renderModalButton("Open in viewer", "RET", true), action: modalMouseAction{openImage: true}},
+	}, innerWidth, strings.Count(prefix, "\n"))
+	guide := lipgloss.Wrap(footerStyle.Render(strings.Join(append(hints, "ESC: close"), " · ")), innerWidth, "")
+	content := prefix + buttons + "\n" + guide
+	regions = append(regions, buttonRegions...)
 	regions = append(regions, closeRegion)
 	return lipgloss.NewStyle().Width(innerWidth).Render(content), innerWidth + frame, regions
 }
