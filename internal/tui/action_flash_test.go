@@ -78,6 +78,35 @@ func TestActionFlashForLinkActivation(t *testing.T) {
 	}
 }
 
+func TestActionFlashIncludesSubmitCap(t *testing.T) {
+	for _, input := range []string{"keyboard", "mouse"} {
+		t.Run(input, func(t *testing.T) {
+			app, _ := formTestApp(t)
+			app.icons = icons.Nerd
+			before, layout := app.renderReviewScreen()
+			rect := layout.finishButton
+			x, y := rect.left, rect.top
+			cap := terminalRowCells(strings.Split(before, "\n")[y], 0)[x]
+			if !layout.hasFinishButton || cap.Content != icons.Nerd.Edge(icons.TabLeft) {
+				t.Fatal("Submit did not include its leading cap")
+			}
+			var msg tea.Msg = tea.KeyPressMsg{Code: 'q'}
+			if input == "mouse" {
+				msg = tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}
+			}
+			app = applyActionFlashInput(app, msg)
+			if app.modal != finishModal || app.actionFlash == nil {
+				t.Fatal("Submit did not open with activation feedback")
+			}
+			flash := terminalRowCells(strings.Split(app.actionFlash.frame, "\n")[y], 0)[x]
+			if !sameColor(flash.Style.Fg, headerSelection) || !sameColor(flash.Style.Bg, cap.Style.Bg) {
+				t.Fatalf("Submit cap style = %+v, want highlight ink over the original background", flash.Style)
+			}
+			assertActionFlashCell(t, app, x+1, y)
+		})
+	}
+}
+
 func applyActionFlashInput(app AppModel, msg tea.Msg) AppModel {
 	model, _ := app.Update(msg)
 	if app, ok := model.(*AppModel); ok {

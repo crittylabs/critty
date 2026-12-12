@@ -4235,18 +4235,18 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	}
 	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout}
 	if button := m.watchIndicator(); button != "" {
-		layout.watchIndicator, layout.hasWatchIndicator = buttonRect(header, 0, button)
+		layout.watchIndicator, layout.hasWatchIndicator = m.reviewBarButtonRect(header, button)
 	}
 	m.layoutDiffControls(header, &layout)
 	m.layoutISearch(footerTop, &layout)
 	if !t.selecting {
-		layout.finishButton, layout.hasFinishButton = buttonRect(header, 0, m.submitButton())
+		layout.finishButton, layout.hasFinishButton = m.reviewBarButtonRect(header, m.submitButton())
 	}
 	if button := m.viewHistoryButton(false); button != "" {
-		layout.backButton, layout.hasBackButton = buttonRect(header, 0, button)
+		layout.backButton, layout.hasBackButton = m.reviewBarButtonRect(header, button)
 	}
 	if button := m.viewHistoryButton(true); button != "" {
-		layout.forwardButton, layout.hasForwardButton = buttonRect(header, 0, button)
+		layout.forwardButton, layout.hasForwardButton = m.reviewBarButtonRect(header, button)
 	}
 	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
 	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
@@ -5820,6 +5820,13 @@ func (m *AppModel) renderTabBar() string {
 		parts[i] = item.text
 	}
 	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
+}
+
+func (m AppModel) reviewBarButtonRect(header, button string) (mouseRect, bool) {
+	if rect, ok := buttonRect(header, 0, m.icons.Edge(icons.TabLeft)+button); ok {
+		return rect, true
+	}
+	return buttonRect(header, 0, button)
 }
 
 // buttonRect locates a rendered button in a block that starts at screen row
