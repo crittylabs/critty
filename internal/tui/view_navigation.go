@@ -129,16 +129,21 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			msg.err = fmt.Errorf("not a regular file")
 			return msg
 		}
-		data, err := os.ReadFile(msg.path)
-		msg.err = err
-		if err == nil {
-			msg.unsupported = !imagePath(msg.path) && (!utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 || bytes.HasPrefix(data, []byte("%PDF-")))
-			if !msg.unsupported {
-				msg.doc = document.FromContent(msg.path, data)
-			}
-		}
+		msg.doc, msg.unsupported, msg.err = readViewDocument(msg.path)
 		return msg
 	}
+}
+
+func readViewDocument(path string) (*document.Document, bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false, err
+	}
+	unsupported := !imagePath(path) && (!utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 || bytes.HasPrefix(data, []byte("%PDF-")))
+	if unsupported {
+		return nil, true, nil
+	}
+	return document.FromContent(path, data), false, nil
 }
 
 func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
@@ -169,11 +174,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.modal, m.modalFocus = openExternalModal, 1
 		return nil
 	}
-	tab := FileTab{path: msg.path, syntax: m.syntax, symbols: m.icons, doc: msg.doc, state: &fileReview{}, cursorLine: 1, viewDocument: true,
-		isBinary: imagePath(msg.path) && !strings.HasSuffix(strings.ToLower(msg.path), ".svg")}
-	if !tab.isBinary {
-		tab.ensureHighlightCache()
-	}
+	tab := m.newViewTab(msg.path, msg.doc)
 	line, ok := viewFragmentLine(&tab, msg.fragment, msg.wiki)
 	if !ok {
 		return m.reportLocationError("Anchor not found: " + msg.fragment)
@@ -218,6 +219,15 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		return release
 	}
 	return tea.Batch(release, m.restartViewWatch())
+}
+
+func (m *AppModel) newViewTab(path string, doc *document.Document) FileTab {
+	tab := FileTab{path: path, syntax: m.syntax, symbols: m.icons, doc: doc, state: &fileReview{}, cursorLine: 1, viewDocument: true,
+		isBinary: imagePath(path) && !strings.HasSuffix(strings.ToLower(path), ".svg")}
+	if !tab.isBinary {
+		tab.ensureHighlightCache()
+	}
+	return tab
 }
 
 func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
@@ -308,6 +318,9 @@ func (m *AppModel) restartViewWatch() tea.Cmd {
 }
 
 func (m *AppModel) syncViewWatch() tea.Cmd {
+	if m.isearch.active && m.isearch.browser != nil {
+		return nil
+	}
 	if m.readOnly && len(m.tabs) > 0 && m.browsing.watchPath != "" && m.tab().path != m.browsing.watchPath {
 		return m.restartViewWatch()
 	}

@@ -204,6 +204,76 @@ func TestFileBrowserFileStepKeepsCursorOnUnsupportedFile(t *testing.T) {
 	}
 }
 
+func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) {
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"one/start.txt":        "needle\n",
+		"one/unsupported.bin":  "needle\x00",
+		"two/nested/match.txt": "other\nneedle\n",
+		"root.txt":             "needle\n",
+	} {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := filepath.Join(root, "one", "start.txt")
+	next := filepath.Join(root, "two", "nested", "match.txt")
+	app := NewFileBrowser(start, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	app = ctrlKey(app, 's')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
+	if !app.isearch.found || app.tab().path != start {
+		t.Fatal("search did not start in the current document")
+	}
+	repeat := func(key rune) {
+		t.Helper()
+		var cmd tea.Cmd
+		app, cmd = updateApp(app, tea.KeyPressMsg{Code: key, Mod: tea.ModCtrl})
+		app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	}
+	repeat('s')
+	if !app.isearch.found || app.tab().path != next || app.tab().cursorLine != 2 || app.modal != noModal {
+		t.Fatalf("next file = %q at line %d, modal %v", app.tab().path, app.tab().cursorLine, app.modal)
+	}
+	repeat('s')
+	if app.tab().path != filepath.Join(root, "root.txt") {
+		t.Fatal("root-level file must follow the directories")
+	}
+	repeat('r')
+	if app.tab().path != next {
+		t.Fatal("reverse search did not move back through the tree")
+	}
+	app = ctrlKey(app, 'g')
+	if app.tab().path != start || app.isearch.active || len(app.browsing.back) != 0 {
+		t.Fatal("cancelling browser search did not restore its origin")
+	}
+}
+
+func TestFileBrowserISearchCanStartWithoutAnOpenFile(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "first.txt")
+	if err := os.WriteFile(path, []byte("needle"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	app = ctrlKey(app, 's')
+	app, cmd := updateApp(app, tea.PasteMsg{Content: "needle"})
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if !app.isearch.found || len(app.tabs) != 1 || app.tab().path != path {
+		t.Fatal("search did not open the first match from an empty browser")
+	}
+	app = ctrlKey(app, 'g')
+	if len(app.tabs) != 0 || app.isearch.active {
+		t.Fatal("cancelling should restore the empty browser")
+	}
+}
+
 func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 	project := filepath.Join(t.TempDir(), "worktree")
 	vault := filepath.Join(project, "vault")

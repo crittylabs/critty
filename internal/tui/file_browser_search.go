@@ -1,0 +1,263 @@
+package tui
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/crittylabs/critty/v3/internal/document"
+)
+
+type browserISearch struct {
+	origin *viewVisit
+	focus  pane
+	all    bool
+	scan   *browserSearchScan
+}
+
+type browserSearchScan struct {
+	id     uint64
+	after  string
+	cancel context.CancelFunc
+}
+
+type browserSearchResult struct {
+	id   uint64
+	path string
+	doc  *document.Document
+}
+
+func (m *AppModel) startBrowserISearch(forward bool) {
+	m.browser.openPath, m.browser.step = "", 0
+	m.browsing.request++
+	search := &browserISearch{all: true, focus: m.focused}
+	state := isearchState{isearchOptions: m.isearch.isearchOptions, active: true, forward: forward, browser: search}
+	if len(m.tabs) > 0 {
+		origin := m.currentViewVisit()
+		search.origin, search.all = &origin, !m.tab().selecting
+		state.originTab = m.activeTab
+		state.origin = lineRef{line: origin.tab.cursorLine, side: origin.tab.cursorSide}
+	}
+	m.isearch = state
+	m.focused = contentPane
+	m.recalculateLayout()
+	m.rebuildContent()
+}
+
+func (search *browserISearch) cancelScan() {
+	if search.scan != nil {
+		if search.scan.cancel != nil {
+			search.scan.cancel()
+		}
+		search.scan = nil
+	}
+}
+
+func (m *AppModel) scanBrowserSearch(after string) {
+	s := &m.isearch
+	s.browser.cancelScan()
+	m.browser.searchID++
+	s.browser.scan = &browserSearchScan{id: m.browser.searchID, after: after}
+	s.failing = false
+}
+
+func (m *AppModel) startBrowserSearchScan() tea.Cmd {
+	s := &m.isearch
+	if !s.active || s.browser == nil || s.browser.scan == nil || s.browser.scan.cancel != nil {
+		return nil
+	}
+	scan := s.browser.scan
+	ctx, cancel := context.WithCancel(context.Background())
+	scan.cancel = cancel
+	root, after, forward, id := m.browser.root.path, scan.after, s.forward, scan.id
+	query := isearchState{isearchOptions: s.isearchOptions, query: s.query, re: s.re}
+	return func() tea.Msg {
+		defer cancel()
+		result := browserSearchResult{id: id}
+		walkBrowserSearch(ctx, root, after, forward, func(path string) bool {
+			if query.re.timedOut.Load() {
+				return true
+			}
+			if imagePath(path) || !regularFile(path) {
+				return false
+			}
+			doc, unsupported, err := readViewDocument(path)
+			if err != nil || unsupported {
+				return false
+			}
+			for _, line := range doc.Lines {
+				if ctx.Err() != nil || query.re.timedOut.Load() {
+					return true
+				}
+				if len(query.findMatches(displaySourceText(line))) > 0 {
+					result.path, result.doc = path, doc
+					return true
+				}
+			}
+			return false
+		})
+		return result
+	}
+}
+
+// Walk in the same depth-first order as an expanded tree, seeking directly to
+// the current file's branch before reading entries on the requested side.
+func walkBrowserSearch(ctx context.Context, root, after string, forward bool, visit func(string) bool) {
+	var anchor []string
+	if after != "" && after != root && within(root, after) {
+		rel, err := filepath.Rel(root, after)
+		if err == nil {
+			anchor = strings.Split(rel, string(filepath.Separator))
+		}
+	}
+	step := 1
+	if !forward {
+		step = -1
+	}
+	var walk func(string, []string) bool
+	walk = func(dir string, from []string) bool {
+		if ctx.Err() != nil {
+			return true
+		}
+		entries, _ := browserDirectoryEntries(dir)
+		i := 0
+		if !forward {
+			i = len(entries) - 1
+		}
+		if len(from) > 0 {
+			index, present := slices.BinarySearchFunc(entries, from[0], func(entry os.DirEntry, name string) int {
+				return compareBrowserEntry(entry.Name(), entry.IsDir(), name, len(from) > 1)
+			})
+			if present && len(from) > 1 && walk(filepath.Join(dir, from[0]), from[1:]) {
+				return true
+			}
+			i = index
+			if present && forward {
+				i++
+			} else if !forward {
+				i--
+			}
+		}
+		for ; i >= 0 && i < len(entries); i += step {
+			if ctx.Err() != nil {
+				return true
+			}
+			entry := entries[i]
+			path := filepath.Join(dir, entry.Name())
+			if entry.IsDir() {
+				if walk(path, nil) {
+					return true
+				}
+			} else if visit(path) {
+				return true
+			}
+		}
+		return false
+	}
+	walk(root, anchor)
+}
+
+func (m *AppModel) finishBrowserSearch(result browserSearchResult) {
+	s := &m.isearch
+	if !s.active || s.browser == nil || s.browser.scan == nil || s.browser.scan.id != result.id {
+		return
+	}
+	s.browser.scan = nil
+	if result.doc == nil {
+		s.failing = true
+		return
+	}
+	tab := m.newViewTab(result.path, result.doc)
+	matches := m.isearchTabMatches(&tab, 0)
+	if len(matches) == 0 {
+		m.scanBrowserSearch(result.path)
+		return
+	}
+	match := matches[0]
+	if !s.forward {
+		match = matches[len(matches)-1]
+	}
+	m.replaceBrowserSearchTab(&tab)
+	m.isearchLand(match, true)
+}
+
+func (m *AppModel) replaceBrowserSearchTab(tab *FileTab) {
+	old := m.tabs
+	m.tabs, m.activeTab = nil, 0
+	if tab != nil {
+		m.tabs = []FileTab{*tab}
+		m.browser.reveal = m.sourcePath(tab.path)
+		m.refreshViewDocument(false)
+	} else {
+		m.focused = m.isearch.browser.focus
+		m.recalculateLayout()
+		m.rebuildContent()
+		m.syncBrowserTree()
+	}
+	m.browser.searchRelease = tea.Batch(m.browser.searchRelease, m.releaseRetiredMarkdownImages(old))
+}
+
+func (m *AppModel) restoreBrowserSearchOrigin() {
+	origin := m.isearch.browser.origin
+	if origin == nil {
+		if len(m.tabs) > 0 {
+			m.replaceBrowserSearchTab(nil)
+		}
+		m.focused = m.isearch.browser.focus
+		return
+	}
+	if len(m.tabs) == 0 || m.tab().path != origin.tab.path {
+		m.replaceBrowserSearchTab(&origin.tab)
+	}
+	t := m.tab()
+	t.cursorLine, t.cursorSide = origin.tab.cursorLine, origin.tab.cursorSide
+	t.selecting, t.selectAnchor, t.selectSide = origin.tab.selecting, origin.tab.selectAnchor, origin.tab.selectSide
+	t.blockSelection = origin.tab.blockSelection
+	m.rebuildContent()
+	m.contentViewport.SetYOffset(origin.tab.contentOffset)
+}
+
+func (m *AppModel) repeatBrowserISearch(forward bool) {
+	s := &m.isearch
+	if scan := s.browser.scan; scan != nil && forward == s.forward {
+		return
+	}
+	s.browser.cancelScan()
+	wrap := s.failing && forward == s.forward
+	s.forward = forward
+	if wrap {
+		s.wrapped = true
+		m.scanBrowserSearch("")
+		return
+	}
+	matches := m.isearchMatches()
+	if !s.found {
+		if match, ok := m.firstFromOrigin(matches, forward); ok {
+			m.isearchLand(match, true)
+			return
+		}
+	} else if forward {
+		for _, candidate := range matches {
+			if s.match.before(candidate) {
+				m.isearchLand(candidate, true)
+				return
+			}
+		}
+	} else {
+		for i := len(matches) - 1; i >= 0; i-- {
+			if matches[i].before(s.match) {
+				m.isearchLand(matches[i], true)
+				return
+			}
+		}
+	}
+	after := ""
+	if len(m.tabs) > 0 {
+		after = m.sourcePath(m.tab().path)
+	}
+	m.scanBrowserSearch(after)
+}

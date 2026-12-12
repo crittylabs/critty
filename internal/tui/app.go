@@ -1313,6 +1313,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case browserDirectoryLoaded:
 		return m, m.finishBrowserDirectory(msg)
+	case browserSearchResult:
+		m.finishBrowserSearch(msg)
+		return m, nil
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
 	case wikiLinkResolvedMsg:
@@ -1530,7 +1533,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleFinishFormsKey(msg)
 	}
 
-	if m.isearch.active && (m.isearch.target == searchCommitLog || m.isearch.target.sidebar()) {
+	if m.isearch.active && (m.isearch.target == searchCommitLog || m.isearch.target.sidebar() || m.isearch.browser != nil) {
 		handled, cmd := m.handleISearchKey(msg)
 		if handled {
 			return m, cmd
@@ -1575,8 +1578,11 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			switch msg.String() {
-			case "/", "ctrl+s", "?", "ctrl+r":
-				m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
+			case "ctrl+s", "ctrl+r":
+				m.startBrowserISearch(msg.String() == "ctrl+s")
+				return m, nil
+			case "/", "?":
+				m.startISearch(msg.String() == "/")
 				return m, nil
 			}
 			if m.handleFileTreeKey(msg) {
@@ -5865,6 +5871,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "M-e", desc: "edit the query; RET/C-s/C-r resume, ESC restores the previous query"},
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste into the query or read the clipboard while editing"},
 	}, innerWidth}
+
+	if m.browser != nil {
+		search.items[0].desc = "search file contents in tree order; repeat to wrap"
+	}
 
 	view := helpGroup{"View", []helpItem{
 		{keys: "S · ←/→", desc: "toggle split diff · switch sides"},

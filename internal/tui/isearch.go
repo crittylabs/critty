@@ -203,7 +203,7 @@ func (m AppModel) layoutISearch(footerTop int, layout *renderedScreenLayout) {
 }
 
 func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
-	if m.modal != noModal || (len(m.tabs) == 0 && m.focused != commitPane) || mouse.Button != tea.MouseLeft {
+	if m.modal != noModal || (len(m.tabs) == 0 && m.focused != commitPane && m.isearch.browser == nil) || mouse.Button != tea.MouseLeft {
 		return false, nil
 	}
 	_, layout := m.renderReviewScreen()
@@ -300,6 +300,7 @@ type isearchState struct {
 	target   isearchTarget
 	layout   *searchLayout
 	editor   editorSearchIndex
+	browser  *browserISearch
 	forward  bool
 	prefix   bool // M-s was pressed and awaits a toggle key
 	query    string
@@ -417,6 +418,9 @@ func (s isearchState) findMatches(text string) [][]int {
 // cannot leave its file, so selecting confines the search to the origin.
 func (m *AppModel) isearchAllFiles() bool {
 	s := &m.isearch
+	if s.browser != nil {
+		return s.browser.all
+	}
 	return s.target == searchFiles && s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
 }
 
@@ -451,8 +455,11 @@ func (m *AppModel) isearchMatches() []isearchMatch {
 		}
 		return matches
 	}
+	if len(m.tabs) == 0 {
+		return nil
+	}
 	tabs := []int{m.isearch.originTab}
-	if m.isearchAllFiles() {
+	if m.isearch.browser == nil && m.isearchAllFiles() {
 		tabs = make([]int, len(m.tabs))
 		for i := range tabs {
 			tabs[i] = i
@@ -460,22 +467,27 @@ func (m *AppModel) isearchMatches() []isearchMatch {
 	}
 	var matches []isearchMatch
 	for _, tab := range tabs {
-		t := &m.tabs[tab]
-		if t.doc == nil {
-			continue
-		}
-		text := isearchLineText(t)
-		for i, ref := range m.visualLines(t) {
-			if t.selecting && ref.side != t.selectSide {
-				continue
-			}
-			for ordinal, loc := range m.isearch.findMatches(text(ref)) {
-				matches = append(matches, isearchMatch{tab: tab, ref: ref, index: i, start: loc[0], end: loc[1], ordinal: ordinal})
-			}
-		}
+		matches = append(matches, m.isearchTabMatches(&m.tabs[tab], tab)...)
 	}
 	if m.isearch.re.timedOut.Load() {
 		return nil
+	}
+	return matches
+}
+
+func (m *AppModel) isearchTabMatches(t *FileTab, tab int) []isearchMatch {
+	if t.doc == nil || t.isBinary {
+		return nil
+	}
+	var matches []isearchMatch
+	text := isearchLineText(t)
+	for i, ref := range m.visualLines(t) {
+		if t.selecting && ref.side != t.selectSide {
+			continue
+		}
+		for ordinal, loc := range m.isearch.findMatches(text(ref)) {
+			matches = append(matches, isearchMatch{tab: tab, ref: ref, index: i, start: loc[0], end: loc[1], ordinal: ordinal})
+		}
 	}
 	return matches
 }
@@ -511,6 +523,9 @@ func (a isearchMatch) compare(b isearchMatch) int {
 func (m *AppModel) originIndex() int {
 	if m.isearch.target != searchFiles {
 		return m.isearch.origin.line - 1
+	}
+	if len(m.tabs) == 0 {
+		return -1
 	}
 	for i, ref := range m.visualLines(&m.tabs[m.isearch.originTab]) {
 		if ref == m.isearch.origin {
@@ -549,6 +564,10 @@ func (m *AppModel) startISearch(forward bool) {
 	if m.focused == commitPane && m.comparison.active() {
 		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchCommitLog, forward: forward, originTab: -1, origin: lineRef{line: m.comparison.cursor + 1}, originOffset: m.comparison.offset}
 		m.recalculateLayout()
+		return
+	}
+	if m.browser != nil {
+		m.startBrowserISearch(forward)
 		return
 	}
 	t := m.tab()
@@ -787,7 +806,13 @@ func (m *AppModel) toggleISearch(key string) {
 		if s.target != searchFiles {
 			return
 		}
-		s.allFiles = !s.allFiles
+		if s.browser != nil {
+			if s.browser.origin == nil || !s.browser.origin.tab.selecting {
+				s.browser.all = !s.browser.all
+			}
+		} else {
+			s.allFiles = !s.allFiles
+		}
 	default:
 		return
 	}
@@ -875,6 +900,9 @@ func (m *AppModel) isearchCapture(word bool) {
 	if s.mode == isearchRegexp {
 		piece = regexp.QuoteMeta(piece)
 	}
+	if s.browser != nil {
+		s.browser.cancelScan()
+	}
 	s.history = append(s.history, s.query)
 	s.query += piece
 	re, err := s.compile(s.query)
@@ -923,6 +951,10 @@ func nextWord(s string) string {
 func (m *AppModel) isearchFromOrigin() {
 	s := &m.isearch
 	s.re, s.invalid, s.failing, s.wrapped, s.found = nil, false, false, false, false
+	if s.browser != nil {
+		s.browser.cancelScan()
+		m.restoreBrowserSearchOrigin()
+	}
 	if s.query == "" {
 		m.restoreISearchOrigin()
 		return
@@ -934,7 +966,16 @@ func (m *AppModel) isearchFromOrigin() {
 		return
 	}
 	s.re = re
-	m.isearchLand(m.firstFromOrigin(m.isearchMatches(), s.forward))
+	match, ok := m.firstFromOrigin(m.isearchMatches(), s.forward)
+	if !ok && s.browser != nil && s.browser.all {
+		after := ""
+		if s.browser.origin != nil {
+			after = m.sourcePath(s.browser.origin.tab.path)
+		}
+		m.scanBrowserSearch(after)
+		return
+	}
+	m.isearchLand(match, ok)
 }
 
 // firstFromOrigin finds the first match from the origin line in the search
@@ -978,6 +1019,10 @@ func (m *AppModel) isearchRepeat(forward bool) {
 	}
 	if s.re == nil {
 		s.forward = forward
+		return
+	}
+	if s.browser != nil && s.browser.all {
+		m.repeatBrowserISearch(forward)
 		return
 	}
 	matches := m.isearchMatches()
@@ -1101,6 +1146,10 @@ func (m *AppModel) countISearch() {
 
 func (m *AppModel) restoreISearchOrigin() {
 	s := &m.isearch
+	if s.browser != nil {
+		m.restoreBrowserSearchOrigin()
+		return
+	}
 	if s.target.sidebar() {
 		m.refreshISearchContent()
 		m.searchViewport(s.target).SetYOffset(s.originOffset)
@@ -1140,6 +1189,25 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 		cmd = m.recordISearch()
 	}
 	s.active, s.re = false, nil
+	if search := s.browser; search != nil {
+		search.cancelScan()
+		if cancel {
+			m.restoreBrowserSearchOrigin()
+		} else if len(m.tabs) > 0 && (search.origin == nil || m.tab().path != search.origin.tab.path) {
+			if search.origin != nil {
+				m.browsing.back = appendViewVisit(m.browsing.back, *search.origin)
+			}
+			m.browsing.forward = nil
+			cmd = tea.Batch(cmd, m.restartViewWatch())
+		}
+		s.browser = nil
+		m.recalculateLayout()
+		m.rebuildContent()
+		if !cancel && len(m.tabs) > 0 {
+			m.scrollToCursor()
+		}
+		return cmd
+	}
 	if s.target == searchEditor {
 		if !cancel && s.found {
 			m.keepEditorMatch()
@@ -1371,7 +1439,9 @@ func (m AppModel) isearchPrompt() (string, int) {
 		status = " [incomplete input]"
 	case s.re != nil && s.re.timedOut.Load():
 		status = " [match timed out]"
-	case s.re != nil && allFiles:
+	case s.browser != nil && s.browser.scan != nil:
+		status = " [searching files]"
+	case s.re != nil && allFiles && s.browser == nil:
 		status = fmt.Sprintf(" (%d/%d, file %d/%d)", s.position, s.count, s.file, s.files)
 	case s.re != nil:
 		status = fmt.Sprintf(" (%d/%d)", s.position, s.count)

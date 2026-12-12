@@ -17,14 +17,16 @@ import (
 const fileBrowserPageSize = 128
 
 type fileBrowser struct {
-	root        *treeNode
-	directories map[string]*browserDirectory
-	activePath  string
-	reveal      string
-	openPath    string
-	focusFile   bool
-	step        int
-	stepPath    string // last file selected for opening, even if it could not be displayed
+	root          *treeNode
+	directories   map[string]*browserDirectory
+	activePath    string
+	reveal        string
+	openPath      string
+	focusFile     bool
+	step          int
+	stepPath      string // last file selected for opening, even if it could not be displayed
+	searchID      uint64
+	searchRelease tea.Cmd
 }
 
 type browserDirectory struct {
@@ -169,10 +171,16 @@ func (m *AppModel) syncBrowserTree() {
 }
 
 func (m *AppModel) prepareFileBrowser() tea.Cmd {
-	browser, tree := m.browser, &m.fileTree
-	if browser == nil {
+	if m.browser == nil {
 		return nil
 	}
+	release := m.browser.searchRelease
+	m.browser.searchRelease = nil
+	return tea.Batch(release, m.startBrowserSearchScan(), m.prepareBrowserTree())
+}
+
+func (m *AppModel) prepareBrowserTree() tea.Cmd {
+	browser, tree := m.browser, &m.fileTree
 	if browser.step != 0 && m.modal == noModal && !m.isearch.active {
 		if cmd := m.advanceBrowserFile(); cmd != nil {
 			return cmd
@@ -220,18 +228,27 @@ func (browser *fileBrowser) readDirectory(path string) tea.Cmd {
 	}
 	dir.loading = true
 	return func() tea.Msg {
-		entries, err := os.ReadDir(path)
-		slices.SortStableFunc(entries, func(a, b os.DirEntry) int {
-			if a.IsDir() != b.IsDir() {
-				if a.IsDir() {
-					return -1
-				}
-				return 1
-			}
-			return cmp.Compare(a.Name(), b.Name())
-		})
+		entries, err := browserDirectoryEntries(path)
 		return browserDirectoryLoaded{path: path, entries: entries, err: err}
 	}
+}
+
+func browserDirectoryEntries(path string) ([]os.DirEntry, error) {
+	entries, err := os.ReadDir(path)
+	slices.SortStableFunc(entries, func(a, b os.DirEntry) int {
+		return compareBrowserEntry(a.Name(), a.IsDir(), b.Name(), b.IsDir())
+	})
+	return entries, err
+}
+
+func compareBrowserEntry(a string, aDir bool, b string, bDir bool) int {
+	if aDir != bDir {
+		if aDir {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(a, b)
 }
 
 func (m *AppModel) advanceBrowserFile() tea.Cmd {
@@ -346,7 +363,7 @@ func (m *AppModel) appendBrowserEntries(path string, end, moreRow int) {
 		}
 		if entry.IsDir() {
 			dir.node.children = append(dir.node.children, browser.addDirectory(path, nil))
-			tree.collapsed[path] = true
+			tree.collapsed[path] = browser.reveal == "" || !within(path, browser.reveal)
 		} else {
 			dir.node.children = append(dir.node.children, browserNode(path, false))
 		}
