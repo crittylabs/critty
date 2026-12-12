@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/crittylabs/critty/v3/internal/github"
 	"github.com/crittylabs/critty/v3/internal/review"

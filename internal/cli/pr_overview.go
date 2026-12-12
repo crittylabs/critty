@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/crittylabs/critty/v3/internal/github"
 	"github.com/crittylabs/critty/v3/internal/review"

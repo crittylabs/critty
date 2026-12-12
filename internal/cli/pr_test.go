@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/github"

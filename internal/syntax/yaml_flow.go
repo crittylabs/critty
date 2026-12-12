@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v3"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 type yamlHighlightSpan struct {

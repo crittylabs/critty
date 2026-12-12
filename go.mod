@@ -28,7 +28,6 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/tklauser/ps v0.0.4
 	github.com/yuin/goldmark/v2 v2.1.16
-	go.yaml.in/yaml/v3 v3.0.5
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
