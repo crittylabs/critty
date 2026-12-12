@@ -1332,12 +1332,15 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.cleanup != nil {
 				msg.cleanup()
 			}
-			return sourceEditorFinishedMsg{err: err}
+			return sourceEditorFinishedMsg{err: err, reload: msg.reload}
 		})
 
 	case sourceEditorFinishedMsg:
 		if msg.err != nil {
 			return m, m.reportLocationError(msg.err.Error())
+		}
+		if msg.reload {
+			return m, m.requestReload(true)
 		}
 		return m, nil
 

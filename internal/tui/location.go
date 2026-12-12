@@ -26,9 +26,13 @@ type sourceEditorReadyMsg struct {
 	cleanup func()
 	cmd     *exec.Cmd
 	err     error
+	reload  bool
 }
 
-type sourceEditorFinishedMsg struct{ err error }
+type sourceEditorFinishedMsg struct {
+	err    error
+	reload bool
+}
 
 func startupLocation(cfg AppConfig) *sourceLocation {
 	if cfg.FocusPath == "" {
@@ -181,8 +185,11 @@ func (m *AppModel) openDiskSourceEditor(location sourceLocation) tea.Cmd {
 	if !regularFile(location.path) {
 		return nil
 	}
+	reload := m.readOnly
 	return func() tea.Msg {
-		return prepareSourceEditor(location.path, location.line, nil)
+		ready := prepareSourceEditor(location.path, location.line, nil)
+		ready.reload = reload
+		return ready
 	}
 }
 

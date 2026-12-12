@@ -139,6 +139,35 @@ func TestFinishExternalEditReplacesCommentAndRemovesFile(t *testing.T) {
 	}
 }
 
+func TestReturningFromSourceEditorReloadsViewedFile(t *testing.T) {
+	t.Setenv("EDITOR", "true")
+	app := newViewNavigationApp(t, "# Before\n\nKeep the cursor here.\n")
+	app.tab().cursorLine = 3
+	_, prepare := app.updateMessage(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
+	ready := prepare().(sourceEditorReadyMsg)
+	if ready.err != nil || !ready.reload {
+		t.Fatalf("opening a viewed file did not request a reload: %v", ready.err)
+	}
+	const edited = "# After\n\nKeep the cursor here.\n"
+	if err := os.WriteFile(app.tab().path, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	model, reload := app.updateMessage(sourceEditorFinishedMsg{reload: ready.reload})
+	if reload == nil {
+		t.Fatal("returning from the editor did not start a reload")
+	}
+	app, _ = updateApp(model.(AppModel), reload())
+	if app.tab().doc.Content != edited || app.tab().cursorLine != 3 || app.reload.watch {
+		t.Fatal("viewer did not reload in place with Watch off")
+	}
+
+	app.readOnly = false
+	ready = app.openDiskSourceEditor(sourceLocation{path: app.tab().path})().(sourceEditorReadyMsg)
+	if ready.err != nil || ready.reload {
+		t.Fatalf("opening a review source requested a reload: %v", ready.err)
+	}
+}
+
 func TestExternalEditorShortcutWithExplicitShift(t *testing.T) {
 	for _, code := range []rune{'e', 'E'} {
 		t.Run(string(code), func(t *testing.T) {
