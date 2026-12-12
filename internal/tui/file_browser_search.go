@@ -17,6 +17,7 @@ type browserISearch struct {
 	focus  pane
 	all    bool
 	scan   *browserSearchScan
+	more   bool
 }
 
 type browserSearchScan struct {
@@ -29,6 +30,7 @@ type browserSearchResult struct {
 	id   uint64
 	path string
 	doc  *document.Document
+	page *viewFilePage
 }
 
 func (m *AppModel) startBrowserISearch(forward bool) {
@@ -65,6 +67,65 @@ func (m *AppModel) scanBrowserSearch(after string) {
 	s.failing = false
 }
 
+func (m *AppModel) scanAfterSearchFile() {
+	after := ""
+	if len(m.tabs) > 0 {
+		after = m.sourcePath(m.tab().path)
+	}
+	m.scanBrowserSearch(after)
+}
+
+func (m AppModel) isearchPagePrompt() bool {
+	if m.isearch.browser == nil || !m.isearch.browser.more || len(m.tabs) == 0 {
+		return false
+	}
+	page := m.tab().viewPage
+	return page != nil && m.browsing.pendingPage != page
+}
+
+func (m *AppModel) offerISearchPage() bool {
+	s := &m.isearch
+	if s.browser == nil || !s.forward || len(m.tabs) == 0 || m.tab().viewPage == nil || s.re.timedOut.Load() {
+		return false
+	}
+	s.browser.more = true
+	return true
+}
+
+func (m *AppModel) answerISearchPageKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.String() {
+	case "y", "Y":
+		return m.loadISearchPage()
+	case "n", "N", "ctrl+c", "ctrl+g", "esc":
+		m.skipISearchPage()
+	}
+	return nil
+}
+
+func (m *AppModel) loadISearchPage() tea.Cmd {
+	if !m.isearchPagePrompt() {
+		return nil
+	}
+	cmd := m.loadMoreViewFile(m.isearch.re)
+	if cmd != nil {
+		m.isearch.browser.more = false
+	}
+	return cmd
+}
+
+func (m *AppModel) skipISearchPage() {
+	if !m.isearchPagePrompt() {
+		return
+	}
+	s := &m.isearch
+	s.browser.more = false
+	if s.browser.all {
+		m.scanAfterSearchFile()
+	} else {
+		s.failing = true
+	}
+}
+
 func (m *AppModel) startBrowserSearchScan() tea.Cmd {
 	s := &m.isearch
 	if !s.active || s.browser == nil || s.browser.scan == nil || s.browser.scan.cancel != nil {
@@ -85,7 +146,7 @@ func (m *AppModel) startBrowserSearchScan() tea.Cmd {
 			if imagePath(path) || !regularFile(path) {
 				return false
 			}
-			doc, unsupported, err := readViewDocument(path)
+			doc, page, unsupported, err := readViewDocument(path, 0)
 			if err != nil || unsupported {
 				return false
 			}
@@ -94,7 +155,7 @@ func (m *AppModel) startBrowserSearchScan() tea.Cmd {
 					return true
 				}
 				if len(query.findMatches(displaySourceText(line))) > 0 {
-					result.path, result.doc = path, doc
+					result.path, result.doc, result.page = path, doc, page
 					return true
 				}
 			}
@@ -172,6 +233,7 @@ func (m *AppModel) finishBrowserSearch(result browserSearchResult) {
 		return
 	}
 	tab := m.newViewTab(result.path, result.doc)
+	tab.viewPage = result.page
 	matches := m.isearchTabMatches(&tab, 0)
 	if len(matches) == 0 {
 		m.scanBrowserSearch(result.path)
@@ -255,9 +317,8 @@ func (m *AppModel) repeatBrowserISearch(forward bool) {
 			}
 		}
 	}
-	after := ""
-	if len(m.tabs) > 0 {
-		after = m.sourcePath(m.tab().path)
+	if m.offerISearchPage() {
+		return
 	}
-	m.scanBrowserSearch(after)
+	m.scanAfterSearchFile()
 }

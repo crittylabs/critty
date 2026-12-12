@@ -710,13 +710,34 @@ func (m AppModel) Init() tea.Cmd {
 
 func (m AppModel) loadDocuments() tea.Cmd {
 	return func() tea.Msg {
-		documents := make(map[string]*document.Document, len(m.tabs))
+		loaded := documentsLoadedMsg{documents: make(map[string]*document.Document, len(m.tabs))}
 		var files []gitpkg.FileChange
 		for _, tab := range m.tabs {
 			if tab.loadErr != nil {
 				return errMsg{tab.loadErr}
 			}
 			if tab.isBinary || tab.isDeleted || tab.outsideChanges {
+				continue
+			}
+			if tab.viewDocument {
+				focusLine := 0
+				if m.initialFocus != nil && m.sourcePath(m.initialFocus.path) == m.sourcePath(tab.path) {
+					focusLine = m.initialFocus.line
+				}
+				doc, page, unsupported, err := readViewDocument(tab.path, focusLine)
+				if err != nil {
+					return errMsg{err}
+				}
+				if unsupported {
+					loaded.unsupportedView = tab.path
+				}
+				if page != nil {
+					if loaded.viewPages == nil {
+						loaded.viewPages = make(map[string]*viewFilePage)
+					}
+					loaded.viewPages[tab.path] = page
+				}
+				loaded.documents[tab.path] = doc
 				continue
 			}
 			if m.source != nil && tab.attachment == nil && tab.path != overallCommentsPath {
@@ -727,7 +748,7 @@ func (m AppModel) loadDocuments() tea.Cmd {
 			if err != nil {
 				return errMsg{err}
 			}
-			documents[tab.path] = doc
+			loaded.documents[tab.path] = doc
 		}
 		if len(files) > 0 {
 			contents, err := m.source.TextContents(files)
@@ -735,10 +756,10 @@ func (m AppModel) loadDocuments() tea.Cmd {
 				return errMsg{err}
 			}
 			for path, content := range contents {
-				documents[path] = document.FromContent(path, content)
+				loaded.documents[path] = document.FromContent(path, content)
 			}
 		}
-		return documentsLoadedMsg{documents: documents}
+		return loaded
 	}
 }
 
@@ -1305,6 +1326,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				t.doc = &document.Document{Path: t.path}
 			} else {
 				t.doc = msg.documents[t.path]
+				t.viewPage = msg.viewPages[t.path]
 			}
 		}
 		if err := m.restoreRound(); err != nil {
@@ -1347,6 +1369,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuildContent()
 		m.updateCommentSidebar()
 		m.focusStartupLocation()
+		if msg.unsupportedView != "" {
+			m.pendingLocation = sourceLocation{path: msg.unsupportedView}
+			m.modal, m.modalFocus = openExternalModal, 1
+		}
 		m.focusNewReply()
 		cmd := m.resumeEditorDraft()
 		return m, cmd
@@ -1358,6 +1384,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
+	case viewPageLoadedMsg:
+		return m, m.finishViewPage(msg)
 	case wikiLinkResolvedMsg:
 		return m, m.finishWikiLink(msg)
 
@@ -1441,6 +1469,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.controlXPending = false
 		if m.isearch.active && (m.modal == noModal || m.isearch.target.modalSearch()) {
 			m.killRing.interrupt()
+			if m.isearchPagePrompt() {
+				return m, nil
+			}
 			if m.isearch.editing {
 				m.isearchInput.paste(msg.Content)
 				return m, nil
@@ -1498,6 +1529,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.err, m.finishSaveFailed, m.modal = nil, false, noModal
 		}
 		return m, nil
+	}
+	if m.isearchPagePrompt() {
+		return m, m.answerISearchPageKey(msg)
 	}
 	if handled, cmd := m.handleControlX(msg); handled {
 		return m, cmd
@@ -5845,6 +5879,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		helpItem{keys: "M-b/M-f", desc: "move by word in caret mode"},
 		helpItem{keys: "M-B/M-F · M-←/M-→", desc: "go back/forward in navigation history (also M-b/M-f outside caret mode)"},
 	)
+	if m.browser != nil || len(m.tabs) > 0 && m.tab().viewPage != nil {
+		jumps.items = append(jumps.items, helpItem{keys: "RET or click Load more", desc: "read the next page of a large file"})
+	}
 
 	navigation := helpGroup{"Navigation", nil, innerWidth}
 	if !m.readOnly {

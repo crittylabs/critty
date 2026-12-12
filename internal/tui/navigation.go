@@ -240,6 +240,9 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	lines := make([]lineRef, 0, t.doc.LineCount()+len(t.deletedAfter))
 	for _, index := range m.lineOrder(t) {
 		line := index + 1
+		if t.viewPage != nil && line == t.viewMoreLine() {
+			continue
+		}
 		for _, del := range t.deletedAfter[line-1] {
 			ref := lineRef{side: "old", line: del.OldLineNum}
 			if !t.foldLineHidden(ref, m.searchingFoldedText()) {
@@ -263,6 +266,9 @@ func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	}
 	if m.expandableContext(t) {
 		lines = append(lines, m.contextRow(t, t.doc.LineCount()+1)...)
+	}
+	if t.viewPage != nil {
+		lines = append(lines, m.contextRow(t, t.viewMoreLine())...)
 	}
 	return lines
 }

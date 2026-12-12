@@ -1,0 +1,163 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestViewFileLoadsMoreFromTheContentPane(t *testing.T) {
+	for _, method := range []string{"keyboard", "mouse"} {
+		t.Run(method, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "sample.txt")
+			first := strings.Repeat("A line\r\n", viewPageLines)
+			if err := os.WriteFile(path, []byte(first+"Last line"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(path, root, false, AppConfig{MathRaTeX: "off"})
+			app, _ = updateApp(app, app.loadDocuments()())
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+			if app.tab().doc.Content != first || app.tab().viewPage == nil ||
+				app.tab().doc.LineEnding != "CRLF" {
+				t.Fatal("the first page did not stop at the line budget")
+			}
+			app = pressKey(app, '>')
+			action := lineRef{side: expandDown, line: viewPageLines + 1}
+			if app.tab().cursorSide != action.side || app.tab().cursorLine != action.line ||
+				app.browsing.pendingPage != nil || app.tab().doc.Content != first ||
+				!strings.Contains(ansi.Strip(app.View().Content), "Load more") {
+				t.Fatal("> did not move to Load more without reading the next page")
+			}
+			var cmd tea.Cmd
+			if method == "mouse" {
+				button := app.contentLayout.contextButtons[0]
+				left, top, _, _ := app.contentBounds()
+				app, cmd = clickMouseCmd(app, left+button.left, top+button.top-app.contentViewport.YOffset())
+			} else {
+				app, cmd = pressKeyCmd(app, tea.KeyEnter)
+			}
+			msg := browserTestMessage[viewPageLoadedMsg](t, cmd)
+			app, _ = updateApp(app, msg)
+			if app.tab().viewPage != nil || app.tab().doc.Content != first+"Last line" ||
+				app.tab().cursorLine != viewPageLines+1 || len(app.browsing.back) != 0 {
+				t.Fatal("the last page did not extend the same document in place")
+			}
+			if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Last line") || strings.Contains(view, "Load more") {
+				t.Fatal("the last page did not reveal its content and remove the load button")
+			}
+		})
+	}
+}
+
+func TestViewFilePageSplitsLongUTF8LineAtRuneBoundary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "long.txt")
+	prefix := strings.Repeat("x", viewPageBytes-1)
+	body := prefix + "界\r\nlast"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, page, unsupported, err := readViewDocument(path, 0)
+	if err != nil || unsupported || page == nil || doc.Content != prefix || page.offset != int64(len(prefix)) {
+		t.Fatalf("invalid first page: offset=%v, unsupported=%t, error=%v", page, unsupported, err)
+	}
+	rest, next, unsupported, err := readViewPage(path, page)
+	if err != nil || unsupported || next != nil || doc.Content+string(rest) != body {
+		t.Fatalf("invalid continuation: %q, page=%v, unsupported=%t, error=%v", rest, next, unsupported, err)
+	}
+}
+
+func TestFileBrowserISearchOffersTheNextPage(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "a.txt")
+	first := "needle\n" + strings.Repeat("line\n", viewPageLines-1)
+	for name, content := range map[string]string{
+		path:                         first + "needle\n" + strings.Repeat("line\n", viewPageLines-1) + "needle on the unread third page\n",
+		filepath.Join(root, "b.txt"): "needle\n",
+	} {
+		if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(path, root, false, AppConfig{MathRaTeX: "off"})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	app = ctrlKey(app, 's')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
+	app = ctrlKey(app, 's')
+	if !app.isearchPagePrompt() || app.tab().doc.Content != first || app.isearch.browser.scan != nil {
+		t.Fatal("exhausting the first page should offer a choice without loading or scanning")
+	}
+	if question, _ := app.isearchPrompt(); ansi.Strip(question) != "Read next page?" {
+		t.Fatalf("expected a standalone question, got %q", ansi.Strip(question))
+	}
+	app = pressKey(app, 'x')
+	if !app.isearchPagePrompt() || app.isearch.query != "needle" {
+		t.Fatal("the confirmation should keep the search query intact")
+	}
+	app, cmd := pressKeyCmd(app, 'y')
+	app, _ = updateApp(app, browserTestMessage[viewPageLoadedMsg](t, cmd))
+	if !app.isearch.active || !app.isearch.found || app.isearch.match.ref.line != viewPageLines+1 {
+		t.Fatal("the search did not continue to the match on the second page")
+	}
+	app = ctrlKey(app, 's')
+	if !app.isearchPagePrompt() {
+		t.Fatal("the third page should require a separate choice")
+	}
+	app, cmd = pressKeyCmd(app, 'n')
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if filepath.Base(app.tab().path) != "b.txt" || !app.isearch.found {
+		t.Fatal("skipping the rest of the file should continue in the next file")
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if app.tab().path != path || app.tab().doc.Content != first || app.isearch.match.ref.line != 1 || app.isearchPagePrompt() {
+		t.Fatal("backward search should enter the previous file within its first page")
+	}
+}
+
+func TestFileBrowserISearchDeclinesTheNextPageWithCancelKeys(t *testing.T) {
+	for _, key := range []rune{'c', 'g'} {
+		t.Run(string(key), func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "sample.txt")
+			first := strings.Repeat("line\n", viewPageLines)
+			if err := os.WriteFile(path, []byte(first+"needle\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(path, root, false, AppConfig{MathRaTeX: "off"})
+			app, _ = updateApp(app, app.loadDocuments()())
+			app = ctrlKey(app, 's')
+			app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
+			if !app.isearchPagePrompt() {
+				t.Fatal("expected a question before the unread match")
+			}
+			app = ctrlKey(app, key)
+			if !app.isearch.active || app.isearchPagePrompt() || app.isearch.query != "needle" || app.tab().doc.Content != first {
+				t.Fatal("declining should keep the search and leave the next page unread")
+			}
+		})
+	}
+}
+
+func TestViewFilePageKeepsFocusAndRejectsAChangedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "logs.txt")
+	body := strings.Repeat("A line\n", 3*viewPageLines)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, page, unsupported, err := readViewDocument(path, viewPageLines+1)
+	if err != nil || unsupported || page == nil || doc.SourceLineCount() != 2*viewPageLines {
+		t.Fatalf("focus did not load just enough pages: unsupported=%t, error=%v", unsupported, err)
+	}
+	if err := os.WriteFile(path, []byte(body+"New line"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := readViewPage(path, page); err == nil {
+		t.Fatal("loading another page after replacing the file should require a reload")
+	}
+}

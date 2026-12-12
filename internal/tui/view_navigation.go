@@ -1,14 +1,11 @@
 package tui
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -27,6 +24,7 @@ type viewNavigation struct {
 	back, forward []viewVisit
 	request       uint64
 	watchPath     string
+	pendingPage   *viewFilePage
 }
 
 type viewLinkLoadedMsg struct {
@@ -34,6 +32,7 @@ type viewLinkLoadedMsg struct {
 	path          string
 	fragment      string
 	doc           *document.Document
+	page          *viewFilePage
 	unsupported   bool
 	reload        bool
 	force         bool
@@ -124,26 +123,18 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.reload.busy = false
 	}
 	msg.request = m.browsing.request
+	focusLine := 0
+	if msg.reload && msg.force && m.tab().doc != nil {
+		focusLine = min(m.tab().cursorLine, m.tab().doc.SourceLineCount())
+	}
 	return func() tea.Msg {
 		if msg.fromBrowser && !regularFile(msg.path) {
 			msg.err = fmt.Errorf("not a regular file")
 			return msg
 		}
-		msg.doc, msg.unsupported, msg.err = readViewDocument(msg.path)
+		msg.doc, msg.page, msg.unsupported, msg.err = readViewDocument(msg.path, focusLine)
 		return msg
 	}
-}
-
-func readViewDocument(path string) (*document.Document, bool, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, false, err
-	}
-	unsupported := !imagePath(path) && (!utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 || bytes.HasPrefix(data, []byte("%PDF-")))
-	if unsupported {
-		return nil, true, nil
-	}
-	return document.FromContent(path, data), false, nil
 }
 
 func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
@@ -155,7 +146,11 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			return nil
 		}
 		m.reload.busy = false
-		if !msg.force && msg.doc != nil && m.tab().doc != nil && msg.doc.Hash == m.tab().doc.Hash {
+		if !msg.force && msg.page != nil && m.tab().viewPage != nil && sameViewFile(msg.page.file, m.tab().viewPage.file) {
+			return nil
+		}
+		if !msg.force && msg.doc != nil && m.tab().doc != nil && msg.doc.Hash == m.tab().doc.Hash &&
+			msg.page == nil && m.tab().viewPage == nil {
 			return nil
 		}
 	}
@@ -175,6 +170,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		return nil
 	}
 	tab := m.newViewTab(msg.path, msg.doc)
+	tab.viewPage = msg.page
 	line, ok := viewFragmentLine(&tab, msg.fragment, msg.wiki)
 	if !ok {
 		return m.reportLocationError("Anchor not found: " + msg.fragment)

@@ -152,7 +152,15 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 			} else if mode.documentSnapshot != nil {
 				data = []byte(mode.documentSnapshot.Content)
 			} else {
-				data, err = os.ReadFile(path)
+				exists, err := document.FileHasLine(path, line)
+				if err != nil {
+					return err
+				}
+				if !exists {
+					return fmt.Errorf("focus line %d is not in the review: %s", line, path)
+				}
+				mode.focusPath, mode.focusLine, mode.focusColumn = path, line, column
+				return nil
 			}
 		}
 	} else {

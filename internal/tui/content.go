@@ -315,6 +315,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		line := t.doc.Lines[i]
 		lineNum := i + 1
 		lineTarget := contentMouseTarget{line: lineNum, endOfFile: lineNum > sourceLineCount}
+		if t.viewPage != nil && lineTarget.endOfFile {
+			continue
+		}
 
 		// Render deleted lines that appear before this line
 		renderDeleted(lineNum - 1)
@@ -585,11 +588,21 @@ func (m *AppModel) rebuildDocumentContent() {
 	if t.doc.Known != nil {
 		m.renderContextGap(&layout, &b, "       ⋯ remaining context not included in diff", t.doc.LineCount()+1, contentWidth)
 	}
+	if t.viewPage != nil {
+		line := t.viewMoreLine()
+		label := "Load more"
+		if m.browsing.pendingPage == t.viewPage {
+			label = "Loading more…"
+		}
+		m.renderExpandableGap(&layout, &b, label, line, contentWidth, m.contextActions(t, line))
+	}
 
 	m.mapMathRanges(&layout)
 	m.contentLayout = layout
 	content := addFormGroupBrackets(b.String(), bracketRows, len(formGroups))
-	content = decorateEndOfFile(content, endOfFileRow, layout.gutter, contentWidth, m.icons.Glyph(icons.EndOfFile, "☒"))
+	if t.viewPage == nil {
+		content = decorateEndOfFile(content, endOfFileRow, layout.gutter, contentWidth, m.icons.Glyph(icons.EndOfFile, "☒"))
+	}
 	m.setRenderedSourceContent(content, contentWidth, groups)
 }
 

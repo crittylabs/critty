@@ -435,11 +435,11 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 			if mode.docDirectory {
 				return nil, fmt.Errorf("a directory has no line or column: %s", filePath)
 			}
-			doc, err := document.Load(filePath)
+			exists, err := document.FileHasLine(filePath, line)
 			if err != nil {
 				return nil, err
 			}
-			if !doc.HasLine(line) {
+			if !exists {
 				return nil, fmt.Errorf("focus line %d is not in the review: %s", line, filePath)
 			}
 			mode.focusPath, mode.focusLine, mode.focusColumn = filePath, line, column

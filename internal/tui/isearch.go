@@ -115,6 +115,8 @@ const (
 	isearchFiles
 	isearchEdit
 	isearchCopy
+	isearchLoadPage
+	isearchSkipPage
 )
 
 type isearchControl struct {
@@ -160,7 +162,13 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 		{caseLabel, "M-s i", isearchCaseFold},
 		{filesLabel, "M-s m", isearchFiles},
 	}
-	if m.isearch.editing && m.isearchInput.hasSelection() {
+	pagePrompt := m.isearchPagePrompt() && !m.isearch.editing
+	if pagePrompt {
+		controls = []isearchControl{
+			{"Yes", "y", isearchLoadPage},
+			{"No", "n", isearchSkipPage},
+		}
+	} else if m.isearch.editing && m.isearchInput.hasSelection() {
 		controls = append([]isearchControl{{"Copy", "M-w", isearchCopy}}, controls...)
 	}
 	for _, spec := range controls {
@@ -168,7 +176,7 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 			continue
 		}
 		hint := spec.hint
-		if !m.isearch.target.modalSearch() || widthLimit < 60 {
+		if !pagePrompt && (!m.isearch.target.modalSearch() || widthLimit < 60) {
 			hint = ""
 		}
 		button := renderBarButton(spec.label, hint)
@@ -192,10 +200,13 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 
 func (m AppModel) layoutISearch(footerTop int, layout *renderedScreenLayout) {
 	if m.isearch.active && m.modal == noModal {
-		_, x := m.isearchPrompt()
-		layout.isearchCursor = tea.NewCursor(x, footerTop)
 		_, regions := m.isearchControls(footerTop + 1)
 		layout.isearchRegions = append(layout.isearchRegions, regions...)
+		if m.isearchPagePrompt() {
+			return
+		}
+		_, x := m.isearchPrompt()
+		layout.isearchCursor = tea.NewCursor(x, footerTop)
 		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{
 			rect: mouseRect{left: 0, right: m.width, top: footerTop, bottom: footerTop + 1}, action: isearchInput,
 		})
@@ -213,7 +224,7 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		}
 		return true, m.applyISearchMouse(region.action, mouse.X)
 	}
-	return false, nil
+	return m.isearchPagePrompt(), nil
 }
 
 func (m *AppModel) applyISearchMouse(action isearchMouseAction, x int) tea.Cmd {
@@ -242,6 +253,10 @@ func (m *AppModel) applyISearchMouse(action isearchMouseAction, x int) tea.Cmd {
 		m.isearchRepeat(false)
 	case isearchNext:
 		m.isearchRepeat(true)
+	case isearchLoadPage:
+		cmd = m.loadISearchPage()
+	case isearchSkipPage:
+		m.skipISearchPage()
 	case isearchKeep:
 		cmd = m.exitISearch(false)
 	case isearchCancel:
@@ -953,6 +968,7 @@ func (m *AppModel) isearchFromOrigin() {
 	s.re, s.invalid, s.failing, s.wrapped, s.found = nil, false, false, false, false
 	if s.browser != nil {
 		s.browser.cancelScan()
+		s.browser.more = false
 		m.restoreBrowserSearchOrigin()
 	}
 	if s.query == "" {
@@ -967,12 +983,11 @@ func (m *AppModel) isearchFromOrigin() {
 	}
 	s.re = re
 	match, ok := m.firstFromOrigin(m.isearchMatches(), s.forward)
+	if !ok && m.offerISearchPage() {
+		return
+	}
 	if !ok && s.browser != nil && s.browser.all {
-		after := ""
-		if s.browser.origin != nil {
-			after = m.sourcePath(s.browser.origin.tab.path)
-		}
-		m.scanBrowserSearch(after)
+		m.scanAfterSearchFile()
 		return
 	}
 	m.isearchLand(match, ok)
@@ -1021,13 +1036,17 @@ func (m *AppModel) isearchRepeat(forward bool) {
 		s.forward = forward
 		return
 	}
-	if s.browser != nil && s.browser.all {
-		m.repeatBrowserISearch(forward)
-		return
+	if s.browser != nil {
+		s.browser.more = false
+		if s.browser.all {
+			m.repeatBrowserISearch(forward)
+			return
+		}
 	}
 	matches := m.isearchMatches()
 	if len(matches) == 0 {
 		s.forward = forward
+		m.offerISearchPage()
 		return
 	}
 	wrap := s.failing && s.forward == forward
@@ -1058,6 +1077,9 @@ func (m *AppModel) isearchRepeat(forward bool) {
 		}
 	}
 	if !ok {
+		if m.offerISearchPage() {
+			return
+		}
 		s.failing = true
 		m.countISearch()
 		m.refreshISearchContent()
@@ -1426,6 +1448,12 @@ func (m AppModel) isearchPrompt() (string, int) {
 		return "", 0
 	}
 	s := m.isearch
+	if m.isearchPagePrompt() {
+		if m.locationError != "" {
+			return ansi.Truncate(footerErrorStyle.Render(m.locationError), widthLimit, "…"), 0
+		}
+		return ansi.Truncate(isearchPromptStyle.Render("Read next page?"), widthLimit, "…"), 0
+	}
 	rendered := m.isearchPromptLabel()
 	if s.editing {
 		prefix, available := m.isearchEditLayout(rendered)
@@ -1439,6 +1467,8 @@ func (m AppModel) isearchPrompt() (string, int) {
 		status = " [incomplete input]"
 	case s.re != nil && s.re.timedOut.Load():
 		status = " [match timed out]"
+	case s.browser != nil && m.browsing.pendingPage != nil && len(m.tabs) > 0 && m.browsing.pendingPage == m.tab().viewPage:
+		status = " [loading next page]"
 	case s.browser != nil && s.browser.scan != nil:
 		status = " [searching files]"
 	case s.re != nil && allFiles && s.browser == nil:

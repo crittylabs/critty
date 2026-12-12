@@ -1,8 +1,11 @@
 package document
 
 import (
+	"bufio"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -27,6 +30,32 @@ func Load(path string) (*Document, error) {
 	}
 
 	return FromContent(path, data), nil
+}
+
+// FileHasLine checks a source location without loading the entire file.
+// Like Document.HasLine, it includes the cursor row after a final newline.
+func FileHasLine(path string, line int) (bool, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = file.Close() }()
+	reader := bufio.NewReader(file)
+	if _, err := reader.Peek(1); err != nil && !errors.Is(err, io.EOF) {
+		return false, err
+	}
+	for line > 1 {
+		_, err := reader.ReadSlice('\n')
+		switch {
+		case err == nil:
+			line--
+		case errors.Is(err, io.EOF):
+			return false, nil
+		case !errors.Is(err, bufio.ErrBufferFull):
+			return false, err
+		}
+	}
+	return line == 1, nil
 }
 
 // FromContent builds a document from content supplied by another source.

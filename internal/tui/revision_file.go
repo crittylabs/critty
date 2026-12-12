@@ -75,6 +75,15 @@ type expandedContextMsg struct {
 
 func (m *AppModel) expandContext(action lineRef) tea.Cmd {
 	t := m.tab()
+	if t.viewPage != nil {
+		if action != (lineRef{side: expandDown, line: t.viewMoreLine()}) {
+			return nil
+		}
+		t.cursorLine, t.cursorSide = action.line, action.side
+		cmd := m.loadMoreViewFile(nil)
+		m.rebuildContent()
+		return cmd
+	}
 	source, ctx := *m.revisionFiles, m.revisionContext()
 	path, previous, full := t.path, t.doc, t.revisionDocument
 	return func() tea.Msg {
@@ -174,6 +183,9 @@ func (m *AppModel) expandableContext(t *FileTab) bool {
 // contextActions returns the controls in screen order.  The upper hunk
 // extends downward, then the lower hunk extends upward.
 func (m *AppModel) contextActions(t *FileTab, line int) []lineRef {
+	if t.viewPage != nil && line == t.viewMoreLine() {
+		return []lineRef{{side: expandDown, line: line}}
+	}
 	if !m.expandableContext(t) {
 		return nil
 	}
@@ -272,6 +284,11 @@ func (m *AppModel) renderContextGap(layout *renderedContentLayout, b *strings.Bu
 	} else if count >= 0 {
 		label = fmt.Sprintf("%d unchanged lines", count)
 	}
+	m.renderExpandableGap(layout, b, label, line, width, actions)
+}
+
+func (m *AppModel) renderExpandableGap(layout *renderedContentLayout, b *strings.Builder, label string, line, width int, actions []lineRef) {
+	t := m.tab()
 	focus := ""
 	if m.focused == contentPane && t.cursorLine == line && contextSide(t.cursorSide) {
 		focus = t.cursorSide
