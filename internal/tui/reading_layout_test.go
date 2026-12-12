@@ -41,6 +41,12 @@ func TestReadingLayout(t *testing.T) {
 			}
 			for range 2 {
 				spans := app.contentLayout.textSpans
+				if app.hideLineNumbers && len(spans) > 1 {
+					rows := strings.Split(app.contentViewport.GetContent(), "\n")
+					if !strings.HasPrefix(ansi.Strip(rows[spans[1].row]), "↪") {
+						t.Fatal("continuation arrow missing from the one-column gutter")
+					}
+				}
 				if tc.cap > 0 {
 					for _, span := range spans {
 						if width := span.left - app.sourceGutterWidth() + ansi.StringWidth(span.text); width > tc.cap {

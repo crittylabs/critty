@@ -325,12 +325,63 @@ func (t *FileTab) markdownWrapRows(line int, before bool, content string, width 
 	if t.markdownSourceView {
 		return hardwrapStyledRows(content, width)
 	}
+	if indent := t.markdownFenceIndent(line, before, width); indent > 0 {
+		return wrapFenceCode(content, width, indent)
+	}
 	return t.markdownParsedLine(line, before).wrapRows(content, t.markdownCodeWrapWidth(line, before, width), 0)
+}
+
+func (t *FileTab) markdownFenceIndent(line int, before bool, width int) int {
+	parsed := t.markdownParsedLine(line, before)
+	if parsed == nil || parsed.fenceOpening == 0 || parsed.fenceEdge.width != 0 || parsed.previewTokens != nil {
+		return 0
+	}
+	if opening := t.markdownParsedLine(parsed.fenceOpening, before); opening != nil {
+		indent := opening.fenceInset() + 1
+		if width-indent >= 3 {
+			return indent
+		}
+	}
+	return 0
+}
+
+// Reserve one column for ↩ on nonfinal rows and one for ↪ on continuation
+// rows.  Keep styled graphemes and spaces intact as the source wraps.
+func wrapFenceCode(content string, width, indent int) []string {
+	remaining := ansi.StringWidth(content)
+	if remaining <= width {
+		return []string{content}
+	}
+	cells := uv.NewStyledString(content).Lines(ansi.GraphemeWidth)[0]
+	prefix := markdownContinuationPrefix(ansi.Cut(content, 0, indent-1)) + " "
+	var rows []string
+	lead := ""
+	for remaining > width {
+		end, columns := 0, 0
+		for end < len(cells) && columns+cells[end].Width < width {
+			columns += cells[end].Width
+			end++
+		}
+		if end == 0 {
+			end, columns = 1, cells[0].Width
+		}
+		rows = append(rows, lead+cells[:end].Render())
+		remaining -= columns
+		cells = cells[end:]
+		if lead == "" {
+			width -= indent
+			lead = prefix
+		}
+	}
+	return append(rows, lead+cells.Render())
 }
 
 func (t *FileTab) markdownHanging(line int, before bool, row, width int) int {
 	if row == 0 {
 		return 0
+	}
+	if indent := t.markdownFenceIndent(line, before, width); indent > 0 {
+		return indent
 	}
 	return t.markdownParsedLine(line, before).continuationWidth(t.markdownCodeWrapWidth(line, before, width))
 }

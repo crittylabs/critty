@@ -206,7 +206,7 @@ var (
 	// Continuation line gutter (for wrapped lines)
 	continuationGutter = lipgloss.NewStyle().
 				Foreground(subtle).
-				Width(5).
+				Width(gutterWidth - 1).
 				Align(lipgloss.Right).
 				Render("↪")
 
@@ -449,7 +449,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	lineNumStyle = lineNumStyle.Foreground(gutterColor)
 	continuationGutter = lipgloss.NewStyle().
 		Foreground(gutterColor).
-		Width(5).
+		Width(gutterWidth - 1).
 		Align(lipgloss.Right).
 		Render("↪")
 	modalBtnFocusedLabel = lipgloss.NewStyle().

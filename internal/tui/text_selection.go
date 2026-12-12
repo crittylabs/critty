@@ -25,6 +25,7 @@ type contentTextSpan struct {
 	wikiEmbed           bool
 	atomic              bool
 	hanging             int
+	wrapsAtFence        bool
 	right               int
 	clipLeft, clipRight int
 }
@@ -43,10 +44,18 @@ type contentTextSelection struct {
 }
 
 func (l *renderedContentLayout) appendSourceBlock(b *strings.Builder, block string, target contentMouseTarget, hanging ...int) {
+	l.appendWrappedSourceBlock(b, block, target, 0, hanging...)
+}
+
+// Append the wrap mark after measuring the selectable text.
+func (l *renderedContentLayout) appendWrappedSourceBlock(b *strings.Builder, block string, target contentMouseTarget, wrapWidth int, hanging ...int) {
 	before := len(l.textSpans)
 	l.addTextSpan(len(l.rows), 0, 0, block, target)
 	if len(hanging) > 0 && len(l.textSpans) > before {
 		l.textSpans[len(l.textSpans)-1].hanging = hanging[0]
+	}
+	if wrapWidth > 0 {
+		block = markSourceWrap(block, wrapWidth)
 	}
 	l.appendBlock(b, block, target)
 }

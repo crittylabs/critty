@@ -53,6 +53,18 @@ func decorateEndOfFile(content string, row, gutter, width int, marker string) st
 	return strings.Join(rows, "\n")
 }
 
+func markSourceWrap(row string, width int) string {
+	if ansi.StringWidth(row) >= width {
+		return row
+	}
+	return row + endOfFileStyle.Render("↩")
+}
+
+func (t *FileTab) sourceRowContinues(line int, before bool, row, count int) bool {
+	parsed := t.markdownParsedLine(line, before)
+	return row+1 < count && (parsed == nil || parsed.previewTokens == nil)
+}
+
 func (m *AppModel) sourceCursorVisible() bool {
 	return m.focused == contentPane && !m.viewedFocused && !m.tab().cursorOnAnnotation
 }
@@ -323,12 +335,12 @@ func (m *AppModel) sourceRowGutter(line int, before bool, row int, marker, numbe
 		if row == 0 {
 			return marker
 		}
-		return " "
+		return lineNumStyle.Width(1).Render("↪")
 	}
 	if row == 0 {
 		return marker + number + " "
 	}
-	return " " + continuationGutter + " "
+	return " " + continuationGutter
 }
 
 // Compose text and image boxes around the same center row.  Each image keeps

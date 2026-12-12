@@ -9,10 +9,68 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v3/internal/document"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/review"
 )
+
+func TestSourceWrapMarkIsNotSelectable(t *testing.T) {
+	var rendered strings.Builder
+	layout := newRenderedContentLayout()
+	layout.gutter = 1
+	target := contentMouseTarget{line: 1}
+	layout.appendWrappedSourceBlock(&rendered, " first", target, 8)
+	layout.appendWrappedSourceBlock(&rendered, " second", target, 0)
+	if got := ansi.Strip(rendered.String()); !strings.Contains(got, " first↩\n second") {
+		t.Fatalf("wrapped source = %q", got)
+	}
+	if span := layout.textSpans[0]; span.text != "first" {
+		t.Fatalf("wrapped source span = %q", span.text)
+	}
+	cell := diffCellRow{text: " after", continues: true}
+	if got := ansi.Strip(cell.fit(7)); got != " after↩" {
+		t.Fatalf("wrapped diff cell = %q", got)
+	}
+}
+
+func TestExactWidthSourceLinesDoNotWrapAtNewline(t *testing.T) {
+	const width = 24
+	line := strings.Repeat("界", width/2)
+	body := line + "\n\n```text\n" + line + "\n```\n"
+	story := review.AttachedDocument{ID: "a_story", Name: "story.md", Story: true, Content: body}
+	app := NewApp("source.md", AppConfig{Documents: []review.AttachedDocument{story}, MaxWrapWidth: width})
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		tab.state = &fileReview{}
+		tab.doc = document.FromContent(tab.path, []byte(body))
+	}
+	app.width, app.height = 100, 25
+	app.recalculateLayout()
+	app.rebuildContent()
+
+	for name, pane := range map[string]struct {
+		layout  renderedContentLayout
+		content string
+	}{
+		"content": {app.contentLayout, app.contentViewport.GetContent()},
+		"Story":   {app.story.layout, app.story.viewport.GetContent()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rows := strings.Split(pane.content, "\n")
+			for _, source := range []int{1, 4} {
+				row := pane.layout.lineRanges[source]
+				if row.end != row.start+1 || !strings.Contains(ansi.Strip(rows[row.start]), line) || strings.ContainsAny(rows[row.start], "↩↪") {
+					t.Fatalf("line %d should fit on one row without a continuation: %q", source, rows[row.start:row.end])
+				}
+			}
+			blank := pane.layout.lineRanges[2]
+			if blank.end != blank.start+1 {
+				t.Fatal("explicit blank line was lost")
+			}
+		})
+	}
+}
 
 func TestEndOfFileRowHasNoLineNumber(t *testing.T) {
 	for _, tc := range []struct {
@@ -156,7 +214,7 @@ func TestMarkdownInlineFormattingAcrossWrap(t *testing.T) {
 				var text strings.Builder
 				for _, row := range rows[rowRange.start:rowRange.end] {
 					content := ansi.Cut(row, app.sourceGutterWidth(), ansi.StringWidth(row))
-					text.WriteString(strings.Join(strings.Fields(ansi.Strip(content)), ""))
+					text.WriteString(strings.Join(strings.Fields(strings.TrimSuffix(strings.TrimSpace(ansi.Strip(content)), "↩")), ""))
 				}
 				if got := text.String(); got != want {
 					t.Fatalf("%s wrapped text = %q, want %q", side, got, want)
@@ -188,7 +246,7 @@ func TestWrappedMarkdownCells(t *testing.T) {
 						if cell.Link.URL != "" {
 							t.Fatalf("link leaked to gutter or next line: (%d,%d) %+v", x, y, cell)
 						}
-					} else if strings.TrimSpace(cell.Content) != "" {
+					} else if strings.TrimSpace(cell.Content) != "" && cell.Content != "↩" {
 						switch source[0] {
 						case '*':
 							if cell.Style.Attrs&uv.AttrBold == 0 {

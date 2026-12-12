@@ -124,7 +124,17 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 			start := t.markdownParsedLine(line.fenceOpening, span.ref.side == "old")
 			if start != nil && textRight < right {
 				cells := fenceRowCells(row, right)
-				line.paintFence(cells, left+start.fenceInset(), "│", false, current)
+				rail := left + start.fenceInset()
+				if span.left == rail+2 {
+					if cells[left].Content == "↪" {
+						cells[left].Content = " "
+					}
+					line.paintFence(cells, rail+1, "↪", true, current)
+				}
+				if span.wrapsAtFence && textRight < right-1 {
+					line.paintFence(cells, textRight, "↩", false, current)
+				}
+				line.paintFence(cells, rail, "│", false, current)
 				line.paintFence(cells, right-1, "│", false, current)
 				row = cells.Render()
 			}

@@ -185,6 +185,20 @@ func (m *AppModel) rebuildDocumentContent() {
 	b.Grow(len(sourceLines) * 200) // pre-allocate to reduce allocations
 	layout := newRenderedContentLayout()
 	layout.gutter = m.sourceGutterWidth()
+	appendWrappedRow := func(row string, target contentMouseTarget, index, count int) {
+		before := target.side == "old"
+		wrapWidth := 0
+		continues := t.sourceRowContinues(target.line, before, index, count)
+		wrapsAtFence := continues && t.markdownFenceIndent(target.line, before, textWidth) > 0
+		if continues && !wrapsAtFence {
+			wrapWidth = min(contentWidth, textWidth+layout.gutter+1)
+		}
+		spans := len(layout.textSpans)
+		layout.appendWrappedSourceBlock(&b, row, target, wrapWidth, t.markdownHanging(target.line, before, index, textWidth))
+		if wrapsAtFence && len(layout.textSpans) > spans {
+			layout.textSpans[spans].wrapsAtFence = true
+		}
+	}
 	m.appendRoundNotice(&b, &layout)
 	if t.outsideChanges && t.doc != nil {
 		layout.appendBlock(&b, ansi.Wrap("Saved snapshot: outside current changes.\n", max(1, contentWidth), ""), contentMouseTarget{})
@@ -271,7 +285,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				if isSidebarHighlight {
 					content = sourceLineHighlight(sidebarHighlightBg, content)
 				}
-				layout.appendSourceBlock(&b, m.sourceRowGutter(del.OldLineNum, true, wi, marker, num)+content, target, t.markdownHanging(del.OldLineNum, true, wi, textWidth))
+				appendWrappedRow(m.sourceRowGutter(del.OldLineNum, true, wi, marker, num)+content, target, wi, len(rows))
 			}
 			if tail := m.markdownHeadingTail(del.OldLineNum, true, contentWidth-layout.gutter); tail != "" {
 				layout.appendBlock(&b, strings.Repeat(" ", layout.gutter)+tail, target)
@@ -396,7 +410,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				rows = inlineDiffDisplayLines(inlineChanges, textWidth, diffCommonTextBg, diffAddedTextBg, decorate)
 			}
 			for wi, styledLine := range rows {
-				layout.appendSourceBlock(&b, m.sourceRowGutter(lineNum, false, wi, marker, numStr)+styledLine, lineTarget, t.markdownHanging(lineNum, false, wi, textWidth))
+				appendWrappedRow(m.sourceRowGutter(lineNum, false, wi, marker, numStr)+styledLine, lineTarget, wi, len(rows))
 			}
 		} else if tb, inTable := tableBlockMap[lineNum]; inTable {
 			var rows []string
@@ -529,7 +543,7 @@ func (m *AppModel) rebuildDocumentContent() {
 					rows = strings.Split(lipgloss.Wrap(displayLine, textWidth, ""), "\n")
 				}
 				for wi, wl := range rows {
-					layout.appendSourceBlock(&b, m.sourceRowGutter(lineNum, false, wi, marker, numStr)+wl, lineTarget, t.markdownHanging(lineNum, false, wi, textWidth))
+					appendWrappedRow(m.sourceRowGutter(lineNum, false, wi, marker, numStr)+wl, lineTarget, wi, len(rows))
 				}
 			}
 		}

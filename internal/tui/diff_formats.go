@@ -641,12 +641,14 @@ func fitDiffCell(text string, width int) string {
 // diffCellRow is one display row of a diff cell.  plain and width are set
 // when the row was not wrapped, so the layout needs no ANSI passes for it.
 type diffCellRow struct {
-	text, plain string
-	width       int
-	hanging     int
-	table       *diffTableRow
-	decoration  bool
-	wikiEmbed   string
+	text, plain  string
+	width        int
+	hanging      int
+	table        *diffTableRow
+	decoration   bool
+	continues    bool
+	wrapsAtFence bool
+	wikiEmbed    string
 }
 
 type diffTableRow struct {
@@ -656,6 +658,9 @@ type diffTableRow struct {
 }
 
 func (r diffCellRow) fit(width int) string {
+	if r.continues && !r.wrapsAtFence {
+		return fitDiffCell(markSourceWrap(r.text, width), width)
+	}
 	if r.plain == "" || r.width > width {
 		return fitDiffCell(r.text, width)
 	}
@@ -670,6 +675,7 @@ func (l *renderedContentLayout) addCellSpan(row, left, column int, cell diffCell
 		l.addTextSpan(row, left, column, cell.text, target)
 		if len(l.textSpans) > before {
 			l.textSpans[len(l.textSpans)-1].hanging = cell.hanging
+			l.textSpans[len(l.textSpans)-1].wrapsAtFence = cell.wrapsAtFence
 		}
 		return
 	}
@@ -848,9 +854,11 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 		if highlighted {
 			text = sourceLineHighlight(sidebarHighlightBg, text)
 		}
-		cells[i] = diffCellRow{text: m.sourceRowGutter(sourceLine, oldSide, i, marker, num) + text, table: tableRow}
+		cells[i] = diffCellRow{text: m.sourceRowGutter(sourceLine, oldSide, i, marker, num) + text, table: tableRow,
+			continues: tableRow == nil && t.sourceRowContinues(sourceLine, oldSide, i, len(rows))}
 		if t.isMarkdown && tableRow == nil {
 			cells[i].hanging = t.markdownHanging(sourceLine, oldSide, i, textWidth)
+			cells[i].wrapsAtFence = cells[i].continues && t.markdownFenceIndent(sourceLine, oldSide, textWidth) > 0
 		}
 		if i == 0 {
 			cells[i].plain, cells[i].width = plain, m.sourceGutterWidth()+plainWidth

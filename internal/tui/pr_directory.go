@@ -471,18 +471,18 @@ func (m *prDirectory) layout() (tea.View, []modalMouseRegion) {
 					if compact || pathWidth < 4 {
 						pathLines[0] = ansi.TruncateLeft(path, excess+1, "…")
 					} else {
-						pathLines = wrapPRDirectoryPath(path, pathWidth-2)
+						pathLines = wrapPRDirectoryPath(path, pathWidth-1)
 					}
 				}
 				style := choiceStyle(choice)
 				for i, line := range pathLines {
 					indent := pathIndent
 					if i > 0 {
-						indent = "  " + inactivePathStyle.Render("↪") + " "
+						indent = pathIndent[:len(pathIndent)-1] + inactivePathStyle.Render("↪")
 					}
 					label += "\n" + indent + style.Render(line)
 					if i+1 < len(pathLines) {
-						label += inactivePathStyle.Render(" ↩")
+						label += inactivePathStyle.Render("↩")
 					}
 				}
 			}

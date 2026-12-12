@@ -112,3 +112,21 @@ func TestTextareaLineEndsMatchTextarea(t *testing.T) {
 		t.Fatalf("line ends: got %v want %v", got, want)
 	}
 }
+
+func TestTextareaExactWidthKeepsFinalWordOnItsRow(t *testing.T) {
+	for _, line := range []string{"final word", "end 界界界"} {
+		ta := newModalTextarea()
+		ta.Prompt = ""
+		ta.SetWidth(10)
+		ta.SetHeight(5)
+		ta.SetValue(line + "\nnext")
+		ta.MoveToBegin()
+		if got := ta.LineInfo().Height; got != 2 {
+			t.Fatalf("textarea height for %q = %d, want text and cursor rows", line, got)
+		}
+		rows := textareaWrap([]rune(line), ta.Width())
+		if len(rows) != 2 || string(rows[0]) != line || string(rows[1]) != " " {
+			t.Fatalf("textarea layout for %q = %q, want content and one cursor space", line, rows)
+		}
+	}
+}

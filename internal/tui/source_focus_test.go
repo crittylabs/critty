@@ -180,7 +180,11 @@ func TestSourceLineBackgroundsCoverGutterAndPadding(t *testing.T) {
 					}
 					for i := r.start; i < r.end; i++ {
 						runes, cells := renderedCells(rows[i])
-						if len(cells) != app.contentViewport.Width() || runes[0] != ' ' {
+						marker := ' '
+						if hidden && i > r.start {
+							marker = '↪'
+						}
+						if len(cells) != app.contentViewport.Width() || runes[0] != marker {
 							t.Fatalf("line %d row %d has an incomplete background or marker: %q", line+1, i, rows[i])
 						}
 						if !hidden && (runes[gutterWidth-1] != '┃' || !sameColor(cells[gutterWidth-1].Fg, commentFocusedBorderColor)) {

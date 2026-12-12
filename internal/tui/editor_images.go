@@ -9,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
 )
 
@@ -254,11 +253,11 @@ func textareaWrap(runes []rune, width int) [][]rune {
 		spaces int
 	)
 	spaceRunes := func(n int) []rune { return []rune(strings.Repeat(" ", n)) }
-	for _, r := range runes {
-		if unicode.IsSpace(r) {
+	for g := uniseg.NewGraphemes(string(runes)); g.Next(); {
+		if cluster := g.Runes(); len(cluster) == 1 && unicode.IsSpace(cluster[0]) {
 			spaces++
 		} else {
-			word = append(word, r)
+			word = append(word, cluster...)
 		}
 		if spaces > 0 {
 			if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces > width {
@@ -270,8 +269,7 @@ func textareaWrap(runes []rune, width int) [][]rune {
 			spaces = 0
 			word = nil
 		} else {
-			lastCharLen := runewidth.RuneWidth(word[len(word)-1])
-			if uniseg.StringWidth(string(word))+lastCharLen > width {
+			if uniseg.StringWidth(string(word))+g.Width() > width {
 				if len(lines[row]) > 0 {
 					row++
 					lines = append(lines, []rune{})
@@ -281,16 +279,19 @@ func textareaWrap(runes []rune, width int) [][]rune {
 			}
 		}
 	}
-	if uniseg.StringWidth(string(lines[row]))+uniseg.StringWidth(string(word))+spaces >= width {
+	lineWidth := uniseg.StringWidth(string(lines[row])) + uniseg.StringWidth(string(word)) + spaces
+	if lineWidth > width {
+		row++
 		lines = append(lines, []rune{})
-		lines[row+1] = append(lines[row+1], word...)
-		spaces++
-		lines[row+1] = append(lines[row+1], spaceRunes(spaces)...)
-	} else {
-		lines[row] = append(lines[row], word...)
-		spaces++
-		lines[row] = append(lines[row], spaceRunes(spaces)...)
 	}
+	lines[row] = append(lines[row], word...)
+	if lineWidth == width {
+		// Bubbles keeps the whole final word on its row and puts only the
+		// end-of-line cursor cell on the continuation.
+		row++
+		lines = append(lines, []rune{})
+	}
+	lines[row] = append(lines[row], spaceRunes(spaces+1)...)
 	return lines
 }
 

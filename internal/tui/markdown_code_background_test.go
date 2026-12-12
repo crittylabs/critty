@@ -49,6 +49,46 @@ func TestCodeBlockBackgroundAndCopy(t *testing.T) {
 	}
 }
 
+func TestFencedCodeWrapKeepsBothRails(t *testing.T) {
+	app := newViewNavigationApp(t, "notes\n")
+	width := app.contentViewport.Width()
+	bodyWidth := width - app.sourceGutterWidth() - 1
+	for _, tc := range []struct {
+		name, tail string
+		gap        int
+	}{{"narrow", "abc", 0}, {"wide", "界ab", 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			head := strings.Repeat("x", bodyWidth-1-tc.gap)
+			code := head + tc.tail
+			app := newViewNavigationApp(t, "```text\n"+code+"\n```\n")
+			rows := strings.Split(app.contentViewport.GetContent(), "\n")
+			wrapped := app.contentLayout.lineRanges[2]
+			if wrapped.end-wrapped.start != 2 {
+				t.Fatalf("expected two code rows, got %q", ansi.Strip(strings.Join(rows, "\n")))
+			}
+			left := app.sourceGutterWidth() - 1
+			first := ansi.Strip(ansi.Cut(rows[wrapped.start], left, width))
+			if want := "│" + head + "↩" + strings.Repeat(" ", tc.gap) + "│"; first != want {
+				t.Fatalf("first row = %q, want %q", first, want)
+			}
+			next := ansi.Strip(ansi.Cut(rows[wrapped.start+1], left, width))
+			if want := "│↪" + tc.tail + strings.Repeat(" ", bodyWidth-1-ansi.StringWidth(tc.tail)) + "│"; next != want {
+				t.Fatalf("continuation = %q, want %q", next, want)
+			}
+			app.prepareTextSpans()
+			var text strings.Builder
+			for _, span := range app.contentLayout.textSpans {
+				if span.ref.line == 2 {
+					text.WriteString(span.text)
+				}
+			}
+			if text.String() != code {
+				t.Fatalf("selectable text = %q, want %q", text.String(), code)
+			}
+		})
+	}
+}
+
 func TestCodeBackgroundPreservesOverlays(t *testing.T) {
 	const text = "first match last"
 	content := "first " + isearchMatchStyle.Render("match") + " last"
