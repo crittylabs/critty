@@ -9,6 +9,10 @@
   <a href="https://github.com/crittylabs/critty/actions/workflows/ci.yml"><img src="https://github.com/crittylabs/critty/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
 </p>
 
+<!-- yarkr:badges:start -->
+[![Indexed on Yarkr](https://api.yarkr.com/functions/v1/api/api/v1/badges/repos/crittylabs/critty/version.svg)](https://yarkr.com/arks/crittylabs/critty)
+<!-- yarkr:badges:end -->
+
 Review changes, refine documents, make choices, and approve actions with your agent in the terminal.
 
 Critty opens a diff, document, or questionnaire alongside your agent conversation.  Leave feedback on the lines that matter, send it back, and review the next revision in the same session.
@@ -68,6 +72,40 @@ Reviews open alongside your conversation in supported multiplexers or in a new t
 ### Image previews
 
 Use a terminal with Kitty graphics and Unicode image placeholders.  With tmux, enable image passthrough and run `critty doctor` in the foreground to check it.  For math, Mermaid, and SVG, install the optional renderers with `critty install tools`.  See [preview requirements and limitations](docs/reading-and-navigation.md#image-previews).
+
+<!-- yarkr:install:start -->
+## Install with Yarkr
+
+This repo is indexed on [Yarkr](https://yarkr.com/arks/crittylabs/critty) as the ark [crittylabs/critty](https://yarkr.com/arks/crittylabs/critty), so its skills install into Claude Code, Codex, Cursor and other agent harnesses with one command.
+
+### CLI
+
+Install the whole ark, which Yarkr keeps equal to this repo:
+
+```bash
+npx yarkr-cli sync crittylabs/critty
+```
+
+Or add individual skills:
+
+```bash
+npx yarkr-cli add skill:crittylabs/critty/critty
+npx yarkr-cli add skill:crittylabs/critty/critty-ai-cowork
+npx yarkr-cli add skill:crittylabs/critty/critty-ai-review
+```
+
+No Node.js? `curl -fsSL https://yarkr.com/install.sh | sh` (macOS, Linux) or `irm https://yarkr.com/install.ps1 | iex` (Windows PowerShell) installs `yarkr` as a standalone binary; then type `yarkr` in place of `npx yarkr-cli`.
+
+### MCP
+
+Connect your agent to the ark over MCP:
+
+```bash
+npx yarkr-cli mcp add crittylabs/critty
+```
+
+Or point any MCP client at `https://api.yarkr.com/functions/v1/api/mcp/o/crittylabs/critty`.
+<!-- yarkr:install:end -->
 
 ## Basic workflow
 
