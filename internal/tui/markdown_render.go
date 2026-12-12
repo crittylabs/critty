@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 type markdownRender struct {
@@ -126,6 +127,12 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if token.style&markdownFoldToggle != 0 {
 		style = style.Foreground(disclosureStyle.GetForeground())
 	}
+	if token.style&markdownListMarker != 0 {
+		style = mdListMarkerStyle.Inherit(style)
+		if token.text == "·" {
+			style = style.Foreground(mdCheckboxOpen.GetForeground())
+		}
+	}
 	return style
 }
 
@@ -196,6 +203,17 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 			continue
 		}
 		style := markdownTokenStyle(token, line.quoted && !line.calloutBody && !line.codeBlock, foreground)
+		if !source {
+			if token.style&markdownTaskStatus != 0 {
+				glyphStyle := mdCheckboxOpen
+				if line.taskStatus == icons.Checked {
+					glyphStyle = mdCheckboxDone
+				}
+				style = glyphStyle.Inherit(style).Italic(false)
+			} else if (line.taskStatus == icons.Checked || line.taskStatus == icons.CheckboxCancelled) && token.start >= line.wrapStart {
+				style = mdCheckboxDoneText.Inherit(style)
+			}
+		}
 		if !source && line.headingLevel > 0 && token.style&(markdownBookmark|markdownComment|markdownTag) == 0 {
 			ink := headingStyle.GetForeground()
 			switch {

@@ -69,6 +69,8 @@ const (
 	markdownComment
 	markdownColorBadge
 	markdownTag
+	markdownTaskStatus
+	markdownListMarker
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -110,6 +112,7 @@ type markdownLine struct {
 	wikiEmbeds       []wikiLink
 	quoted           bool
 	calloutBody      bool
+	taskStatus       icons.Kind
 	wrapStart        int
 	wrapExtra        int
 	wrapIndent       int
@@ -339,8 +342,13 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 					}
 				}
 			}
-			m.parseBlock(data, segments, offsets, start, edits, lineAt, refs)
 			m.markParagraphWrapping(n, segments, start, offsets, lineAt)
+			if n.Kind() == ast.KindParagraph {
+				segments = m.markTaskStatus(n, segments, start, offsets, edits, first)
+			}
+			if len(segments) > 0 {
+				m.parseBlock(data, segments, offsets, start, edits, lineAt, refs)
+			}
 			return
 		case *ast.CodeBlock:
 			if block := n.(*ast.CodeBlock); block.CodeBlockKind == ast.CodeBlockKindFenced && (!incomplete || start == 0 || lineAt(block.Pos()) > 0) {
@@ -418,6 +426,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		}
 		if currentItem != nil {
 			m.fillListMarkGaps(currentItem)
+			m.markUnorderedListMarker(n, start, offsets, edits, lineAt(n.Pos()))
 		}
 	}
 	visit(root, nil)
@@ -466,6 +475,29 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	for i := range setextRules {
 		setextRules[i].apply()
 	}
+}
+
+func (m *markdownSource) markUnorderedListMarker(n ast.Node, base int, offsets []int, edits [][]markdownEdit, row int) {
+	list, ok := n.Parent().(*ast.List)
+	if !ok || list.IsOrdered() {
+		return
+	}
+	column := n.Pos() - offsets[row]
+	line := &m.lines[base+row]
+	if column < 0 || column >= len(line.source) {
+		return
+	}
+	for _, edit := range edits[row] {
+		if edit.start <= column && edit.end > column {
+			return
+		}
+	}
+	glyph := line.source[column : column+1]
+	if glyph == "-" || glyph == "*" {
+		glyph = "·"
+	}
+	token := markdownToken{start: column, end: column + 1, text: glyph, style: markdownListMarker | markdownAtomic}
+	edits[row] = append(edits[row], markdownEdit{column, column + 1, []markdownToken{token}})
 }
 
 // Heading anchors retain Unicode text and use numbered suffixes for duplicates.

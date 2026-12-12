@@ -889,8 +889,6 @@ func renderCommentHeader(label string, resolved, deletable, focused bool, width 
 }
 
 var (
-	reListItem   = regexp.MustCompile(`^(\s*[-*+]\s)(.*)$`)
-	reCheckbox   = regexp.MustCompile(`^(\s*[-*+]\s)\[([ xX])\]\s(.*)$`)
 	reNumList    = regexp.MustCompile(`^(\s*\d+\.\s)(.*)$`)
 	reBlockquote = regexp.MustCompile(`^(\s*>\s?)(.*)$`)
 	reTableRow   = regexp.MustCompile(`^\s*\|.*\|\s*$`)
@@ -924,21 +922,6 @@ func highlightMarkdownBlock(line string) string {
 		return mdBlockquoteBar.Render("▎") + " " + mdBlockquoteStyle.Render(rest)
 	}
 
-	if loc := reCheckbox.FindStringSubmatchIndex(line); loc != nil {
-		indent := line[loc[2]:loc[3]]
-		checked := line[loc[4]:loc[5]]
-		rest := line[loc[6]:loc[7]]
-		if checked == "x" || checked == "X" {
-			return indent + mdCheckboxDone.Render("☑︎") + " " + mdCheckboxDoneText.Render(rest)
-		}
-		return indent + mdCheckboxOpen.Render("☐") + " " + rest
-	}
-
-	if loc := reListItem.FindStringSubmatchIndex(line); loc != nil {
-		indent := line[loc[2]:loc[3]]
-		rest := line[loc[4]:loc[5]]
-		return mdListMarkerStyle.Render(indent) + rest
-	}
 	if loc := reNumList.FindStringSubmatchIndex(line); loc != nil {
 		marker := line[loc[2]:loc[3]]
 		rest := line[loc[4]:loc[5]]

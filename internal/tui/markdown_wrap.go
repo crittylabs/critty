@@ -16,15 +16,10 @@ import (
 
 func (m *markdownSource) markParagraphWrapping(n ast.Node, segments []text.Segment, base int, offsets []int, lineAt func(int) int) {
 	container := false
-	list := false
-	quoted := false
 	for parent := n.Parent(); parent != nil; parent = parent.Parent() {
 		switch parent.(type) {
-		case *ast.ListItem:
-			container, list = true, true
-		case *ast.Blockquote:
+		case *ast.ListItem, *ast.Blockquote:
 			container = true
-			quoted = true
 		}
 	}
 	if !container {
@@ -37,11 +32,6 @@ func (m *markdownSource) markParagraphWrapping(n ast.Node, segments []text.Segme
 			continue
 		}
 		line.wrapStart = segment.Start - offsets[row]
-		body := line.source[line.wrapStart:]
-		if list && !quoted && (strings.HasPrefix(body, "[ ] ") || strings.HasPrefix(body, "[x] ") || strings.HasPrefix(body, "[X] ")) {
-			line.wrapStart += 4
-			line.wrapExtra = -4 // A rendered checkbox replaces the list and task markers.
-		}
 	}
 }
 

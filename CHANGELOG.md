@@ -14,6 +14,7 @@
 - Follow Obsidian Wiki links to notes, headings, and blocks.  Critty detects the vault from its `.obsidian` folder and lets you choose among matching notes.
 - Identify Obsidian block IDs and empty HTML anchors by their muted bookmark labels.
 - Spot inline Obsidian tags such as `#todo` and `#work/next` by their tinted background.
+- Read Obsidian Tasks statuses such as `[/]` and `[-]` with Minimal-compatible symbols and plain Unicode fallbacks.
 - Expand Obsidian note embeds, including headings and blocks, in formatted Markdown.  A blue bar marks the indented text, and the line number appears only on the first row.
 - Preview Obsidian image embeds at a requested width with `![[image.png|120]]`.  Add a height, as in `120x80`, to fit the image within both dimensions while preserving its proportions.
 - Open and close Markdown `<details>` sections with Enter or by clicking their summaries.  Sections start closed unless the opening tag includes `open`.
@@ -26,6 +27,7 @@
 
 ### Changed
 
+- Read unordered Markdown lists with middle dots in place of hyphen and asterisk bullets.
 - See `↩` at the end of a wrapped content row and `↪` at the start of its continuation.  Both marks appear inside the borders of Markdown code blocks.
 - Use Backspace or `C-h` in Files or Outline to move to the parent and keep the branch expanded.
 - See the line ending format (LF or CRLF) next to the file type in the header.  Paired carriage returns no longer appear as `^M` in file contents or diffs.

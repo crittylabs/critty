@@ -63,7 +63,7 @@ func (line *markdownLine) sourceTokens() []markdownToken {
 			tokens = append(tokens, markdownToken{start: pos, end: start, text: line.source[pos:start], style: markdownDelimiter})
 		}
 		token.start, token.end, token.text = start, end, line.source[start:end]
-		token.style &^= markdownRendered | markdownAtomic | markdownBookmark | markdownColorBadge
+		token.style &^= markdownRendered | markdownAtomic | markdownBookmark | markdownColorBadge | markdownTaskStatus | markdownListMarker
 		if strings.HasPrefix(token.uri, foldPrefix) {
 			token.uri = ""
 		}

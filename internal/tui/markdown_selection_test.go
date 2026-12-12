@@ -13,7 +13,7 @@ func TestCopyMarkdownSource(t *testing.T) {
 		name, source, want             string
 		startLine, start, endLine, end int
 	}{
-		{"list prefix", "- item", "- item", 1, 0, 1, 6},
+		{"list prefix", "- item", "- item", 1, 0, 1, len("· item")},
 		{"code", "before `word` after", "`word`", 1, len("before ▍"), 1, len("before ▍word")},
 		{"code prefix", "`long word`", "`long`", 1, len("▍"), 1, len("▍long")},
 		{"multiple ticks", "`` `word` ``", "`` `word` ``", 1, len("▍"), 1, len("▍`word`")},
