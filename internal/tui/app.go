@@ -1528,6 +1528,16 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if handled, cmd := m.commitPanelKey(msg); handled {
 			return m, cmd
 		}
+		if m.browser != nil && (len(m.tabs) == 0 || !m.tab().selecting) {
+			switch {
+			case key.Matches(msg, keys.PrevTab):
+				m.browser.step = -1
+				return m, nil
+			case key.Matches(msg, keys.NextTab):
+				m.browser.step = 1
+				return m, nil
+			}
+		}
 		switch {
 		case key.Matches(msg, keys.Reload):
 			if m.prCheck.check != nil && !m.comparison.active() {
@@ -5708,7 +5718,11 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "{/}", desc: "⇅ pending items (unresolved threads and required forms)"},
 		)
 	}
-	if m.multiFile {
+	if m.browser != nil {
+		navigation.items = append(navigation.items,
+			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: "previous/next file in Files"},
+		)
+	} else if m.multiFile {
 		navigation.items = append(navigation.items,
 			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: switchFileHint.desc},
 			helpItem{keys: "1-9", desc: "switch file by number"},

@@ -23,6 +23,8 @@ type fileBrowser struct {
 	reveal      string
 	openPath    string
 	focusFile   bool
+	step        int
+	stepPath    string // last file selected for opening, even if it could not be displayed
 }
 
 type browserDirectory struct {
@@ -126,6 +128,9 @@ func (m *AppModel) syncBrowserTree() {
 	}
 	follow := path != browser.activePath
 	browser.activePath = path
+	if follow {
+		browser.stepPath = ""
+	}
 	if follow && path != root.path && within(root.path, path) {
 		for parent := filepath.Dir(path); ; parent = filepath.Dir(parent) {
 			delete(tree.collapsed, parent)
@@ -168,9 +173,15 @@ func (m *AppModel) prepareFileBrowser() tea.Cmd {
 	if browser == nil {
 		return nil
 	}
+	if browser.step != 0 && m.modal == noModal && !m.isearch.active {
+		if cmd := m.advanceBrowserFile(); cmd != nil {
+			return cmd
+		}
+	}
 	if path := browser.openPath; path != "" {
 		browser.openPath = ""
 		if len(m.tabs) > 0 && m.sourcePath(m.tab().path) == path {
+			browser.stepPath = ""
 			if browser.focusFile {
 				m.focused = contentPane
 				m.updateCommentSidebar()
@@ -195,26 +206,104 @@ func (m *AppModel) prepareFileBrowser() tea.Cmd {
 		if !row.isDir || row.collapsed {
 			continue
 		}
-		dir := browser.directories[row.path]
-		if dir != nil && !dir.loading && !dir.loaded {
-			dir.loading = true
-			return func() tea.Msg {
-				entries, err := os.ReadDir(row.path)
-				slices.SortStableFunc(entries, func(a, b os.DirEntry) int {
-					switch {
-					case a.IsDir() && !b.IsDir():
-						return -1
-					case b.IsDir() && !a.IsDir():
-						return 1
-					default:
-						return cmp.Compare(a.Name(), b.Name())
-					}
-				})
-				return browserDirectoryLoaded{path: row.path, entries: entries, err: err}
-			}
+		if cmd := browser.readDirectory(row.path); cmd != nil {
+			return cmd
 		}
 	}
 	return nil
+}
+
+func (browser *fileBrowser) readDirectory(path string) tea.Cmd {
+	dir := browser.directories[path]
+	if dir == nil || dir.loading || dir.loaded {
+		return nil
+	}
+	dir.loading = true
+	return func() tea.Msg {
+		entries, err := os.ReadDir(path)
+		slices.SortStableFunc(entries, func(a, b os.DirEntry) int {
+			if a.IsDir() != b.IsDir() {
+				if a.IsDir() {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Compare(a.Name(), b.Name())
+		})
+		return browserDirectoryLoaded{path: path, entries: entries, err: err}
+	}
+}
+
+func (m *AppModel) advanceBrowserFile() tea.Cmd {
+	browser, tree := m.browser, &m.fileTree
+	step := browser.step
+	path := cmp.Or(browser.stepPath, browser.activePath)
+	// A file opened on startup may be pinned beyond the page currently shown.
+	// Bring its place in the sorted directory into view before stepping from it.
+	for child := path; child != browser.root.path && within(browser.root.path, child); {
+		parent := filepath.Dir(child)
+		dir := browser.directories[parent]
+		if dir != nil && dir.pinned != nil && dir.pinned.path == child && !tree.collapsed[parent] {
+			if !dir.loaded {
+				return browser.readDirectory(parent)
+			}
+			if i := slices.IndexFunc(dir.entries[dir.next:], func(entry os.DirEntry) bool {
+				return entry.Name() == filepath.Base(child)
+			}); i >= 0 {
+				end := (dir.next+i)/fileBrowserPageSize*fileBrowserPageSize + fileBrowserPageSize
+				m.appendBrowserEntries(parent, min(end, len(dir.entries)), -1)
+			}
+		}
+		child = parent
+	}
+
+	for {
+		start := m.browserFileStepOrigin(path, step)
+		loadedPage := false
+		for i := start + step; i >= 0 && i < len(tree.rows); i += step {
+			row := tree.rows[i]
+			switch {
+			case row.more:
+				if step > 0 {
+					m.appendBrowserPage(row.path, -1)
+				} else {
+					m.appendBrowserEntries(row.path, len(browser.directories[row.path].entries), -1)
+				}
+				loadedPage = true
+			case row.isDir:
+				if dir := browser.directories[row.path]; !row.collapsed && dir != nil && !dir.loaded {
+					return browser.readDirectory(row.path)
+				}
+			case !row.up:
+				m.setTreeCursor(i)
+				m.openBrowserRow(row, m.focused != commentPane)
+				return nil
+			}
+			if loadedPage {
+				break
+			}
+		}
+		if !loadedPage {
+			browser.step = 0
+			return nil
+		}
+	}
+}
+
+func (m *AppModel) browserFileStepOrigin(path string, step int) int {
+	rows := m.fileTree.rows
+	for i, row := range rows {
+		if !row.more && !row.up && (row.path == path || row.collapsed && within(row.path, path)) {
+			return i
+		}
+	}
+	if path != "" && len(rows) != 0 {
+		return m.fileTree.cursor
+	}
+	if step < 0 {
+		return len(rows)
+	}
+	return -1
 }
 
 func (m *AppModel) finishBrowserDirectory(msg browserDirectoryLoaded) tea.Cmd {
@@ -232,9 +321,14 @@ func (m *AppModel) finishBrowserDirectory(msg browserDirectoryLoaded) tea.Cmd {
 }
 
 func (m *AppModel) appendBrowserPage(path string, moreRow int) {
+	dir := m.browser.directories[path]
+	end := min(dir.next+fileBrowserPageSize, len(dir.entries))
+	m.appendBrowserEntries(path, end, moreRow)
+}
+
+func (m *AppModel) appendBrowserEntries(path string, end, moreRow int) {
 	browser, tree := m.browser, &m.fileTree
 	dir := browser.directories[path]
-	end := min(dir.next+fileBrowserPageSize, len(dir.entries))
 	pinned := dir.pinned
 	if pinned != nil {
 		dir.node.children = dir.node.children[:len(dir.node.children)-1]
@@ -281,8 +375,10 @@ func browserLabel(name string) string {
 }
 
 func (m *AppModel) openBrowserRow(row treeRow, focusFile bool) {
+	m.browser.step = 0
 	if row.up {
 		browser := m.browser
+		browser.stepPath = ""
 		browser.reveal = browser.root.path
 		browser.root = browser.addDirectory(row.path, browser.root)
 		delete(m.fileTree.collapsed, row.path)
@@ -294,6 +390,7 @@ func (m *AppModel) openBrowserRow(row treeRow, focusFile bool) {
 		return
 	}
 	m.browser.openPath, m.browser.focusFile = row.path, focusFile
+	m.browser.stepPath = row.path
 }
 
 func (m AppModel) emptyBrowserHeader() string {

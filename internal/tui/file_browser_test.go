@@ -131,7 +131,16 @@ func TestFileBrowserRevealsInitialFileBeyondFirstPage(t *testing.T) {
 	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != path || row.tabIndex != 0 {
 		t.Fatalf("initial file was not revealed: %+v", row)
 	}
-	app.appendBrowserPage(root, -1)
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: '{', Mod: tea.ModAlt})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if got := filepath.Base(app.tab().path); got != "file-127.txt" {
+		t.Fatalf("previous file = %q, want file-127.txt", got)
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if app.tab().path != path || len(app.tabs) != 1 {
+		t.Fatalf("next file = %q (%d tabs), want %q", app.tab().path, len(app.tabs), path)
+	}
 	count := 0
 	for _, row := range app.fileTree.rows {
 		if row.path == path {
@@ -140,6 +149,58 @@ func TestFileBrowserRevealsInitialFileBeyondFirstPage(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("initial file appears %d times", count)
+	}
+}
+
+func TestFileBrowserFileStepLoadsNextPageWithSidebarHidden(t *testing.T) {
+	root := t.TempDir()
+	for i := range fileBrowserPageSize + 1 {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("file-%03d.txt", i)), []byte("text"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(root, "file-127.txt")
+	app := NewFileBrowser(path, root, false, AppConfig{})
+	app.viewMode = true
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, cmd := updateApp(app, tea.KeyPressMsg{Code: '}', Mod: tea.ModAlt})
+	app, cmd = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if got := filepath.Base(app.tab().path); got != "file-128.txt" || app.sidebarVisible() {
+		t.Fatalf("next file = %q, sidebar visible = %t", got, app.sidebarVisible())
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+	if got := filepath.Base(app.tab().path); got != "file-128.txt" || app.browser.openPath != "" {
+		t.Fatalf("next at the end moved from %q", got)
+	}
+}
+
+func TestFileBrowserFileStepKeepsCursorOnUnsupportedFile(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{"a.txt": "first", "b.bin": "\x00", "c.txt": "last"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := filepath.Join(root, "a.txt")
+	app := NewFileBrowser(start, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if app.modal != openExternalModal {
+		t.Fatalf("unsupported file opened modal %v, want external application prompt", app.modal)
+	}
+	app = pressKey(app, 'n')
+	if row := app.fileTree.rows[app.fileTree.cursor]; row.name != "b.bin" || app.tab().path != start {
+		t.Fatalf("cancel left cursor on %q with %q open", row.name, app.tab().path)
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if got := filepath.Base(app.tab().path); got != "c.txt" {
+		t.Fatalf("next file after cancel = %q", got)
 	}
 }
 

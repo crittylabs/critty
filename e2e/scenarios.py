@@ -692,6 +692,8 @@ def transient_views() -> None:
     folder.mkdir(parents=True)
     (browser / ".obsidian").mkdir()
     (folder / "child.md").write_text("# Directory browser sample\n")
+    (folder / "opaque.bin").write_bytes(b"\x00")
+    (browser / "last.md").write_text("# Final browser file\n")
     editor = root / "demo-editor"
     editor.write_text(
         "#!/bin/sh\n"
@@ -867,13 +869,18 @@ def transient_views() -> None:
                     "directory viewer shows its root below the top bar",
                 )
                 assert "child.md" not in screen(), screen()
-                tmux("send-keys", "-t", pane, "Down", "Down", "Enter")
+                tmux("send-keys", "-t", pane, "Tab")
+                wait_until(lambda: "Final browser file" in screen(), "Tab skips the collapsed folder")
+                tmux("send-keys", "-t", pane, "g", "Down", "Down", "Down", "Enter")
                 wait_until(lambda: "child.md" in screen(), "open a directory on demand")
-                tmux("send-keys", "-t", pane, "Down", "Enter")
-                wait_until(
-                    lambda: "Directory browser sample" in screen(),
-                    "open a file from Files",
-                )
+                tmux("send-keys", "-l", "-t", pane, "\x1b{")
+                wait_until(lambda: "Open in external application?" in screen(), "M-{ reaches the unsupported file")
+                tmux("send-keys", "-t", pane, "n", "BTab")
+                wait_until(lambda: "Directory browser sample" in screen(), "Shift-Tab continues after cancellation")
+                tmux("send-keys", "-l", "-t", pane, "\x1b}")
+                wait_until(lambda: "Open in external application?" in screen(), "M-} reaches the unsupported file")
+                tmux("send-keys", "-t", pane, "n", "Tab")
+                wait_until(lambda: "Final browser file" in screen(), "Tab continues after cancellation")
             elif name == "implicit-view-doc":
                 wait_until(lambda: "guide.md" in screen(), "file viewer lists siblings")
                 assert "view-branch" in screen().splitlines()[1], screen()
