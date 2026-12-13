@@ -67,6 +67,26 @@ func TestSingleFileViewSidebar(t *testing.T) {
 	}
 }
 
+func TestDirectoryViewResizesSidebar(t *testing.T) {
+	root := t.TempDir()
+	app := NewFileBrowser(root, root, true, AppConfig{ReadOnly: true})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	_, top, border, _ := app.contentBounds()
+	width := app.commentPanelWidth()
+	previewWidth := app.folder.pane.contentViewport.Width()
+	app = pressMouse(app, border, top+1)
+	app = dragPaneTo(t, app, border-8, top+1)
+	if got := app.folder.pane.contentViewport.Width(); got != previewWidth-8 {
+		t.Fatalf("preview width = %d, want %d", got, previewWidth-8)
+	}
+	app = releaseMouse(app, border-10, top+1)
+	if got := app.commentPanelWidth(); got != width+10 {
+		t.Fatalf("sidebar width = %d, want %d", got, width+10)
+	}
+}
+
 func TestSingleFileViewOutlineInteraction(t *testing.T) {
 	app := newViewNavigationApp(t, "# Root\n\n## Child\n\n## Sibling\n")
 	left, top, _, _ := app.commentBounds()

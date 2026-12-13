@@ -53,7 +53,7 @@ func (m *AppModel) startPaneResize(mouse tea.Mouse) bool {
 		m.paneResize = paneResizeDrag{divider: commitDivider, origin: mouse.Y, size: m.visibleCommitRows(), view: &cachedView{}}
 		return true
 	}
-	if len(m.tabs) == 0 || !m.sidebarVisible() || m.width-minFilePaneWidth <= m.sidebarMinimumWidth() {
+	if (len(m.tabs) == 0 && m.browser == nil) || !m.sidebarVisible() || m.width-minFilePaneWidth <= m.sidebarMinimumWidth() {
 		return false
 	}
 	_, top, _, bottom := m.contentBounds()

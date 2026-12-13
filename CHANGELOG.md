@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- In `critty .`, dragging the Files border had no effect when no file tabs were open, including during a folder preview.
+
 ## 3.2.0
 
 ### Project browser
