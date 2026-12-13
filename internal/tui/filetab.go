@@ -499,14 +499,15 @@ func renderChangeCounts(status string, added, deleted int, binary bool, binarySi
 
 func renderByteCount(sign string, count int64, valueStyle lipgloss.Style) string {
 	value, unit := byteCount(count)
-	return valueStyle.Render(sign+value) + measurementAccentStyle.Render(unit)
+	return valueStyle.Render(sign+value) + lipgloss.NewStyle().Foreground(byteUnitColors[unit]).Render(unit)
 }
 
+var byteUnits = [...]string{"B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"}
+
 func byteCount(count int64) (string, string) {
-	units := [...]string{"B", "KB", "MB", "GB"}
 	value := float64(count)
 	unit := 0
-	for unit < len(units)-1 && value >= 999.5 {
+	for unit < len(byteUnits)-1 && value >= 999.5 {
 		value /= 1000
 		unit++
 	}
@@ -514,7 +515,7 @@ func byteCount(count int64) (string, string) {
 	if unit > 0 && value < 9.95 {
 		precision = 1
 	}
-	return fmt.Sprintf("%.*f", precision, value), units[unit]
+	return fmt.Sprintf("%.*f", precision, value), byteUnits[unit]
 }
 
 // beforeSourceLines reconstructs only known original text, independent of

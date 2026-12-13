@@ -923,7 +923,11 @@ func TestPreviewComparisonLayout(t *testing.T) {
 	_, cells := renderedCells(caption)
 	for _, separator := range []string{"x", "KB"} {
 		i := strings.Index(plain, separator)
-		if i <= 0 || !sameColor(cells[i].Fg, measurementAccentStyle.GetForeground()) || cells[i-1].Fg != nil {
+		want := measurementAccentStyle.GetForeground()
+		if separator == "KB" {
+			want = byteUnitColors["KB"]
+		}
+		if i <= 0 || !sameColor(cells[i].Fg, want) || cells[i-1].Fg != nil {
 			t.Fatalf("caption does not distinguish the number from %q: %q", separator, caption)
 		}
 	}

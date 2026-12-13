@@ -9,6 +9,49 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+func TestMarkdownTableValueColors(t *testing.T) {
+	t.Parallel()
+	const header = "| 2024-02-29 | 512B |\n| --- | --- |\n"
+	for _, tt := range []struct {
+		row  string
+		unit string
+	}{
+		{"| 2024-02-29 | 512B |", "B"},
+		{"| 2024-02-29T12:34:56 | 1,024KB |", "KB"},
+		{"| 2024-02-29T12:34:56.123Z | 2MB |", "MB"},
+		{"| 2024-02-29T12:34+09:00 | 1,024.5 KiB |", "KB"},
+		{"| 2024-02-29T12:34:56-0500 | 4GiB |", "GB"},
+		{"| 2023-02-29 | 1,24MiB |", ""},
+		{"| 2024-02-29T25:00 | 2MB free |", ""},
+		{"| [2024-02-29](./date) | `512B` |", ""},
+	} {
+		app := setupPrivateAppWithDoc(t, header+tt.row)
+		for _, line := range []int{1, 3} {
+			cells := app.tab().markdownTableCells(line, nil, nil)
+			if len(cells) != 2 {
+				t.Fatalf("%s: got %q", tt.row, cells)
+			}
+			want := line == 3 && tt.unit != ""
+			date, clock, timestamp := strings.Cut(ansi.Strip(cells[0]), "T")
+			if hasForeground(cells[0], textColors.cyan, date) != want {
+				t.Errorf("date highlight: got %q, want highlighted = %v", cells[0], want)
+			}
+			if want && timestamp {
+				zone := strings.IndexAny(clock, "Z+-")
+				if !hasForeground(cells[0], measurementAccentStyle.GetForeground(), "T") ||
+					zone >= 0 && !hasForeground(cells[0], measurementAccentStyle.GetForeground(), clock[zone:]) {
+					t.Errorf("missing timestamp accent: %q", cells[0])
+				}
+			}
+			for _, unit := range byteUnits {
+				if hasForeground(cells[1], byteUnitColors[unit], ansi.Strip(cells[1])) != (want && unit == tt.unit) {
+					t.Errorf("unexpected %s shade result for %q", unit, cells[1])
+				}
+			}
+		}
+	}
+}
+
 func TestWrapTableCells(t *testing.T) {
 	t.Parallel()
 	const uri = "https://example.org/path"

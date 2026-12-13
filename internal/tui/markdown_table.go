@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -298,6 +300,52 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 	}
 }
 
+var (
+	tableByteSize = regexp.MustCompile(`^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?[ \t]*([a-zA-Z]*B)$`)
+	tableISOTime  = regexp.MustCompile(`^T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.,][0-9]+)?)?(Z|[+-]([01][0-9]|2[0-3]):?[0-5][0-9])?$`)
+)
+
+func (cell *markdownLine) tableValueStyle(span [2]int, base lipgloss.Style) lipgloss.Style {
+	raw := cell.source[span[0]:span[1]]
+	value := strings.TrimSpace(raw)
+	if value == "" || value[0] < '0' || value[0] > '9' {
+		return base
+	}
+	if strings.HasSuffix(value, "B") {
+		if match := tableByteSize.FindStringSubmatch(value); match != nil {
+			if shade := byteUnitColors[match[1]]; shade != nil {
+				return base.Foreground(shade)
+			}
+		}
+		return base
+	}
+	const dateLen = len(time.DateOnly)
+	if len(value) < dateLen || len(value) > dateLen && !tableISOTime.MatchString(value[dateLen:]) {
+		return base
+	}
+	if _, err := time.Parse(time.DateOnly, value[:dateLen]); err != nil {
+		return base
+	}
+	if len(value) > dateLen {
+		start := span[0] + strings.Index(raw, value)
+		cell.tokens = cell.tokens[:0]
+		add := func(from, to int, style markdownStyle) {
+			if from < to {
+				cell.tokens = append(cell.tokens, markdownToken{start: start + from, end: start + to, text: value[from:to], style: style})
+			}
+		}
+		end := len(value)
+		if zone := strings.IndexAny(value[dateLen:], "Z+-"); zone >= 0 {
+			end = dateLen + zone
+		}
+		add(0, dateLen, 0)
+		add(dateLen, dateLen+1, markdownTimeMarker)
+		add(dateLen+1, end, 0)
+		add(end, len(value), markdownTimeMarker)
+	}
+	return base.Foreground(textColors.cyan)
+}
+
 func (parsed *markdownLine) renderTableCells(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan) []string {
 	var cells []string
 	for _, span := range parsed.cells {
@@ -324,7 +372,11 @@ func (parsed *markdownLine) renderTableCells(inline []gitpkg.InlineSegment, base
 				break
 			}
 		}
-		cells = append(cells, cell.render(inline, base, changed, links))
+		style := base
+		if !parsed.tableHeader {
+			style = cell.tableValueStyle(span, base)
+		}
+		cells = append(cells, cell.render(inline, style, changed, links))
 	}
 	return cells
 }

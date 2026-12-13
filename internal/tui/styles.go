@@ -346,6 +346,7 @@ var (
 				Foreground(muted)
 	measurementAccentStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#9990B4"))
+	byteUnitColors = newByteUnitColors(lipgloss.LightDark(true))
 
 	// Context box in comment/edit modals
 	contextBoxStyle = lipgloss.NewStyle().
@@ -412,6 +413,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	tabAddedCount = tabAddedCount.Foreground(textColors.green)
 	tabDeletedCount = tabDeletedCount.Foreground(textColors.red)
 	measurementAccentStyle = measurementAccentStyle.Foreground(ld(lipgloss.Color("#685D89"), lipgloss.Color("#9990B4")))
+	byteUnitColors = newByteUnitColors(ld)
 	buttonBackground = ld(lipgloss.Color("#E8E8E8"), lipgloss.Color("#3a3a3a"))
 	closeButtonStyle = closeButtonStyle.Background(buttonBackground)
 	commentNavButtonStyle = commentNavButtonStyle.Foreground(textColors.cyan).Background(buttonBackground)
@@ -569,6 +571,21 @@ func newFormChipPalette(ld lipgloss.LightDarkFunc) formChipPalette {
 		fixedRankBadge:       ld(lipgloss.Color("#E7AF4B"), lipgloss.Color("#CFBC8F")),
 		rankBadgeSymbol:      ld(lipgloss.Color("#111820"), lipgloss.Black),
 	}
+}
+
+func newByteUnitColors(ld lipgloss.LightDarkFunc) map[string]color.Color {
+	shades := lipgloss.Blend1D(len(byteUnits),
+		ld(lipgloss.Color("#786B83"), lipgloss.Color("#9289AD")),
+		ld(lipgloss.Color("#0F0541"), lipgloss.Color("#FFF4FF")))
+	colors := make(map[string]color.Color)
+	for i, unit := range byteUnits {
+		colors[unit] = shades[i]
+		if i > 0 {
+			colors[unit[:1]+"iB"] = shades[i]
+		}
+	}
+	colors["kB"] = colors["KB"]
+	return colors
 }
 
 func formGroupColors(count int, ld lipgloss.LightDarkFunc) []color.Color {

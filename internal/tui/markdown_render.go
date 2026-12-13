@@ -56,6 +56,9 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if foreground != nil && token.syntax == 0 {
 		style = style.Foreground(foreground)
 	}
+	if token.style&markdownTimeMarker != 0 {
+		style = style.Foreground(measurementAccentStyle.GetForeground())
+	}
 	if quoted && token.style&markdownQuoteBar == 0 {
 		style = style.Italic(true)
 	}

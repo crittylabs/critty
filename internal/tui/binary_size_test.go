@@ -4,10 +4,25 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
+
+func TestByteUnitColors(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		colors := newByteUnitColors(lipgloss.LightDark(dark))
+		prev := relativeLuminance(colors["B"])
+		for _, unit := range byteUnits[1:] {
+			next := relativeLuminance(colors[unit])
+			if dark && next <= prev || !dark && next >= prev {
+				t.Errorf("dark=%t: %s does not stand out more than the previous unit", dark, unit)
+			}
+			prev = next
+		}
+	}
+}
 
 func TestBinaryChangeSummary(t *testing.T) {
 	for _, tc := range []struct {
@@ -24,6 +39,7 @@ func TestBinaryChangeSummary(t *testing.T) {
 		{"unit rollover", "added", gitpkg.BinarySizes{After: 999500}, "A +1.0MB"},
 		{"megabytes removed", "deleted", gitpkg.BinarySizes{Before: 1200000}, "D -1.2MB"},
 		{"gigabytes", "added", gitpkg.BinarySizes{After: 2000000000}, "A +2.0GB"},
+		{"terabytes", "added", gitpkg.BinarySizes{After: 2_000_000_000_000}, "A +2.0TB"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tab := FileTab{status: tc.status, isBinary: true, binarySizes: &tc.sizes}
@@ -38,7 +54,8 @@ func TestBinaryChangeSummary(t *testing.T) {
 					if runes[0] == '-' {
 						value = tabDeletedCount
 					}
-					if !sameColor(cells[1].Fg, value.GetForeground()) || !sameColor(cells[len(cells)-1].Fg, measurementAccentStyle.GetForeground()) {
+					unit := strings.TrimLeft(string(runes), "+-0123456789.")
+					if !sameColor(cells[1].Fg, value.GetForeground()) || !sameColor(cells[len(cells)-1].Fg, byteUnitColors[unit]) {
 						t.Errorf("byte count does not distinguish the number from the unit: %q", field)
 					}
 				}

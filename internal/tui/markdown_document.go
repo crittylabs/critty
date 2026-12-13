@@ -71,6 +71,7 @@ const (
 	markdownTag
 	markdownTaskStatus
 	markdownListMarker
+	markdownTimeMarker
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -103,6 +104,7 @@ type markdownLine struct {
 	changedLinks     []linkSpan
 	cells            [][2]int
 	tableRow         bool
+	tableHeader      bool
 	tableSep         bool
 	thematicBreak    bool
 	ruleStart        int
@@ -339,7 +341,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				if n.PreviousSibling() == nil {
 					mark(first, first, false)
 				}
-				if _, header := n.Parent().(*extast.TableHeader); header && first+1 < len(offsets) {
+				_, header := n.Parent().(*extast.TableHeader)
+				m.lines[start+first].tableHeader = header
+				if header && first+1 < len(offsets) {
 					m.lines[start+first+1].tableSep = true
 					if n.PreviousSibling() == nil {
 						mark(first+1, first+1, false)
