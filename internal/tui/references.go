@@ -334,7 +334,7 @@ func sourceLinkLocation(query url.Values) (sourceLocation, bool) {
 // Read the composed terminal cell rather than estimating offsets in the raw
 // comment. Canvas preserves links through wrapping, clipping and wide glyphs.
 func (m *AppModel) referenceAt(x, y int) string {
-	if m.width <= 0 || m.height <= 0 || m.tab().state == nil {
+	if m.width <= 0 || m.height <= 0 || m.folder.pane == nil && (len(m.tabs) == 0 || m.tab().state == nil) {
 		return ""
 	}
 	screen, _ := m.renderReviewScreen()

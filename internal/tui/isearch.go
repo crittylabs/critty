@@ -210,7 +210,16 @@ func (m AppModel) layoutISearch(footerTop int, layout *renderedScreenLayout) {
 }
 
 func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
-	if m.modal != noModal || (len(m.tabs) == 0 && m.focused != commitPane && m.isearch.browser == nil) || mouse.Button != tea.MouseLeft {
+	if m.modal != noModal || mouse.Button != tea.MouseLeft {
+		return false, nil
+	}
+	viewer := m
+	if p := m.folder.pane; p != nil {
+		if !p.isearch.active {
+			return false, nil
+		}
+		viewer = p
+	} else if len(m.tabs) == 0 && m.focused != commitPane && m.isearch.browser == nil {
 		return false, nil
 	}
 	_, layout := m.renderReviewScreen()
@@ -218,7 +227,10 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		if !region.rect.contains(mouse) {
 			continue
 		}
-		return true, m.applyISearchMouse(region.action, mouse.X)
+		return true, viewer.applyISearchMouse(region.action, mouse.X)
+	}
+	if viewer != m {
+		viewer.exitISearch(false)
 	}
 	return m.isearchPagePrompt(), nil
 }

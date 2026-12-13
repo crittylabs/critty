@@ -426,6 +426,9 @@ func (m *AppModel) renderFileTreeRow(i int, indicators []fileIndicators) string 
 		line += strings.Repeat(" ", max(0, gap)) + gutter
 	}
 	active := focused && i == tree.cursor || !focused && !row.isDir && row.tabIndex == m.activeTab
+	if m.folder.pane != nil {
+		active = i == tree.cursor
+	}
 	viewed := !row.isDir && m.isViewed(row.path)
 	if active || viewed {
 		background := buttonBackground
@@ -776,6 +779,10 @@ func (m *AppModel) clickTreeDirIcon(i, column int) bool {
 	tree.cursor = i // Fallback if the fold hides the selected row.
 	m.refreshTreeRows(selected)
 	tree.viewport.SetYOffset(offset)
+	if tree.cursor == i && selected.path != row.path {
+		// The cursor fell back to the folder.  An icon click only folds.
+		m.folder = folderPreview{target: &folderTarget{path: row.path}}
+	}
 	return true
 }
 
@@ -789,6 +796,9 @@ func (m *AppModel) handleFileTreeClick(row int) {
 		return
 	}
 	if tree.rows[row].isDir {
+		if m.folder.pane == nil {
+			m.folder = folderPreview{}
+		}
 		m.toggleTreeDir(row)
 		return
 	}

@@ -204,6 +204,7 @@ type AppModel struct {
 	authorColors      map[string]int
 	threadScrolls     map[threadViewKey]threadScroll
 	viewMode          bool
+	embedded          bool // The parent viewer owns layout and sidebar state.
 	openAll           bool
 	comparison        commitComparison
 	commitRequest     *commitLoad
@@ -240,6 +241,7 @@ type AppModel struct {
 	sidebarView       sidebarView
 	story             storySidebar
 	fileTree          fileTree
+	folder            folderPreview
 	viewedFocused     bool
 	checkboxFollowup  *checkboxFollowup
 	outline           documentOutline
@@ -909,13 +911,14 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 	noticeBefore := m.notice.generation
 	previousHeaderHeight := m.headerHeight()
 	previousFooterHeight := -1
-	if m.wheelFrame == nil && len(m.tabs) > 0 && m.width > 0 && m.height > 0 {
+	if m.wheelFrame == nil && (len(m.tabs) > 0 || m.browser != nil) && m.width > 0 && m.height > 0 {
 		previousFooterHeight = m.footerHeight()
 	}
 	model, cmd := m.update(msg)
 	switch app := model.(type) {
 	case AppModel:
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
+		cmd = tea.Batch(cmd, app.syncFolderPreview())
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
@@ -927,6 +930,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
+		cmd = tea.Batch(cmd, app.syncFolderPreview())
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
@@ -954,11 +958,15 @@ func (m AppModel) errorBell(previous error, msg tea.Msg) tea.Cmd {
 }
 
 func (m *AppModel) refreshScreenLayout(previousHeaderHeight, previousFooterHeight int) {
-	if len(m.tabs) > 0 && m.width > 0 && (m.headerHeight() != previousHeaderHeight ||
+	if (len(m.tabs) > 0 || m.browser != nil) && m.width > 0 && (m.headerHeight() != previousHeaderHeight ||
 		previousFooterHeight >= 0 && m.footerHeight() != previousFooterHeight) {
 		m.recalculateLayout()
-		m.rebuildContent()
-		m.scrollToCursor()
+		if p := m.folder.pane; p != nil {
+			p.scrollToCursor()
+		} else if len(m.tabs) > 0 {
+			m.rebuildContent()
+			m.scrollToCursor()
+		}
 	}
 }
 
@@ -985,6 +993,12 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.browser != nil {
+		switch msg.(type) {
+		case tea.KeyPressMsg, tea.MouseClickMsg:
+			m.browser.pendingDir = ""
+		}
+	}
 	if result, ok := msg.(prCheckedMsg); ok {
 		return m.finishPRCheck(result)
 	}
@@ -1387,6 +1401,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.resumeEditorDraft()
 		return m, cmd
 
+	case folderLoaded:
+		m.showFolderPreview(msg)
+		return m, nil
 	case browserDirectoryLoaded:
 		return m, m.finishBrowserDirectory(msg)
 	case projectSearchDue:
@@ -1494,6 +1511,14 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKeyPress(msg)
 	case tea.PasteMsg:
 		m.controlXPending = false
+		if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
+			if p.isearch.editing {
+				p.isearchInput.paste(msg.Content)
+			} else {
+				p.isearchPaste(msg.Content)
+			}
+			return m, nil
+		}
 		if m.projectSearchFocused() {
 			if editor := m.focusedLineEditor(); editor != nil {
 				editor.paste(msg.Content)
@@ -1553,6 +1578,11 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.projectHover = nil
 	m.checkboxFollowup = nil
+	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
+		if handled, cmd := p.handleISearchKey(msg); handled {
+			return m, cmd
+		}
+	}
 	if m.err != nil {
 		if m.finishSaveFailed && (msg.String() == "enter" || msg.String() == "y") {
 			return m.doFinish()
@@ -1597,7 +1627,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		editing := m.projectSearchFocused() && m.browser.search.field != hitsField
 		if !editing && (len(m.tabs) == 0 || !m.tab().selecting) {
-			if isPinKey(msg) {
+			if isPinKey(msg) && m.folder.pane == nil {
 				cmd := m.toggleFocusedPin()
 				return m, cmd
 			}
@@ -1607,6 +1637,11 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.projectSearchFocused() {
 			cmd := m.projectKey(msg)
+			return m, cmd
+		}
+	}
+	if m.folder.pane != nil && m.modal == noModal && !m.isearch.active {
+		if handled, cmd := m.folderPreviewKey(msg); handled {
 			return m, cmd
 		}
 	}
@@ -3437,10 +3472,14 @@ func (m *AppModel) mainPaneHeight() int {
 }
 
 func (m *AppModel) recalculateLayout() {
+	if m.embedded {
+		return
+	}
 	mainHeight := m.mainPaneHeight()
 
 	m.contentViewport.SetWidth(max(0, m.contentPaneWidth()-2))
 	m.contentViewport.SetHeight(mainHeight)
+	m.layoutFolderPreview()
 	m.commentViewport.SetWidth(max(0, m.commentPanelWidth()-2-paneHorizontalPadding*2))
 	m.commentViewport.SetHeight(mainHeight)
 	m.layoutStory()
@@ -3716,6 +3755,9 @@ func (m AppModel) renderHeaderLayout() (string, renderedHeaderLayout) {
 }
 
 func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
+	if p := m.folder.pane; p != nil {
+		return m.documentHeader(p.tab().path), renderedHeaderLayout{}
+	}
 	if len(m.tabs) == 0 {
 		if m.browser != nil {
 			return m.emptyBrowserHeader(), renderedHeaderLayout{}
@@ -4293,6 +4335,9 @@ func (m AppModel) placeModalCursor(v *tea.View, regions []modalMouseRegion) {
 }
 
 func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
+	if p := m.folder.pane; p != nil {
+		return m.renderDocumentPane(p.contentViewport.View(), viewportScrollThumb(0, p.contentViewport))
+	}
 	if len(m.tabs) == 0 {
 		if m.browser != nil {
 			return m.renderEmptyBrowser()
@@ -4380,6 +4425,8 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 }
 
 type tabLabel struct {
+	tab        *FileTab
+	preview    bool
 	text       string
 	rendered   string
 	width      int
@@ -4411,20 +4458,27 @@ func (m *AppModel) tabLabels() []tabLabel {
 		} else if t.path != overallCommentsPath {
 			path = label
 		}
-		if i == m.activeTab && (t.attachment != nil || t.path == overallCommentsPath) {
+		if m.folder.pane == nil && i == m.activeTab && (t.attachment != nil || t.path == overallCommentsPath) {
 			label = ansi.NewStyle().Bold().String() + label + ansi.NewStyle().Normal().Underline(false).String()
 		}
-		labels[i] = tabLabel{text: label, indicators: indicators[i], path: path, roots: roots}
+		labels[i] = tabLabel{tab: &m.tabs[i], text: label, indicators: indicators[i], path: path, roots: roots}
+	}
+	if p := m.folder.pane; p != nil {
+		label := tabLabel{tab: p.tab(), preview: true, text: m.folder.indexTitle}
+		labels = slices.Insert(labels, m.folderTabIndex(), label)
 	}
 	return labels
 }
 
-func (m *AppModel) tabStyle(i int) lipgloss.Style {
+func (m *AppModel) tabStyle(i int, label tabLabel) lipgloss.Style {
 	style := inactiveTabStyle
 	if i == m.activeTab {
 		style = activeTabStyle
 	}
-	if m.tabs[i].attachment != nil {
+	if label.preview {
+		return style.Foreground(textColors.brightCyan)
+	}
+	if label.tab.attachment != nil {
 		style = style.Foreground(warning)
 		if i == m.activeTab {
 			style = style.Foreground(activeAttachmentColor)
@@ -4438,7 +4492,8 @@ func (m *AppModel) renderTabWidth(labels []tabLabel, i, width int) string {
 }
 
 func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) string {
-	style := m.tabStyle(i)
+	file := labels[i].tab
+	style := m.tabStyle(i, labels[i])
 	available := -1
 	if width > 0 {
 		if width < 3 {
@@ -4457,19 +4512,19 @@ func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) s
 		budget := 0
 		if width > 0 {
 			budget = nameWidth
-			if m.tabs[i].unread {
-				budget -= lipgloss.Width(m.tabs[i].unreadMarker())
+			if file.unread {
+				budget -= lipgloss.Width(file.unreadMarker())
 			}
 			budget = max(1, budget)
 		}
 		label = m.paths.renderTab(tab.path, style, i == m.activeTab, tab.roots, budget)
 	}
-	if m.isViewed(m.tabs[i].path) {
+	if !tab.preview && m.isViewed(file.path) {
 		style = style.Foreground(viewedForeground()).Background(viewedBackground(i == m.activeTab)).Bold(false)
 		label = ansi.Strip(label)
 	}
-	if m.tabs[i].unread {
-		label = m.tabs[i].unreadMarker() + lipgloss.NewStyle().Foreground(style.GetForeground()).Render(label)
+	if file.unread {
+		label = file.unreadMarker() + lipgloss.NewStyle().Foreground(style.GetForeground()).Render(label)
 	}
 	if width > 0 && lipgloss.Width(label) > nameWidth {
 		label = ansi.Truncate(label, nameWidth, "…")
@@ -4526,6 +4581,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal == noModal && m.startPaneResize(mouse) {
 		return m, nil
+	}
+	if m.modal == noModal && m.folder.pane != nil {
+		if handled, cmd := m.folderPreviewClick(mouse); handled {
+			return m, cmd
+		}
 	}
 	if m.modal == noModal && m.comparison.active() {
 		if m.comparison.selection.hasText() {
@@ -5079,7 +5139,7 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	pending := m.controlXPending
 	m.controlXPending = false
 	editor := m.isTextModal() && m.modalTextarea.Focused()
-	source := m.modal == noModal && m.focused == contentPane && len(m.tabs) > 0 &&
+	source := m.modal == noModal && m.folder.pane == nil && m.focused == contentPane && len(m.tabs) > 0 &&
 		m.tab().doc != nil && !m.tab().isBinary
 	browser := m.browser != nil && m.modal == noModal
 	if m.isearch.active || !editor && !source && !browser {
@@ -5753,6 +5813,18 @@ func (m *AppModel) finishButtonRect() (mouseRect, bool) {
 }
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	if p := m.folder.pane; p != nil && m.modal == noModal {
+		left, top, right, bottom := m.contentBounds()
+		if msg.X >= left && msg.X < right && msg.Y >= top && msg.Y < bottom {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				p.contentViewport.ScrollUp(3)
+			case tea.MouseWheelDown:
+				p.contentViewport.ScrollDown(3)
+			}
+			return m, nil
+		}
+	}
 	if handled, cmd := m.projectMouse(msg.Mouse()); handled {
 		return m, cmd
 	}
@@ -6220,6 +6292,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			treeControls.items = append(treeControls.items,
 				helpItem{keys: "click folder icon or indent", desc: "toggle without moving focus"},
 				helpItem{keys: "click folder name or beyond", desc: "toggle and focus the folder"},
+				helpItem{keys: "focus a folder", desc: "preview an index of entries in Files"},
+				helpItem{keys: "click / o / Enter", desc: "open an entry or directory link in the folder preview"},
 			)
 		}
 		if m.browser != nil {

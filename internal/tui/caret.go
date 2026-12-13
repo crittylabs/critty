@@ -219,7 +219,7 @@ func (m *AppModel) revealCaret() {
 }
 
 func (m *AppModel) contentCaret() *tea.Cursor {
-	if m.modal != noModal || m.isearch.active {
+	if m.folder.pane != nil || m.modal != noModal || m.isearch.active {
 		return nil
 	}
 	p, ok := m.caretPoint()

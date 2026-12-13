@@ -160,6 +160,7 @@ func (m *AppModel) activateTab(index int) bool {
 	if index < 0 || index >= len(m.tabs) || m.activeTab == index {
 		return false
 	}
+	m.folder.pane = nil
 	m.saveTabViewport()
 	m.tab().markdown.leaveFootnote(lineRef{})
 	m.activeTab = index
@@ -490,6 +491,11 @@ func renderChangeCounts(status string, added, deleted int, binary bool, binarySi
 }
 
 func renderByteCount(sign string, count int64, valueStyle lipgloss.Style) string {
+	value, unit := byteCount(count)
+	return valueStyle.Render(sign+value) + measurementAccentStyle.Render(unit)
+}
+
+func byteCount(count int64) (string, string) {
 	units := [...]string{"B", "KB", "MB", "GB"}
 	value := float64(count)
 	unit := 0
@@ -501,7 +507,7 @@ func renderByteCount(sign string, count int64, valueStyle lipgloss.Style) string
 	if unit > 0 && value < 9.95 {
 		precision = 1
 	}
-	return valueStyle.Render(fmt.Sprintf("%s%.*f", sign, precision, value)) + measurementAccentStyle.Render(units[unit])
+	return fmt.Sprintf("%.*f", precision, value), units[unit]
 }
 
 // beforeSourceLines reconstructs only known original text, independent of

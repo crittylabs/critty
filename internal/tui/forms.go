@@ -119,7 +119,7 @@ func (m *AppModel) unviewedForms() []formReviewItem {
 // markVisibleForms records the form lines shown in the content viewport.
 // Content behind a modal is not counted because the modal may cover it.
 func (m *AppModel) markVisibleForms() {
-	if m.forms == nil || len(m.tabs) == 0 || m.modal != noModal {
+	if m.forms == nil || len(m.tabs) == 0 || m.modal != noModal || m.folder.pane != nil {
 		return
 	}
 	d := m.forms.Document(m.tab().path)

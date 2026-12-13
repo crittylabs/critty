@@ -79,7 +79,9 @@ func (m *AppModel) rebuildContent() {
 		m.sourceFlash.active = false
 	}
 	t.ensureHighlightCache()
-	m.syncOutline()
+	if !m.embedded {
+		m.syncOutline()
+	}
 	m.prepareRenderedDisplay()
 	t.moveOffHiddenMarkdownComment()
 	if !m.searchingFoldedText() {

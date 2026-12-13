@@ -35,6 +35,12 @@ func (m AppModel) renderFooter() string {
 		controls, _ := m.isearchControls(0)
 		return m.renderISearchPrompt() + "\n" + controls
 	}
+	if p := m.folder.pane; p != nil && m.modal == noModal {
+		if p.isearch.active {
+			return p.renderFooter()
+		}
+		return ansi.Truncate(" Local folder preview · s switch panes · Esc close", m.width, "")
+	}
 
 	echo, style, wrap := m.footerEcho()
 	buttons := m.footerActions()

@@ -18,11 +18,13 @@ const fileBrowserPageSize = 128
 
 type fileBrowser struct {
 	search        projectSearch
+	projectRoot   string
 	searchRoot    string
 	root          *treeNode
 	directories   map[string]*browserDirectory
 	activePath    string
 	reveal        string
+	pendingDir    string
 	openPath      string
 	focusFile     bool
 	step          int
@@ -61,7 +63,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 		m.browsing.watchPath = path
 	}
 	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: path}
-	browser.searchRoot = root
+	browser.projectRoot, browser.searchRoot = root, root
 	// Files can start at home or / for navigation.  Do not automatically
 	// search that entire tree when the caller opened a smaller directory.
 	home, _ := os.UserHomeDir()
@@ -358,10 +360,51 @@ func (m *AppModel) finishBrowserDirectory(msg browserDirectoryLoaded) tea.Cmd {
 	}
 	dir.loading, dir.loaded = false, true
 	if msg.err != nil {
+		m.browser.pendingDir = ""
 		return m.reportLocationError("Cannot list directory: " + browserLabel(msg.err.Error()))
 	}
 	dir.entries = msg.entries
 	m.appendBrowserPage(msg.path, -1)
+	if path := m.browser.pendingDir; path != "" {
+		return m.openBrowserDirectory(path)
+	}
+	return nil
+}
+
+// Follow a directory link through folded or not-yet-loaded ancestors.
+func (m *AppModel) openBrowserDirectory(path string) tea.Cmd {
+	b := m.browser
+	b.pendingDir = ""
+	for !within(b.root.path, path) {
+		parent := filepath.Dir(b.root.path)
+		if parent == b.root.path {
+			return m.reportLocationError("Directory is outside the file tree.")
+		}
+		b.root = b.addDirectory(parent, b.root)
+	}
+	rel, _ := filepath.Rel(b.root.path, path)
+	parent := b.root.path
+	for _, name := range strings.Split(rel, string(filepath.Separator)) {
+		delete(m.fileTree.collapsed, parent)
+		child := filepath.Join(parent, name)
+		if b.directories[child] == nil {
+			dir := b.directories[parent]
+			if !dir.loaded {
+				b.pendingDir = path
+				return b.readDirectory(parent)
+			}
+			if i := slices.IndexFunc(dir.entries[dir.next:], func(e os.DirEntry) bool { return e.Name() == name && e.IsDir() }); i >= 0 {
+				m.appendBrowserEntries(parent, dir.next+i+1, -1)
+			}
+			if b.directories[child] == nil {
+				return m.reportLocationError("Directory not found in Files.")
+			}
+		}
+		parent = child
+	}
+	delete(m.fileTree.collapsed, path)
+	b.reveal, b.step, b.stepPath = path, 0, ""
+	m.focusDirectory(path)
 	return nil
 }
 
@@ -440,7 +483,11 @@ func (m *AppModel) openBrowserRow(row treeRow, focusFile bool) {
 }
 
 func (m AppModel) emptyBrowserHeader() string {
-	path := m.paths.render(browserLabel(m.browser.root.path), headerPathStyle, false, true)
+	return m.documentHeader(m.browser.root.path)
+}
+
+func (m AppModel) documentHeader(name string) string {
+	path := m.paths.render(browserLabel(name), headerPathStyle, false, true)
 	prefix := m.headerBreadcrumb()
 	if prefix == "" || ansi.StringWidth(prefix)+4 > m.width {
 		prefix = " "
@@ -451,7 +498,6 @@ func (m AppModel) emptyBrowserHeader() string {
 }
 
 func (m AppModel) renderEmptyBrowser() (string, renderedScreenLayout) {
-	title := m.emptyBrowserHeader()
 	width, height := max(0, m.contentPaneWidth()-2), m.contentViewport.Height()
 	hint := "Select a file to view its contents here."
 	if width < len(hint) {
@@ -464,7 +510,12 @@ func (m AppModel) renderEmptyBrowser() (string, renderedScreenLayout) {
 		Align(lipgloss.Center).PaddingTop(min(2, max(0, height-1))).
 		Foreground(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#427479"), lipgloss.Color("#78A3A7"))).
 		Render(hint)
-	pane := renderPane(m.renderTabBar(), body, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
+	return m.renderDocumentPane(body)
+}
+
+func (m AppModel) renderDocumentPane(body string, thumbs ...scrollThumb) (string, renderedScreenLayout) {
+	title := m.renderHeader()
+	pane := renderPane(m.renderTabBar(), body, lipgloss.RoundedBorder(), m.filePaneBorderStyle(), thumbs...)
 	if m.sidebarVisible() {
 		pane = lipgloss.JoinHorizontal(lipgloss.Top, pane, m.renderSidebarPane())
 	}
@@ -472,7 +523,11 @@ func (m AppModel) renderEmptyBrowser() (string, renderedScreenLayout) {
 	footerTop := lipgloss.Height(screen)
 	screen = lipgloss.JoinVertical(lipgloss.Left, screen, m.renderFooter())
 	var layout renderedScreenLayout
+	layout.finishButton, layout.hasFinishButton = m.reviewBarButtonRect(title, m.submitButton())
 	m.layoutISearch(footerTop, &layout)
+	if p := m.folder.pane; p != nil && m.modal == noModal {
+		p.layoutISearch(footerTop, &layout)
+	}
 	if m.modal != noModal {
 		screen, layout.modalRegions = m.renderWithModalLayout(screen, footerTop)
 	}

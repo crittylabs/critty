@@ -327,6 +327,11 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 	if line := markdownFootnoteLine(destination); line > 0 {
 		return m.followMarkdownFootnote(destination, line), true
 	}
+	if path, ok := m.localLinkPath(destination, false); ok {
+		if cmd, opened := m.followDirectory(path); opened {
+			return cmd, true
+		}
+	}
 	if cmd, ok := m.openLinkedImage(destination, false); ok {
 		return cmd, true
 	}

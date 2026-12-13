@@ -57,8 +57,11 @@ type tabBarItem struct {
 // tabBarItems is shared by rendering and mouse targeting.  Overflow controls
 // stay at the pane edges; spare space previews the next hidden tab or extends
 // the control when a meaningful preview cannot fit.
-func (m *AppModel) tabBarItems() []tabBarItem {
+func (m AppModel) tabBarItems() []tabBarItem {
 	labels := m.tabLabels()
+	if m.folder.pane != nil {
+		m.activeTab = m.folderTabIndex()
+	}
 	capacity := max(0, m.contentPaneWidth()-2)
 	if len(labels) == 0 || capacity == 0 {
 		return nil
@@ -188,12 +191,13 @@ func (m *AppModel) minimumTabWidth(labels []tabLabel, i int) int {
 	if labels[i].path != "" {
 		name = filepath.Base(labels[i].path)
 	}
-	width := lipgloss.Width(name) + m.tabStyle(i).GetHorizontalFrameSize()
+	file := labels[i].tab
+	width := lipgloss.Width(name) + m.tabStyle(i, labels[i]).GetHorizontalFrameSize()
 	if marks := labels[i].indicators.fit(-1); marks != "" {
 		width += 1 + lipgloss.Width(marks)
 	}
-	if m.tabs[i].unread {
-		width += lipgloss.Width(m.tabs[i].unreadMarker())
+	if file.unread {
+		width += lipgloss.Width(file.unreadMarker())
 	}
 	return width
 }

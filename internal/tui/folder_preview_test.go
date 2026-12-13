@@ -1,0 +1,148 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestFolderListingPreview(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "Example.md")
+	if err := os.MkdirAll(filepath.Join(root, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"README.go", "# file.txt", "[a|b](c).md"} {
+		if err := os.WriteFile(filepath.Join(root, name), make([]byte, 1500), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stamp := time.Date(2026, 5, 6, 7, 8, 9, 0, time.Local)
+	if err := os.Chtimes(filepath.Join(root, "# file.txt"), stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	p := app.folder.pane
+	if p == nil || !p.tab().isMarkdown || !strings.Contains(p.tab().doc.LineAt(p.tab().cursorLine), "./sub/") {
+		t.Fatal("expected directories first")
+	}
+	screen := ansi.Strip(app.View().Content)
+	if app.tabLabels()[0].text != "Example.md/" || !strings.Contains(screen, "│ ▪ # file.txt") ||
+		!strings.Contains(screen, "│ ▪ [a|b](c).md") || !strings.Contains(screen, "Index of Example.md/") || !strings.Contains(screen, "1.5KB") ||
+		!strings.Contains(screen, "2026-05-06T07:08:09") || !strings.HasSuffix(p.tab().doc.Content, "\n") {
+		t.Fatalf("expected literal names in a table:\n%s", screen)
+	}
+	for y, row := range strings.Split(screen, "\n") {
+		if x := strings.Index(row, "sub/"); x >= 0 {
+			app, cmd = clickMouseCmd(app, ansi.StringWidth(row[:x]), y)
+			break
+		}
+	}
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Empty directory") || !strings.Contains(view, "Index of Example.md/sub/") ||
+		app.tabLabels()[0].text != "Example.md/sub/" {
+		t.Fatal("expected the empty folder's project path in both the tab and heading")
+	}
+}
+
+func TestReviewDirectoryLinks(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("b", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("b/unrelated", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := newFileTreeTestApp()
+	app.fileTree.collapsed["b"] = true
+	if _, ok := app.followLink("../../b/"); !ok {
+		t.Fatal("directory link ignored")
+	}
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, app.syncFolderPreview()))
+	if p := app.folder.pane; p == nil || !strings.Contains(p.tab().doc.LineAt(p.tab().cursorLine), "./x.go") || strings.Contains(p.tab().doc.Content, "unrelated") {
+		t.Fatal("expected only the reviewed file")
+	}
+	app = pressKey(app, 's')
+	app = pressKey(app, tea.KeyEnter)
+	if app.folder.pane != nil || app.tab().path != "b/x.go" || app.focused != contentPane {
+		t.Fatal("expected the original review tab")
+	}
+}
+
+func TestReviewFolderIndex(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("b", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("b/guide.md", []byte("Outside the tab"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := newFileTreeTestApp("b/guide.md")
+	app.orderTabsByTree()
+	app.fileTree = newFileTree()
+	app.syncFileTree()
+	app.selectTab(2)
+	app.tab().markdownSourceView = true
+	left, top, _, _ := app.commentBounds()
+	click := tea.MouseClickMsg{Button: tea.MouseLeft, X: left + paneHorizontalPadding + 5, Y: top + 5}
+	app, cmd := updateApp(app, click)
+	msg := browserTestMessage[folderLoaded](t, cmd)
+	app, _ = updateApp(app, msg)
+	if app.folder.pane == nil || !app.fileTree.collapsed["b"] || app.folderTabIndex() != 2 || len(app.tabs) != 5 {
+		t.Fatal("folded directory preview is out of tree order")
+	}
+	if !strings.Contains(ansi.Strip(app.View().Content), "Index of ") || app.folder.pane.tab().markdownSourceView {
+		t.Fatal("preview reused the review tab")
+	}
+	app = pressKey(app, tea.KeyTab)
+	if app.folder.pane != nil || app.tab().path != "b/guide.md" || !app.tab().markdownSourceView || app.tab().doc.Content != "one" {
+		t.Fatal("switching to the reviewed file did not restore its state")
+	}
+	app, _ = updateApp(app, msg)
+	if app.folder.pane != nil {
+		t.Fatal("stale result reopened the preview")
+	}
+	// Folding by the icon hides the selected file without focusing the folder.
+	app = clickMouse(app, left+paneHorizontalPadding+1, top+5)
+	if app.folder.pane != nil || !app.fileTree.collapsed["b"] {
+		t.Fatal("icon click should only fold the directory")
+	}
+	app, cmd = updateApp(app, click)
+	msg = browserTestMessage[folderLoaded](t, cmd)
+	app = pressKey(app, 'j')
+	app, _ = updateApp(app, msg)
+	if app.folder.pane != nil {
+		t.Fatal("a late result replaced the selected file")
+	}
+}
+
+func TestPinnedFileAndFolderPreview(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "guide.md")
+	if err := os.WriteFile(path, []byte("# Title\nBody"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(path, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app = pressKey(app, 'P')
+	app.tab().markdownSourceView = true
+	app = pressKey(app, 's')
+	app, cmd := pressKeyCmd(app, 'k')
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	items := app.tabBarItems()
+	if len(items) != 2 || !app.tabLabels()[0].preview || !app.tab().pinned || len(app.tabs) != 1 {
+		t.Fatal("expected a preview before the pinned file")
+	}
+	app = clickMouse(app, items[1].left+1, app.headerHeight())
+	if app.folder.pane != nil || !app.tab().pinned || !app.tab().markdownSourceView || len(app.tabBarItems()) != 1 {
+		t.Fatal("clicking the original tab should remove only the preview")
+	}
+}

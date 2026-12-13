@@ -394,7 +394,7 @@ func (m *markdownSource) addCodeFence(block *ast.CodeBlock, source string, base 
 	return &m.fences[len(m.fences)-1]
 }
 
-func partialAutoLink(label, uri string) string {
+func markdownLiteral(label string) string {
 	var escaped strings.Builder
 	for _, r := range label {
 		if r < utf8.RuneSelf && util.IsPunct(byte(r)) {
@@ -402,10 +402,14 @@ func partialAutoLink(label, uri string) string {
 		}
 		escaped.WriteRune(r)
 	}
+	return escaped.String()
+}
+
+func partialAutoLink(label, uri string) string {
 	// Angle destinations accept parentheses without balancing. Escape only
 	// characters forbidden there, retaining existing percent escapes.
 	destination := strings.NewReplacer("\\", "%5C", "<", "%3C", ">", "%3E", " ", "%20", "\t", "%09", "\r", "%0D", "\n", "%0A").Replace(uri)
-	return "[" + escaped.String() + "](<" + destination + ">)"
+	return "[" + markdownLiteral(label) + "](<" + destination + ">)"
 }
 
 // Table layout adds padding and replaces source pipes and separator runs.

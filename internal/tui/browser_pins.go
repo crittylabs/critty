@@ -102,7 +102,12 @@ func (m *AppModel) cyclePinnedTab(msg tea.KeyPressMsg) bool {
 		return false
 	}
 	index := m.activeTab
-	if path := m.browser.stepPath; path != "" {
+	if m.folder.pane != nil {
+		index = m.folderTabIndex()
+		if step > 0 {
+			index--
+		}
+	} else if path := m.browser.stepPath; path != "" {
 		if i := m.browserTabIndex(path); i >= 0 && m.tabs[i].pinned {
 			index = i
 		}
@@ -121,6 +126,7 @@ func (m *AppModel) selectBrowserTab(index int) {
 	if index < 0 || index >= len(m.tabs) {
 		return
 	}
+	m.folder.pane = nil
 	m.browser.search.preview++
 	m.browsing.request++
 	m.browser.step, m.browser.stepPath = 0, m.tabs[index].path
