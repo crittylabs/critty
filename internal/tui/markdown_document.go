@@ -171,6 +171,10 @@ func parseMarkdownWithSyntax(lines []string, known map[int]bool, rules *syntax.R
 }
 
 func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, footnoteLinks bool, suggestion ...chroma.Lexer) *markdownSource {
+	return parseMarkdownSections(lines, known, rules, symbols, footnoteLinks, 0, suggestion...)
+}
+
+func parseMarkdownSections(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, footnoteLinks bool, split int, suggestion ...chroma.Lexer) *markdownSource {
 	result := &markdownSource{syntax: rules, symbols: symbols, footnoteLinks: footnoteLinks, lines: make([]markdownLine, len(lines)), source: strings.Join(lines, "\n"), offsets: make([]int, len(lines))}
 	if len(suggestion) > 0 {
 		result.suggestionLexer = suggestion[0]
@@ -188,7 +192,7 @@ func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rule
 			continue
 		}
 		end := start + 1
-		for end < len(lines) && (known == nil || known[end+1]) {
+		for end < len(lines) && end != split && (known == nil || known[end+1]) {
 			end++
 		}
 		result.parseRun(start, end, known != nil)

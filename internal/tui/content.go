@@ -517,6 +517,10 @@ func (m *AppModel) rebuildDocumentContent() {
 			var measured bool
 			if isMarkdown {
 				displayLine, plain, width, measured = t.markdownDisplayLineInfo(lineNum, false, line, nil, m.documentLinkSpans(lineNum, false))
+				if t.markdownBreak > 0 && i == t.markdownBreak && !t.markdownSourceAt(lineNum, false) {
+					displayLine = m.folderNoteSeparator(t.path, ansi.StringWidth(displayLine))
+					plain, measured = "", false
+				}
 			} else if t.attachment != nil && !t.isCode {
 				displayLine = linkedDisplayLine(line, m.documentLinkSpans(lineNum, false), displaySourceText)
 			} else {

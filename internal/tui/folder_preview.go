@@ -19,10 +19,11 @@ import (
 // The preview owns a separate viewer.  It never becomes a review file,
 // a browser pin, or a history entry, even when the same path is open.
 type folderPreview struct {
-	target     *folderTarget
-	pane       *AppModel
-	indexTitle string
-	entries    []*treeNode
+	target       *folderTarget
+	pane         *AppModel
+	indexTitle   string
+	pendingIndex string
+	entries      []*treeNode
 }
 
 type folderTarget struct {
@@ -33,6 +34,8 @@ type folderTarget struct {
 
 type folderLoaded struct {
 	target  *folderTarget
+	note    *document.Document
+	page    *viewFilePage
 	failed  bool
 	entries []os.DirEntry
 	info    map[string]os.FileInfo
@@ -99,6 +102,9 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 		}
 		if browser {
 			msg.entries = entries
+		}
+		if name := folderDocumentName(target.dir, entries); name != "" {
+			msg.note, msg.page, _, _ = readViewDocument(filepath.Join(target.dir, name), 0)
 		}
 		msg.info = make(map[string]os.FileInfo)
 		for _, entry := range entries {
@@ -195,6 +201,18 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		return
 	}
 	tab := m.directoryListing(msg)
+	if msg.note != nil && (msg.page != nil || strings.TrimSpace(msg.note.Content) != "") {
+		index := tab.doc.Content
+		tab.path, tab.doc, tab.syntax = msg.note.Path, msg.note, m.syntax
+		tab.cursorLine, tab.viewPage = 1, msg.page
+		if msg.page == nil {
+			tab.isMarkdown = tab.markdownFile()
+			appendFolderIndex(&tab, index)
+		} else {
+			tab.highlighted = false
+			m.folder.pendingIndex = index
+		}
+	}
 	m.folder.pane = &AppModel{
 		tabs: []FileTab{tab}, readOnly: true, viewMode: true, embedded: true,
 		contentViewport: viewport.New(), hideLineNumbers: true,
@@ -337,7 +355,9 @@ func (m *AppModel) focusDirectory(path string) {
 }
 
 func (m *AppModel) openDirectoryEntry(line int) tea.Cmd {
-	i := line - firstDirectoryEntryLine
+	tab := m.folder.pane.tab()
+	// The index always ends with its last entry and a final newline.
+	i := line - (len(tab.doc.Lines) - len(m.folder.entries))
 	if i < 0 || i >= len(m.folder.entries) {
 		return nil
 	}
@@ -389,8 +409,18 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 		p := m.folder.pane
 		if target, ok := p.contentMouseTargetAt(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()); ok {
 			p.tab().cursorLine = target.line
-			if m.referenceAt(mouse.X, mouse.Y) != "" {
-				return true, m.openDirectoryEntry(target.line)
+			if target.side == expandDown {
+				return true, p.loadMoreViewFile(nil)
+			}
+			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
+				if !m.folder.onNote(target.line) {
+					return true, m.openDirectoryEntry(target.line)
+				}
+				if path, ok := p.localLinkPath(uri, false); ok {
+					if cmd, opened := m.followDirectory(path); opened {
+						return true, cmd
+					}
+				}
 			}
 		}
 		m.focusFolderPreview(contentPane)
@@ -435,6 +465,12 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	case m.focused == commentPane:
 		return false, nil
 	case key.Matches(msg, keys.Confirm), msg.String() == "o", msg.String() == "alt+o":
+		if p.tab().cursorSide == expandDown {
+			return true, p.loadMoreViewFile(nil)
+		}
+		if m.folder.onNote(p.tab().cursorLine) {
+			return true, m.openFolderNoteLinks()
+		}
 		return true, m.openDirectoryEntry(p.tab().cursorLine)
 	}
 	switch msg.String() {

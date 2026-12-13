@@ -39,6 +39,7 @@ type FileTab struct {
 	pinned                bool
 	viewDocument          bool // local document reached by browsing in view mode
 	viewPage              *viewFilePage
+	markdownBreak         int // Number of lines before an independent Markdown section.
 	markdownSourceView    bool
 	markdownLineOverride  lineRef
 	oldPath               string
@@ -234,6 +235,12 @@ func (ft *FileTab) markdownFile() bool {
 	path := ft.syntaxPath()
 	if lexer, ok := ft.syntax.Match(path); ok {
 		return lexer.Config().Name == "markdown"
+	}
+	if ft.viewDocument {
+		base, suffix, _ := strings.Cut(filepath.Base(path), ".")
+		if strings.EqualFold(base, "README") && readmeMarkdownSuffix(suffix) {
+			return true
+		}
 	}
 	name := ft.syntax.DetectionFilename(path)
 	return markdownPath(name) || markdownPath(path) && filenameLexer(name, "") == nil

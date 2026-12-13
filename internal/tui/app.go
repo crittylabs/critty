@@ -1428,6 +1428,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
 	case viewPageLoadedMsg:
+		if p := m.folder.pane; p != nil && p.browsing.pendingPage == msg.source {
+			return m, m.finishFolderPage(msg)
+		}
 		return m, m.finishViewPage(msg)
 	case wikiLinkResolvedMsg:
 		return m, m.finishWikiLink(msg)
@@ -6292,7 +6295,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			treeControls.items = append(treeControls.items,
 				helpItem{keys: "click folder icon or indent", desc: "toggle without moving focus"},
 				helpItem{keys: "click folder name or beyond", desc: "toggle and focus the folder"},
-				helpItem{keys: "focus a folder", desc: "preview an index of entries in Files"},
+				helpItem{keys: "focus a folder", desc: "show its README or <folder>.md above the index of entries in Files"},
 				helpItem{keys: "click / o / Enter", desc: "open an entry or directory link in the folder preview"},
 			)
 		}
