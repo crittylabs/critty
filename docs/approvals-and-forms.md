@@ -18,7 +18,7 @@ Ordinary Markdown checklists use cyan checked and unchecked boxes, keep their wr
 
 ## Attached checklist with an inline image
 
-![Attached review checklist with required confirmations, clickable checkboxes, and an inline image](https://github.com/user-attachments/assets/d2253ff9-72a0-4a6d-8ead-8a92eb54b24e "Captured with v3.1.0")
+![Attached review checklist with required confirmations, clickable checkboxes, and an inline image](https://github.com/user-attachments/assets/5f8c3ab1-bd4a-4af8-b74c-dca203961764 "Captured with v3.2.0")
 
 ## Approvals and choices without a code diff
 
@@ -34,17 +34,17 @@ Read the request and supporting material, leave comments, and use the checkboxes
 
 Use attachment forms to give written answers, select file or directory paths, rank options, or select related items together.  Labels show which items require an answer or ask for consent, and how many consent items a select-all control includes.  In a nested ranking, moving a parent carries its children with it.  Undo or redo moves in the ranking under the cursor, one drag or keyboard move at a time.  Open **Answers** to check your selections and written answers before submitting, find unanswered fields, and jump back to revise them.  For questionnaire rounds, your agent can make **Confirm answers** the default Submit action.  Choosing it returns your answers to the agent without approving the whole design.  See [attachment forms](../internal/cli/skill/critty-cli/references/forms.md).
 
-https://github.com/user-attachments/assets/a5579c78-ddb3-4504-9b8f-4b221d3621b2
+https://github.com/user-attachments/assets/6f2e3e46-f129-44df-92ed-4033b8848ac9
 
-![A release questionnaire in Critty with a mixed select-all control, checked and required items, a choice with a note, a text answer, and a reordered ranking](https://github.com/user-attachments/assets/706885ba-9c38-4b92-911d-6336ff7db796 "Captured with v3.1.0")
+![A release questionnaire in Critty with a mixed select-all control, checked and required items, a choice with a note, a text answer, and a reordered ranking](https://github.com/user-attachments/assets/9245c1b3-4433-40a7-9077-8a7ff0a66f5d "Captured with v3.2.0")
 
 ## Review progress and pending items
 
-![Actionable counters, tab markers, and a thread on an attached checklist in Ghostty](https://github.com/user-attachments/assets/163e6acf-63da-4ef7-996c-58f506fc4938 "Captured with v3.1.0")
+![Actionable counters, tab markers, and a thread on an attached checklist in Ghostty](https://github.com/user-attachments/assets/50530eac-fc83-4833-bdbb-87f32af59723 "Captured with v3.2.0")
 
 ## Approval checks for unfinished items
 
-![Approval dialog warning about unresolved threads and unanswered required and optional items](https://github.com/user-attachments/assets/004c7ef4-fa3b-4705-9da4-8cd9327314d1 "Captured with v3.1.0")
+![Approval dialog warning about unresolved threads and unanswered required and optional items](https://github.com/user-attachments/assets/45e20e43-0623-4117-90ec-6cc6efaebbba "Captured with v3.2.0")
 
 ## Work through a design
 

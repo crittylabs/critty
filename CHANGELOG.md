@@ -2,16 +2,31 @@
 
 ## Unreleased
 
-### Added
+## 3.2.0
 
-- Press `u` to switch just the current Markdown line between formatted text and source until you move away.  Use it in Search results to inspect matches in hidden markup or link destinations.
-- When you open a directory, the empty file pane prompts you to select a file.
-- Pin files in browser tabs to keep them open while browsing.  With pins, `Tab` and `Shift+Tab` cycle only through pinned tabs.  In Search, use the All button to pin or unpin the files in the current results.
-- Search across a project in the file browser with `C-x /` or `M-#`.  Filter by path or file type, then preview matches in a directory tree or a list grouped by file.  At Git roots, Search includes tracked files and non-ignored untracked files.  It uses ripgrep or a compatible `grep -E` and shows up to 1,000 matching lines.
+### Project browser
+
+- Open a project with `critty DIR` and search across its files with `C-x /` or `M-#`.  Filter by path or file type.  Browse matches in a directory tree or a list grouped by file, with formatted Markdown previews.
+  - At Git roots, Search includes tracked files and non-ignored untracked files.  It uses ripgrep or a compatible `grep -E`.
+- Pin files to keep them open while browsing.  With pins, Tab and Shift+Tab cycle only through pinned tabs.  In Search, use the All button to pin or unpin all matching files.
 - Open a read-only viewer in another pane or window with `critty view --launcher NAME`.  The file and directory shortcuts support the same option.  Without it, Critty uses the current terminal when available and falls back to [configured and automatic launchers](https://github.com/crittylabs/critty/blob/main/internal/cli/skill/critty-cli/references/terminals.md#review-launchers) otherwise.
 
-### Fixed
+### Directory index
 
+- Select a folder in Files while browsing or reviewing to open a temporary tab with links to its files and subfolders.  Follow a directory link to open another index.  The tab disappears when you switch away.
+- Read the folder's README above the index.  Critty recognizes README names regardless of case and uses the first supported file in filename order.  If none is available, it looks for an Obsidian folder note such as `Notes/Notes.md`.
+
+### Read Markdown and sort tables
+
+- Click a table header or press `T` to cycle through ascending, descending, and source order.  Use `M-t` to sort by the next column.  Original line numbers, links, and comments stay with their rows.
+- Compare numbers, byte sizes, and quantities with matching units or common SI prefixes by value.  This works within labels too.  For example, `build-2` sorts before `build-10`, and `cache 850 us` before `cache 1 ms`.  Dates sort as text.
+- Spot ISO dates and timestamps in tables.  Colors vary by unit prefix, including for byte sizes in image captions and binary diffs.
+- Press `u` to switch just the current line between formatted Markdown and source until you move away.  Use it to inspect matches in hidden markup or link destinations.
+
+### Changed
+
+- Click a folder icon or the space to its left to expand or collapse the folder without moving focus.  When you open a directory, the empty content pane prompts you to select a file.
+- Read Obsidian `base` and `dataviewjs` code blocks with YAML and JavaScript highlighting.
 - Inline code stands out against the current line in Markdown documents and the Story sidebar.  Highlights extend to the inside of both code edges, including when a jump briefly highlights a line.
 
 ## 3.1.0

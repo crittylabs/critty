@@ -14,39 +14,47 @@ The viewer hides line numbers by default and shows an outline when one is availa
 
 Open a directory with `critty DIR`.  Files starts at the nearest Git or Obsidian root, or at your home directory or the filesystem root.  Expand folders as you need them.  Select `..` to go up or use Tab and Shift+Tab to open adjacent files.
 
+Select a folder to read its README or Obsidian folder note above a linked index.  Click the folder icon to expand or collapse it while keeping your place in the open file.
+
+Use `C-x /` or `M-#` to search across the project.  Narrow the results by path or file type.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
+
+![Project search with seven matches across three files and a formatted Markdown preview](https://github.com/user-attachments/assets/77abfe4a-5dd5-488b-a0a6-c1218098fa90 "Captured with v3.2.0")
+
+Click a Markdown table header to sort in ascending order.  Click again to reverse the order and a third time to restore the original rows.  For example, you can compare working sets measured in KiB, MiB, and GiB.
+
+![A pinned benchmark report with a Markdown table sorted by working set size](https://github.com/user-attachments/assets/5cca076e-77f8-4f20-9579-4da2d2203edd "Captured with v3.2.0")
+
 For a large text file, press `>` to reach **Load more** and press Enter or click to read the next page.  When forward incremental search reaches the end of the loaded text, press `y` to read another page or `n` to move to the next file.
 
-![Files browser at the end of the first page of a large log](https://github.com/user-attachments/assets/2b03b790-6d03-4756-8d6a-6af323734dc9 "Captured with v3.1.0")
-
-![Incremental search asks whether to read another page](https://github.com/user-attachments/assets/7f9f9f1b-f86f-49a1-aa1f-48990b4a460b "Captured with v3.1.0")
+![Incremental search asks whether to read another page](https://github.com/user-attachments/assets/4cbc6192-f209-422b-9a67-450065ab4071 "Captured with v3.2.0")
 
 ## Reading Markdown in view mode
 
 Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.
 
-![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/b1bc9707-6fee-427f-b83c-fc181db888a5 "Captured with v3.1.0")
+![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/fe55eb31-6a24-4cd1-a071-06098442a863 "Captured with v3.2.0")
 
-![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/4b1cdf1f-6577-4dfb-a51e-6662bfc3ed21 "Captured with v3.1.0")
+![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/cd8c628e-d9d3-4e03-9a6f-47440706cc26 "Captured with v3.2.0")
 
 Obsidian vaults support Wiki links, note and block embeds, highlights, foldable callouts, tags, and Tasks statuses.
 
-![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/a8f34fb2-4336-4c66-b3eb-288e1db9aa1b "Captured with v3.1.0")
+![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/647a4d2b-b50c-4e07-a952-c9f81f67edd3 "Captured with v3.2.0")
 
 ## Inspecting Markdown source
 
 Press <kbd>M-u</kbd> to inspect the markup behind the formatted document.
 
-![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/3c3284c0-3769-4f6c-af4f-858c5aa737cb "Captured with v3.1.0")
+![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/7b091568-a995-4266-b34c-4db8102213dd "Captured with v3.2.0")
 
-![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/032abfd1-e428-4bda-9ca3-daf6b7330d94 "Captured with v3.1.0")
+![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/203ba0be-42bf-42d4-b708-a52301e25529 "Captured with v3.2.0")
 
 ## Reading standalone patches
 
 Inspect a patch in unified or side-by-side view, with syntax highlighting for the changed source.
 
-![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/9bd32d54-436c-4505-b2ed-b8818f233aeb "Captured with v3.1.0")
+![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/69e63400-b774-4d2b-81a1-af36793a7c6d "Captured with v3.2.0")
 
-![The same patch in a light terminal](https://github.com/user-attachments/assets/47c3befb-8310-453e-918e-52fe6f5043f0 "Captured with v3.1.0")
+![The same patch in a light terminal](https://github.com/user-attachments/assets/ae6dd676-21f1-4c2c-b2bb-8849cc9ce1f5 "Captured with v3.2.0")
 
 ## Select and copy text
 
@@ -64,7 +72,7 @@ The outline below the Files tree lets you jump to Markdown headings or source de
 
 Follow the source outline as you move through code, or jump to a Markdown heading.  <kbd>M-G</kbd> focuses the outline; Enter returns to the source.
 
-![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/6ae21c9b-fadc-4e09-8fa2-f3442e14bbba "Captured with v3.1.0")
+![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/adae274a-66f5-4da5-ab58-94d681a3aad2 "Captured with v3.2.0")
 
 ## Search the focused pane
 
@@ -74,7 +82,7 @@ While writing a comment or reply, press <kbd>C-r</kbd> to search backward from t
 
 From the source pane, search covers all review files by default.  Use the **Files** button or <kbd>M-s</kbd> <kbd>m</kbd> during search to restrict it to the current file.  Selecting lines keeps search in that file.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, and <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries; Critty remembers them per repository, with their regexp, word, and case settings, across its worktrees.
 
-![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/51e6e5f3-1b85-4f39-b9d7-15acfeae824a "Captured with v3.1.0")
+![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/73252b8c-a831-4bea-89a3-934a7ae76317 "Captured with v3.2.0")
 
 ## Image previews
 
@@ -96,23 +104,23 @@ Attach images alongside review documents with `--attachment image.png`, includin
 
 ## Previewing an image attachment
 
-![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/469ecf9f-1743-4e8e-95d2-4c42e99a8a04 "Captured with v3.1.0")
+![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/36c3b64b-4c45-4468-8e32-7ab121baf8ed "Captured with v3.2.0")
 
 ## Reviewing an image replacement
 
 Compare the Before and After previews with the format, pixel dimensions, and file size listed for each image when available.
 
-![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/58981e71-2128-40d0-9c04-1cb12312856a "Captured with v3.1.0")
+![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/9922cf0b-1328-4e6c-8dd6-870ba55e1b95 "Captured with v3.2.0")
 
 ## Previewing an image while writing a comment
 
-![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/54f70973-20e4-4e83-b8df-14aff8e30957 "Captured with v3.1.0")
+![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/2a8887ef-5843-4ef3-8c18-74c032dbe16a "Captured with v3.2.0")
 
 ## Inspecting an attached image in the lightbox
 
 Click **Open in viewer** or press `Enter` to open an image in the system viewer.  For videos embedded with `![]()`, click **Play video** below the embed to open the system player.  Remote videos use the [HTTPS host allowlist](configuration.md#remote-image-previews).
 
-![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/5d57902d-f9b5-4a96-8892-6ab053b35219 "Captured with v3.1.0")
+![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/a34996a6-11c3-4532-b2fb-0f6e0623c61f "Captured with v3.2.0")
 
 ## Previewing math, Mermaid diagrams, and SVG images
 
@@ -120,12 +128,12 @@ Read formulas, diagrams, and vector images alongside their source.  Missing rend
 
 ## Block and inline math expressions
 
-![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/3190a261-1135-498a-b953-8243d821dd8a "Captured with v3.1.0")
+![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/bd7ccab8-d58b-4a49-978b-c6124bcb529c "Captured with v3.2.0")
 
 ## Mermaid diagrams
 
-![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/e471aa04-dec7-4837-9b53-001bb279ac47 "Captured with v3.1.0")
+![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/bbfece2b-9491-4b88-aeb1-a6788386d8aa "Captured with v3.2.0")
 
 ## SVG images
 
-![An SVG image rendered in a Critty review](https://github.com/user-attachments/assets/868c6fa3-169c-4a8c-9e5f-d14d7fef6068 "Captured with v3.1.0")
+![An SVG image rendered in a Critty review](https://github.com/user-attachments/assets/42f8aca7-b385-43c6-bb0a-657074b056e6 "Captured with v3.2.0")
