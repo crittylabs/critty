@@ -71,6 +71,9 @@ func (m *AppModel) rebuildContent() {
 		return
 	}
 	t := m.tab()
+	if ref := t.markdownLineOverride; ref.line != t.cursorLine || ref.side != t.cursorSide || t.cursorOnAnnotation || t.cursorOnForm {
+		t.markdownLineOverride = lineRef{}
+	}
 	m.sourceJump.clearIfMoved(t)
 	if !m.sourceFlash.story && !m.sourceFlash.matches(t) {
 		m.sourceFlash.active = false
@@ -177,7 +180,9 @@ func (m *AppModel) rebuildDocumentContent() {
 			t.horizontalOffsets[tb.startLine] = tb.viewport.window.offset
 		}
 		for l := tb.startLine; l <= tb.endLine; l++ {
-			tableBlockMap[l] = tb
+			if !t.markdownSourceAt(l, false) {
+				tableBlockMap[l] = tb
+			}
 		}
 	}
 
@@ -355,7 +360,7 @@ func (m *AppModel) rebuildDocumentContent() {
 
 		unanswered := false
 		group := -1
-		if !t.markdownSourceView && formDoc != nil && formItem != nil && formItem.SelectAll == nil {
+		if !t.markdownSourceAt(lineNum, false) && formDoc != nil && formItem != nil && formItem.SelectAll == nil {
 			if !seenForms[formItem.ID] {
 				seenForms[formItem.ID] = true
 				unanswered = !formItemAnswered(formDoc, *formItem)

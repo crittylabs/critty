@@ -331,6 +331,8 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 func (m *AppModel) projectResultKey(msg tea.KeyPressMsg) tea.Cmd {
 	s := &m.browser.search
 	switch msg.String() {
+	case "u":
+		return m.toggleMarkdownLine()
 	case "A", "shift+a", "shift+A":
 		return m.toggleProjectPins()
 	case "L", "shift+l", "shift+L":
@@ -613,7 +615,8 @@ func (m *AppModel) showProjectPreview(p projectPreview) {
 	path := filepath.Join(s.root, h.path)
 	focus := m.focused
 	tab := m.newViewTab(path, p.doc)
-	tab.cursorLine, tab.viewPage, tab.markdownSourceView = h.line, p.page, tab.isMarkdown
+	tab.cursorLine, tab.viewPage = h.line, p.page
+	m.sourceJump = sourceJumpHighlight{}
 	raw := p.doc.Lines[h.line-1]
 	if raw == h.text && len(h.matches) > 0 {
 		match := h.matches[0]

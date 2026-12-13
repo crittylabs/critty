@@ -301,7 +301,13 @@ func (layout proseLayout) indentedRows(content string, width, indent int, contin
 }
 
 func (t *FileTab) markdownParsedLine(line int, before bool) *markdownLine {
-	source := t.formattedMarkdownSource(before)
+	if t.markdownSourceAt(line, before) || t.markdown == nil {
+		return nil
+	}
+	source := t.markdown.after
+	if before {
+		source = t.markdown.before
+	}
 	if source == nil || line <= 0 || line > len(source.lines) {
 		return nil
 	}
@@ -312,7 +318,7 @@ func (t *FileTab) markdownWrapRows(line int, before bool, content string, width 
 	if decorate != nil {
 		content, _ = decorate(content)
 	}
-	if t.markdownSourceView {
+	if t.markdownSourceAt(line, before) {
 		return hardwrapStyledRows(content, width)
 	}
 	if indent := t.markdownFenceIndent(line, before, width); indent > 0 {

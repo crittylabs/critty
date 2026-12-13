@@ -375,7 +375,7 @@ func (m AppModel) markdownImageSize(img *inlineImage) (int, int) {
 }
 
 func (m AppModel) markdownImageVisible(ref markdownImage) bool {
-	if m.tab().markdownSourceView {
+	if m.tab().markdownSourceAt(ref.line, ref.before) {
 		return false
 	}
 	ranges := m.contentLayout.lineRanges
@@ -583,7 +583,7 @@ func (m *AppModel) finishMarkdownPlacement(msg markdownPlacementMsg) tea.Cmd {
 }
 
 func (m *AppModel) renderMarkdownImages(line int, before bool) string {
-	if m.images.hidden || m.tab().markdownSourceView {
+	if m.images.hidden || m.tab().markdownSourceAt(line, before) {
 		return ""
 	}
 	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth())
@@ -629,7 +629,7 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 
 func (m *AppModel) markdownFencePreviewRows(ref lineRef, width int) []string {
 	tab := m.tab()
-	if !m.images.enabled || m.images.hidden || tab.markdownSourceView || len(tab.markdownImages) == 0 {
+	if !m.images.enabled || m.images.hidden || tab.markdownSourceAt(ref.line, ref.side == "old") || len(tab.markdownImages) == 0 {
 		return nil
 	}
 	line, left := m.markdownFencePreviewEdge(ref)

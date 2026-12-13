@@ -247,7 +247,7 @@ func (m *AppModel) selectedSourceRanges() ([]selectedSourceRange, map[lineRef]st
 			end = span.offset + tableSourceOffset(span.tableSource[span.offset:], span.text, end-span.offset, true)
 		}
 		raw := false
-		if m.tab().isMarkdown && !m.tab().markdownSourceView {
+		if m.tab().isMarkdown && !m.tab().markdownSourceAt(span.ref.line, span.ref.side == "old") {
 			m.tab().ensureMarkdownCache()
 			source := m.tab().markdown.after
 			if span.ref.side == "old" {
@@ -310,7 +310,7 @@ func (m *AppModel) selectedText() string {
 		if i > 0 {
 			result.WriteByte('\n')
 		}
-		if m.tab().isMarkdown && !m.tab().markdownSourceView {
+		if m.tab().isMarkdown && !m.tab().markdownSourceAt(r.first.ref.line, r.first.ref.side == "old") {
 			m.tab().ensureMarkdownCache()
 			source := m.tab().markdown.after
 			if r.first.ref.side == "old" {
@@ -613,7 +613,7 @@ func (m *AppModel) prepareTextSpans() {
 			}
 			raw := value
 			atomic := false
-			if t.isMarkdown && !t.markdownSourceView {
+			if t.isMarkdown && !t.markdownSourceAt(span.ref.line, span.ref.side == "old") {
 				display, plain, _, measured := t.markdownDisplayLineInfo(span.ref.line, span.ref.side == "old", value, nil, nil)
 				value = plain
 				if !measured {

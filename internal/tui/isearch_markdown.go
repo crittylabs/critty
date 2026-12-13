@@ -125,7 +125,7 @@ func searchDisplayRanges(tokens []markdownSearchToken, start, end int) [][2]int 
 
 func (m *AppModel) markdownISearchDecorator(ref lineRef) func(string) (string, bool) {
 	t := m.tab()
-	if !t.isMarkdown || t.markdownSourceView {
+	if !t.isMarkdown || t.markdownSourceAt(ref.line, ref.side == "old") {
 		return nil
 	}
 	t.ensureMarkdownCache()

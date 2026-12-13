@@ -70,13 +70,14 @@ func (t *FileTab) markdownDisplayLine(line int, before bool, fallback string, in
 	if before {
 		changed = diffDeletedTextBg
 	}
+	raw := t.markdownSourceAt(line, before)
 	if source == nil || line <= 0 || line > len(source.lines) || source.lines[line-1].source != fallback {
 		// Standalone deleted lines and test fixtures may have no document cache.
 		source = parseMarkdownWithSyntax([]string{fallback}, nil, t.syntax, t.symbols)
 		line = 1
 	}
 	parsed := &source.lines[line-1]
-	if t.markdownSourceView {
+	if raw {
 		return parsed.renderTokens(inline, base, changed, images, true)
 	}
 	if section := parsed.fold; section != nil && section.first == line && section.label != "" {

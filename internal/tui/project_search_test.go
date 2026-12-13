@@ -144,6 +144,43 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 	}
 }
 
+func TestProjectMarkdownPreview(t *testing.T) {
+	root := t.TempDir()
+	const link = "[Guide](https://example.org)"
+	const comment = "<!-- example -->"
+	if err := os.WriteFile(filepath.Join(root, "a.md"), []byte("**Title**\n"+link+"\n"+comment+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 25})
+	app.openProjectSearch()
+	s := &app.browser.search
+	start := strings.Index(link, "example")
+	s.buildTree([]projectHit{
+		{path: "a.md", line: 2, text: link, matches: []projectMatch{{start, start + len("example")}}},
+		{path: "a.md", line: 3, text: comment, matches: []projectMatch{{5, 12}}},
+	})
+	s.focus(hitsField)
+	app.showProjectPreview(browserTestMessage[projectPreview](t, app.previewProjectHit(0)))
+	view := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
+	if !strings.Contains(view(), "Guide") || strings.Contains(view(), "https://") || app.tab().cursorLine != 2 {
+		t.Fatalf("expected a formatted preview at the match: %s", view())
+	}
+	app = pressKey(app, 'u')
+	if !strings.Contains(view(), link) || strings.Contains(view(), "**Title**") || app.sourceJump.target.bottom == 0 {
+		t.Fatalf("expected the URL match in the selected line: %s", view())
+	}
+	app = pressKey(app, 'u')
+	if strings.Contains(view(), "https://") || !app.projectSearchFocused() || s.field != hitsField {
+		t.Fatal("toggling back should keep focus in the results")
+	}
+	app = pressKey(app, 'j')
+	app = pressKey(app, 'u')
+	if app.tab().cursorLine != 3 || !strings.Contains(view(), comment) || strings.Contains(view(), link) {
+		t.Fatalf("could not inspect the match inside a hidden comment: %s", view())
+	}
+}
+
 func TestProjectSearchShortcuts(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "a.txt")

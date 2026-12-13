@@ -40,6 +40,7 @@ type FileTab struct {
 	viewDocument          bool // local document reached by browsing in view mode
 	viewPage              *viewFilePage
 	markdownSourceView    bool
+	markdownLineOverride  lineRef
 	oldPath               string
 	status                string
 	textconv              gitpkg.Textconv

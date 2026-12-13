@@ -534,7 +534,7 @@ func (f formDisplay) labelIndent(width int, background lipgloss.Style) string {
 // Labels of form items are drawn on background, which the caller extends to
 // the end of each row.
 func (m *AppModel) formDisplayLine(line int, raw string, background lipgloss.Style, current bool, firstLine formDisplay) (formDisplay, bool) {
-	if m.tab().markdownSourceView {
+	if m.tab().markdownSourceAt(line, false) {
 		return formDisplay{}, false
 	}
 	d := m.forms.Document(m.tab().path)

@@ -169,7 +169,7 @@ type linkSpan struct {
 // imageSpans returns the hyperlink spans of the image references on a
 // document line of the active tab.
 func (m *AppModel) imageSpans(line int, before bool) []linkSpan {
-	if m.tab().markdownSourceView {
+	if m.tab().markdownSourceAt(line, before) {
 		return nil
 	}
 	var spans []linkSpan

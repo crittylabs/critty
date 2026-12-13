@@ -796,7 +796,8 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 			tables = gutter.beforeTables
 		}
 		inline := line.inline
-		if !t.markdownSourceView {
+		raw := t.markdownSourceAt(sourceLine, oldSide)
+		if !raw {
 			inline = nil
 		}
 		if embedded := m.wikiEmbedRows(sourceLine, oldSide, m.diffCellTextWidth(width), inline); len(embedded) > 0 {
@@ -810,7 +811,7 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 			}
 			return cells, target
 		}
-		if table := tables[sourceLine]; table != nil {
+		if table := tables[sourceLine]; table != nil && !raw {
 			rows, tableRow = m.diffMarkdownTableRows(t.formattedMarkdownSource(oldSide), lineRef{line: sourceLine, side: target.side}, table, oldSide)
 		} else {
 			content, contentPlain, contentWidth, measured := t.markdownDisplayLineInfo(sourceLine, oldSide, line.text, inline, m.imageSpans(sourceLine, oldSide))

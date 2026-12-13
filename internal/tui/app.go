@@ -1878,6 +1878,9 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "alt+g" {
 		return m, m.openGotoLine()
 	}
+	if msg.String() == "u" && m.focused == contentPane && !m.viewedFocused {
+		return m, m.toggleMarkdownLine()
+	}
 	if key.Matches(msg, keys.MarkdownSource) {
 		return m, m.toggleMarkdownSource()
 	}
@@ -6156,7 +6159,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: keys.Watch.Help().Key, desc: "toggle watching for updates"},
 		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
 		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
-		{keys: "M-u", desc: "toggle Markdown source"},
+		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},
 	}, innerWidth}
@@ -6534,6 +6537,7 @@ func (m AppModel) renderContextPreview(side string, start, end, maxWidth, maxLin
 		return ""
 	}
 	t.markdownSourceView = t.isMarkdown
+	t.markdownLineOverride = lineRef{}
 	var deleted map[int]string
 	if side == "old" {
 		deleted = deletedSourceLines(&t, start, end)

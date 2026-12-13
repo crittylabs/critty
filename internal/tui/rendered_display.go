@@ -513,7 +513,7 @@ type previewDisplayEdit struct {
 }
 
 func (t *FileTab) previewLineHidden(line int, before bool) bool {
-	if t.markdown == nil {
+	if t.markdown == nil || t.markdownSourceAt(line, before) {
 		return false
 	}
 	source := t.markdown.after
@@ -590,6 +590,10 @@ func (m *AppModel) prepareRenderedDisplay() {
 		if hideComments {
 			for i := range source.lines {
 				source.lines[i].hideComments()
+			}
+			// Keep the matched row reachable even when the whole comment is hidden.
+			if n := m.sourceJump.line; m.browser != nil && n > 0 && n <= len(source.lines) {
+				source.lines[n-1].commentHidden = false
 			}
 		}
 	}

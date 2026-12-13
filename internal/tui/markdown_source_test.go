@@ -14,6 +14,30 @@ import (
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
+func TestMarkdownLineToggle(t *testing.T) {
+	app := setupAppWithDoc(t, "**first**\n**second**\n")
+	app.tab().cursorLine = 1
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 18})
+	view := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
+	app = pressKey(app, 'u')
+	if !strings.Contains(view(), "**first**") || strings.Contains(view(), "**second**") {
+		t.Fatalf("expected only the current line in source: %s", view())
+	}
+	app = pressKey(app, 'j')
+	if strings.Contains(view(), "**") {
+		t.Fatalf("moving the cursor should restore formatting: %s", view())
+	}
+	app = pressAltKey(app, 'u')
+	app = pressKey(app, 'u')
+	if !strings.Contains(view(), "**first**") || strings.Contains(view(), "**second**") {
+		t.Fatalf("expected only the current line formatted: %s", view())
+	}
+	app = pressAltKey(app, 'u')
+	if strings.Contains(view(), "**") {
+		t.Fatal("whole-file toggle should clear the line override")
+	}
+}
+
 func TestMarkdownSourceToggle(t *testing.T) {
 	lines := []string{
 		"# Heading", "", "Plain **bold** and `code`.", "", "> Quote", "", "- [x] Task", "",
@@ -161,6 +185,10 @@ func TestSplitMarkdownRendersBothVersions(t *testing.T) {
 	}
 	app.tab().cursorLine, app.tab().cursorSide = 5, "old"
 	app.rebuildContent()
+	app = pressKey(app, 'u')
+	if got := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(got, "| **Lake** | 2 |") || strings.Contains(got, "**Ridge**") {
+		t.Fatalf("expected only the selected side of the table row in source:\n%s", got)
+	}
 	app = pressAltKey(app, 'u')
 	raw := ansi.Strip(app.contentViewport.GetContent())
 	if !app.split || !app.tab().markdownSourceView || app.tab().cursorLine != 5 || app.tab().cursorSide != "old" ||

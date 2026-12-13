@@ -100,7 +100,7 @@ type sourceTextRange struct {
 }
 
 func sourceDisplayRanges(tab *FileTab, source sourceTextRange) [][2]int {
-	if tab.isMarkdown && !tab.markdownSourceView && tab.markdown != nil {
+	if tab.isMarkdown && !tab.markdownSourceAt(source.ref.line, source.ref.side == "old") && tab.markdown != nil {
 		lines := tab.markdown.after
 		if source.ref.side == "old" {
 			lines = tab.markdown.before

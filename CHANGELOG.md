@@ -4,6 +4,7 @@
 
 ### Added
 
+- Press `u` to switch just the current Markdown line between formatted text and source until you move away.  Use it in Search results to inspect matches in hidden markup or link destinations.
 - When you open a directory, the empty file pane prompts you to select a file.
 - Pin files in browser tabs to keep them open while browsing.  With pins, `Tab` and `Shift+Tab` cycle only through pinned tabs.  In Search, use the All button to pin or unpin the files in the current results.
 - Search across a project in the file browser with `C-x /` or `M-#`.  Filter by path or file type, then preview matches in a directory tree or a list grouped by file.  At Git roots, Search includes tracked files and non-ignored untracked files.  It uses ripgrep or a compatible `grep -E` and shows up to 1,000 matching lines.

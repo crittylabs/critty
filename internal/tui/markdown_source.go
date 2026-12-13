@@ -9,16 +9,48 @@ import (
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
+func (t *FileTab) markdownSourceAt(line int, before bool) bool {
+	ref := t.markdownLineOverride
+	if ref.line > 0 && ref.line == line && (ref.side == "old") == before {
+		return !t.markdownSourceView
+	}
+	return t.markdownSourceView
+}
+
+func (m *AppModel) toggleMarkdownLine() tea.Cmd {
+	if len(m.tabs) == 0 {
+		return nil
+	}
+	t := m.tab()
+	if t.doc == nil || !t.isMarkdown {
+		return nil
+	}
+	if t.cursorOnAnnotation || t.cursorOnForm || contextSide(t.cursorSide) ||
+		t.cursorLine < 1 || t.cursorSide != "old" && t.cursorLine > t.doc.SourceLineCount() {
+		return nil
+	}
+	ref := lineRef{line: t.cursorLine, side: t.cursorSide}
+	if ref == t.markdownLineOverride {
+		ref = lineRef{}
+	}
+	return m.setMarkdownView(t.markdownSourceView, ref)
+}
+
 func (m *AppModel) toggleMarkdownSource() tea.Cmd {
 	t := m.tab()
 	if t.doc == nil || !t.isMarkdown {
 		return nil
 	}
+	return m.setMarkdownView(!t.markdownSourceView, lineRef{})
+}
+
+func (m *AppModel) setMarkdownView(source bool, override lineRef) tea.Cmd {
 	if m.textSelection.active {
 		m.clearTextSelection()
 	}
 	attention := m.captureDiffAttention()
-	t.markdownSourceView = !t.markdownSourceView
+	t := m.tab()
+	t.markdownSourceView, t.markdownLineOverride = source, override
 	m.rebuildContent()
 	m.restoreDiffAttention(attention)
 	return m.prepareImage()
