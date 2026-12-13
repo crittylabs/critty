@@ -141,10 +141,18 @@ func (r *Rules) HasAlias(name string) bool {
 
 // Lexer resolves a fence language name, including overrides of built-in aliases.
 func (r *Rules) Lexer(name string) chroma.Lexer {
+	key := normalize(name)
 	if r != nil {
-		if lexer := r.aliases[normalize(name)]; lexer != nil {
+		if lexer := r.aliases[key]; lexer != nil {
 			return lexer
 		}
+	}
+	// Obsidian uses these fence names for Bases and Dataview scripts.
+	switch key {
+	case "base":
+		return lexers.Get("yaml")
+	case "dataviewjs":
+		return lexers.Get("javascript")
 	}
 	return lexers.Get(name)
 }

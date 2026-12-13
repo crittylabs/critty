@@ -8,13 +8,16 @@ import (
 
 func TestRules(t *testing.T) {
 	rules, err := Compile(Config{
-		Aliases: map[string]string{"custom": "go", "chain": "CUSTOM", "js": "json"},
+		Aliases: map[string]string{"custom": "go", "chain": "CUSTOM", "js": "json", "base": "text"},
 		Files:   []FileType{{"special.demo", "python"}, {"*.demo", "chain"}, {"*.md", "text"}},
 	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ name, want string }{{"custom", "Go"}, {"CHAIN", "Go"}, {"js", "JSON"}, {"ruby", "Ruby"}} {
+	for _, tc := range []struct{ name, want string }{
+		{"custom", "Go"}, {"CHAIN", "Go"}, {"js", "JSON"}, {"ruby", "Ruby"},
+		{"BASE", "plaintext"}, {"DataviewJS", "JavaScript"},
+	} {
 		if got := rules.Lexer(tc.name); got == nil || got.Config().Name != tc.want {
 			t.Errorf("Lexer(%q) = %v, want %s", tc.name, got, tc.want)
 		}

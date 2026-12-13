@@ -38,6 +38,8 @@ func TestMarkdownCodeBlocks(t *testing.T) {
 	}{
 		{"go and longer closing fence", "```go\nvar count = 42\n````", "var", "go", true},
 		{"alias and info", "~~~js title=\"Example code\"\nconst count = 42;\n~~~~", "const", "js", true},
+		{"Obsidian Bases", "```base\nviews:\n  - type: table\n```", "views", "base", true},
+		{"Obsidian Dataview", "```dataviewjs\nconst pages = dv.pages();\n```", "const", "dataviewjs", true},
 		{"attributes", "```{#example .go .numberLines startFrom=\"10\"}\nvar count = 42\n```", "var", "go", true},
 		{"quoted attributes", "```{title=\".python and spaces\" .go .numberLines}\nvar count = 42\n```", "var", "go", true},
 		{"invalid attributes", "```{.go title=\"unclosed}\nvar count = 42\n```", "", "", false},
