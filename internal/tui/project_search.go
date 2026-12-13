@@ -273,9 +273,6 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.updateCommentSidebar()
 		m.rebuildContent()
 		return nil
-	case "f4":
-		s.nextLayout()
-		return nil
 	case "tab", "shift+tab":
 		if key == "tab" && s.field == typeField && s.inputs[2].Value() != "" {
 			return s.acceptType()
@@ -333,7 +330,13 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *AppModel) projectResultKey(msg tea.KeyPressMsg) tea.Cmd {
 	s := &m.browser.search
-	if msg.String() == "/" {
+	switch msg.String() {
+	case "A", "shift+a", "shift+A":
+		return m.toggleProjectPins()
+	case "L", "shift+l", "shift+L":
+		s.nextLayout()
+		return nil
+	case "/":
 		s.focus(queryField)
 		return nil
 	}
@@ -638,6 +641,7 @@ type projectPanel struct {
 	footer                 string
 	controls               []projectControl
 	switchStart, halfWidth int
+	switchKeyWidth         int
 	pinStart, pinEnd       int
 	body                   string
 	cursor                 *tea.Cursor
@@ -671,26 +675,35 @@ func projectSelectionStyle() lipgloss.Style {
 }
 
 func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
+	layoutKey, pinKey := "M-L", "M-A"
+	if m.projectSearchFocused() && m.browser.search.field == hitsField {
+		layoutKey, pinKey = "L", "A"
+	}
+	p.switchKeyWidth = len(layoutKey)
+	// Reserve the two pill edges, the space before the shortcut and the shortcut.
+	labelsWidth := width - 3 - p.switchKeyWidth
 	var pin string
-	if len(m.browser.search.paths) > 0 && width >= 14 {
+	if len(m.browser.search.paths) > 0 && labelsWidth >= len("TL")+6 {
 		mark := m.pinMark(m.projectResultsPinned(), terminalIsDark)
 		style := inactiveTabStyle.Padding(0).Foreground(pinColor(terminalIsDark))
 		p.pinEnd = width
 		pin = " " + inlineBackground(style, mark+style.Render(" All"))
-		if width >= 23 {
-			pin += " " + modalBtnNormalKey.Render("F6")
+		if labelsWidth >= len("TreeList")+ansi.StringWidth(pin)+1+len(pinKey) {
+			pin += " " + modalBtnNormalKey.Render(pinKey)
 		}
-		width -= ansi.StringWidth(pin)
+		pinWidth := ansi.StringWidth(pin)
+		labelsWidth -= pinWidth
+		width -= pinWidth
 		p.pinStart = width + 1
 	}
 	tree, list := m.icons.Label(icons.Outline, "Tree"), m.icons.Label(icons.ListFlat, "List")
-	if width < 2*ansi.StringWidth(tree)+7 {
+	if labelsWidth < 2*ansi.StringWidth(tree)+2 {
 		tree, list = "Tree", "List"
 	}
-	if width < 13 {
+	if labelsWidth < len("TreeList") {
 		tree, list = "T", "L"
 	}
-	if width >= 2*ansi.StringWidth(tree)+7 {
+	if labelsWidth >= 2*ansi.StringWidth(tree)+2 {
 		tree, list = tree+" ", " "+list
 	}
 	normal := inactiveTabStyle.Padding(0)
@@ -703,7 +716,7 @@ func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
 	control := lipgloss.NewStyle().Foreground(left.GetBackground()).Render(m.icons.Edge(icons.PillLeft)) +
 		left.Render(tree) + right.Render(list) +
 		lipgloss.NewStyle().Foreground(right.GetBackground()).Render(m.icons.Edge(icons.PillRight)) +
-		" " + modalBtnNormalKey.Render("F4")
+		" " + modalBtnNormalKey.Render(layoutKey)
 	rule := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
 	space := width - ansi.StringWidth(control)
 	if space >= 2 {
@@ -1351,7 +1364,7 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		}
 		x -= panel.switchStart
 		end := 2 * panel.halfWidth
-		if x >= 0 && x < end && x/panel.halfWidth != s.layout || x > end && x <= end+2 {
+		if x >= 0 && x < end && x/panel.halfWidth != s.layout || x > end && x <= end+panel.switchKeyWidth {
 			s.nextLayout()
 		}
 	default:

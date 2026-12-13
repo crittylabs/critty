@@ -1572,7 +1572,8 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if m.browser != nil && m.modal == noModal && !m.isearch.active {
-		if msg.String() == "f3" {
+		switch msg.String() {
+		case "f3", "alt+#", "alt+shift+3", "alt+shift+#":
 			cmd := m.openProjectSearch()
 			return m, cmd
 		}
@@ -1582,14 +1583,17 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				s.prefix = false
 				return m, s.toggleMode(msg.String())
 			}
-			if msg.String() == "alt+s" {
+			switch msg.String() {
+			case "alt+s":
 				s.prefix = true
 				return m, nil
+			case "alt+A", "alt+shift+a", "alt+shift+A":
+				cmd := m.toggleProjectPins()
+				return m, cmd
+			case "alt+L", "alt+shift+l", "alt+shift+L":
+				s.nextLayout()
+				return m, nil
 			}
-		}
-		if m.sidebarView == projectSearchView && msg.String() == "f6" {
-			cmd := m.toggleProjectPins()
-			return m, cmd
 		}
 		editing := m.projectSearchFocused() && m.browser.search.field != hitsField
 		if !editing && (len(m.tabs) == 0 || !m.tab().selecting) {
@@ -6125,8 +6129,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		search.items[0].desc = "search file contents in tree order; repeat to wrap"
 		search.items = append(search.items,
 			helpItem{keys: "P", desc: "pin or unpin a file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
-			helpItem{keys: "F6", desc: "pin all files in Search, or unpin them if all are pinned"},
-			helpItem{keys: "C-x / · F3 · Esc", desc: "focus the project search pattern or return to Files"},
+			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},
+			helpItem{keys: "Esc", desc: "return from Search to Files"},
+			helpItem{keys: "M-A", desc: "pin all files in Search, or unpin them if all are pinned.  A also works in results"},
+			helpItem{keys: "M-L", desc: "switch between Tree and List.  L also works in results"},
 			helpItem{keys: "Tab · Shift+Tab", desc: "move between fields or complete a file type with Tab"},
 			helpItem{keys: "↑/↓ · C-p/C-n", desc: "move between Find, Glob and Type, or through type suggestions.  Move down from Type to the results"},
 			helpItem{keys: "←/→ · BS/Del/C-d", desc: "move between type labels and remove the selected one.  Backspace at the start removes the last type"},
@@ -6139,7 +6145,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "↑/k/C-p · ↓/j/C-n", desc: "preview a match.  Move up from the first match to edit the pattern"},
 			helpItem{keys: "< / > · Home/End", desc: "jump to the first or last Search result"},
 			helpItem{keys: "M-v/C-u · C-v/C-d", desc: "move up or down half a screen in Search, as in Files"},
-			helpItem{keys: "Enter · F4", desc: "focus the file or change result layout"})
+			helpItem{keys: "Enter", desc: "focus the file from the search results"})
 	}
 
 	view := helpGroup{"View", []helpItem{

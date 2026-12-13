@@ -81,7 +81,7 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 	if !strings.HasSuffix(app.tab().path, "b.md") || app.tab().cursorLine != 2 {
 		t.Fatal(app.tab().path)
 	}
-	key(tea.KeyF4)
+	key('L')
 	for _, size := range [][2]int{{104, 22}, {72, 14}, {140, 30}} {
 		send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		body := ansi.Strip(app.projectLayout().body)
@@ -95,7 +95,7 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 	if !strings.HasSuffix(app.tab().path, "a.go") {
 		t.Fatal("wrong match after resize")
 	}
-	key(tea.KeyF4)
+	send(tea.KeyPressMsg{Code: 'l', Mod: tea.ModShift})
 	if s.layout != 0 || s.selected != 0 {
 		t.Fatal("lost selection returning to Tree")
 	}
@@ -144,6 +144,47 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 	}
 }
 
+func TestProjectSearchShortcuts(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "a.txt")
+	if err := os.WriteFile(path, []byte("AL"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(path, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+	send := func(code rune, mod tea.KeyMod) {
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: code, Mod: mod})
+	}
+	s := &app.browser.search
+	send('3', tea.ModAlt|tea.ModShift)
+	if !app.projectSearchFocused() || s.field != queryField {
+		t.Fatal("M-S-3 did not open Search")
+	}
+	for _, ch := range "AL" {
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: ch, Text: string(ch)})
+	}
+	if s.inputs[0].Value() != "AL" || s.layout != 0 {
+		t.Fatal("plain letters should edit the query")
+	}
+	s.buildTree([]projectHit{{path: "a.txt"}, {path: "b.txt"}})
+	send('L', tea.ModAlt)
+	send('a', tea.ModAlt|tea.ModShift)
+	if s.layout != 1 || !app.projectResultsPinned() || s.field != queryField || s.inputs[0].Value() != "AL" {
+		t.Fatal("form shortcuts should change layout and pins without editing the query")
+	}
+	s.focus(hitsField)
+	send('A', 0)
+	send('L', 0)
+	if s.layout != 0 || app.projectResultsPinned() || s.field != hitsField {
+		t.Fatal("A and L should toggle pins and layout in results")
+	}
+	send('#', tea.ModAlt)
+	if s.field != queryField {
+		t.Fatal("M-# did not refocus the query")
+	}
+}
+
 func TestProjectSearchWhileTyping(t *testing.T) {
 	if _, err := exec.LookPath("rg"); err != nil {
 		t.Skip("ripgrep unavailable")
@@ -168,14 +209,14 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 	row := slices.Index(panel.rows, layoutButton)
 	line := strings.Split(panel.body, "\n")[row]
 	plain := ansi.Strip(line)
-	if !strings.Contains(plain, " Tree   List") || !strings.Contains(line, modalBtnNormalKey.Render("F4")) {
+	if !strings.Contains(plain, " Tree   List") || !strings.Contains(line, modalBtnNormalKey.Render("M-L")) {
 		t.Fatal(line)
 	}
 	left, top, _, _ := app.commentBounds()
 	for _, tc := range []struct {
 		label string
 		want  int
-	}{{"List", 1}, {"List", 1}, {"Tree", 0}, {"F4", 1}, {"Tree", 0}} {
+	}{{"List", 1}, {"List", 1}, {"Tree", 0}, {"M-L", 1}, {"Tree", 0}} {
 		x := left + paneHorizontalPadding + ansi.StringWidth(plain[:strings.Index(plain, tc.label)])
 		send(tea.MouseClickMsg{X: x, Y: top + row, Button: tea.MouseLeft})
 		if s.layout != tc.want {

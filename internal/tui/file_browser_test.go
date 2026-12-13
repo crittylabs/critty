@@ -545,9 +545,9 @@ func TestBrowserPinAll(t *testing.T) {
 	if len(app.tabs) != 3 || !app.projectResultsPinned() {
 		t.Fatal("Pin all did not restore the matching pins")
 	}
-	app = pressKey(app, tea.KeyF6)
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'A', Mod: tea.ModAlt})
 	if app.projectResultsPinned() || len(app.tabs) != 2 {
-		t.Fatal("F6 should unpin the matching files")
+		t.Fatal("M-A should unpin the matching files")
 	}
 }
 
