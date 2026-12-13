@@ -1,6 +1,10 @@
 # Built binary
 /critty
 
+# Local test and browser artifacts
+__pycache__/
+/.playwright-cli/
+
 # Demo videos recorded on demand, and the temporary tapes that record them
 /demo/*.gif
 /demo/*.mp4
