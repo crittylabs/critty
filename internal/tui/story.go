@@ -148,7 +148,11 @@ func (story storySidebar) view(focused, writable bool) string {
 		if writable {
 			rows[row] = "+" + ansi.Cut(rows[row], storyGutterWidth, ansi.StringWidth(rows[row]))
 		}
-		rows[row] = fillSourceBackground(rows[row], story.viewport.Width(), sourceLineBackground(true, false))
+		if story.tab.markdownParsedLine(story.sourceLine(story.cursor), false).hasInlineCode() {
+			rows[row] = fillMarkdownCursor(rows[row], story.viewport.Width())
+		} else {
+			rows[row] = fillSourceBackground(rows[row], story.viewport.Width(), sourceLineBackground(true, false))
+		}
 	}
 	return strings.Join(rows, "\n")
 }

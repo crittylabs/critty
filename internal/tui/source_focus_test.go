@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +12,61 @@ import (
 	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/review"
 )
+
+func TestInlineCodeHighlightEdges(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		line := &parseMarkdownSource([]string{"Run `code`."}, nil).lines[0]
+		row := line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)
+		check := func(name, rendered string) {
+			t.Helper()
+			runes, styles := renderedCells(rendered)
+			if string(runes) != "Run ▍code▋." {
+				t.Fatalf("%s changed text: %q", name, rendered)
+			}
+			for _, i := range []int{4, 9} {
+				edge := styles[i]
+				if !sameColor(edge.Fg, styles[5].Bg) || edge.Bg != nil || (edge.Attrs&uv.AttrReverse != 0) != (i == 4) {
+					t.Errorf("%s dark=%t: %c has style %+v, code fill %v", name, dark, runes[i], edge, styles[5].Bg)
+				}
+			}
+		}
+		check("flash", paintSourceJumpRow(row, 0))
+		column := sourceLineHighlight(sourceJumpColumnStyle(), row)
+		check("column", column)
+		check("column during flash", paintSourceJumpRow(column, 0))
+		app := AppModel{actionInput: true}
+		app.flashActionRegions(row, []mouseRect{{right: 11, bottom: 1}})
+		check("action", app.actionFlash.frame)
+		search, _ := highlightISearch(row, [][]int{{0, len(ansi.Strip(row))}}, 0)
+		check("search", search)
+	}
+}
+
+func TestMarkdownViewerInlineCodeOnCurrentLine(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		app := newViewNavigationApp(t, "Run `code`.\nRun `code`.\n")
+		rows := strings.Split(app.contentViewport.GetContent(), "\n")
+		row := rows[app.contentLayout.lineRanges[1].start]
+		runes, cells := renderedCells(row)
+		i := slices.Index(runes, '▍')
+		if i < 0 {
+			t.Fatal("missing code edge")
+		}
+		fill := cells[i+1].Bg
+		if sameColor(fill, cells[i-1].Bg) || !sameColor(fill, cells[i].Fg) || !sameColor(fill, cells[i+5].Fg) {
+			t.Errorf("dark=%t: indistinct code or disconnected edges: %q", dark, row)
+		}
+		if other := sourceWordStyle(t, rows[app.contentLayout.lineRanges[2].start], "code"); !sameColor(other.Bg, mdCodeStyle.GetBackground()) {
+			t.Fatal("the current line changed the normal code fill")
+		}
+	}
+}
 
 func TestMarkdownDiffInlineCodeAndCursorBackground(t *testing.T) {
 	previous := terminalIsDark

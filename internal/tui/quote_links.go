@@ -294,6 +294,12 @@ func (row *quotedCodeRow) paintQuoteCells(start, end int, id string, foreground 
 			row.ids[i] = append(row.ids[i], id)
 		}
 		cell.Style.Underline = uv.UnderlineSingle
+		if isInlineCodeEdge(cell.Content, cell.Style) {
+			if focused {
+				cell.Style.Fg, cell.Style.Bg = focus.GetBackground(), nil
+			}
+			continue
+		}
 		if focused {
 			cell.Style.Fg, cell.Style.Bg = focus.GetForeground(), focus.GetBackground()
 			continue

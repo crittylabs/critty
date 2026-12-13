@@ -93,13 +93,22 @@ func paintSourceJumpRow(row string, left int) string {
 	columnBackground := sourceJumpColumnStyle().GetBackground()
 	cells := lines[0]
 	for column, cell := range cells {
-		if column < left || cell.Width == 0 || cell.Style.Bg == columnBackground ||
-			cell.Style.Bg == isearchCurrentStyle.GetBackground() ||
-			cell.Style.Bg == textSelectionBg.GetBackground() {
+		if column < left || cell.Width == 0 {
 			continue
 		}
-		cells[column].Style.Fg = lipgloss.Black
-		cells[column].Style.Bg = background
+		edge := isInlineCodeEdge(cell.Content, cell.Style)
+		fill := cell.Style.Bg
+		if edge {
+			fill = cell.Style.Fg
+		}
+		if fill == columnBackground || fill == isearchCurrentStyle.GetBackground() || fill == textSelectionBg.GetBackground() {
+			continue
+		}
+		if edge {
+			cells[column].Style.Fg, cells[column].Style.Bg = background, nil
+		} else {
+			cells[column].Style.Fg, cells[column].Style.Bg = lipgloss.Black, background
+		}
 	}
 	return cells.Render()
 }

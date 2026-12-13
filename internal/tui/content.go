@@ -1004,7 +1004,7 @@ func sourceLineHighlight(style lipgloss.Style, content string) string {
 }
 
 type inlineColorOptions struct {
-	foreground, override, adjustContrast, markdownDiffCursor bool
+	foreground, override, adjustContrast, markdownCursor bool
 }
 
 func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOptions) string {
@@ -1021,7 +1021,7 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 	var nextBg, nextFg string
 	var focusedCode color.Color
 	var focusedCodeFg string
-	if opts.markdownDiffCursor {
+	if opts.markdownCursor {
 		focusedCode = focusedInlineCodeBackground()
 		focusedCodeFg = fgToAnsi(focusedCode)
 	}
@@ -1036,14 +1036,15 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 			return
 		}
 		next := content[offset+1:]
-		codeEdge := (opts.adjustContrast || opts.markdownDiffCursor) &&
-			(strings.HasPrefix(next, inlineCodeOpenBlock) || strings.HasPrefix(next, inlineCodeCloseBlock))
-		if opts.adjustContrast {
+		if opts.adjustContrast || opts.markdownCursor || opts.override {
 			uv.ReadStyle(params, &pen)
+		}
+		codeEdge := isInlineCodeEdge(next, pen)
+		if opts.adjustContrast {
 			background := pen.Bg
 			adjust := !codeEdge
-			if opts.markdownDiffCursor {
-				focused := focusedMarkdownDiffBackground(background, style.GetBackground(), focusedCode)
+			if opts.markdownCursor {
+				focused := focusedMarkdownBackground(background, style.GetBackground(), focusedCode)
 				adjust = adjust && background != nil && focused != background
 				background = focused
 			} else if background == nil {
@@ -1065,6 +1066,10 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 		}
 		if opts.override {
 			nextBg, nextFg = bgAnsi, fgAnsi
+			if codeEdge && opts.foreground {
+				nextBg = ansi.Style{}.DefaultBackgroundColor().String()
+				nextFg = fgToAnsi(style.GetBackground())
+			}
 			return
 		}
 		for i := 0; i < len(params); i++ {
@@ -1078,13 +1083,13 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 					switch param {
 					case 38:
 						nextFg = ""
-						if opts.markdownDiffCursor && codeEdge && mdCodeStyle.GetBackground() == color.RGBAModel.Convert(c) {
+						if opts.markdownCursor && codeEdge && mdCodeStyle.GetBackground() == color.RGBAModel.Convert(c) {
 							nextFg = focusedCodeFg
 						}
 					case 48:
 						nextBg = ""
-						if opts.markdownDiffCursor {
-							if focused := focusedMarkdownDiffBackground(c, style.GetBackground(), focusedCode); focused != c {
+						if opts.markdownCursor {
+							if focused := focusedMarkdownBackground(c, style.GetBackground(), focusedCode); focused != c {
 								nextBg = bgToAnsi(focused)
 							}
 						}

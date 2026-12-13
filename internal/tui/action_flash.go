@@ -59,6 +59,11 @@ func (m *AppModel) flashActionRegions(screen string, rects []mouseRect) {
 				if cell.Width == 0 {
 					continue
 				}
+				if isInlineCodeEdge(cell.Content, cell.Style) {
+					cell.Style.Fg, cell.Style.Bg = fill, nil
+					painted = true
+					continue
+				}
 				if cell.Style.Attrs&uv.AttrReverse != 0 {
 					cell.Style.Fg, cell.Style.Bg = cell.Style.Bg, cell.Style.Fg
 					cell.Style.Attrs &^= uv.AttrReverse

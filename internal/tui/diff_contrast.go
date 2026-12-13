@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 )
 
@@ -65,12 +66,13 @@ func inlineDiffBackground(style lipgloss.Style, content string) string {
 	return paintInlineColors(style, content, inlineColorOptions{adjustContrast: adjust})
 }
 
-func inlineMarkdownDiffCursor(style lipgloss.Style, content string) string {
-	adjust := !strings.ContainsRune(content, kitty.Placeholder)
-	return paintInlineColors(style, content, inlineColorOptions{adjustContrast: adjust, markdownDiffCursor: true})
+func fillMarkdownCursor(row string, width int) string {
+	padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(row)))
+	adjust := !strings.ContainsRune(row, kitty.Placeholder)
+	return paintInlineColors(*sourceLineBackground(true, false), row+padding, inlineColorOptions{adjustContrast: adjust, markdownCursor: true})
 }
 
-func focusedMarkdownDiffBackground(fill, cursor, code color.Color) color.Color {
+func focusedMarkdownBackground(fill, cursor, code color.Color) color.Color {
 	if fill == nil {
 		return cursor
 	}

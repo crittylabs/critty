@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/extension"
 	"github.com/yuin/goldmark/v2/parser"
@@ -25,6 +26,17 @@ const (
 
 func focusedInlineCodeBackground() color.Color {
 	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#EFEFEF"), lipgloss.Color("#2B2B2B"))
+}
+
+// Both edges use the foreground for the part that touches the code.
+func isInlineCodeEdge(text string, style uv.Style) bool {
+	if style.Fg == nil {
+		return false
+	}
+	if style.Attrs&uv.AttrReverse != 0 {
+		return strings.HasPrefix(text, inlineCodeOpenBlock)
+	}
+	return strings.HasPrefix(text, inlineCodeCloseBlock)
 }
 
 func inlineCodeEdgeStyle(style lipgloss.Style, opening bool) lipgloss.Style {

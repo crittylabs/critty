@@ -1369,8 +1369,12 @@ func highlightISearchSpans(styled string, spans []isearchHighlight) (string, boo
 				if current {
 					style = isearchCurrentStyle
 				}
-				cell.Style.Bg = style.GetBackground()
-				cell.Style.Attrs |= uv.AttrBold
+				if isInlineCodeEdge(cell.Content, cell.Style) {
+					cell.Style.Fg, cell.Style.Bg = style.GetBackground(), nil
+				} else {
+					cell.Style.Bg = style.GetBackground()
+					cell.Style.Attrs |= uv.AttrBold
+				}
 			}
 			offset = end
 			if run.Len() > 0 && (!pen.Equal(&cell.Style) || link != cell.Link) {

@@ -112,15 +112,17 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 	}
 	divider := sourceSelectionDivider()
 	tab := m.tab()
-	formattedMarkdownDiff := tab.isMarkdown && !tab.markdownSourceView && tab.displayDiff() != nil
+	before := tab.cursorSide == "old"
+	// Form labels already apply their own focused code palette.
+	markdownCursor := tab.isMarkdown && !tab.markdownSourceAt(tab.cursorLine, before) &&
+		(tab.displayDiff() != nil || m.formRows[tab.path][tab.cursorLine].item == nil && tab.markdownParsedLine(tab.cursorLine, before).hasInlineCode())
 	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int) string {
 		hasButton := button != nil && button.Y == y && button.X == x+gutterWidth-1
 		if selected && !m.hideLineNumbers && !hasButton {
 			row = replaceSourceCell(row, gutterWidth-1, divider)
 		}
-		if formattedMarkdownDiff && style != nil && style.GetBackground() == buttonBackground {
-			padding := strings.Repeat(" ", max(0, width-ansi.StringWidth(row)))
-			return inlineMarkdownDiffCursor(*style, row+padding)
+		if markdownCursor && style != nil && style.GetBackground() == buttonBackground {
+			return fillMarkdownCursor(row, width)
 		}
 		return fillSourceBackground(row, width, style)
 	}
