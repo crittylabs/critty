@@ -14,6 +14,10 @@ import (
 func TestTableSortKey(t *testing.T) {
 	t.Parallel()
 	for _, pair := range [][2]string{
+		{"aaa 20 ccc", "aaa 100 bbb"}, {"cache 900 us", "cache 1 ms"}, {"size 900KiB", "size 1 MiB"},
+		{"run 2 chunk 9", "run 2 chunk 10"}, {"build-2.md", "build-10.md"}, {"delta -10", "delta -2"},
+		{"alpha 20", "beta"}, {"abc-123-2", "abc-123-10"}, {"AAA100", "AAA20"}, {"item_100", "item_20"}, {"v2 build 2", "v2 build 10"},
+		{"run 2 900us", "run 2 1ms"}, {"Ω100", "Ω20"},
 		{"-1,234.5", "-10"}, {".2", "1"}, {"2 ms elapsed", "10ms total"}, {"2kg", "10 kg"},
 		{"2KB", "10KiB"}, {"1,023B", "1KiB"}, {"1.5MiB", "2MB"}, {"1.1YB", "1YiB"},
 		{"2024-12-01", "2025-01-01"}, {"📁 z", "▪ a"}, {"2", "10 ms"}, {"9 kg", "1 ms"},

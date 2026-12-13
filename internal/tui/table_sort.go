@@ -22,12 +22,28 @@ type tableSort struct {
 }
 
 type tableSortKey struct {
-	folder     bool
-	text, unit string
-	number     *big.Rat
+	folder bool
+	tableMagnitude
+	parts []tablePart
 }
 
-var tableQuantity = regexp.MustCompile(`^([+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+))[ \t]*([\pL%°µ][^\s]*)?([ \t]+.*)?$`)
+type tableMagnitude struct {
+	unit   string
+	number *big.Rat
+}
+
+type tablePart struct {
+	prefix string
+	tableMagnitude
+}
+
+const tableNumber = `(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|\.[0-9]+)`
+
+var tableQuantity = regexp.MustCompile(`^([+-]?` + tableNumber + `)[ \t]*([\pL%°µ][^\s]*)?([ \t]+.*)?$`)
+var tableDatePrefix = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T|$)`)
+
+// Require a word boundary before a number so identifiers like AAA20 stay intact.
+var embeddedQuantity = regexp.MustCompile(`(?:^|[^\pL\pN\pM_])([+-]?` + tableNumber + `)(?:[ \t]*([\pL%°]+))?`)
 
 type tableUnit struct {
 	base  string
@@ -62,35 +78,66 @@ var tableUnits = func() map[string]tableUnit {
 
 func newTableSortKey(text string) tableSortKey {
 	text = strings.TrimSpace(text)
-	key := tableSortKey{text: text}
+	var key tableSortKey
 	// Compare directory labels by name, independent of the file type icon.
 	if icon, name, ok := strings.Cut(text, " "); ok {
 		switch icon {
 		case "📁", "📂", "▸", "▾", strings.TrimSpace(icons.Nerd.Glyph(icons.FolderClosed, "")), strings.TrimSpace(icons.Nerd.Glyph(icons.FolderOpen, "")):
 			key.folder = true
-			key.text = strings.TrimSpace(name)
+			text = strings.TrimSpace(name)
 		default:
 			r, n := utf8.DecodeRuneInString(icon)
 			if icon == "▪" || n == len(icon) && unicode.Is(unicode.Co, r) {
-				key.text = strings.TrimSpace(name)
+				text = strings.TrimSpace(name)
 			}
 		}
 	}
-	match := tableQuantity.FindStringSubmatch(text)
-	if match == nil {
+	if match := tableQuantity.FindStringSubmatch(text); match != nil {
+		key.tableMagnitude = newTableMagnitude(match[1], match[2])
 		return key
 	}
-	number, ok := new(big.Rat).SetString(strings.ReplaceAll(match[1], ",", ""))
-	if !ok {
-		return key
-	}
-	key.number = number
-	key.unit = match[2]
-	if unit, ok := tableUnits[key.unit]; ok {
-		key.number.Mul(key.number, unit.scale)
-		key.unit = unit.base
-	}
+	key.parts = tableTextParts(text)
 	return key
+}
+
+func tableTextParts(text string) []tablePart {
+	// Keep ISO dates in lexical order, including their time zone suffixes.
+	if tableDatePrefix.MatchString(text) {
+		return []tablePart{{prefix: text}}
+	}
+	var parts []tablePart
+	offset := 0
+	for _, loc := range embeddedQuantity.FindAllStringSubmatchIndex(text, -1) {
+		start, end := loc[2], loc[3]
+		symbol := ""
+		if loc[4] >= 0 {
+			symbol = text[loc[4]:loc[5]]
+		}
+		number := text[start:end]
+		if _, known := tableUnits[symbol]; known {
+			end = loc[5]
+		} else {
+			symbol = ""
+		}
+		parts = append(parts, tablePart{text[offset:start], newTableMagnitude(number, symbol)})
+		offset = end
+	}
+	return append(parts, tablePart{prefix: text[offset:]})
+}
+
+func newTableMagnitude(value, symbol string) tableMagnitude {
+	number, _ := new(big.Rat).SetString(strings.ReplaceAll(value, ",", ""))
+	if unit, ok := tableUnits[symbol]; ok {
+		return tableMagnitude{unit.base, number.Mul(number, unit.scale)}
+	}
+	return tableMagnitude{symbol, number}
+}
+
+func (a tableMagnitude) compare(b tableMagnitude) int {
+	if c := cmp.Compare(a.unit, b.unit); c != 0 {
+		return c
+	}
+	return a.number.Cmp(b.number)
 }
 
 // Group unlike units before comparing magnitudes.  Falling back to text
@@ -103,10 +150,7 @@ func (a tableSortKey) compare(b tableSortKey) int {
 		return 1
 	}
 	if a.number != nil && b.number != nil {
-		if c := cmp.Compare(a.unit, b.unit); c != 0 {
-			return c
-		}
-		return a.number.Cmp(b.number)
+		return a.tableMagnitude.compare(b.tableMagnitude)
 	}
 	if a.number != nil {
 		return -1
@@ -114,7 +158,15 @@ func (a tableSortKey) compare(b tableSortKey) int {
 	if b.number != nil {
 		return 1
 	}
-	return cmp.Compare(a.text, b.text)
+	return slices.CompareFunc(a.parts, b.parts, func(x, y tablePart) int {
+		if c := cmp.Compare(x.prefix, y.prefix); c != 0 {
+			return c
+		}
+		if x.number == nil || y.number == nil {
+			return 0
+		}
+		return x.compare(y.tableMagnitude)
+	})
 }
 
 func (t *FileTab) sortedTableRows(first, end, column int, descending bool) []int {
