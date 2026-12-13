@@ -346,7 +346,7 @@ func (m *AppModel) updateFileTreeHover(mouse tea.Mouse) {
 		if mouse.X >= left && mouse.X < right && row >= 0 && row < tree.viewport.Height() {
 			if index := row + tree.viewport.YOffset(); index < len(tree.rows) {
 				entry := tree.rows[index]
-				if !entry.isDir && entry.tabIndex >= 0 && m.canMarkViewed(&m.tabs[entry.tabIndex]) {
+				if m.browser != nil && entry.browserFile() || !entry.isDir && entry.tabIndex >= 0 && m.canMarkViewed(&m.tabs[entry.tabIndex]) {
 					path = entry.path
 				}
 			}
@@ -372,6 +372,11 @@ func (m *AppModel) treeRowLayout(i int, indicators []fileIndicators) (prefix str
 	if !row.isDir && row.tabIndex >= 0 {
 		gutter = indicators[row.tabIndex].fit(width)
 		room = max(0, room-ansi.StringWidth(gutter))
+	}
+	if m.browser != nil && row.browserFile() && gutter == "" && width >= 2 &&
+		(row.path == m.fileTree.hoverPath || i == m.fileTree.cursor && m.focused == commentPane) {
+		gutter = m.pinMark(false, terminalIsDark)
+		room = max(0, width-2)
 	}
 	prefix = ansi.Truncate(m.treeRowPrefix(i), room, "")
 	return prefix, room - ansi.StringWidth(prefix), gutter

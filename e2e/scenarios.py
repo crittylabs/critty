@@ -901,6 +901,16 @@ def transient_views() -> None:
                 wait_until(lambda: "Open in external application?" in screen(), "M-} reaches the unsupported file")
                 tmux("send-keys", "-t", pane, "n", "Tab")
                 wait_until(lambda: "Final browser file" in screen(), "Tab continues after cancellation")
+                tmux("send-keys", "-t", pane, "P", "Up", "Up", "Enter")
+                wait_until(
+                    lambda: "Directory browser sample" in screen(),
+                    "open a preview beside the pinned file",
+                )
+                tmux("send-keys", "-t", pane, "Tab")
+                wait_until(
+                    lambda: "Final browser file" in screen(),
+                    "Tab returns to the pin across an unsupported file",
+                )
             elif name == "implicit-view-doc":
                 wait_until(lambda: "guide.md" in screen(), "file viewer lists siblings")
                 assert "view-branch" in screen().splitlines()[1], screen()

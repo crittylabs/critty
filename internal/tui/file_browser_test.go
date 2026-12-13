@@ -9,6 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 func browserTestMessage[T any](t *testing.T, cmd tea.Cmd) T {
@@ -225,6 +227,7 @@ func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) 
 	app := NewFileBrowser(start, root, false, AppConfig{})
 	app, _ = updateApp(app, app.loadDocuments()())
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	app = pressKey(app, 'P')
 	app = ctrlKey(app, 's')
 	app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
 	if !app.isearch.found || app.tab().path != start {
@@ -237,6 +240,9 @@ func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) 
 		app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
 	}
 	repeat('s')
+	if len(app.tabs) != 2 || !app.tabs[0].pinned || app.tabs[0].path != start {
+		t.Fatal("search replaced the pinned origin")
+	}
 	if !app.isearch.found || app.tab().path != next || app.tab().cursorLine != 2 || app.modal != noModal {
 		t.Fatalf("next file = %q at line %d, modal %v", app.tab().path, app.tab().cursorLine, app.modal)
 	}
@@ -331,6 +337,212 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 	}
 	if len(app.tabs) != 1 || app.tab().path != path {
 		t.Fatal("moving up replaced the current file")
+	}
+}
+
+func TestBrowserPinnedTabs(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("first\nsecond\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	left, top, _, _ := app.commentBounds()
+	click := tea.MouseClickMsg{Button: tea.MouseLeft, X: left + paneHorizontalPadding + app.fileTree.viewport.Width() - 1, Y: top + 2}
+	app, cmd = updateApp(app, click)
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if !strings.HasSuffix(ansi.Strip(app.fileTree.lines[2]), "⚑") {
+		t.Fatal(app.fileTree.lines)
+	}
+	pinnedRect, _ := app.viewedButton()
+	app.tab().pinned = false
+	unpinnedRect, label := app.viewedButton()
+	app.tab().pinned = true
+	if pinnedRect != unpinnedRect || strings.TrimSpace(ansi.Strip(label)) != "⚐" {
+		t.Fatalf("unstable portable pin button: %v, %v, %q", pinnedRect, unpinnedRect, label)
+	}
+	app.icons = icons.Nerd
+	app.renderFileTree()
+	row := terminalRowCells(app.fileTree.lines[2], 0)
+	pin := row[app.fileTree.viewport.Width()-1]
+	if pin.Content != "\U000f0403" || pin.Style.Fg == nil {
+		t.Fatalf("missing colored Nerd Font pin: %v", pin)
+	}
+	if r, g, b, _ := pin.Style.Fg.RGBA(); r <= g || r <= b {
+		t.Fatal("expected a red pin")
+	}
+	app.tab().cursorLine = 2
+	for i, name := range []string{"b.txt", "c.txt"} {
+		app, cmd = updateApp(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: left + paneHorizontalPadding + 3, Y: top + 3 + i})
+		app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+		if len(app.tabs) != 2 || filepath.Base(app.tab().path) != name || !app.tabs[0].pinned {
+			t.Fatalf("opening %s left %d tabs, active %s", name, len(app.tabs), app.tab().path)
+		}
+	}
+	app.stepViewHistory(false)
+	if len(app.tabs) != 2 || filepath.Base(app.tab().path) != "b.txt" {
+		t.Fatal("history replaced a pin")
+	}
+	app = pressKey(app, tea.KeyTab)
+	if app.activeTab != 0 || app.tab().cursorLine != 2 {
+		t.Fatal("switching tabs did not restore the pinned file")
+	}
+	app = pressKey(app, tea.KeyTab)
+	if app.activeTab != 0 {
+		t.Fatal("Tab must skip the unpinned preview even with just one pin")
+	}
+	app = pressKey(app, 'P')
+	if len(app.tabs) != 1 || app.tab().pinned || strings.Contains(ansi.Strip(app.View().Content), "\U000f0403") {
+		t.Fatal("unpinning should leave the current file as the only preview")
+	}
+	rect, label := app.viewedButton()
+	if strings.TrimSpace(ansi.Strip(label)) != "\U000f0931" {
+		t.Fatalf("missing inactive pin: %q", label)
+	}
+	app = applyActionFlashInput(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: rect.left + 1, Y: rect.top})
+	assertActionFlashCell(t, app, rect.left+1, rect.top)
+	focused, label := app.viewedButton()
+	if !app.tab().pinned || focused != rect || strings.TrimSpace(ansi.Strip(label)) != "\U000f0403" {
+		t.Fatalf("pinned button moved or has the wrong icon: %q", label)
+	}
+	for _, cell := range terminalRowCells(label, 0) {
+		if !sameColor(cell.Style.Bg, textPrimary) {
+			t.Fatalf("focus did not cover the entire button: %q", label)
+		}
+	}
+	app = pressKey(app, tea.KeyEnter)
+	if app.tab().pinned {
+		t.Fatal("Enter should unpin the file from the focused button")
+	}
+	_, label = app.viewedButton()
+	bg := terminalRowCells(label, 0)[1].Style.Bg
+	if sameColor(bg, textPrimary) || sameColor(bg, buttonBackground) {
+		t.Fatal("inactive pin should have a distinct, softer focus background")
+	}
+}
+
+func TestBrowserPinAll(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("match\nmatch\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+	app.openProjectSearch()
+	s := &app.browser.search
+	s.buildTree([]projectHit{{path: "a.txt", line: 1}, {path: "a.txt", line: 2}, {path: "b.txt", line: 1}})
+	left, top, _, _ := app.commentBounds()
+	panel := app.projectLayout()
+	for y, line := range strings.Split(ansi.Strip(panel.body), "\n") {
+		if before, _, ok := strings.Cut(line, "⚐ All"); ok {
+			var cmd tea.Cmd
+			app, cmd = updateApp(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: left + paneHorizontalPadding + ansi.StringWidth(before), Y: top + y})
+			app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+		}
+	}
+	if len(app.tabs) != 2 || app.tabs[1].doc != nil {
+		t.Fatal("Pin all should open the first file and defer reading the second")
+	}
+	if !app.tabs[0].pinned || !app.tabs[1].pinned {
+		t.Fatal("Pin all should keep one pin per file")
+	}
+	for _, layout := range []int{0, 1} {
+		s.layout = layout
+		pane := ansi.Strip(app.renderSidebarPane())
+		if strings.Count(pane, " ⚑│") != 2 {
+			t.Fatalf("expected both pins against the border: %s", pane)
+		}
+		screen := ansi.Strip(app.View().Content)
+		clicked := false
+		for y, line := range strings.Split(screen, "\n") {
+			before, _, ok := strings.Cut(line, "⚑│")
+			if !ok || !strings.Contains(before, "b.txt") {
+				continue
+			}
+			click := tea.MouseClickMsg{Button: tea.MouseLeft, X: ansi.StringWidth(before), Y: y}
+			for _, pinned := range []bool{false, true} {
+				app = applyActionFlashInput(app, click)
+				assertActionFlashCell(t, app, click.X, click.Y)
+				app, _ = updateApp(app, actionFlashExpiredMsg{flash: app.actionFlash})
+				if app.projectResultsPinned() != pinned || app.activeTab != 0 || !app.tab().pinned || s.selected != 0 {
+					t.Fatalf("layout %d: gutter should toggle only b.txt", layout)
+				}
+				app, _ = updateApp(app, tea.MouseMotionMsg{X: 0, Y: y})
+				if strings.Contains(ansi.Strip(app.View().Content), "⚐│") {
+					t.Fatal("hover mark remained after leaving Search")
+				}
+				app, _ = updateApp(app, tea.MouseMotionMsg{X: click.X - 4, Y: y})
+				row := strings.Split(ansi.Strip(app.View().Content), "\n")[y]
+				want := "⚐│"
+				if pinned {
+					want = "⚑│"
+				}
+				if !strings.HasSuffix(row, want) {
+					t.Fatalf("unexpected hover mark: %q", row)
+				}
+			}
+			clicked = true
+			break
+		}
+		if !clicked {
+			t.Fatalf("layout %d: missing b.txt pin in %s", layout, screen)
+		}
+	}
+	item := app.tabBarItems()[1]
+	app, cmd := updateApp(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: item.left, Y: app.headerHeight()})
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if app.activeTab != 1 || app.tab().doc == nil || !app.tab().pinned {
+		t.Fatal("clicking an inactive pin should load it in place")
+	}
+	app.showProjectPreview(browserTestMessage[projectPreview](t, app.previewProjectHit(1)))
+	if app.activeTab != 0 || app.tab().cursorLine != 2 || !app.tab().pinned || len(app.tabs) != 2 {
+		t.Fatal("preview should reuse the pin at the matching line")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if app.activeTab != 1 || s.selected != 1 {
+		t.Fatal("Shift+Tab should wrap to the last pin without moving the Search cursor")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: '}', Mod: tea.ModAlt})
+	if app.activeTab != 0 {
+		t.Fatal("M-} should wrap to the first pin")
+	}
+
+	other := filepath.Join(root, "other.txt")
+	app.toggleBrowserPin(other)
+	app.icons = icons.Nerd
+	for _, label := range []string{"\U000f0403 All", "\U000f0931 All"} {
+		screen := ansi.Strip(app.View().Content)
+		before, _, ok := strings.Cut(screen, label)
+		if !ok {
+			t.Fatalf("missing %s in %s", label, screen)
+		}
+		x := ansi.StringWidth(before[strings.LastIndex(before, "\n")+1:])
+		y := strings.Count(before, "\n")
+		line := strings.Split(app.View().Content, "\n")[y]
+		if !sameColor(terminalRowCells(line, 0)[x+2].Style.Fg, pinColor(terminalIsDark)) {
+			t.Fatalf("%s did not use the pin color", label)
+		}
+		app = applyActionFlashInput(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
+		assertActionFlashCell(t, app, x, y)
+		app, _ = updateApp(app, actionFlashExpiredMsg{flash: app.actionFlash})
+		if label == "\U000f0403 All" && (len(app.tabs) != 2 || app.tab().pinned || app.tab().path != filepath.Join(root, "a.txt")) {
+			t.Fatal("Unpin all should keep the active preview and unrelated pin")
+		}
+		if i := app.browserTabIndex(other); i < 0 || !app.tabs[i].pinned {
+			t.Fatal("changed a pin outside the search results")
+		}
+	}
+	if len(app.tabs) != 3 || !app.projectResultsPinned() {
+		t.Fatal("Pin all did not restore the matching pins")
+	}
+	app = pressKey(app, tea.KeyF6)
+	if app.projectResultsPinned() || len(app.tabs) != 2 {
+		t.Fatal("F6 should unpin the matching files")
 	}
 }
 

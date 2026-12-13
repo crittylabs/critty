@@ -607,8 +607,67 @@ func TestProjectHitExcerpt(t *testing.T) {
 	}
 }
 
+func TestProjectPinGutter(t *testing.T) {
+	app := AppModel{browser: &fileBrowser{}}
+	s := &app.browser.search
+	s.root = t.TempDir()
+	s.buildTree([]projectHit{{path: "src/long_filename.go", line: 1}, {path: "src/b.go", line: 2}})
+	app.tabs = []FileTab{{path: filepath.Join(s.root, "src/long_filename.go"), pinned: true}}
+	for _, layout := range []struct {
+		name   string
+		render func(int, int, func(int, string))
+	}{{"Tree", app.treePage}, {"List", app.listPage}} {
+		t.Run(layout.name, func(t *testing.T) {
+			const width = 14
+			pins := 0
+			layout.render(width, 20, func(field int, line string) {
+				if ansi.StringWidth(line) > width+1 {
+					t.Fatalf("overflow: %q", line)
+				}
+				if !strings.Contains(line, "⚑") {
+					return
+				}
+				pins++
+				if field > fileHeading || s.entries[fileHeading-field].isDir || s.entries[fileHeading-field].name != "long_filename.go" ||
+					ansi.StringWidth(line) != width+1 || !strings.HasSuffix(ansi.Strip(line), " ⚑") {
+					t.Fatalf("misplaced pin: %q", line)
+				}
+			})
+			if pins != 1 {
+				t.Fatalf("got %d pinned rows, want 1", pins)
+			}
+		})
+	}
+}
+
+func TestProjectListPinSpacing(t *testing.T) {
+	app := AppModel{browser: &fileBrowser{}}
+	s := &app.browser.search
+	s.root = t.TempDir()
+	s.buildTree([]projectHit{{path: "path/to/file.go"}})
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{23, "── path/to/file.go ─── ⚐"},
+		{19, "── path/to/file.go ⚐"},
+		{18, "── …th/to/file.go ⚐"},
+	} {
+		app.listPage(tc.width, 2, func(field int, line string) {
+			if field <= fileHeading {
+				got := app.projectHoverLine(s.entries[fileHeading-field], line, tc.width)
+				if ansi.Strip(got) != tc.want {
+					t.Errorf("width %d: got %q, want %q", tc.width, ansi.Strip(got), tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestProjectListPage(t *testing.T) {
-	s := projectSearch{root: "project"}
+	app := AppModel{browser: &fileBrowser{}}
+	s := &app.browser.search
+	s.root = "project"
 	s.buildTree([]projectHit{
 		{path: "src/a.go", line: 2, text: "one"},
 		{path: "src/a.go", line: 3, text: "two"},
@@ -620,7 +679,7 @@ func TestProjectListPage(t *testing.T) {
 			s.selected = i
 			var rows []int
 			var lines []string
-			s.listPage(20, height, func(field int, line string) {
+			app.listPage(20, height, func(field int, line string) {
 				rows = append(rows, field)
 				lines = append(lines, ansi.Strip(line))
 			})

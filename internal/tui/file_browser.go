@@ -161,11 +161,12 @@ func (m *AppModel) syncBrowserTree() {
 	if reveal == "" && follow {
 		reveal = path
 	}
+	indices := m.browserTabIndices()
 	tree.rows = visibleTreeRows(tree.root, tree.collapsed)
 	for i := range tree.rows {
 		row := &tree.rows[i]
-		if !row.isDir && !row.more && !row.up && row.path == path {
-			row.tabIndex = m.activeTab
+		if index, ok := indices[row.path]; ok && row.browserFile() {
+			row.tabIndex = index
 		}
 		if row.path == selected.path && row.more == selected.more && row.up == selected.up {
 			tree.cursor = i
@@ -210,6 +211,17 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 				m.focused = contentPane
 				m.updateCommentSidebar()
 				m.rebuildContent()
+			}
+			return nil
+		}
+		if i := m.browserTabIndex(path); i >= 0 && m.tabs[i].doc != nil {
+			m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
+			m.browsing.forward = nil
+			m.activateTab(i)
+			m.refreshViewDocument(false)
+			if !browser.focusFile && m.sidebarVisible() {
+				m.focused = commentPane
+				m.renderFileTree()
 			}
 			return nil
 		}

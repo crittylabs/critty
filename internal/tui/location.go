@@ -91,6 +91,9 @@ func (m *AppModel) sourcePath(path string) string {
 }
 
 func (m *AppModel) tabMatchesSourcePath(tab *FileTab, path string) bool {
+	if m.browser != nil && tab.pinned && tab.doc == nil {
+		return false
+	}
 	return m.sourcePath(tab.path) == path ||
 		tab.attachment != nil && tab.attachment.Source != "" && m.sourcePath(tab.attachment.Source) == path
 }

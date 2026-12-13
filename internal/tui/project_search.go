@@ -62,7 +62,7 @@ type projectSearch struct {
 	labels                  []string
 	labelFocus              int // One-based index, or zero for the text input.
 	hits                    []projectHit
-	fileCount               int
+	paths                   []string
 	entries                 []resultEntry
 	status                  string
 	request, preview        int
@@ -393,7 +393,7 @@ func (s *projectSearch) edited() tea.Cmd {
 
 func (s *projectSearch) schedule() tea.Cmd {
 	s.stop()
-	s.hits, s.entries, s.status, s.selected = nil, nil, "", 0
+	s.hits, s.entries, s.paths, s.status, s.selected = nil, nil, nil, "", 0
 	if utf8.RuneCountInString(s.inputs[0].Value()) < 3 {
 		return nil
 	}
@@ -422,7 +422,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 	s.cancel = cancel
 	s.request++
 	s.preview++
-	s.hits, s.status, s.selected = nil, "Searching…", 0
+	s.hits, s.paths, s.status, s.selected = nil, nil, "Searching…", 0
 	s.entries = nil
 	s.automatic = automatic
 	if !automatic {
@@ -638,6 +638,7 @@ type projectPanel struct {
 	footer                 string
 	controls               []projectControl
 	switchStart, halfWidth int
+	pinStart, pinEnd       int
 	body                   string
 	cursor                 *tea.Cursor
 	left, width            int
@@ -670,6 +671,18 @@ func projectSelectionStyle() lipgloss.Style {
 }
 
 func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
+	var pin string
+	if len(m.browser.search.paths) > 0 && width >= 14 {
+		mark := m.pinMark(m.projectResultsPinned(), terminalIsDark)
+		style := inactiveTabStyle.Padding(0).Foreground(pinColor(terminalIsDark))
+		p.pinEnd = width
+		pin = " " + inlineBackground(style, mark+style.Render(" All"))
+		if width >= 23 {
+			pin += " " + modalBtnNormalKey.Render("F6")
+		}
+		width -= ansi.StringWidth(pin)
+		p.pinStart = width + 1
+	}
 	tree, list := m.icons.Label(icons.Outline, "Tree"), m.icons.Label(icons.ListFlat, "List")
 	if width < 2*ansi.StringWidth(tree)+7 {
 		tree, list = "Tree", "List"
@@ -701,7 +714,7 @@ func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
 	if space > 0 {
 		control += rule.Render(" " + strings.Repeat("─", space-1))
 	}
-	return control
+	return control + pin
 }
 
 // Only merge a directory and its sole child when the rendered label fits.
@@ -741,7 +754,7 @@ func (s *projectSearch) buildTree(hits []projectHit) {
 	}
 	s.hits = nil
 	s.entries = nil
-	s.fileCount = len(paths)
+	s.paths = make([]string, 0, len(paths))
 	if len(paths) == 0 {
 		return
 	}
@@ -755,7 +768,9 @@ func (s *projectSearch) buildTree(hits []projectHit) {
 		if row.isDir {
 			dirs = append(dirs, len(s.entries))
 		} else {
-			s.hits = append(s.hits, files[paths[row.tabIndex]]...)
+			path := paths[row.tabIndex]
+			s.paths = append(s.paths, filepath.Join(s.root, path))
+			s.hits = append(s.hits, files[path]...)
 			for _, d := range dirs {
 				s.entries[d].end = len(s.hits)
 			}
@@ -797,11 +812,23 @@ func (s *projectSearch) movedHit(step int) int {
 	return visible[max(0, min(pos+step, len(visible)-1))]
 }
 
+func (m AppModel) projectPinMarks() map[string]string {
+	marks := make(map[string]string)
+	pin := m.pinMark(true, terminalIsDark)
+	for i := range m.tabs {
+		if m.tabs[i].pinned {
+			marks[m.tabs[i].path] = pin
+		}
+	}
+	return marks
+}
+
 func (m AppModel) treePage(width, height int, add func(int, string)) {
 	if height < 1 {
 		return
 	}
 	s := &m.browser.search
+	pins := m.projectPinMarks()
 	type line struct {
 		field int
 		text  string
@@ -830,9 +857,19 @@ func (m AppModel) treePage(width, height int, add func(int, string)) {
 		}
 		i = last
 		indent := strings.Repeat(" ", min(e.depth*treeIndent, max(0, width-6)))
+		var pin string
+		room := width - len(indent)
+		if !e.isDir && width >= 4 {
+			room-- // Keep the same wrap points with and without a pin.
+			pin = pins[filepath.Join(s.root, s.hits[e.first].path)]
+		}
 		var head []line
-		for _, part := range strings.Split(ansi.Hardwrap(m.treeEntryText(e.treeRow), width-len(indent), true), "\n") {
+		for _, part := range strings.Split(ansi.Hardwrap(m.treeEntryText(e.treeRow), room, true), "\n") {
 			head = append(head, line{fileHeading - i, indent + part})
+		}
+		if pin != "" {
+			last := &head[len(head)-1]
+			last.text += strings.Repeat(" ", max(1, width+1-ansi.StringWidth(last.text+pin))) + pin
 		}
 		if e.isDir && !e.collapsed {
 			parents = append(parents, head...)
@@ -869,7 +906,9 @@ func (m AppModel) treePage(width, height int, add func(int, string)) {
 	flush()
 }
 
-func (s *projectSearch) listPage(width, height int, add func(int, string)) {
+func (m AppModel) listPage(width, height int, add func(int, string)) {
+	s := &m.browser.search
+	pins := m.projectPinMarks()
 	if height < 1 || len(s.hits) == 0 {
 		return
 	}
@@ -901,14 +940,30 @@ files:
 			continue
 		}
 		entry := s.entries[fileHeading-field]
-		name := browserLabel(s.hits[entry.first].path)
+		path := s.hits[entry.first].path
+		name := browserLabel(path)
+		pin := pins[filepath.Join(s.root, path)]
+		nameWidth := width
+		if width < 4 {
+			pin = ""
+		} else {
+			nameWidth-- // Leave a gap before the pin, including on hover.
+		}
+		room := width - ansi.StringWidth(pin)
+		if pin != "" {
+			pin = " " + pin
+		}
 		if width < 6 {
-			add(field, title.Render(truncateLeftToWidth(name, width)))
+			name = truncateLeftToWidth(name, nameWidth)
+			add(field, title.Render(name)+strings.Repeat(" ", room-ansi.StringWidth(name))+pin)
 			continue
 		}
-		name = truncateLeftToWidth(name, width-5)
-		tail := strings.Repeat("─", width-4-ansi.StringWidth(name))
-		add(field, rule.Render("── ")+title.Render(name)+rule.Render(" "+tail))
+		name = truncateLeftToWidth(name, nameWidth-3)
+		tail := ""
+		if gap := room - 3 - ansi.StringWidth(name); gap > 0 {
+			tail = " " + strings.Repeat("─", gap-1)
+		}
+		add(field, rule.Render("── ")+title.Render(name)+rule.Render(tail)+pin)
 	}
 }
 
@@ -1015,6 +1070,29 @@ func (m AppModel) projectLabels(p *projectPanel, left, width int, focused bool) 
 	return tags.String()
 }
 
+func (m *AppModel) updateProjectHover(mouse tea.Mouse) {
+	m.projectHover = nil
+	if m.sidebarView == projectSearchView && m.modal == noModal && !m.isearch.active {
+		left, top, right, bottom := m.commentBounds()
+		if mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
+			m.projectHover = &mouse
+		}
+	}
+}
+
+func (m AppModel) projectHoverLine(entry resultEntry, text string, width int) string {
+	if entry.isDir || width < 4 {
+		return text
+	}
+	s := &m.browser.search
+	i := m.browserTabIndex(filepath.Join(s.root, s.hits[entry.first].path))
+	if i >= 0 && m.tabs[i].pinned {
+		return text
+	}
+	text = ansi.Truncate(text, width-1, "")
+	return text + strings.Repeat(" ", width-ansi.StringWidth(text)) + m.pinMark(false, terminalIsDark)
+}
+
 func (m AppModel) projectLayout() projectPanel {
 	s := &m.browser.search
 	left, top, _, _ := m.commentBounds()
@@ -1025,7 +1103,15 @@ func (m AppModel) projectLayout() projectPanel {
 	muted := lipgloss.NewStyle().Foreground(textSecondary)
 	focused := m.projectSearchFocused()
 	add := func(field int, text string) {
-		lines = append(lines, ansi.Truncate(text, w, ""))
+		limit := w
+		if field <= fileHeading {
+			// Add the hover mark after wrapping so it cannot shift the rows.
+			limit++
+			if m.projectHover != nil && m.projectHover.Y == top+len(lines) {
+				text = m.projectHoverLine(s.entries[fileHeading-field], text, w)
+			}
+		}
+		lines = append(lines, ansi.Truncate(text, limit, ""))
 		p.rows = append(p.rows, field)
 	}
 	input := func(field int, label, placeholder string, editor lineEditor) {
@@ -1086,7 +1172,7 @@ func (m AppModel) projectLayout() projectPanel {
 	input(typeField, "Type ", "", s.inputs[2])
 	if len(s.hits) > 0 {
 		p.footer = fmt.Sprintf("%d/%d", s.selected+1, len(s.hits))
-		if files := s.fileCount; files > 0 {
+		if files := len(s.paths); files > 0 {
 			label := fmt.Sprintf(" · %d files", files)
 			if files == 1 {
 				label = " · 1 file"
@@ -1133,7 +1219,7 @@ func (m AppModel) projectLayout() projectPanel {
 	if s.layout == 0 {
 		m.treePage(w, room, add)
 	} else {
-		s.listPage(w, room, add)
+		m.listPage(w, room, add)
 	}
 	first, last := -1, -1
 	for _, field := range p.rows[resultTop:] {
@@ -1223,9 +1309,13 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 	field := panel.rows[y]
 	if field <= fileHeading {
 		if mouse.Button == tea.MouseLeft {
+			entry := &s.entries[fileHeading-field]
+			if !entry.isDir && mouse.X == right-1 {
+				m.flashActionRect(mouseRect{left: mouse.X, right: right, top: mouse.Y, bottom: mouse.Y + 1})
+				return true, m.toggleBrowserPin(filepath.Join(s.root, s.hits[entry.first].path))
+			}
 			m.focused = commentPane
 			s.focus(hitsField)
-			entry := &s.entries[fileHeading-field]
 			if entry.isDir {
 				entry.collapsed = !entry.collapsed
 			} else {
@@ -1253,7 +1343,13 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 			}
 		}
 	case layoutButton:
-		x := mouse.X - left - paneHorizontalPadding - panel.switchStart
+		x := mouse.X - left - paneHorizontalPadding
+		if panel.pinStart > 0 && x >= panel.pinStart && x < panel.pinEnd {
+			start := left + paneHorizontalPadding
+			m.flashActionRect(mouseRect{left: start + panel.pinStart, right: start + panel.pinEnd, top: mouse.Y, bottom: mouse.Y + 1})
+			return true, m.toggleProjectPins()
+		}
+		x -= panel.switchStart
 		end := 2 * panel.halfWidth
 		if x >= 0 && x < end && x/panel.halfWidth != s.layout || x > end && x <= end+2 {
 			s.nextLayout()

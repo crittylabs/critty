@@ -244,17 +244,21 @@ func (m *AppModel) finishBrowserSearch(result browserSearchResult) {
 		match = matches[len(matches)-1]
 	}
 	m.replaceBrowserSearchTab(&tab)
+	match.tab = m.activeTab
 	m.isearchLand(match, true)
 }
 
 func (m *AppModel) replaceBrowserSearchTab(tab *FileTab) {
-	old := m.tabs
-	m.tabs, m.activeTab = nil, 0
+	var old []FileTab
 	if tab != nil {
-		m.tabs = []FileTab{*tab}
+		old = m.installBrowserTab(*tab)
+		if m.isearch.browser != nil {
+			m.isearch.originTab = m.activeTab
+		}
 		m.browser.reveal = m.sourcePath(tab.path)
 		m.refreshViewDocument(false)
 	} else {
+		old, m.tabs, m.activeTab = m.tabs, nil, 0
 		m.focused = m.isearch.browser.focus
 		m.recalculateLayout()
 		m.rebuildContent()

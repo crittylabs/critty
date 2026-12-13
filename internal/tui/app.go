@@ -254,6 +254,7 @@ type AppModel struct {
 	rankDrag          rankDragState
 	rankHistory       map[rankList]*rankHistory
 	hoveredCommentAdd *tea.Mouse
+	projectHover      *tea.Mouse
 	contentLayout     renderedContentLayout
 	sidebarTargets    []int
 	sidebarActions    []commentHeaderRegion
@@ -1086,6 +1087,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.BlurMsg:
+		m.projectHover = nil
 		m.paneResize = paneResizeDrag{}
 		m.setFileTreeHover("")
 		return m, nil
@@ -1465,6 +1467,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		model, clickCmd := m.handleMouseClick(msg)
 		return model, tea.Batch(cmd, clickCmd)
 	case tea.MouseMotionMsg:
+		m.updateProjectHover(msg.Mouse())
 		m.killRing.interrupt()
 		return m.handleMouseMotion(msg)
 	case paneResizeFrameMsg:
@@ -1548,6 +1551,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.projectHover = nil
 	m.checkboxFollowup = nil
 	if m.err != nil {
 		if m.finishSaveFailed && (msg.String() == "enter" || msg.String() == "y") {
@@ -1580,6 +1584,20 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			if msg.String() == "alt+s" {
 				s.prefix = true
+				return m, nil
+			}
+		}
+		if m.sidebarView == projectSearchView && msg.String() == "f6" {
+			cmd := m.toggleProjectPins()
+			return m, cmd
+		}
+		editing := m.projectSearchFocused() && m.browser.search.field != hitsField
+		if !editing && (len(m.tabs) == 0 || !m.tab().selecting) {
+			if isPinKey(msg) {
+				cmd := m.toggleFocusedPin()
+				return m, cmd
+			}
+			if m.cyclePinnedTab(msg) {
 				return m, nil
 			}
 		}
@@ -4473,6 +4491,7 @@ const modalClickGuard = 500 * time.Millisecond
 
 func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	mouse := msg.Mouse()
+	m.updateProjectHover(mouse)
 	if mouse.Button != tea.MouseLeft {
 		return m, nil
 	}
@@ -4632,7 +4651,8 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.flashActionRect(rect)
 		m.focused, m.viewedFocused = contentPane, true
 		m.clearTextSelection()
-		return m, m.toggleViewedFromContent()
+		cmd := m.toggleFileButton()
+		return m, cmd
 	}
 	m.viewedFocused = false
 	if m.hasViewHistory(false) || m.hasViewHistory(true) {
@@ -4768,7 +4788,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 				if item.target != m.activeTab {
 					m.flashActionRect(mouseRect{left: item.left, right: item.left + item.width, top: mouse.Y, bottom: mouse.Y + 1})
 				}
-				m.selectTab(item.target)
+				if m.browser != nil {
+					m.selectBrowserTab(item.target)
+				} else {
+					m.selectTab(item.target)
+				}
 				return m, nil
 			}
 		}
@@ -5611,6 +5635,7 @@ func (m AppModel) renderSidebarPane() string {
 	rightPadding := paneHorizontalPadding
 	switch m.sidebarView {
 	case projectSearchView:
+		rightPadding = 0
 		panel := m.projectLayout()
 		view, footer = panel.body, panel.footer
 		thumbs = append(thumbs, panel.thumb)
@@ -6001,7 +6026,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 	if m.browser != nil {
 		navigation.items = append(navigation.items,
-			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: "previous/next file in Files"},
+			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: "cycle pinned tabs, or browse the file tree if none are pinned"},
 		)
 	} else if m.multiFile {
 		navigation.items = append(navigation.items,
@@ -6099,6 +6124,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if m.browser != nil {
 		search.items[0].desc = "search file contents in tree order; repeat to wrap"
 		search.items = append(search.items,
+			helpItem{keys: "P", desc: "pin or unpin a file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
+			helpItem{keys: "F6", desc: "pin all files in Search, or unpin them if all are pinned"},
 			helpItem{keys: "C-x / · F3 · Esc", desc: "focus the project search pattern or return to Files"},
 			helpItem{keys: "Tab · Shift+Tab", desc: "move between fields or complete a file type with Tab"},
 			helpItem{keys: "↑/↓ · C-p/C-n", desc: "move between Find, Glob and Type, or through type suggestions.  Move down from Type to the results"},
@@ -6107,7 +6134,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "M-s w/r", desc: "toggle word or regexp (default) in Search.  Toggle again for fixed text"},
 			helpItem{keys: "M-s h", desc: "include hidden files and directories in Search.  On by default in Git, where Search includes tracked and non-ignored untracked files"},
 			helpItem{keys: "Enter", desc: "search now, or type 3 characters for live search.  A slash in Glob matches the project-relative path"},
-			helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane"},
+			helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane when no tabs are pinned"},
 			helpItem{keys: "h/←/C-b · l/→/C-f", desc: "fold the current folder or expand all in Search.  Click a folder to toggle it"},
 			helpItem{keys: "↑/k/C-p · ↓/j/C-n", desc: "preview a match.  Move up from the first match to edit the pattern"},
 			helpItem{keys: "< / > · Home/End", desc: "jump to the first or last Search result"},

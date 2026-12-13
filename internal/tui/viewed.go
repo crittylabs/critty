@@ -161,7 +161,12 @@ func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {
 	return nil
 }
 
-func (m *AppModel) toggleViewedFromContent() tea.Cmd {
+func (m *AppModel) toggleFileButton() tea.Cmd {
+	if m.browser != nil {
+		cmd := m.toggleBrowserPin(m.tab().path)
+		m.rebuildContent()
+		return cmd
+	}
 	path := m.tab().path
 	wasViewed := m.isViewed(path)
 	cmd := m.toggleViewed(m.tab())
@@ -192,35 +197,40 @@ func viewedColor() color.Color {
 	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#0969da"), lipgloss.Color("#468be6"))
 }
 
-func viewedMutedColor() color.Color {
-	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#656d76"), lipgloss.Color("#9198a1"))
+func viewedMutedColor(dark bool) color.Color {
+	return lipgloss.LightDark(dark)(lipgloss.Color("#656d76"), lipgloss.Color("#9198a1"))
 }
 
 func (m *AppModel) viewedMark(path string, checked color.Color) string {
 	if m.isViewed(path) {
 		return lipgloss.NewStyle().Foreground(checked).Render(m.icons.Glyph(icons.Checked, "☑"))
 	}
-	return lipgloss.NewStyle().Foreground(viewedMutedColor()).Render(m.icons.Glyph(icons.Unchecked, "☐"))
+	return lipgloss.NewStyle().Foreground(viewedMutedColor(terminalIsDark)).Render(m.icons.Glyph(icons.Unchecked, "☐"))
 }
 
 func (m *AppModel) viewedButton() (mouseRect, string) {
-	if m.tab().selecting || !m.canMarkViewed(m.tab()) {
+	if m.tab().selecting || m.browser == nil && !m.canMarkViewed(m.tab()) {
 		return mouseRect{}, ""
 	}
 	left, _, right, bottom := m.contentBounds()
 	style := lipgloss.NewStyle().Foreground(textPrimary).Background(buttonBackground)
-	checkbox := m.icons.Glyph(icons.Unchecked, "☐")
-	checkColor := viewedMutedColor()
-	if m.isViewed(m.tab().path) {
-		checkbox = m.icons.Glyph(icons.Checked, "☑")
-		checkColor = viewedColor()
-		style = style.Foreground(checkColor)
-	}
 	if m.viewedFocused {
-		style = style.Bold(true).Underline(true)
+		style = style.Background(textPrimary).Foreground(buttonBackground).Bold(true)
 	}
-	label := inlineBackground(style, style.Render(" ")+
-		m.icons.Join(style.Foreground(checkColor).Render(checkbox), style.Render("Viewed ")))
+	var label string
+	if m.browser != nil {
+		if m.viewedFocused && !m.tab().pinned {
+			style = style.Background(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#454545"), lipgloss.Color("#bbbbbb")))
+		}
+		mark := m.pinMark(m.tab().pinned, terminalIsDark != m.viewedFocused)
+		label = inlineBackground(style, " "+mark+" ")
+	} else {
+		mark := m.viewedMark(m.tab().path, viewedColor())
+		if m.isViewed(m.tab().path) {
+			style = style.Foreground(viewedColor())
+		}
+		label = inlineBackground(style, style.Render(" ")+m.icons.Join(mark, style.Render("Viewed ")))
+	}
 	width := ansi.StringWidth(label)
 	if bottom <= 0 || m.contentViewport.Height() == 0 || right-left < width {
 		return mouseRect{}, ""
@@ -254,7 +264,7 @@ func (m *AppModel) renderViewedButton(content string) string {
 }
 
 func (m *AppModel) handleViewedFocusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	if m.focused != contentPane || !m.canMarkViewed(m.tab()) {
+	if m.focused != contentPane || m.browser == nil && !m.canMarkViewed(m.tab()) {
 		m.viewedFocused = false
 		return nil, false
 	}
@@ -263,7 +273,7 @@ func (m *AppModel) handleViewedFocusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	}
 	switch {
 	case key.Matches(msg, keys.Confirm) || msg.String() == "space" || msg.String() == " ":
-		return m.toggleViewedFromContent(), true
+		return m.toggleFileButton(), true
 	case key.Matches(msg, keys.Down):
 		return nil, true
 	case key.Matches(msg, keys.Up, keys.Cancel):

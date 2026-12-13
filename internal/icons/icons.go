@@ -138,6 +138,8 @@ const (
 	Star
 	Location
 	Bookmark
+	Pin
+	Unpinned
 	Lightbulb
 	Plus
 	Minus
@@ -153,6 +155,7 @@ const (
 var glyphs = [...]string{
 	ArrowRight: "\uea9c", ArrowUp: "\ueaa1", ArrowDown: "\uea9a",
 	Calendar: "\ueab0", Star: "\ueb59", Location: "\ueb1a", Bookmark: "\ueaa5",
+	Pin: "\U000f0403", Unpinned: "\U000f0931",
 	Lightbulb: "\uea61", Plus: "\uea60", Minus: "\ueb3b", Cash: "\U000f0116",
 	Key: "\ueb11", Trophy: "\U000f053a",
 	CheckboxProgress: "\U000f0856", CheckboxCancelled: "\U000f06f2",
@@ -213,7 +216,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd:
+	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "

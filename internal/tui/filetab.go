@@ -36,7 +36,8 @@ type FileTab struct {
 	attachment            *review.AttachedDocument
 	path                  string
 	languagePath          string // absolute path for inputs relative to the working directory
-	viewDocument          bool   // local document reached by browsing in view mode
+	pinned                bool
+	viewDocument          bool // local document reached by browsing in view mode
 	viewPage              *viewFilePage
 	markdownSourceView    bool
 	oldPath               string

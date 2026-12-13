@@ -39,6 +39,7 @@ type viewLinkLoadedMsg struct {
 	wiki          bool
 	fromBrowser   bool
 	keepTreeFocus bool
+	pinPaths      []string
 	err           error
 }
 
@@ -197,7 +198,10 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if msg.fragment != "" {
 		tab.cursorLine = line
 	}
-	if len(m.tabs) == 0 {
+	if m.browser != nil {
+		old = m.installBrowserTab(tab)
+		m.pinBrowserFiles(msg.pinPaths)
+	} else if len(m.tabs) == 0 {
 		m.tabs = []FileTab{tab}
 	} else {
 		m.tabs[m.activeTab] = tab
@@ -275,6 +279,11 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 	}
 	*to = appendViewVisit(*to, m.currentViewVisit())
 	m.browsing.request++
+	if m.browser != nil {
+		old := m.installBrowserTab(visit.tab)
+		m.refreshViewDocument(false)
+		return tea.Batch(m.releaseRetiredMarkdownImages(old), m.restartViewWatch())
+	}
 	if index < 0 {
 		index = m.activeTab
 	}

@@ -137,6 +137,9 @@ func (m *AppModel) tabIndicators() []fileIndicators {
 	indicators := m.tabFormIndicators()
 	for i := range m.tabs {
 		tab, marks := &m.tabs[i], &indicators[i]
+		if tab.pinned {
+			marks.complete = append(marks.complete, m.pinMark(true, terminalIsDark))
+		}
 		viewed := m.isViewed(tab.path)
 		plain := lipgloss.NewStyle()
 		resolved := plain.Foreground(progressColors.complete)
