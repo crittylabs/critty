@@ -1916,6 +1916,9 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if msg.String() == "alt+g" {
 		return m, m.openGotoLine()
 	}
+	if (msg.String() == "T" || msg.String() == "alt+t") && m.sortTableKey(msg.String() == "alt+t") {
+		return m, nil
+	}
 	if msg.String() == "u" && m.focused == contentPane && !m.viewedFocused {
 		return m, m.toggleMarkdownLine()
 	}
@@ -5415,6 +5418,12 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 			return m, nil
 		}
 		target := m.textSelection.target
+		if !m.hasTextSelection() && m.textSelection.link == "" {
+			left, top, _, _ := m.contentBounds()
+			if m.sortTableAt(msg.X-left, msg.Y-top+m.contentViewport.YOffset()) {
+				return m, nil
+			}
+		}
 		t := m.tab()
 		t.cursorLine, t.cursorSide, t.cursorAnnoIdx = target.line, target.side, 0
 		t.cursorOnAnnotation, t.cursorOnForm = false, false
@@ -6235,6 +6244,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
 		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
+		{keys: "T · M-t", desc: "cycle table order (also click a header) · sort by the next column"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},
 	}, innerWidth}

@@ -181,7 +181,15 @@ func (m *AppModel) lineOrder(t *FileTab) []int {
 	for i := range order {
 		order[i] = i
 	}
-	if m.forms == nil || t.markdownSourceView {
+	if t.markdownSourceView {
+		return order
+	}
+	if t.markdown != nil && t.markdown.doc == t.doc {
+		for header, state := range t.markdown.tableSorts {
+			copy(order[header+1:], state.order)
+		}
+	}
+	if m.forms == nil {
 		return order
 	}
 	d := m.forms.Document(t.path)

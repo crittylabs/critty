@@ -16,6 +16,7 @@ type markdownCache struct {
 	before        *markdownSource
 	wiki          *wikiEmbedCache
 	foldStates    map[*markdownFold]bool
+	tableSorts    map[int]tableSort
 	footnoteVisit footnoteVisit
 }
 

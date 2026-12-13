@@ -44,7 +44,7 @@ func TestMarkdownTableValueColors(t *testing.T) {
 				}
 			}
 			for _, unit := range byteUnits {
-				if hasForeground(cells[1], byteUnitColors[unit], ansi.Strip(cells[1])) != (want && unit == tt.unit) {
+				if hasForeground(cells[1], unitColors[unit], ansi.Strip(cells[1])) != (want && unit == tt.unit) {
 					t.Errorf("unexpected %s shade result for %q", unit, cells[1])
 				}
 			}

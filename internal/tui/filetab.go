@@ -499,10 +499,22 @@ func renderChangeCounts(status string, added, deleted int, binary bool, binarySi
 
 func renderByteCount(sign string, count int64, valueStyle lipgloss.Style) string {
 	value, unit := byteCount(count)
-	return valueStyle.Render(sign+value) + lipgloss.NewStyle().Foreground(byteUnitColors[unit]).Render(unit)
+	return valueStyle.Render(sign+value) + lipgloss.NewStyle().Foreground(unitColors[unit]).Render(unit)
 }
 
 var byteUnits = [...]string{"B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"}
+
+var byteUnitPowers = func() map[string]int {
+	powers := make(map[string]int)
+	for i, unit := range byteUnits {
+		powers[unit] = i
+		if i > 0 {
+			powers[unit[:1]+"iB"] = i
+		}
+	}
+	powers["kB"] = powers["KB"]
+	return powers
+}()
 
 func byteCount(count int64) (string, string) {
 	value := float64(count)

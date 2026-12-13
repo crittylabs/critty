@@ -178,6 +178,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		tb.viewport = horizontalBlockViewport{startLine: tb.startLine, endLine: tb.endLine, left: left,
 			window: horizontalViewport{width: width, contentWidth: totalWidth}}
 		tb.viewport.window.offset = tb.viewport.window.clamp(t.horizontalOffsets[tb.startLine])
+		if tb.endLine > tb.startLine+1 && !t.markdownSourceAt(tb.startLine, false) {
+			tb.viewport.tableWidths = tb.colWidths
+		}
 		if t.horizontalOffsets != nil {
 			t.horizontalOffsets[tb.startLine] = tb.viewport.window.offset
 		}
@@ -318,7 +321,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	var bracketRows []formBracketRow
 	var firstFormLine formDisplay
 	endOfFileRow := -1
-	for _, i := range m.lineOrder(t) {
+	for slot, i := range m.lineOrder(t) {
 		line := t.doc.Lines[i]
 		lineNum := i + 1
 		lineTarget := contentMouseTarget{line: lineNum, endOfFile: lineNum > sourceLineCount}
@@ -385,7 +388,11 @@ func (m *AppModel) rebuildDocumentContent() {
 
 		// Line number
 		numStr := t.renderLineNumber(lineNum)
-		if rank := m.rankMove(t, lineNum); isCursor || isSelected || rank != 0 {
+		rank := m.rankMove(t, lineNum)
+		if tableBlockMap[lineNum] != nil {
+			rank = min(1, max(-1, slot-i))
+		}
+		if isCursor || isSelected || rank != 0 {
 			numStyle := lineNumStyle
 			if isCursor {
 				numStyle = cursorLineNumStyle
@@ -433,7 +440,12 @@ func (m *AppModel) rebuildDocumentContent() {
 				m.highlightTableCells(t.markdown.after, lineRef{line: lineNum}, cells)
 				columns = wrapTableCells(cells, tb.colWidths, &t.markdown.after.lines[lineNum-1])
 				for row := range tableRowHeight(columns) {
-					rows = append(rows, formatTableRow(tableRowCells(columns, row), tb.colWidths, isHeader))
+					cells := tableRowCells(columns, row)
+					if sort, ok := t.markdown.tableSorts[lineNum]; ok && row == 0 {
+						rows = append(rows, formatSortedHeader(cells, tb.colWidths, sort, m.icons))
+					} else {
+						rows = append(rows, formatTableRow(cells, tb.colWidths, isHeader))
+					}
 				}
 			}
 

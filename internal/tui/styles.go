@@ -346,7 +346,7 @@ var (
 				Foreground(muted)
 	measurementAccentStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#9990B4"))
-	byteUnitColors = newByteUnitColors(lipgloss.LightDark(true))
+	unitColors = newUnitColors(lipgloss.LightDark(true))
 
 	// Context box in comment/edit modals
 	contextBoxStyle = lipgloss.NewStyle().
@@ -413,7 +413,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	tabAddedCount = tabAddedCount.Foreground(textColors.green)
 	tabDeletedCount = tabDeletedCount.Foreground(textColors.red)
 	measurementAccentStyle = measurementAccentStyle.Foreground(ld(lipgloss.Color("#685D89"), lipgloss.Color("#9990B4")))
-	byteUnitColors = newByteUnitColors(ld)
+	unitColors = newUnitColors(ld)
 	buttonBackground = ld(lipgloss.Color("#E8E8E8"), lipgloss.Color("#3a3a3a"))
 	closeButtonStyle = closeButtonStyle.Background(buttonBackground)
 	commentNavButtonStyle = commentNavButtonStyle.Foreground(textColors.cyan).Background(buttonBackground)
@@ -573,18 +573,26 @@ func newFormChipPalette(ld lipgloss.LightDarkFunc) formChipPalette {
 	}
 }
 
-func newByteUnitColors(ld lipgloss.LightDarkFunc) map[string]color.Color {
-	shades := lipgloss.Blend1D(len(byteUnits),
-		ld(lipgloss.Color("#786B83"), lipgloss.Color("#9289AD")),
-		ld(lipgloss.Color("#0F0541"), lipgloss.Color("#FFF4FF")))
-	colors := make(map[string]color.Color)
-	for i, unit := range byteUnits {
-		colors[unit] = shades[i]
-		if i > 0 {
-			colors[unit[:1]+"iB"] = shades[i]
-		}
+func newUnitColors(ld lipgloss.LightDarkFunc) map[string]color.Color {
+	// Each step changes hue and increases contrast against the background.
+	shades := [...]color.Color{
+		ld(lipgloss.Color("#247577"), lipgloss.Color("#5F9CA4")), // nano and smaller
+		ld(lipgloss.Color("#146ABC"), lipgloss.Color("#6F98DA")), // micro
+		ld(lipgloss.Color("#4E61A5"), lipgloss.Color("#9496EF")), // milli
+		ld(lipgloss.Color("#704D9A"), lipgloss.Color("#B595F4")), // base
+		ld(lipgloss.Color("#843E80"), lipgloss.Color("#D88DE0")), // kilo
+		ld(lipgloss.Color("#94305D"), lipgloss.Color("#F194B5")), // mega
+		ld(lipgloss.Color("#95263B"), lipgloss.Color("#FFA496")), // giga
+		ld(lipgloss.Color("#852A18"), lipgloss.Color("#FFBF60")), // tera
+		ld(lipgloss.Color("#6E3207"), lipgloss.Color("#FFCE78")), // peta
+		ld(lipgloss.Color("#42362D"), lipgloss.Color("#FFDCAD")), // exa
+		ld(lipgloss.Color("#402A00"), lipgloss.Color("#FFEDC8")), // zetta
+		ld(lipgloss.Color("#231909"), lipgloss.Color("#FFFDF4")), // yotta
 	}
-	colors["kB"] = colors["KB"]
+	colors := make(map[string]color.Color)
+	for symbol, unit := range tableUnits {
+		colors[symbol] = shades[unit.shade+3]
+	}
 	return colors
 }
 

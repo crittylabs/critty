@@ -407,6 +407,10 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 	}
 	if mouse.Y >= top && mouse.Y < bottom && mouse.X >= left && mouse.X < right {
 		p := m.folder.pane
+		if p.sortTableAt(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()) {
+			m.focusFolderPreview(contentPane)
+			return true, nil
+		}
 		if target, ok := p.contentMouseTargetAt(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()); ok {
 			p.tab().cursorLine = target.line
 			if target.side == expandDown {
@@ -483,7 +487,7 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, nil
 	}
 	if _, move := sidebarStep(msg, 1, p.contentViewport.Height); move ||
-		key.Matches(msg, keys.ScrollLeft, keys.ScrollRight, keys.MarkdownSource, keys.Confirm) || msg.String() == "u" {
+		key.Matches(msg, keys.ScrollLeft, keys.ScrollRight, keys.MarkdownSource, keys.Confirm) || msg.String() == "u" || msg.String() == "T" || msg.String() == "alt+t" {
 		_, cmd := p.handleReviewKey(msg)
 		return true, cmd
 	}

@@ -1,0 +1,159 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
+)
+
+func TestTableSortKey(t *testing.T) {
+	t.Parallel()
+	for _, pair := range [][2]string{
+		{"-1,234.5", "-10"}, {".2", "1"}, {"2 ms elapsed", "10ms total"}, {"2kg", "10 kg"},
+		{"2KB", "10KiB"}, {"1,023B", "1KiB"}, {"1.5MiB", "2MB"}, {"1.1YB", "1YiB"},
+		{"2024-12-01", "2025-01-01"}, {"📁 z", "▪ a"}, {"2", "10 ms"}, {"9 kg", "1 ms"},
+		{"900 ms", "1 s"}, {"1.2 kg", "1,250g"}, {"1MHz", "1,200 kHz"}, {"2 items", "10 items"},
+	} {
+		a, b := newTableSortKey(pair[0]), newTableSortKey(pair[1])
+		if a.compare(b) >= 0 || b.compare(a) <= 0 {
+			t.Errorf("want %q before %q", pair[0], pair[1])
+		}
+	}
+	for _, pair := range [][2]string{{"1,024B", "1 KiB"}, {"1.0kB", "1000 B"}, {"2 ms total", "2ms elapsed"}} {
+		if newTableSortKey(pair[0]).compare(newTableSortKey(pair[1])) != 0 {
+			t.Errorf("want equal: %v", pair)
+		}
+	}
+}
+
+func TestTableSortSymbolsAndUnits(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Rate | Time |\n| --- | --- |\n| 2 MHz | 900 ms |\n| 100 kHz | 1 s |")
+	app.focused = contentPane
+	app.tab().cursorLine = 1
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	for _, tc := range []struct {
+		symbols               icons.Set
+		ascending, descending string
+	}{
+		{icons.Nerd, "󰌼", "󰒿"},
+		{icons.Plain, "↑", "↓"},
+	} {
+		app.icons = tc.symbols
+		for i, marker := range []string{tc.ascending, tc.descending} {
+			app = pressKey(app, 'T')
+			screen := ansi.Strip(app.contentViewport.GetContent())
+			low, high := strings.Index(screen, "100 kHz"), strings.Index(screen, "2 MHz")
+			if !strings.Contains(screen, marker) || low < 0 || high < 0 || (low < high) != (i == 0) {
+				t.Fatalf("wrong order for %q:\n%s", marker, screen)
+			}
+		}
+		app = pressKey(app, 'T')
+	}
+	cells := app.tab().markdownTableCells(3, nil, nil)
+	if !hasForeground(cells[0], unitColors["MB"], "2 MHz") || !hasForeground(cells[1], unitColors["ms"], "900 ms") {
+		t.Fatalf("missing unit colors: %q", cells)
+	}
+}
+
+func TestTableMicroseconds(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| ASCII | Micro | Mu |\n| --- | --- | --- |\n| 1000 us | 1000 µs | 1000 μs |")
+	cells := app.tab().markdownTableCells(3, nil, nil)
+	for _, cell := range cells {
+		value := ansi.Strip(cell)
+		if !hasForeground(cell, unitColors["us"], value) || newTableSortKey(value).compare(newTableSortKey("1 ms")) != 0 {
+			t.Errorf("expected a highlighted value equal to 1 ms: %q", cell)
+		}
+	}
+}
+
+func TestScrolledTableSort(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("text ", 20)
+	doc := "| Notes | More | ID |\n| --- | --- | --- |\n| " + long + " | " + long + " | 10 |\n| x | y | 2 |"
+	app := setupPrivateAppWithDoc(t, doc+"\n\n"+doc)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 65, Height: 35})
+	block := app.horizontalBlockAtLine(1)
+	app.scrollHorizontalBlock(*block, block.window.maxOffset())
+	block = app.horizontalBlockAtLine(1)
+	left, top, _, _ := app.contentBounds()
+	app = clickMouse(app, left+block.left+block.window.width-3, top+app.contentLayout.lineRanges[1].start)
+	order := app.lineOrder(app.tab())
+	if order[2] != 3 || order[7] != 7 {
+		t.Fatalf("expected only the first table to sort by ID: %v", order)
+	}
+}
+
+func TestTableSortOrder(t *testing.T) {
+	t.Parallel()
+	const doc = "| Name | Size |\n| --- | --- |\n| [Zulu](./z) | 2KB |\n| Able | 1KiB |\n| Beta | 1,024B |\n\nEnd"
+	app := setupPrivateAppWithDoc(t, doc)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	left, top, _, _ := app.contentBounds()
+	x := left + app.sourceGutterWidth() + app.horizontalBlockAtLine(1).tableWidths[0] + 5
+	y := top + app.contentLayout.lineRanges[1].start
+	check := func(want ...int) {
+		t.Helper()
+		order := app.lineOrder(app.tab())
+		if !slices.Equal(order[2:5], want) {
+			t.Fatalf("order %v, want %v\n%s", order, want, ansi.Strip(app.contentViewport.GetContent()))
+		}
+		for i, index := range want {
+			if app.contentLayout.lineRanges[index+1].start != app.contentLayout.lineRanges[2].start+i+1 {
+				t.Fatalf("wrong row for source line %d", index+1)
+			}
+		}
+	}
+	app = clickMouse(app, x, y)
+	check(3, 4, 2)
+	if !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "↑") {
+		t.Fatal("missing ascending marker")
+	}
+	app = pressKey(app, tea.KeyDown)
+	app = pressKey(app, tea.KeyDown)
+	if app.tab().cursorLine != 4 {
+		t.Fatalf("cursor on %d", app.tab().cursorLine)
+	}
+	app = clickMouse(app, x, y)
+	check(2, 3, 4)
+	app = clickMouse(app, x, y)
+	check(2, 3, 4)
+	if len(app.tab().markdown.tableSorts) != 0 {
+		t.Fatal("sort not cleared")
+	}
+	app = pressKey(app, 'T')
+	check(3, 4, 2)
+	app = pressKey(app, 'T')
+	check(2, 4, 3)
+	app = pressAltKey(app, 't')
+	check(3, 4, 2)
+	app = pressAltKey(app, 'u')
+	check(2, 3, 4)
+	app = pressAltKey(app, 'u')
+	check(3, 4, 2)
+	if strings.Join(app.tab().doc.Lines, "\n") != doc {
+		t.Fatal("source changed")
+	}
+}
+
+func TestCopySortedTable(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| ID |\n| --- |\n| 3 |\n| 9 |\n| 1 |")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	app.focused = contentPane
+	app.tab().cursorLine = 1
+	app = pressKey(app, 'T')
+	left, top, _, _ := app.contentBounds()
+	x := left + app.sourceGutterWidth()
+	app = pressMouse(app, x, top+app.contentLayout.lineRanges[5].start)
+	app = releaseMouse(app, x+6, top+app.contentLayout.lineRanges[3].start)
+	if got := app.selectedText(); got != "| 1 |\n| 3 |" {
+		t.Fatalf("copied %q", got)
+	}
+}

@@ -149,10 +149,14 @@ const (
 	CheckboxProgress
 	CheckboxCancelled
 	PlayCircle
+	SortAscending
+	SortDescending
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
 var glyphs = [...]string{
+	// The bars grow from top to bottom in md-sort_reverse_variant.
+	SortAscending: "\U000f033c", SortDescending: "\U000f04bf",
 	ArrowRight: "\uea9c", ArrowUp: "\ueaa1", ArrowDown: "\uea9a",
 	Calendar: "\ueab0", Star: "\ueb59", Location: "\ueb1a", Bookmark: "\ueaa5",
 	Pin: "\U000f0403", Unpinned: "\U000f0931",
@@ -216,7 +220,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned:
+	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned, SortAscending, SortDescending:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "

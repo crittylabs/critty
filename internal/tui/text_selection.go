@@ -288,7 +288,9 @@ func (m *AppModel) selectedSourceRanges() ([]selectedSourceRange, map[lineRef]st
 		}
 		if len(ranges) > 0 {
 			previous := &ranges[len(ranges)-1]
-			if previous.raw && raw && previous.last.ref.side == span.ref.side && first.ref.line <= previous.last.ref.line+1 {
+			// Merge overlapping previews, but keep disjoint rows of a sorted table in display order.
+			if previous.raw && raw && previous.last.ref.side == span.ref.side &&
+				end >= previous.start && first.ref.line <= previous.last.ref.line+1 {
 				previous.start, previous.end = min(previous.start, start), max(previous.end, end)
 				previous.last = last
 				continue

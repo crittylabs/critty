@@ -925,7 +925,7 @@ func TestPreviewComparisonLayout(t *testing.T) {
 		i := strings.Index(plain, separator)
 		want := measurementAccentStyle.GetForeground()
 		if separator == "KB" {
-			want = byteUnitColors["KB"]
+			want = unitColors["KB"]
 		}
 		if i <= 0 || !sameColor(cells[i].Fg, want) || cells[i-1].Fg != nil {
 			t.Fatalf("caption does not distinguish the number from %q: %q", separator, caption)

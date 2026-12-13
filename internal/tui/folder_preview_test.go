@@ -40,6 +40,17 @@ func TestFolderListingPreview(t *testing.T) {
 		t.Fatalf("expected literal names in a table:\n%s", screen)
 	}
 	for y, row := range strings.Split(screen, "\n") {
+		if x := strings.Index(row, "Name"); x >= 0 {
+			app = clickMouse(app, ansi.StringWidth(row[:x]), y)
+			app = clickMouse(app, ansi.StringWidth(row[:x]), y)
+			break
+		}
+	}
+	screen = ansi.Strip(app.View().Content)
+	if strings.Index(screen, "│ ▸ sub/") < strings.Index(screen, "│ ▪ README.go") {
+		t.Fatalf("descending name order should put the directory last:\n%s", screen)
+	}
+	for y, row := range strings.Split(screen, "\n") {
 		if x := strings.Index(row, "sub/"); x >= 0 {
 			app, cmd = clickMouseCmd(app, ansi.StringWidth(row[:x]), y)
 			break

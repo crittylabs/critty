@@ -5,16 +5,23 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
-func TestByteUnitColors(t *testing.T) {
+func TestUnitColors(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		colors := newByteUnitColors(lipgloss.LightDark(dark))
-		prev := relativeLuminance(colors["B"])
-		for _, unit := range byteUnits[1:] {
+		colors := newUnitColors(lipgloss.LightDark(dark))
+		prev := relativeLuminance(colors["ns"])
+		previousInk := colorprofile.ANSI256.Convert(colors["ns"])
+		for _, unit := range append([]string{"us", "ms"}, byteUnits[:]...) {
+			ink := colorprofile.ANSI256.Convert(colors[unit])
+			if ink == previousInk {
+				t.Errorf("dark=%t: %s shares its 256-color index with the previous unit", dark, unit)
+			}
+			previousInk = ink
 			next := relativeLuminance(colors[unit])
 			if dark && next <= prev || !dark && next >= prev {
 				t.Errorf("dark=%t: %s does not stand out more than the previous unit", dark, unit)
@@ -55,7 +62,7 @@ func TestBinaryChangeSummary(t *testing.T) {
 						value = tabDeletedCount
 					}
 					unit := strings.TrimLeft(string(runes), "+-0123456789.")
-					if !sameColor(cells[1].Fg, value.GetForeground()) || !sameColor(cells[len(cells)-1].Fg, byteUnitColors[unit]) {
+					if !sameColor(cells[1].Fg, value.GetForeground()) || !sameColor(cells[len(cells)-1].Fg, unitColors[unit]) {
 						t.Errorf("byte count does not distinguish the number from the unit: %q", field)
 					}
 				}

@@ -36,6 +36,7 @@ type horizontalBlockViewport struct {
 	window             horizontalViewport
 	match              *mouseRect // unscrolled horizontal position and rendered row
 	compactEdges       bool
+	tableWidths        []int
 }
 
 func (t horizontalBlockViewport) render(row string) string {

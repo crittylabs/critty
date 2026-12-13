@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 const (
@@ -52,6 +53,18 @@ func detectTableBlocks(lines []markdownLine) []tableBlock {
 }
 
 func formatTableRow(cells []string, colWidths []int, isHeader bool) string {
+	return formatTableRowWithMarker(cells, colWidths, isHeader, -1, "")
+}
+
+func formatSortedHeader(cells []string, widths []int, sort tableSort, symbols icons.Set) string {
+	marker := symbols.Glyph(icons.SortAscending, "↑")
+	if sort.descending {
+		marker = symbols.Glyph(icons.SortDescending, "↓")
+	}
+	return formatTableRowWithMarker(cells, widths, true, sort.column, marker)
+}
+
+func formatTableRowWithMarker(cells []string, colWidths []int, isHeader bool, column int, marker string) string {
 	pipe := mdTablePipe.Render("│")
 
 	style := mdTableCellStyle
@@ -67,7 +80,11 @@ func formatTableRow(cells []string, colWidths []int, isHeader bool) string {
 		}
 		// Cells have already been wrapped to this column's width.
 		padding := max(0, width-ansi.StringWidth(cell))
-		row.WriteString(style.Render(" " + cell + strings.Repeat(" ", padding+1)))
+		end := " "
+		if i == column {
+			end = marker
+		}
+		row.WriteString(style.Render(" " + cell + strings.Repeat(" ", padding) + end))
 		row.WriteString(pipe)
 	}
 	return row.String()
@@ -300,24 +317,18 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 	}
 }
 
-var (
-	tableByteSize = regexp.MustCompile(`^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?[ \t]*([a-zA-Z]*B)$`)
-	tableISOTime  = regexp.MustCompile(`^T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.,][0-9]+)?)?(Z|[+-]([01][0-9]|2[0-3]):?[0-5][0-9])?$`)
-)
+var tableISOTime = regexp.MustCompile(`^T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9]([.,][0-9]+)?)?(Z|[+-]([01][0-9]|2[0-3]):?[0-5][0-9])?$`)
 
 func (cell *markdownLine) tableValueStyle(span [2]int, base lipgloss.Style) lipgloss.Style {
 	raw := cell.source[span[0]:span[1]]
 	value := strings.TrimSpace(raw)
-	if value == "" || value[0] < '0' || value[0] > '9' {
+	if value == "" || !strings.ContainsRune("0123456789+-.", rune(value[0])) {
 		return base
 	}
-	if strings.HasSuffix(value, "B") {
-		if match := tableByteSize.FindStringSubmatch(value); match != nil {
-			if shade := byteUnitColors[match[1]]; shade != nil {
-				return base.Foreground(shade)
-			}
+	if match := tableQuantity.FindStringSubmatch(value); match != nil && match[3] == "" {
+		if shade := unitColors[match[2]]; shade != nil {
+			return base.Foreground(shade)
 		}
-		return base
 	}
 	const dateLen = len(time.DateOnly)
 	if len(value) < dateLen || len(value) > dateLen && !tableISOTime.MatchString(value[dateLen:]) {
