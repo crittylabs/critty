@@ -22,6 +22,7 @@ const (
 	filesView sidebarView = iota
 	commentsView
 	storyView
+	projectSearchView
 )
 
 const attachmentHistoryPath = "\x00attachment-history"
@@ -255,7 +256,10 @@ func (m *AppModel) syncFileTree() {
 
 // treeRowText renders the horizontally scrollable part of row i.
 func (m *AppModel) treeRowText(i int) string {
-	row := m.fileTree.rows[i]
+	return m.treeEntryText(m.fileTree.rows[i])
+}
+
+func (m *AppModel) treeEntryText(row treeRow) string {
 	if row.more {
 		return lipgloss.NewStyle().Foreground(textSecondary).Render(row.name)
 	}
@@ -645,6 +649,25 @@ func (m *AppModel) treeParentRow(i int) (int, bool) {
 	return 0, false
 }
 
+// sidebarStep uses the same half-screen stride for both sets of paging keys.
+func sidebarStep(msg tea.KeyPressMsg, count int, height func() int) (int, bool) {
+	switch {
+	case key.Matches(msg, keys.Down):
+		return 1, true
+	case key.Matches(msg, keys.Up):
+		return -1, true
+	case key.Matches(msg, keys.HalfPageDown, keys.PageDown):
+		return max(1, height()/2), true
+	case key.Matches(msg, keys.HalfPageUp, keys.PageUp):
+		return -max(1, height()/2), true
+	case key.Matches(msg, keys.Top):
+		return -count, true
+	case key.Matches(msg, keys.Bottom):
+		return count, true
+	}
+	return 0, false
+}
+
 // handleFileTreeKey handles navigation while the file tree is focused.  It
 // reports whether the key was consumed.
 func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
@@ -674,18 +697,6 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 		} else if row.isDir {
 			m.setTreeCursor(tree.cursor + 1)
 		}
-	case key.Matches(msg, keys.Down):
-		m.setTreeCursor(tree.cursor + 1)
-	case key.Matches(msg, keys.Up):
-		m.setTreeCursor(tree.cursor - 1)
-	case key.Matches(msg, keys.HalfPageDown, keys.PageDown):
-		m.setTreeCursor(tree.cursor + max(1, tree.viewport.Height()/2))
-	case key.Matches(msg, keys.HalfPageUp, keys.PageUp):
-		m.setTreeCursor(tree.cursor - max(1, tree.viewport.Height()/2))
-	case key.Matches(msg, keys.Top):
-		m.setTreeCursor(0)
-	case key.Matches(msg, keys.Bottom):
-		m.setTreeCursor(len(tree.rows) - 1)
 	case key.Matches(msg, keys.TreeExpandAll):
 		for _, child := range tree.root.children {
 			tree.setSubtreeCollapsed(child, false)
@@ -725,7 +736,11 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, keys.ScrollRight):
 		m.scrollTreeRow(tree.cursor, m.treeScrollStep())
 	default:
-		return false
+		step, ok := sidebarStep(msg, len(tree.rows), tree.viewport.Height)
+		if !ok {
+			return false
+		}
+		m.setTreeCursor(tree.cursor + step)
 	}
 	return true
 }

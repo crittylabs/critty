@@ -17,6 +17,8 @@ import (
 const fileBrowserPageSize = 128
 
 type fileBrowser struct {
+	search        projectSearch
+	searchRoot    string
 	root          *treeNode
 	directories   map[string]*browserDirectory
 	activePath    string
@@ -59,6 +61,15 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 		m.browsing.watchPath = path
 	}
 	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: path}
+	browser.searchRoot = root
+	// Files can start at home or / for navigation.  Do not automatically
+	// search that entire tree when the caller opened a smaller directory.
+	home, _ := os.UserHomeDir()
+	if root != start && (root == home || root == filepath.Dir(root)) {
+		if _, project := browserProject(root); !project {
+			browser.searchRoot = start
+		}
+	}
 	if directory {
 		browser.root = browser.addDirectory(path, nil)
 	} else {
@@ -86,16 +97,21 @@ func fileBrowserRoot(start, home string) (string, bool) {
 		home = filepath.Clean(home)
 	}
 	for dir := start; ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && (info.IsDir() || info.Mode().IsRegular()) {
-			return dir, true
-		}
-		if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
-			return dir, false
+		if git, project := browserProject(dir); project {
+			return dir, git
 		}
 		if dir == home || filepath.Dir(dir) == dir {
 			return dir, false
 		}
 	}
+}
+
+func browserProject(dir string) (git, project bool) {
+	if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && (info.IsDir() || info.Mode().IsRegular()) {
+		return true, true
+	}
+	info, err := os.Stat(filepath.Join(dir, ".obsidian"))
+	return false, err == nil && info.IsDir()
 }
 
 func browserNode(path string, directory bool) *treeNode {
@@ -398,6 +414,7 @@ func (m *AppModel) openBrowserRow(row treeRow, focusFile bool) {
 		browser.stepPath = ""
 		browser.reveal = browser.root.path
 		browser.root = browser.addDirectory(row.path, browser.root)
+		browser.searchRoot = row.path
 		delete(m.fileTree.collapsed, row.path)
 		m.syncBrowserTree()
 		return

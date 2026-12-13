@@ -498,6 +498,9 @@ func (m *AppModel) copyModalSelection() tea.Cmd {
 
 // focusedLineEditor returns the single-line input receiving keys, if any.
 func (m *AppModel) focusedLineEditor() *lineEditor {
+	if m.projectSearchFocused() {
+		return m.browser.search.editor()
+	}
 	switch {
 	case m.modal == gotoLineModal:
 		return &m.lineInput
@@ -512,6 +515,10 @@ func (m *AppModel) focusedLineEditor() *lineEditor {
 // lineEditorColumns returns the screen column where the focused input's
 // text starts and its width.
 func (m *AppModel) lineEditorColumns() (left, width int, ok bool) {
+	if m.projectSearchFocused() {
+		layout := m.projectLayout()
+		return layout.left, layout.width, true
+	}
 	switch {
 	case m.modal == gotoLineModal || m.modal == fileSelectModal:
 		prompt := gotoLinePrompt

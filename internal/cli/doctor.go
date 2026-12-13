@@ -61,6 +61,7 @@ func (r doctorReport) write(w io.Writer, asJSON bool) error {
 var doctorSections = map[string]string{
 	"integrations": "Integrations",
 	"git":          "Git",
+	"search":       "Project search",
 	"github":       "GitHub pull requests",
 	"ai":           "AI reviews",
 	"images":       "Images",
@@ -229,6 +230,7 @@ warnings or informational results. The former check command remains an alias.`,
 			r := doctorReport{Version: versionString()}
 			r.checkIntegrations(integrations())
 			r.checkGit()
+			r.checkProjectSearch()
 			r.checkGitHubCLI()
 			r.checkGHQ()
 			r.checkAI(python)
@@ -266,6 +268,26 @@ warnings or informational results. The former check command remains an alias.`,
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print a structured diagnostic report")
 	cmd.Flags().StringVar(&python, "python", "python3", "Python executable used for restricted AI reviews")
 	return cmd
+}
+
+func (r *doctorReport) checkProjectSearch() {
+	if bin, err := lookPath("rg"); err == nil {
+		if out, err := doctorOutput(bin, "--version"); err == nil {
+			version, _, _ := strings.Cut(string(out), "\n")
+			r.add("search/rg", "ok", version+" at "+bin, "")
+		} else {
+			r.add("search/rg", "warn", "cannot run "+bin, "Check the ripgrep installation.")
+		}
+		return
+	}
+	if bin, err := lookPath("grep"); err == nil {
+		_, err := doctorOutput(bin, "-EnIH", "--null", "--color=always", "-e", "test", "--", os.DevNull)
+		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
+			r.add("search/rg", "info", "ripgrep unavailable, using grep -E at "+bin, "Install ripgrep for faster searches.")
+			return
+		}
+	}
+	r.add("search/rg", "warn", "neither ripgrep nor a compatible grep is available", "Install ripgrep (rg) to enable project search.")
 }
 
 func (r *doctorReport) checkWorkspaceHosts() {

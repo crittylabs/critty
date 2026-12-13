@@ -1,0 +1,694 @@
+package tui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestProjectSearchPreviewAndNavigation(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep unavailable")
+	}
+	root := t.TempDir()
+	for _, name := range []string{"a.go", "b.md", "c.txt", "d.go"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("first\nsecond target\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	send := func(msg tea.Msg) tea.Cmd {
+		var cmd tea.Cmd
+		app, cmd = updateApp(app, msg)
+		return cmd
+	}
+	key := func(code rune) tea.Cmd { return send(tea.KeyPressMsg{Code: code}) }
+	send(browserTestMessage[browserDirectoryLoaded](t, send(tea.WindowSizeMsg{Width: 104, Height: 22})))
+	send(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
+	send(browserTestMessage[projectTypes](t, key('/')))
+	if app.View().Cursor == nil {
+		t.Fatal("no input cursor")
+	}
+	paste := func(text string) { send(tea.PasteMsg{Content: text}) }
+	paste("tar.et")
+	key(tea.KeyTab)
+	paste("**/{a,b,c}.*")
+	key(tea.KeyTab)
+	for _, name := range []string{"go", "md"} {
+		paste(name)
+		key(tea.KeyTab)
+	}
+	s := &app.browser.search
+	if strings.Join(s.labels, ",") != "go,md" {
+		t.Fatal(s.labels)
+	}
+	result := browserTestMessage[projectResults](t, key(tea.KeyEnter))
+	if len(result.hits) != 2 {
+		t.Fatalf("%+v", result)
+	}
+	send(browserTestMessage[projectPreview](t, send(result)))
+	if app.tab().cursorLine != 2 || app.sourceJump.start != 7 || !strings.HasSuffix(app.tab().path, "a.go") {
+		t.Fatal(app.sourceJump)
+	}
+	if body := ansi.Strip(app.projectLayout().body); !strings.Contains(body, "a.go\n  L2 second target") {
+		t.Fatal(body)
+	}
+	send(browserTestMessage[projectPreview](t, key(tea.KeyDown)))
+	if !strings.HasSuffix(app.tab().path, "b.md") {
+		t.Fatal("down did not skip file heading")
+	}
+	send(browserTestMessage[projectPreview](t, key(tea.KeyUp)))
+	if !strings.HasSuffix(app.tab().path, "a.go") {
+		t.Fatal("up did not skip file heading")
+	}
+	left, top, _, _ := app.commentBounds()
+	for row, field := range app.projectLayout().rows {
+		if field == hitsField+1 {
+			send(tea.MouseMotionMsg{X: left + 2, Y: top + row})
+			if s.selected != 0 || !strings.HasSuffix(app.tab().path, "a.go") {
+				t.Fatal("hover moved selection")
+			}
+			send(browserTestMessage[projectPreview](t, send(tea.MouseClickMsg{X: left + 2, Y: top + row, Button: tea.MouseLeft})))
+			break
+		}
+	}
+	if !strings.HasSuffix(app.tab().path, "b.md") || app.tab().cursorLine != 2 {
+		t.Fatal(app.tab().path)
+	}
+	key(tea.KeyF4)
+	for _, size := range [][2]int{{104, 22}, {72, 14}, {140, 30}} {
+		send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		body := ansi.Strip(app.projectLayout().body)
+		if s.layout != 1 || !strings.Contains(body, "── b.md ─") || !strings.Contains(body, "L2: ") || !strings.Contains(body, "target") || s.selected != 1 {
+			t.Fatal(body)
+		}
+	}
+	left, top, _, _ = app.commentBounds()
+	row := slices.Index(app.projectLayout().rows, hitsField)
+	send(browserTestMessage[projectPreview](t, send(tea.MouseClickMsg{X: left + 2, Y: top + row, Button: tea.MouseLeft})))
+	if !strings.HasSuffix(app.tab().path, "a.go") {
+		t.Fatal("wrong match after resize")
+	}
+	key(tea.KeyF4)
+	if s.layout != 0 || s.selected != 0 {
+		t.Fatal("lost selection returning to Tree")
+	}
+	key(tea.KeyEnter)
+	key(tea.KeyUp)
+	if s.selected != 0 || app.tab().cursorLine != 1 {
+		t.Fatal("moving in the document changed the result selection")
+	}
+	search := tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
+	send(search)
+	paste("target")
+	send(browserTestMessage[browserSearchResult](t, send(search)))
+	key(tea.KeyEnter)
+	if !strings.HasSuffix(app.tab().path, "b.md") || s.selected != 0 || app.sidebarView != projectSearchView {
+		t.Fatal("cross-file isearch changed the project result cursor")
+	}
+	send(tea.KeyPressMsg{Code: tea.KeyTab})
+	if s.selected != 1 || !strings.HasSuffix(app.tab().path, "b.md") {
+		t.Fatal("Tab did not follow the project cursor after isearch")
+	}
+	send(browserTestMessage[projectPreview](t, send(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})))
+	for _, msg := range []tea.KeyPressMsg{
+		{Code: tea.KeyTab}, {Code: tea.KeyTab, Mod: tea.ModShift}, {Code: '}', Mod: tea.ModAlt}, {Code: '{', Mod: tea.ModAlt},
+	} {
+		want := 1 - s.selected
+		send(browserTestMessage[projectPreview](t, send(msg)))
+		if s.selected != want || app.focused != contentPane || !strings.HasSuffix(app.tab().path, s.hits[want].path) {
+			t.Fatalf("%s: result %d, file %s", msg.String(), s.selected, app.tab().path)
+		}
+	}
+	send(tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl})
+	key('/')
+	if !app.projectSearchFocused() || s.field != queryField || s.inputs[0].Value() != "tar.et" {
+		t.Fatal("C-x / did not refocus the pattern")
+	}
+	for _, k := range "iwrh" {
+		send(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
+		key(k)
+	}
+	if !s.hidden || !s.caseFold || s.mode != isearchRegexp || s.inputs[0].Value() != "tar.et" {
+		t.Fatal("mode prefix changed query or failed to switch")
+	}
+	key(tea.KeyEscape)
+	if app.sidebarView != filesView {
+		t.Fatal("failed to return to Files")
+	}
+}
+
+func TestProjectSearchWhileTyping(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep unavailable")
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("αβγδ αβγδ\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{NerdFonts: true})
+	send := func(msg tea.Msg) tea.Cmd {
+		var cmd tea.Cmd
+		app, cmd = updateApp(app, msg)
+		return cmd
+	}
+	send(browserTestMessage[browserDirectoryLoaded](t, send(tea.WindowSizeMsg{Width: 120, Height: 24})))
+	send(tea.KeyPressMsg{Code: tea.KeyF3})
+	if !strings.Contains(ansi.Strip(app.View().Content), "") {
+		t.Fatal("missing Search icon")
+	}
+	s := &app.browser.search
+	panel := app.projectLayout()
+	row := slices.Index(panel.rows, layoutButton)
+	line := strings.Split(panel.body, "\n")[row]
+	plain := ansi.Strip(line)
+	if !strings.Contains(plain, " Tree   List") || !strings.Contains(line, modalBtnNormalKey.Render("F4")) {
+		t.Fatal(line)
+	}
+	left, top, _, _ := app.commentBounds()
+	for _, tc := range []struct {
+		label string
+		want  int
+	}{{"List", 1}, {"List", 1}, {"Tree", 0}, {"F4", 1}, {"Tree", 0}} {
+		x := left + paneHorizontalPadding + ansi.StringWidth(plain[:strings.Index(plain, tc.label)])
+		send(tea.MouseClickMsg{X: x, Y: top + row, Button: tea.MouseLeft})
+		if s.layout != tc.want {
+			t.Fatalf("click %s: layout %d", tc.label, s.layout)
+		}
+	}
+	send(tea.PasteMsg{Content: "αβ"})
+	if s.cancel != nil || len(s.hits) != 0 {
+		t.Fatal("short pattern started search")
+	}
+	old := send(tea.KeyPressMsg{Code: 'γ', Text: "γ"})
+	current := send(tea.KeyPressMsg{Code: 'δ', Text: "δ"})
+	send(browserTestMessage[projectSearchDue](t, old))
+	if s.cancel != nil {
+		t.Fatal("obsolete timer started search")
+	}
+	send(browserTestMessage[projectResults](t, send(browserTestMessage[projectSearchDue](t, current))))
+	if len(s.hits) != 1 || s.field != queryField || app.View().Cursor == nil {
+		t.Fatalf("hits %v, field %d", s.hits, s.field)
+	}
+	if excerpt := s.hits[0].excerpt(15); strings.Count(excerpt, sourceJumpColumnStyle().Bold(true).Render("αβγδ")) != 2 {
+		t.Fatalf("expected both matches highlighted in %q", excerpt)
+	}
+	send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	send(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if len(s.hits) != 0 {
+		t.Fatal("short pattern retained stale matches")
+	}
+	if result := browserTestMessage[projectResults](t, send(tea.KeyPressMsg{Code: tea.KeyEnter})); len(result.hits) != 1 {
+		t.Fatal("manual search for two characters failed")
+	}
+}
+
+func TestProjectTypeLabelsAndMenu(t *testing.T) {
+	root := t.TempDir()
+	app := NewFileBrowser(root, root, true, AppConfig{NerdFonts: true})
+	send := func(msg tea.Msg) { app, _ = updateApp(app, msg) }
+	key := func(code rune) { send(tea.KeyPressMsg{Code: code}) }
+	paste := func(text string) { send(tea.PasteMsg{Content: text}) }
+	send(tea.WindowSizeMsg{Width: 120, Height: 25})
+	key(tea.KeyF3)
+	send(projectTypes{"go", "py", "r", "ruby", "rust"})
+	key(tea.KeyTab)
+	key(tea.KeyTab)
+	s := &app.browser.search
+	empty := app.projectLayout()
+	echo, _, _ := app.footerEcho()
+	if !strings.Contains(echo, "Prefix + Tab") || strings.Contains(empty.body, "Prefix") {
+		t.Fatal(echo, empty.body)
+	}
+	paste("py")
+	key(tea.KeyTab)
+	paste("r")
+	panel := app.projectLayout()
+	if !slices.Equal(panel.rows, empty.rows) || !strings.Contains(ansi.Strip(app.View().Content), "ruby") || panel.menuRect.top != panel.cursor.Y+1 {
+		t.Fatal(panel.menu)
+	}
+	key(tea.KeyDown)
+	key(tea.KeyDown)
+	key(tea.KeyTab)
+	panel = app.projectLayout()
+	const tags = "py ruby "
+	if strings.Join(s.labels, ",") != "py,ruby" || panel.menu != "" || panel.cursor.X != empty.cursor.X+ansi.StringWidth(tags) || !strings.Contains(ansi.Strip(panel.body), tags) {
+		t.Fatal(s.labels, panel.body)
+	}
+	paste("r")
+	panel = app.projectLayout()
+	if strings.Contains(ansi.Strip(panel.menu), "ruby") {
+		t.Fatal("selected type offered twice")
+	}
+	key(tea.KeyEscape)
+	if app.projectLayout().menu != "" || s.inputs[2].Value() != "r" {
+		t.Fatal("escape discarded input")
+	}
+	key(tea.KeyLeft)
+	if s.labelFocus != 0 {
+		t.Fatal("left skipped draft")
+	}
+	key(tea.KeyLeft)
+	key(tea.KeyLeft)
+	if s.labelFocus != 1 || app.View().Cursor != nil {
+		t.Fatal("first label not focused")
+	}
+	key(tea.KeyRight)
+	key(tea.KeyRight)
+	if s.labelFocus != 0 || app.View().Cursor == nil {
+		t.Fatal("input cursor not restored")
+	}
+	key(tea.KeyRight)
+	key(tea.KeyBackspace)
+	paste("ru")
+	panel = app.projectLayout()
+	send(tea.MouseClickMsg{X: panel.menuRect.left + 2, Y: panel.menuRect.top + 1, Button: tea.MouseLeft})
+	if strings.Join(s.labels, ",") != "py,ruby,rust" {
+		t.Fatal(s.labels)
+	}
+	send(tea.WindowSizeMsg{Width: 72, Height: 14})
+	key(tea.KeyLeft)
+	key(tea.KeyLeft)
+	panel = app.projectLayout()
+	if len(panel.labels) == 0 || panel.labels[0].index != 1 || panel.width < 1 {
+		t.Fatal(panel.labels)
+	}
+	key(tea.KeyDelete)
+	if strings.Join(s.labels, ",") != "py,rust" || s.labelFocus != 2 {
+		t.Fatal(s.labels)
+	}
+	send(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	if s.labelFocus != 0 || len(s.labels) != 1 {
+		t.Fatal(s.labels)
+	}
+	panel = app.projectLayout()
+	send(tea.MouseClickMsg{X: panel.labels[0].left, Y: panel.cursor.Y, Button: tea.MouseLeft})
+	if s.labelFocus != 1 {
+		t.Fatal("label click missed")
+	}
+	key(tea.KeyBackspace)
+	if len(s.labels) != 0 || app.View().Cursor == nil {
+		t.Fatal("input did not recover after last deletion")
+	}
+	paste("go")
+	key(tea.KeyTab)
+	key(tea.KeyBackspace)
+	if len(s.labels) != 0 {
+		t.Fatal("backspace did not remove the last type")
+	}
+}
+
+func TestProjectUnknownType(t *testing.T) {
+	root := t.TempDir()
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	send := func(msg tea.Msg) { app, _ = updateApp(app, msg) }
+	send(tea.WindowSizeMsg{Width: 100, Height: 22})
+	send(tea.KeyPressMsg{Code: tea.KeyF3})
+	send(projectTypes{"go", "py"})
+	s := &app.browser.search
+	s.focus(typeField)
+	send(tea.PasteMsg{Content: "go"})
+	send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	left, top, _, _ := app.commentBounds()
+	for _, tc := range []struct {
+		msg   tea.Msg
+		field int
+	}{
+		{tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, typeField},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, queryField},
+		{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, globField},
+		{tea.MouseClickMsg{Button: tea.MouseLeft, X: left + 6, Y: top}, queryField},
+		{tea.KeyPressMsg{Code: tea.KeyEnter}, queryField},
+	} {
+		s.focus(typeField)
+		send(tea.PasteMsg{Content: "unknown"})
+		send(tc.msg)
+		if s.field != tc.field || s.inputs[2].Value() != "" || !slices.Equal(s.labels, []string{"go"}) {
+			t.Fatalf("%v: field %d, draft %q, labels %v", tc.msg, s.field, s.inputs[2].Value(), s.labels)
+		}
+	}
+}
+
+func TestProjectSearchNavigation(t *testing.T) {
+	root := t.TempDir()
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 26})
+	app.openProjectSearch()
+	s := &app.browser.search
+	s.inputs[0].SetValue("target")
+	var hits []projectHit
+	for i := range 60 {
+		hits = append(hits, projectHit{path: "a.go", line: i + 1, text: "target"})
+	}
+	s.buildTree(hits)
+	press := func(code rune, mod tea.KeyMod, field, index int) {
+		t.Helper()
+		msg := tea.KeyPressMsg{Code: code, Mod: mod}
+		app, _ = updateApp(app, msg)
+		if s.field != field || s.selected != index || s.inputs[0].Value() != "target" {
+			t.Fatalf("layout %d, %s: field %d, match %d, want %d and %d", s.layout, msg.String(), s.field, s.selected, field, index)
+		}
+	}
+	for _, layout := range []int{0, 1} {
+		s.layout = layout
+		press(tea.KeyDown, 0, globField, 0)
+		press('n', tea.ModCtrl, typeField, 0)
+		press(tea.KeyUp, 0, globField, 0)
+		press('p', tea.ModCtrl, queryField, 0)
+		press(tea.KeyDown, 0, globField, 0)
+		press(tea.KeyDown, 0, typeField, 0)
+		press(tea.KeyDown, 0, hitsField, 0)
+		page := app.projectLayout().resultHeight / 2
+		press('v', tea.ModCtrl, hitsField, page)
+		press('u', tea.ModCtrl, hitsField, 0)
+		press('d', tea.ModCtrl, hitsField, page)
+		press('v', tea.ModAlt, hitsField, 0)
+		press('>', 0, hitsField, len(hits)-1)
+		press('<', 0, hitsField, 0)
+		press('n', tea.ModCtrl, hitsField, 1)
+		press('p', tea.ModCtrl, hitsField, 0)
+		press('p', tea.ModCtrl, queryField, 0)
+		press(tea.KeyTab, tea.ModShift, hitsField, 0)
+		press('k', 0, queryField, 0)
+		press(tea.KeyTab, tea.ModShift, hitsField, 0)
+		press(tea.KeyUp, 0, queryField, 0)
+		if app.View().Cursor == nil {
+			t.Fatal("missing pattern cursor")
+		}
+	}
+}
+
+func TestProjectSearchRoot(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "src")
+	app := NewFileBrowser(filepath.Join(dir, "a.go"), home, false, AppConfig{})
+	if app.browser.searchRoot != dir || app.browser.root.path != home {
+		t.Fatal("search should stay in the opened directory without limiting Files")
+	}
+	if err := os.Mkdir(filepath.Join(home, ".obsidian"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	app = NewFileBrowser(dir, home, true, AppConfig{})
+	if app.browser.searchRoot != home {
+		t.Fatal("expected vault-wide search")
+	}
+}
+
+func TestProjectPanelControls(t *testing.T) {
+	root := t.TempDir()
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 72, Height: 22})
+	app.openProjectSearch()
+	s := &app.browser.search
+	var hits []projectHit
+	for i := 1; i <= 50; i++ {
+		hits = append(hits, projectHit{path: "a.txt", line: i, text: "match"})
+	}
+	s.buildTree(hits)
+	for _, layout := range []int{0, 1} {
+		s.layout = layout
+		s.selected = 0
+		start := app.projectLayout()
+		s.selected = 49
+		end := app.projectLayout()
+		if start.thumb.top <= slices.Index(start.rows, layoutButton) || end.thumb.top <= start.thumb.top {
+			t.Fatalf("thumb position: %v -> %v", start.thumb, end.thumb)
+		}
+		frame := strings.Split(ansi.Strip(app.renderSidebarPane()), "\n")
+		if !strings.Contains(frame[len(frame)-1], "50/50") || !strings.Contains(strings.Join(frame, ""), scrollThumbGlyph) {
+			t.Fatal(frame)
+		}
+	}
+	panel := app.projectLayout()
+	body := ansi.Strip(panel.body)
+	if !strings.Contains(body, "Hidden:off") || !strings.Contains(body, "Regexp") || !strings.Contains(body, "Case:smart") {
+		t.Fatal(panel.body)
+	}
+	if panel.controls[1].row == panel.controls[0].row {
+		t.Fatal("case control did not wrap")
+	}
+	left, top, _, _ := app.commentBounds()
+	for _, c := range panel.controls[1:] {
+		app.projectMouse(tea.Mouse{X: left + paneHorizontalPadding + c.left, Y: top + c.row, Button: tea.MouseLeft})
+	}
+	body = ansi.Strip(app.projectLayout().body)
+	if !strings.Contains(body, "Hidden:on") || !strings.Contains(body, "Case:ignore") || s.field != queryField {
+		t.Fatal("wrapped control lost focus or did not toggle")
+	}
+}
+
+func TestProjectSearchBackends(t *testing.T) {
+	root := t.TempDir()
+	for path, text := range map[string]string{
+		".gitignore":         "generated.txt\n",
+		".git/HEAD":          "visible in Files\n",
+		".settings":          "visible in Files\n",
+		".config/nested.txt": "visible in Files\n",
+		"generated.txt":      "visible in Files\n",
+	} {
+		full := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"a.go", "pkg/a.go", "pkg/b.md", "pkg/sub/a.go", "pkg/a:\nfile.go"} {
+		full := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("first\nα A.b a.b\naXb\nxa.bx\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, bin := range []string{"rg", "grep"} {
+		t.Run(bin, func(t *testing.T) {
+			path, err := exec.LookPath(bin)
+			if err != nil {
+				t.Skip(err)
+			}
+			dir := t.TempDir()
+			if err := os.Symlink(path, filepath.Join(dir, bin)); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+			s := projectSearch{root: root, labels: []string{"go"}}
+			s.toggleMode("r")
+			for i := range s.inputs {
+				s.inputs[i] = newLineEditor("", 1024)
+			}
+			s.inputs[0].SetValue("a.b")
+			run := func(glob string, want int) []projectHit {
+				t.Helper()
+				s.inputs[1].SetValue(glob)
+				r := browserTestMessage[projectResults](t, s.run(false))
+				if r.status != "" || len(r.hits) != want {
+					t.Fatalf("%q: want %d hits, got %+v", glob, want, r)
+				}
+				return r.hits
+			}
+			hits := run("pkg/*.{md,go}", 4)
+			if hits[0].line != 2 || hits[0].text != "α A.b a.b" || !slices.Equal(hits[0].matches, []projectMatch{{3, 6}, {7, 10}}) {
+				t.Fatal(hits)
+			}
+			run("a.go", 6)
+			s.mode = isearchWord
+			run("pkg/**/a.go", 2)
+			s.mode = isearchRegexp
+			s.inputs[0].SetValue("^a.b$")
+			run("pkg/a.go", 1)
+			s.inputs[0].SetValue("^A")
+			run("*", 0)
+			s.toggleMode("i")
+			run("pkg/a.go", 1)
+			s.labels = nil
+			s.inputs[0].SetValue("visible in Files")
+			run("", 1)
+			run("{*,.*}", 1)
+			run(".config/*.txt", 0)
+			s.toggleMode("h")
+			run("", 3)
+			run("*.txt", 2)
+			run(".config/*.txt", 1)
+		})
+	}
+}
+
+func TestProjectGitSearch(t *testing.T) {
+	root := newGitRepo(t)
+	for _, name := range []string{".config/a.go", "ignored.go", "tracked.go", "deleted.go", "new.go", "other.md", "pkg/a.go"} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("target\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGitIn(t, root, "add", ".config/a.go", "tracked.go", "deleted.go", "pkg/a.go")
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.Rename(filepath.Join(root, "pkg"), outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "pkg")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "deleted.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("ignored.go\ntracked.go\n.config/\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bin := range []string{"rg", "grep"} {
+		t.Run(bin, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, tool := range []string{bin, "git"} {
+				path, err := exec.LookPath(tool)
+				if err != nil {
+					t.Skip(err)
+				}
+				if err := os.Symlink(path, filepath.Join(dir, tool)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Setenv("PATH", dir)
+			app := NewFileBrowser(root, root, true, AppConfig{})
+			app.openProjectSearch()
+			s := &app.browser.search
+			s.inputs[0].SetValue("target")
+			check := func(want ...string) {
+				t.Helper()
+				r := browserTestMessage[projectResults](t, s.run(false))
+				var got []string
+				for _, hit := range r.hits {
+					got = append(got, hit.path)
+				}
+				if r.status != "" || !slices.Equal(got, want) {
+					t.Fatalf("want %v, got %+v", want, r)
+				}
+			}
+			check(".config/a.go", "new.go", "other.md", "tracked.go")
+			s.labels = []string{"go"}
+			s.inputs[1].SetValue("*.{md,go}")
+			check(".config/a.go", "new.go", "tracked.go")
+			s.toggleMode("h")
+			check("new.go", "tracked.go")
+		})
+	}
+}
+
+func TestProjectHitExcerpt(t *testing.T) {
+	for _, tc := range []struct {
+		prefix string
+		width  int
+		want   string
+	}{
+		{"\t \u3000", 6, "match…"},
+		{"\t code ", 17, "code match suffix"},
+		{"\t code ", 15, "…e match suffix"},
+		{"code ", 12, "…match suff…"},
+		{"x", 6, "xmatc…"},
+		{"code ", 1, "…"},
+	} {
+		start := len(tc.prefix)
+		hit := projectHit{text: tc.prefix + "match suffix", matches: []projectMatch{{start, start + 5}}}
+		if got := ansi.Strip(hit.excerpt(tc.width)); got != tc.want {
+			t.Errorf("prefix %q, width %d: got %q, want %q", tc.prefix, tc.width, got, tc.want)
+		}
+	}
+}
+
+func TestProjectListPage(t *testing.T) {
+	s := projectSearch{root: "project"}
+	s.buildTree([]projectHit{
+		{path: "src/a.go", line: 2, text: "one"},
+		{path: "src/a.go", line: 3, text: "two"},
+		{path: "src/a.go", line: 4, text: "three"},
+		{path: "src/b.go", line: 7, text: "four"},
+	})
+	for height := 1; height <= 6; height++ {
+		for i := range s.hits {
+			s.selected = i
+			var rows []int
+			var lines []string
+			s.listPage(20, height, func(field int, line string) {
+				rows = append(rows, field)
+				lines = append(lines, ansi.Strip(line))
+			})
+			if len(rows) > height || !slices.Contains(rows, hitsField+i) || rows[len(rows)-1] < hitsField {
+				t.Fatalf("height %d, selection %d: %v", height, i, lines)
+			}
+			if height > 1 && !strings.Contains(strings.Join(lines, "\n"), s.hits[i].path) {
+				t.Fatal(lines)
+			}
+			if height == 6 && (len(rows) != 6 || strings.Count(strings.Join(lines, "\n"), "src/a.go") != 1) {
+				t.Fatal(lines)
+			}
+		}
+	}
+}
+
+func TestProjectTreePage(t *testing.T) {
+	app := AppModel{browser: &fileBrowser{}}
+	s := &app.browser.search
+	s.root = "root"
+	for i := range 10 {
+		s.hits = append(s.hits, projectHit{path: "dir/long_filename.go", line: i + 1, text: "target"})
+	}
+	s.hits = append(s.hits, projectHit{path: "dir/b.go", line: 1, text: "other"})
+	s.buildTree(s.hits)
+	for _, height := range []int{1, 5, 20} {
+		for selected := range s.hits {
+			s.selected = selected
+			var rows []int
+			var lines []string
+			app.treePage(10, height, func(field int, text string) {
+				rows = append(rows, field)
+				lines = append(lines, ansi.Strip(text))
+			})
+			if len(rows) > height || !slices.Contains(rows, hitsField+selected) || rows[len(rows)-1] < hitsField {
+				t.Fatalf("height %d, selected %d: %v", height, selected, lines)
+			}
+			if height == 20 && (strings.Count(strings.ReplaceAll(strings.Join(lines, ""), " ", ""), "long_filename.go") != 1 || !strings.Contains(strings.Join(lines, "\n"), "   L10 ta…")) {
+				t.Fatal(lines)
+			}
+		}
+	}
+}
+
+func TestProjectDirectoryWidth(t *testing.T) {
+	app := AppModel{browser: &fileBrowser{}}
+	s := &app.browser.search
+	s.root = "project"
+	s.buildTree([]projectHit{{path: "a.go"}, {path: "pkg/sub/deep/b.go"}, {path: "pkg/sub/test/c.go"}})
+	if s.hits[0].path != "pkg/sub/deep/b.go" {
+		t.Fatal("Files order lost")
+	}
+	for _, width := range []int{22, 9, 22} {
+		var lines []string
+		app.treePage(width, 20, func(field int, text string) {
+			if ansi.StringWidth(text) > width {
+				t.Fatal(text)
+			}
+			lines = append(lines, ansi.Strip(text))
+		})
+		body := strings.Join(lines, "\n")
+		if strings.Contains(body, "pkg/sub/") != (width == 22) || strings.Contains(body, "sub/deep/") {
+			t.Fatal(body)
+		}
+	}
+	s.entries[2].collapsed = true
+	s.selected = 2
+	if s.movedHit(-1) != 2 {
+		t.Fatal("moved into a collapsed directory")
+	}
+}

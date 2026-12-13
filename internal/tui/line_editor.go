@@ -227,6 +227,9 @@ func (m *AppModel) finishLineEditorPaste(msg lineEditorPasteMsg) tea.Cmd {
 		return m.flashWarning("Clipboard: " + msg.err.Error())
 	}
 	editor.paste(msg.text)
+	if m.projectSearchFocused() {
+		return m.browser.search.edited()
+	}
 	if m.modal == fileSelectModal {
 		m.refreshFileSelect()
 	}

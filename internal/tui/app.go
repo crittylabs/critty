@@ -1387,6 +1387,22 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case browserDirectoryLoaded:
 		return m, m.finishBrowserDirectory(msg)
+	case projectSearchDue:
+		if m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.request == int(msg) {
+			cmd := m.browser.search.run(true)
+			return m, cmd
+		}
+		return m, nil
+	case projectResults:
+		cmd := m.receiveProjectResults(msg)
+		return m, cmd
+	case projectTypes:
+		m.browser.search.types = msg
+		m.browser.search.refreshTypes()
+		return m, nil
+	case projectPreview:
+		m.showProjectPreview(msg)
+		return m, nil
 	case browserSearchResult:
 		m.finishBrowserSearch(msg)
 		return m, nil
@@ -1475,6 +1491,13 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKeyPress(msg)
 	case tea.PasteMsg:
 		m.controlXPending = false
+		if m.projectSearchFocused() {
+			if editor := m.focusedLineEditor(); editor != nil {
+				editor.paste(msg.Content)
+				return m, m.browser.search.edited()
+			}
+			return m, nil
+		}
 		if m.isearch.active && (m.modal == noModal || m.isearch.target.modalSearch()) {
 			m.killRing.interrupt()
 			if m.isearchPagePrompt() {
@@ -1543,6 +1566,27 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if handled, cmd := m.handleControlX(msg); handled {
 		return m, cmd
+	}
+	if m.browser != nil && m.modal == noModal && !m.isearch.active {
+		if msg.String() == "f3" {
+			cmd := m.openProjectSearch()
+			return m, cmd
+		}
+		if m.sidebarView == projectSearchView && m.sidebarVisible() {
+			s := &m.browser.search
+			if s.prefix {
+				s.prefix = false
+				return m, s.toggleMode(msg.String())
+			}
+			if msg.String() == "alt+s" {
+				s.prefix = true
+				return m, nil
+			}
+		}
+		if m.projectSearchFocused() {
+			cmd := m.projectKey(msg)
+			return m, cmd
+		}
 	}
 	if key.Matches(msg, keys.CancelSelection) {
 		if m.rangeSelecting() {
@@ -1641,12 +1685,20 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		if m.browser != nil && (len(m.tabs) == 0 || !m.tab().selecting) {
-			switch {
-			case key.Matches(msg, keys.PrevTab):
-				m.browser.step = -1
-				return m, nil
-			case key.Matches(msg, keys.NextTab):
-				m.browser.step = 1
+			if key.Matches(msg, keys.PrevTab, keys.NextTab) {
+				step := 1
+				if key.Matches(msg, keys.PrevTab) {
+					step = -1
+				}
+				if m.focused == contentPane && m.sidebarView == projectSearchView {
+					s := &m.browser.search
+					if len(s.hits) > 0 {
+						cmd := m.previewProjectHit(s.movedHit(step))
+						return m, cmd
+					}
+					return m, nil
+				}
+				m.browser.step = step
 				return m, nil
 			}
 		}
@@ -4170,6 +4222,14 @@ func (m AppModel) renderView() tea.View {
 	v.ReportFocus = true
 	v.MouseMode = tea.MouseModeAllMotion
 	v.Cursor = m.contentCaret()
+	if m.projectSearchFocused() {
+		panel := m.projectLayout()
+		v.Cursor = panel.cursor
+		if panel.menu != "" {
+			v.Content = lipgloss.NewCompositor(lipgloss.NewLayer(v.Content),
+				lipgloss.NewLayer(panel.menu).X(panel.menuRect.left).Y(panel.menuRect.top).Z(1)).Render()
+		}
+	}
 	if c := layout.isearchCursor; c != nil && c.X >= 0 && c.X < m.width && c.Y >= 0 && c.Y < m.height {
 		v.Cursor = c
 	}
@@ -4461,6 +4521,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal == helpModal || m.isearch.target == searchEditor {
 		return m.handleHelpClick(mouse)
+	}
+	if handled, cmd := m.projectMouse(mouse); handled {
+		return m, cmd
 	}
 	if len(m.tabs) == 0 {
 		if m.browser != nil && m.modal == noModal {
@@ -4987,15 +5050,18 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	editor := m.isTextModal() && m.modalTextarea.Focused()
 	source := m.modal == noModal && m.focused == contentPane && len(m.tabs) > 0 &&
 		m.tab().doc != nil && !m.tab().isBinary
-	if m.isearch.active || !editor && !source {
+	browser := m.browser != nil && m.modal == noModal
+	if m.isearch.active || !editor && !source && !browser {
 		return false, nil
 	}
 	if !pending {
 		m.controlXPending = msg.String() == "ctrl+x"
 		return m.controlXPending, nil
 	}
-	switch msg.String() {
-	case "h":
+	switch {
+	case browser && msg.String() == "/":
+		return true, m.openProjectSearch()
+	case (source || editor) && msg.String() == "h":
 		m.locationError, m.clipboardStatus = "", ""
 		if editor {
 			m.editorMark = false
@@ -5004,7 +5070,7 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			m.selectAllSource()
 		}
 		return true, nil
-	case "ctrl+g":
+	case msg.String() == "ctrl+g":
 		return true, nil
 	default:
 		m.locationError, m.clipboardStatus = "", ""
@@ -5427,6 +5493,10 @@ func (m AppModel) contentPaneWidth() int {
 
 // renderPane frames body under a single tab row with side and bottom borders.
 func renderPane(tabRow, body string, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
+	return renderPaneWithFooter(tabRow, body, "", border, style, thumbs...)
+}
+
+func renderPaneWithFooter(tabRow, body, footer string, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
 	left, right, thumb := style.Render(border.Left), style.Render(border.Right), style.Render(scrollThumbGlyph)
 	var b strings.Builder
 	b.WriteString(tabRow)
@@ -5442,7 +5512,11 @@ func renderPane(tabRow, body string, border lipgloss.Border, style lipgloss.Styl
 		b.WriteString(left + line + edge + "\n")
 	}
 	width := lipgloss.Width(tabRow)
-	b.WriteString(style.Render(border.BottomLeft + strings.Repeat(border.Bottom, max(0, width-2)) + border.BottomRight))
+	if footer != "" {
+		footer = " " + ansi.Truncate(footer, max(0, width-6), "…") + " "
+	}
+	fill := max(0, width-2-ansi.StringWidth(footer))
+	b.WriteString(style.Render(border.BottomLeft + strings.Repeat(border.Bottom, fill/2) + footer + strings.Repeat(border.Bottom, fill-fill/2) + border.BottomRight))
 	return b.String()
 }
 
@@ -5455,7 +5529,10 @@ func (m AppModel) sidebarBorderColor() color.Color {
 }
 
 func (m AppModel) sidebarViews() []sidebarView {
-	if m.browser != nil || m.singleFileView() {
+	if m.browser != nil {
+		return []sidebarView{filesView, projectSearchView}
+	}
+	if m.singleFileView() {
 		return []sidebarView{filesView}
 	}
 	if m.story.document != nil {
@@ -5478,6 +5555,10 @@ func (m AppModel) sidebarTabs() []string {
 		m.icons.Label(icons.FolderOpen, "Files"),
 		m.icons.Label(icons.Comment, fmt.Sprintf("Comments (%d)", openThreads)),
 		m.icons.Join(m.icons.Glyph(icons.Story, "📖"), "Story"),
+		m.icons.Label(icons.Search, "Search"),
+	}
+	if m.browser != nil && m.commentPanelWidth() < 22 {
+		labels[filesView] = "Files"
 	}
 	if m.singleFileView() {
 		if len(m.outline.rows) == 0 {
@@ -5525,9 +5606,14 @@ func (m AppModel) renderSidebarPane() string {
 	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), ""), width, 0, border, line)
 	var view string
+	var footer string
 	var thumbs []scrollThumb
 	rightPadding := paneHorizontalPadding
 	switch m.sidebarView {
+	case projectSearchView:
+		panel := m.projectLayout()
+		view, footer = panel.body, panel.footer
+		thumbs = append(thumbs, panel.thumb)
 	case storyView:
 		view = m.renderStoryJumpFlash(m.story.view(m.focused == commentPane, !m.readOnly))
 		thumbs = append(thumbs, viewportScrollThumb(0, m.story.viewport))
@@ -5549,7 +5635,7 @@ func (m AppModel) renderSidebarPane() string {
 		Height(m.commentViewport.Height()).
 		Padding(0, rightPadding, 0, paneHorizontalPadding).
 		Render(view)
-	return renderPane(tabRow, body, border, line, thumbs...)
+	return renderPaneWithFooter(tabRow, body, footer, border, line, thumbs...)
 }
 
 // fillTabRow embeds a single tab row in the pane's top border.
@@ -5635,6 +5721,9 @@ func (m *AppModel) finishButtonRect() (mouseRect, bool) {
 }
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
+	if handled, cmd := m.projectMouse(msg.Mouse()); handled {
+		return m, cmd
+	}
 	if m.isearch.target == searchEditor {
 		return m, nil
 	}
@@ -6009,6 +6098,21 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 
 	if m.browser != nil {
 		search.items[0].desc = "search file contents in tree order; repeat to wrap"
+		search.items = append(search.items,
+			helpItem{keys: "C-x / · F3 · Esc", desc: "focus the project search pattern or return to Files"},
+			helpItem{keys: "Tab · Shift+Tab", desc: "move between fields or complete a file type with Tab"},
+			helpItem{keys: "↑/↓ · C-p/C-n", desc: "move between Find, Glob and Type, or through type suggestions.  Move down from Type to the results"},
+			helpItem{keys: "←/→ · BS/Del/C-d", desc: "move between type labels and remove the selected one.  Backspace at the start removes the last type"},
+			helpItem{keys: "M-s i/c", desc: "switch Search between smart case (default) and ignoring case"},
+			helpItem{keys: "M-s w/r", desc: "toggle word or regexp (default) in Search.  Toggle again for fixed text"},
+			helpItem{keys: "M-s h", desc: "include hidden files and directories in Search.  On by default in Git, where Search includes tracked and non-ignored untracked files"},
+			helpItem{keys: "Enter", desc: "search now, or type 3 characters for live search.  A slash in Glob matches the project-relative path"},
+			helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane"},
+			helpItem{keys: "h/←/C-b · l/→/C-f", desc: "fold the current folder or expand all in Search.  Click a folder to toggle it"},
+			helpItem{keys: "↑/k/C-p · ↓/j/C-n", desc: "preview a match.  Move up from the first match to edit the pattern"},
+			helpItem{keys: "< / > · Home/End", desc: "jump to the first or last Search result"},
+			helpItem{keys: "M-v/C-u · C-v/C-d", desc: "move up or down half a screen in Search, as in Files"},
+			helpItem{keys: "Enter · F4", desc: "focus the file or change result layout"})
 	}
 
 	view := helpGroup{"View", []helpItem{

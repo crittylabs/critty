@@ -88,7 +88,12 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 	case m.finishPromptWarning != "" && m.modal == noModal:
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true
 	case m.controlXPending:
+		if m.browser != nil && m.modal == noModal {
+			return "C-x · / project search · C-g cancel", footerStyle, false
+		}
 		return "C-x · h select all · C-g cancel", footerStyle, false
+	case m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.prefix:
+		return "M-s · i case · w word · r regexp · h hidden", footerStyle, false
 	case m.notice.text != "":
 		if m.notice.warning {
 			return headerLabel(m.notice.text), footerErrorStyle, true
@@ -100,6 +105,27 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 		return "C-c/C-g · ESC cancel selection", footerStyle, false
 	case m.height < footerMinHeight:
 		return "", footerStyle, false
+	case m.projectSearchFocused():
+		hint := "Tab fields · M-s i/w/r/h mode · Enter search · Esc Files"
+		switch m.browser.search.field {
+		case typeField:
+			s := &m.browser.search
+			switch {
+			case s.labelFocus != 0:
+				hint = "←/→ move · Backspace/Del/C-d remove type"
+			case s.menu.active():
+				hint = "↑/↓ select · Tab add · Esc dismiss"
+			case s.inputs[2].Value() != "" && !s.menu.dismissed:
+				hint = "No completion"
+			case len(s.labels) > 0:
+				hint = "Prefix + Tab · ← select · Backspace remove"
+			default:
+				hint = "Prefix + Tab to add a type · Empty for all"
+			}
+		case hitsField:
+			hint = "↑↓ preview · Enter open · / edit · Esc Files"
+		}
+		return hint, footerStyle, false
 	case m.modal == commitPickerModal && m.editingCommitRange():
 		return "RET save range · ESC cancel", footerStyle, false
 	case m.modal == commitPickerModal:

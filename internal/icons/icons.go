@@ -121,6 +121,8 @@ const (
 	MarkdownImage
 	EndOfFile
 	Story
+	Search
+	ListFlat
 	QuoteBacklink
 	ToggleOff
 	ToggleOn
@@ -192,6 +194,8 @@ var glyphs = [...]string{
 	MarkdownImage: "\uf03e",
 	EndOfFile:     "\uf05e",
 	Story:         "\uf405",
+	Search:        "\uea6d",
+	ListFlat:      "\ueb84",
 	QuoteBacklink: "\uf101",
 	ToggleOff:     "\uf204",
 	ToggleOn:      "\uf205",

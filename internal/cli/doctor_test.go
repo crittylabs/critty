@@ -429,6 +429,9 @@ func TestDoctorAliasAndJSON(t *testing.T) {
 	if d := diagnosticFor(t, r, "git/version"); d.Status != "warn" {
 		t.Fatalf("missing Git must warn without failing standalone reviews: %+v", d)
 	}
+	if d := diagnosticFor(t, r, "search/rg"); d.Status != "warn" {
+		t.Fatalf("unavailable project search: %+v", d)
+	}
 	if d := diagnosticFor(t, r, "github/gh"); d.Status != "warn" || !strings.Contains(d.Advice, "critty pr") {
 		t.Fatalf("missing GitHub CLI must warn and identify the affected command: %+v", d)
 	}

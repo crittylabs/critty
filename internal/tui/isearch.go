@@ -141,10 +141,6 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 	var b strings.Builder
 	var regions []isearchMouseRegion
 	x, y := 0, top
-	caseLabel := "Case:smart"
-	if m.isearch.caseFold {
-		caseLabel = "Case:ignore"
-	}
 	filesLabel := "Files:current"
 	if m.isearchAllFiles() {
 		filesLabel = "Files:all"
@@ -159,7 +155,7 @@ func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
 		{"Keep", "RET", isearchKeep},
 		{"Cancel", "ESC", isearchCancel},
 		{editLabel, "M-e", isearchEdit},
-		{caseLabel, "M-s i", isearchCaseFold},
+		{m.isearch.caseLabel(), "M-s i", isearchCaseFold},
 		{filesLabel, "M-s m", isearchFiles},
 	}
 	pagePrompt := m.isearchPagePrompt() && !m.isearch.editing
@@ -341,6 +337,13 @@ type isearchState struct {
 	originOffset       int
 	markdownRE         *searchRegexp
 	markdownHighlights map[*markdownSource]map[int][]markdownSearchHighlight
+}
+
+func (o isearchOptions) caseLabel() string {
+	if o.caseFold {
+		return "Case:ignore"
+	}
+	return "Case:smart"
 }
 
 // caseSensitive reports whether a query matches case sensitively: with smart
