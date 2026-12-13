@@ -259,6 +259,17 @@ func (m *AppModel) treeRowText(i int) string {
 	return m.treeEntryText(m.fileTree.rows[i])
 }
 
+func (m *AppModel) treeDirIcon(collapsed bool, style lipgloss.Style) string {
+	if m.icons != icons.Nerd {
+		return style.Render(disclosureGlyph(collapsed))
+	}
+	kind := icons.FolderOpen
+	if collapsed {
+		kind = icons.FolderClosed
+	}
+	return m.renderFileTypeIcon(kind, style)
+}
+
 func (m *AppModel) treeEntryText(row treeRow) string {
 	if row.more {
 		return lipgloss.NewStyle().Foreground(textSecondary).Render(row.name)
@@ -268,14 +279,11 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 	}
 	var icon string
 	label := row.name
+	style := lipgloss.NewStyle().Foreground(textSecondary)
 	if row.isDir {
-		icon = disclosureGlyph(row.collapsed)
 		if !strings.HasSuffix(label, "/") {
 			label += "/"
 		}
-	}
-	style := lipgloss.NewStyle().Foreground(textSecondary)
-	if row.isDir {
 		style = style.Foreground(disclosureStyle.GetForeground())
 		if row.path == "\x00attachments" {
 			style = style.Foreground(lipgloss.Magenta)
@@ -289,15 +297,9 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 			style = style.Foreground(activeAttachmentColor)
 		}
 	}
-	icon = style.Render(icon)
-	if row.isDir && m.icons == icons.Nerd {
-		kind := icons.FolderOpen
-		if row.collapsed {
-			kind = icons.FolderClosed
-		}
-		icon = m.renderFileTypeIcon(kind, style)
-	}
-	if !row.isDir && m.icons == icons.Nerd {
+	if row.isDir {
+		icon = m.treeDirIcon(row.collapsed, style)
+	} else if m.icons == icons.Nerd {
 		if row.tabIndex >= 0 {
 			tab := &m.tabs[row.tabIndex]
 			icon = m.renderFileTypeIcon(fileIcon(tab.displayPath(), tab.isBinary), style)
@@ -514,7 +516,13 @@ func (m *AppModel) toggleTreeDir(i int) {
 	if i < 0 || i >= len(tree.rows) || !tree.rows[i].isDir {
 		return
 	}
-	row := tree.rows[i]
+	m.toggleTreeFold(tree.rows[i])
+	tree.cursor = i
+	m.updateCommentSidebar()
+}
+
+func (m *AppModel) toggleTreeFold(row treeRow) {
+	tree := &m.fileTree
 	for node := findTreeDir(tree.root, row.path); node != nil; {
 		if row.collapsed {
 			delete(tree.collapsed, node.path)
@@ -526,8 +534,6 @@ func (m *AppModel) toggleTreeDir(i int) {
 		}
 		node = node.children[0]
 	}
-	tree.cursor = i
-	m.updateCommentSidebar()
 }
 
 func findTreeDir(node *treeNode, path string) *treeNode {
@@ -755,8 +761,25 @@ func (m *AppModel) treeScrollStep() int {
 	return max(1, m.fileTree.viewport.Width()/2)
 }
 
-// handleFileTreeClick selects the clicked row; a directory row also folds
-// or unfolds.
+func (m *AppModel) clickTreeDirIcon(i, column int) bool {
+	tree := &m.fileTree
+	if i < 0 || i >= len(tree.rows) || !tree.rows[i].isDir {
+		return false
+	}
+	row := tree.rows[i]
+	icon := m.treeDirIcon(row.collapsed, lipgloss.NewStyle())
+	if column >= row.depth*treeIndent+ansi.StringWidth(icon) {
+		return false
+	}
+	selected, offset := tree.rows[tree.cursor], tree.viewport.YOffset()
+	m.toggleTreeFold(row)
+	tree.cursor = i // Fallback if the fold hides the selected row.
+	m.refreshTreeRows(selected)
+	tree.viewport.SetYOffset(offset)
+	return true
+}
+
+// handleFileTreeClick selects the clicked row and toggles directories.
 func (m *AppModel) handleFileTreeClick(row int) {
 	tree := &m.fileTree
 	m.focused = commentPane

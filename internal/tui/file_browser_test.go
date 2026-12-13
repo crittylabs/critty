@@ -345,6 +345,28 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 	}
 }
 
+func TestBrowserFolderIconKeepsContentFocus(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "file.txt")
+	if err := os.WriteFile(path, []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(path, root, false, AppConfig{})
+	app.icons = icons.Nerd
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	app.focused = contentPane
+	left, top, _, _ := app.commentBounds()
+	app = clickMouse(app, left+paneHorizontalPadding, top+1)
+	if !app.fileTree.collapsed[root] || app.focused != contentPane || app.fileTree.cursor != 1 || app.tab().path != path {
+		t.Fatal("folding the root should keep the file open and leave the tree cursor on the root")
+	}
+	app = clickMouse(app, left+paneHorizontalPadding+app.fileTree.viewport.Width()-1, top+1)
+	if app.fileTree.collapsed[root] || app.focused != commentPane || app.fileTree.cursor != 1 {
+		t.Fatal("clicking past the root name should expand and focus it")
+	}
+}
+
 func TestBrowserPinnedTabs(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {

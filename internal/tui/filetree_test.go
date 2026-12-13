@@ -453,6 +453,29 @@ func TestFileTreeHighlightPaintsPadding(t *testing.T) {
 	}
 }
 
+func TestFileTreeFolderClickFocus(t *testing.T) {
+	t.Parallel()
+	app := newFileTreeTestApp()
+	left, top, _, _ := app.commentBounds()
+	x := left + paneHorizontalPadding
+	app.setTreeCursor(7) // root.go, below b/
+	app.focused = contentPane
+	prefix, _, _ := strings.Cut(ansi.Strip(app.fileTree.lines[5]), "b/")
+	name := x + ansi.StringWidth(prefix)
+	app = clickMouse(app, name-1, top+5)
+	if !app.fileTree.collapsed["b"] || app.focused != contentPane || app.fileTree.cursor != 6 || app.activeTab != 3 {
+		t.Fatal("folding b/ from its icon should keep focus and follow root.go")
+	}
+	app = clickMouse(app, x, top+5)
+	if app.fileTree.collapsed["b"] || app.focused != contentPane || app.fileTree.cursor != 7 {
+		t.Fatal("expanding b/ from its indent should keep focus and follow root.go")
+	}
+	app = clickMouse(app, name, top+5)
+	if !app.fileTree.collapsed["b"] || app.focused != commentPane || app.fileTree.cursor != 5 {
+		t.Fatal("clicking the first letter should fold and focus b/")
+	}
+}
+
 func TestFileTreeMouse(t *testing.T) {
 	t.Parallel()
 	app := newFileTreeTestApp()

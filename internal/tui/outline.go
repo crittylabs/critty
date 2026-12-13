@@ -515,8 +515,11 @@ func (m *AppModel) handleFilesSidebarClick(column, row int) tea.Cmd {
 		m.clickOutline(column, row-treeHeight-1)
 		return nil
 	}
-	o.focused = false
 	index := row + m.fileTree.viewport.YOffset()
+	if m.clickTreeDirIcon(index, column) {
+		return nil
+	}
+	o.focused = false
 	if m.browser != nil && column >= m.fileTree.viewport.Width()-2 && column < m.fileTree.viewport.Width() &&
 		index >= 0 && index < len(m.fileTree.rows) && m.fileTree.rows[index].browserFile() {
 		return m.toggleBrowserPin(m.fileTree.rows[index].path)

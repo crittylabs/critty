@@ -6216,6 +6216,12 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			treeControls.items = append(treeControls.items, helpItem{keys: help.Key, desc: help.Desc})
 		}
 		treeControls.items = append(treeControls.items, helpItem{keys: "click ▸ or ▾ (Outline)", desc: "toggle a branch"})
+		if !m.singleFileView() {
+			treeControls.items = append(treeControls.items,
+				helpItem{keys: "click folder icon or indent", desc: "toggle without moving focus"},
+				helpItem{keys: "click folder name or beyond", desc: "toggle and focus the folder"},
+			)
+		}
 		if m.browser != nil {
 			treeControls.items = append(treeControls.items,
 				helpItem{keys: "RET · click", desc: "open a file or toggle a folder"},
