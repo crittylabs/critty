@@ -71,12 +71,13 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 		!strings.Contains(rows[0], "Display Project") || !strings.Contains(rows[1], "Display Project") {
 		t.Fatalf("missing two-row browser header: %q", rows[:2])
 	}
-	_, top, _, bottom := app.contentBounds()
+	_, top, _, _ := app.contentBounds()
 	width := app.contentPaneWidth()
-	for _, row := range rows[top:bottom] {
-		if pane := ansi.Cut(row, 0, width); strings.Trim(pane, "│ ") != "" {
-			t.Fatalf("content pane is not empty: %q", pane)
-		}
+	const hint = "Select a file to view its contents here."
+	pane := ansi.Cut(rows[top+2], 1, width-1)
+	left, right, found := strings.Cut(pane, hint)
+	if !found || len(left)-len(right) < -1 || len(left)-len(right) > 1 {
+		t.Fatalf("expected a centered hint on the third row: %q", pane)
 	}
 	if app.browser.directories[nested].loaded || !tree.rows[3].collapsed {
 		t.Fatal("collapsed directory was read before opening")
@@ -96,6 +97,10 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
 	if len(app.tabBarItems()) != 1 || app.tab().path != child || !strings.Contains(app.tab().doc.Content, "Nested file") {
 		t.Fatal("selecting a file did not open the expected document")
+	}
+
+	if strings.Contains(ansi.Strip(app.View().Content), hint) {
+		t.Fatal("file selection hint remained after opening a file")
 	}
 
 	app.toggleSidebarView()

@@ -452,9 +452,18 @@ func (m AppModel) emptyBrowserHeader() string {
 
 func (m AppModel) renderEmptyBrowser() (string, renderedScreenLayout) {
 	title := m.emptyBrowserHeader()
-	width := m.contentPaneWidth()
-	body := lipgloss.NewStyle().Width(max(0, width-2)).Height(m.contentViewport.Height()).
-		Render("")
+	width, height := max(0, m.contentPaneWidth()-2), m.contentViewport.Height()
+	hint := "Select a file to view its contents here."
+	if width < len(hint) {
+		hint = "Select a file."
+	}
+	if width < len(hint) || height == 0 {
+		hint = ""
+	}
+	body := lipgloss.NewStyle().Width(width).Height(height).
+		Align(lipgloss.Center).PaddingTop(min(2, max(0, height-1))).
+		Foreground(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#427479"), lipgloss.Color("#78A3A7"))).
+		Render(hint)
 	pane := renderPane(m.renderTabBar(), body, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
 	if m.sidebarVisible() {
 		pane = lipgloss.JoinHorizontal(lipgloss.Top, pane, m.renderSidebarPane())

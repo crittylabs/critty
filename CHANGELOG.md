@@ -4,6 +4,7 @@
 
 ### Added
 
+- When you open a directory, the empty file pane prompts you to select a file.
 - Pin files in browser tabs to keep them open while browsing.  With pins, `Tab` and `Shift+Tab` cycle only through pinned tabs.  In Search, use the All button to pin or unpin the files in the current results.
 - Search across a project in the file browser with `C-x /`.  Filter by path or file type, then preview matches in a directory tree or a list grouped by file.  At Git roots, Search includes tracked files and non-ignored untracked files.  It uses ripgrep or a compatible `grep -E` and shows up to 1,000 matching lines.
 - Open a read-only viewer in another pane or window with `critty view --launcher NAME`.  The file and directory shortcuts support the same option.  Without it, Critty uses the current terminal when available and falls back to [configured and automatic launchers](https://github.com/crittylabs/critty/blob/main/internal/cli/skill/critty-cli/references/terminals.md#review-launchers) otherwise.
