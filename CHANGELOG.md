@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Click the amber keys in the footer to run the shortcuts available at your current focus.  Sort a table, switch between rendered and source views, open a link, or scroll wide content.  The footer also guides you through marking or pinning files, managing comments, and working with a selection.
+- In single-line and multiline editors, `M-f` and `M-b` now move across Japanese words using the same boundaries as the reading caret.  Multiline word selection follows those boundaries too.
 
 ## 3.2.1
 

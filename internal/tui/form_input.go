@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image/color"
@@ -65,11 +66,79 @@ func (m *AppModel) applyTextareaInput(msg tea.Msg) tea.Cmd {
 		}
 	}
 	var cmd tea.Cmd
-	m.modalTextarea, cmd = m.modalTextarea.Update(msg)
+	handled := false
+	if press, ok := msg.(tea.KeyPressMsg); ok {
+		cmd, handled = m.moveTextareaJapaneseWord(press)
+	}
+	if !handled {
+		m.modalTextarea, cmd = m.modalTextarea.Update(msg)
+	}
 	if pathInput {
 		m.resizePathInput()
 	}
 	return cmd
+}
+
+func (m *AppModel) moveTextareaJapaneseWord(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	editor := &m.modalTextarea
+	if !editor.Focused() {
+		return nil, false
+	}
+	bindings := editor.KeyMap
+	selecting := key.Matches(msg, bindings.SelectWordBackward, bindings.SelectWordForward)
+	step, arrow := 1, tea.KeyRight
+	switch {
+	case key.Matches(msg, bindings.WordBackward, bindings.SelectWordBackward):
+		step, arrow = -1, tea.KeyLeft
+	case !key.Matches(msg, bindings.WordForward, bindings.SelectWordForward):
+		return nil, false
+	}
+
+	row, col := editor.Line(), editor.Column()
+	value := editor.Value()
+	lines := strings.Split(value, "\n")
+	cursor := col
+	for _, line := range lines[:row] {
+		cursor += utf8.RuneCountInString(line) + 1
+	}
+	target, ok := japaneseEditorWordTarget([]rune(value), cursor, step)
+	if !ok {
+		return nil, false
+	}
+	targetRow, targetCol := 0, target
+	for _, line := range lines {
+		length := utf8.RuneCountInString(line)
+		if targetCol <= length {
+			break
+		}
+		targetRow++
+		targetCol -= length + 1
+	}
+	if !selecting {
+		editor.ClearSelection()
+		if row == targetRow {
+			editor.SetCursorColumn(targetCol)
+		} else {
+			setTextareaCursorAt(editor, targetRow, targetCol)
+		}
+		var cmd tea.Cmd
+		*editor, cmd = editor.Update(nil)
+		return cmd, true
+	}
+
+	// Shift-arrow updates the textarea's selection anchor and head
+	// while keeping its grapheme and viewport handling.
+	movement := tea.KeyPressMsg{Code: arrow, Mod: tea.ModShift}
+	var cmd tea.Cmd
+	for cmp.Or(cmp.Compare(row, targetRow), cmp.Compare(col, targetCol)) == -step {
+		*editor, cmd = editor.Update(movement)
+		nextRow, nextCol := editor.Line(), editor.Column()
+		if nextRow == row && nextCol == col {
+			break
+		}
+		row, col = nextRow, nextCol
+	}
+	return cmd, true
 }
 
 func isPathBackspace(msg tea.KeyPressMsg, selected bool) bool {

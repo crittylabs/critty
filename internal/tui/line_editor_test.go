@@ -9,6 +9,25 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+func TestLineEditorJapaneseWordMotion(t *testing.T) {
+	e := newLineEditor("日本語  私は学生です", 0)
+	e.Focus()
+	e.SetCursor(5)
+	var ring killRing
+	for _, tc := range []struct {
+		key  rune
+		want int
+	}{
+		{'f', 6}, {'f', 7}, {'f', 9}, {'f', 11},
+		{'b', 9}, {'b', 7}, {'b', 6}, {'b', 5},
+	} {
+		e.edit(tea.KeyPressMsg{Code: tc.key, Mod: tea.ModAlt}, &ring)
+		if got := e.Position(); got != tc.want {
+			t.Fatalf("M-%c moved to %d, want %d", tc.key, got, tc.want)
+		}
+	}
+}
+
 func TestLineEditorMouseSelectionAndEdits(t *testing.T) {
 	e := newLineEditor("hello world", 0)
 	e.Focus()

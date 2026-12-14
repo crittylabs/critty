@@ -31,6 +31,32 @@ func editorMeta(m *AppModel, code rune) {
 	editorMessage(m, tea.KeyPressMsg{Code: code, Mod: tea.ModAlt})
 }
 
+func TestTextareaJapaneseWordMotion(t *testing.T) {
+	app := newKillRingApp("start\n\n私は学生です")
+	app.modalTextarea.SetWidth(6)
+	editorMeta(&app, 'f')
+	if got := app.modalTextarea.Column(); app.modalTextarea.Line() != 0 || got != 5 {
+		t.Fatalf("English word ended on row %d, column %d", app.modalTextarea.Line(), got)
+	}
+	editorMeta(&app, 'f')
+	if got := app.modalTextarea.Column(); app.modalTextarea.Line() != 2 || got != 1 {
+		t.Fatalf("Japanese word after blank line ended on row %d, column %d", app.modalTextarea.Line(), got)
+	}
+	editorControl(&app, ' ')
+	for _, tc := range []struct {
+		key  rune
+		want string
+	}{
+		{'f', "は"}, {'f', "は学生"}, {'f', "は学生です"},
+		{'b', "は学生"}, {'b', "は"}, {'b', ""},
+	} {
+		editorMeta(&app, tc.key)
+		if got := app.modalTextarea.SelectedText(); got != tc.want {
+			t.Fatalf("mark then M-%c selected %q, want %q", tc.key, got, tc.want)
+		}
+	}
+}
+
 func TestKillRingYankAndRotate(t *testing.T) {
 	m := newKillRingApp("日本語🙂\nsecond\nlast")
 	editorControl(&m, 'k')

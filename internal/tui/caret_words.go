@@ -26,20 +26,8 @@ func (m *caretWordMotion) move(spans []contentTextSpan, p textPoint, step int) t
 		}
 		base := spans[first].offset
 		at := spans[p.span].offset + p.offset - base
-		i := sort.Search(len(m.words), func(i int) bool {
-			if step < 0 {
-				return m.words[i].start >= at
-			}
-			return m.words[i].end > at
-		})
-		if step < 0 {
-			i--
-		}
-		if i >= 0 && i < len(m.words) {
-			offset := base + m.words[i].end
-			if step < 0 {
-				offset = base + m.words[i].start
-			}
+		if boundary, ok := caretWordBoundary(m.words, at, step); ok {
+			offset := base + boundary
 			// At a soft wrap, keep the cursor beside the word just crossed.
 			for j := p.span; j >= first && j <= last; j += step {
 				s := spans[j]
@@ -59,6 +47,52 @@ func (m *caretWordMotion) move(spans []contentTextSpan, p textPoint, step int) t
 		}
 		p = next
 	}
+}
+
+func caretWordBoundary(words []caretWord, at, step int) (int, bool) {
+	i := sort.Search(len(words), func(i int) bool {
+		if step < 0 {
+			return words[i].start >= at
+		}
+		return words[i].end > at
+	})
+	if step < 0 {
+		if i > 0 {
+			return words[i-1].start, true
+		}
+	} else if i < len(words) {
+		return words[i].end, true
+	}
+	return 0, false
+}
+
+// Editors count runes. Use the reader's grapheme-safe boundaries only
+// for words containing Japanese, leaving other motion to the editor.
+func japaneseEditorWordTarget(value []rune, cursor, step int) (int, bool) {
+	i := cursor
+	if step < 0 {
+		i--
+	}
+	for i >= 0 && i < len(value) && unicode.IsSpace(value[i]) {
+		i += step
+	}
+	if i < 0 || i >= len(value) {
+		return 0, false
+	}
+	first, last := i, i+1
+	for first > 0 && !unicode.IsSpace(value[first-1]) {
+		first--
+	}
+	for last < len(value) && !unicode.IsSpace(value[last]) {
+		last++
+	}
+	word := string(value[first:last])
+	if strings.IndexFunc(word, isJapaneseWordRune) < 0 {
+		return 0, false
+	}
+	at := len(string(value[first:min(last, max(first, cursor))]))
+	offset, ok := caretWordBoundary(caretWordRanges(word), at, step)
+	return first + utf8.RuneCountInString(word[:offset]), ok
 }
 
 // Segment a continuous source line with the same context in both directions,

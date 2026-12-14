@@ -176,6 +176,21 @@ func (e *lineEditor) edit(msg tea.KeyPressMsg, ring *killRing) tea.Cmd {
 		}
 	}
 	e.clearSelection()
+	if e.input.EchoMode == textinput.EchoNormal {
+		step := 0
+		switch {
+		case key.Matches(msg, bindings.WordBackward):
+			step = -1
+		case key.Matches(msg, bindings.WordForward):
+			step = 1
+		}
+		if step != 0 {
+			if target, ok := japaneseEditorWordTarget([]rune(e.Value()), e.Position(), step); ok {
+				e.SetCursor(target)
+				return nil
+			}
+		}
+	}
 	kill, backward := lineEditorKill(msg, bindings)
 	before := []rune(e.input.Value())
 	var cmd tea.Cmd
