@@ -69,7 +69,7 @@ Global settings are applied first, followed by project settings.  Settings merge
 
 Unknown keys are ignored by the current loader.  Omit a key when no override is intended; TOML has no `null`.
 
-The header's `Split: off/on` control or `S` switches between unified and side-by-side diffs for the open review.  Runtime changes do not edit settings or comment coordinates.  Split views show all available source lines, including unchanged lines outside diff hunks.  Narrow panes temporarily use unified rendering and return to two columns when widened.  Both views support supplied unified patches without source files; missing context remains unavailable.
+Press `DS` or click the layout icon next to `Diff:` in the header to switch between unified and side-by-side diffs.  Press `DW` or click `Diff:` to toggle whitespace filtering.  Runtime changes do not edit settings or comment coordinates.  Split views show all available source lines, including unchanged lines outside diff hunks.  Narrow panes temporarily use unified rendering and return to two columns when widened.  Both views support supplied unified patches without source files; missing context remains unavailable.
 
 ## Reading layout
 

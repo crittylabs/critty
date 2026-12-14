@@ -357,7 +357,7 @@ func TestReloadWatchKeys(t *testing.T) {
 	}
 	app := setupPrivateAppWithDoc(t, "text\n")
 	app.multiFile = true
-	app = pressKey(app, 'w')
+	app = pressKey(pressKey(app, 'D'), 'W')
 	if !app.ignoreWhitespace || app.reload.watch {
 		t.Fatal("lowercase w no longer controls whitespace")
 	}

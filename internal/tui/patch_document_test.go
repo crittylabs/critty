@@ -48,9 +48,9 @@ func TestPatchDocumentSplit(t *testing.T) {
 				t.Fatal("patch document must offer split without enabling it by default")
 			}
 			original := m.tab().doc.Content
-			m = pressKey(m, 'S')
+			m = pressKey(pressKey(m, 'D'), 'S')
 			if !m.split || !m.splitPatchDocument(m.tab()) {
-				t.Fatal("S did not enable patch document splitting")
+				t.Fatal("DS did not enable patch document splitting")
 			}
 			old := m.contentLayout.lineRanges[6].start
 			new := m.contentLayout.lineRanges[8].start
@@ -71,7 +71,7 @@ func TestPatchDocumentSplit(t *testing.T) {
 			if m.tab().cursorLine != 6 || m.tab().cursorSide != "" {
 				t.Fatal("left arrow lost the paired patch source line")
 			}
-			m = pressKey(m, 'S')
+			m = pressKey(pressKey(m, 'D'), 'S')
 			if m.split || m.tab().cursorLine != 6 || m.tab().doc.Content != original {
 				t.Fatal("toggle changed source or focus")
 			}
@@ -84,7 +84,7 @@ func TestPatchDocumentSplit(t *testing.T) {
 
 func TestPatchDocumentSourceInteractions(t *testing.T) {
 	m := patchDocumentApp(t, true)
-	m = pressKey(m, 'S')
+	m = pressKey(pressKey(m, 'D'), 'S')
 	row := m.contentLayout.lineRanges[6].start
 	columns := m.contentLayout.columns[row]
 	for _, target := range []struct{ x, line int }{{0, 6}, {columns.split + 3, 8}} {
@@ -106,7 +106,7 @@ func TestPatchDocumentSourceInteractions(t *testing.T) {
 		t.Fatalf("wrong patch comment anchor: %+v", comments)
 	}
 	for range 2 {
-		m = pressKey(m, 'S')
+		m = pressKey(pressKey(m, 'D'), 'S')
 		if !reflect.DeepEqual(comments, m.tab().state.Comments) || !strings.Contains(ansi.Strip(m.contentViewport.GetContent()), "Check this removal.") {
 			t.Fatal("toggle lost comment content or anchors")
 		}
@@ -155,7 +155,7 @@ func TestPatchDocumentSourceInteractions(t *testing.T) {
 }
 
 func TestPatchDocumentPageScrollKeepsVisibleLeftCursor(t *testing.T) {
-	m := pressKey(patchDocumentApp(t, false), 'S')
+	m := pressKey(pressKey(patchDocumentApp(t, false), 'D'), 'S')
 	m.tab().cursorLine = 6
 	m.rebuildContent()
 	m.contentViewport.SetHeight(5)
@@ -167,7 +167,7 @@ func TestPatchDocumentPageScrollKeepsVisibleLeftCursor(t *testing.T) {
 
 func TestPatchDocumentNarrowAndOuterDiff(t *testing.T) {
 	m := patchDocumentApp(t, false)
-	m = pressKey(m, 'S')
+	m = pressKey(pressKey(m, 'D'), 'S')
 	m, _ = updateApp(m, tea.WindowSizeMsg{Width: 30, Height: 24})
 	if !m.split || m.splitPatchDocument(m.tab()) || len(m.contentLayout.columns) != 0 {
 		t.Fatal("narrow display must fall back without forgetting split preference")
@@ -182,7 +182,7 @@ func TestPatchDocumentNarrowAndOuterDiff(t *testing.T) {
 		t.Fatal("an untracked patch under Git review enabled nested split")
 	}
 	outer := patchApp(t, strings.ReplaceAll(formatsPatch, "missing.go", "sample.patch"))
-	outer = pressKey(outer, 'S')
+	outer = pressKey(pressKey(outer, 'D'), 'S')
 	if outer.documentPatch(outer.tab()) != nil || !outer.alternateDiff(outer.tab()) {
 		t.Fatal("Git changes to a patch must keep the outer diff renderer")
 	}
@@ -197,7 +197,7 @@ func TestPatchDocumentDragColumns(t *testing.T) {
 		{8, 9, "+new one\n after"},
 	} {
 		m := patchDocumentApp(t, false)
-		m = pressKey(m, 'S')
+		m = pressKey(pressKey(m, 'D'), 'S')
 		start, end := -1, -1
 		for i, span := range m.contentLayout.textSpans {
 			if span.ref.line == tc.start {

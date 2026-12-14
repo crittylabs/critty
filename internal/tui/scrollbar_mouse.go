@@ -59,7 +59,7 @@ func (m *AppModel) dialogScrollbarAt(mouse tea.Mouse, hit scrollbarHit) *scrollb
 	switch m.modal {
 	case diffScopeModal, commitPickerModal:
 		r, first := m.pickerBounds()
-		if mouse.X == r.right-1 && r.right-r.left > 1 {
+		if mouse.X == r.right-1+m.pickerFrame() && r.right-r.left > 1 {
 			return hit(scrollDialog, newScrollThumb(r.top, m.pickerCount(), m.pickerPageSize(), first))
 		}
 		return nil

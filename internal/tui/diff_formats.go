@@ -167,8 +167,12 @@ func (m *AppModel) alternateDiff(t *FileTab) bool {
 		m.split && m.wrappingViewportWidth() >= 2*diffColumnMinimum+3
 }
 
+func (m AppModel) supportsSplit() bool {
+	return m.multiFile || len(m.tabs) > 0 && (m.tab().roundDiff != nil || m.documentPatch(m.tab()) != nil)
+}
+
 func (m AppModel) splitButton() string {
-	if !m.multiFile && (len(m.tabs) == 0 || m.tab().roundDiff == nil && m.documentPatch(m.tab()) == nil) {
+	if !m.supportsSplit() {
 		return ""
 	}
 	glyph := m.icons.Glyph(icons.UnifiedDiff, "▤")
@@ -302,7 +306,7 @@ func (m *AppModel) restoreDiffAttention(attention diffAttention) {
 }
 
 func (m *AppModel) toggleSplit() {
-	if len(m.tabs) == 0 || !m.multiFile && m.tab().roundDiff == nil && m.documentPatch(m.tab()) == nil {
+	if len(m.tabs) == 0 || !m.supportsSplit() {
 		return
 	}
 	attention := m.captureDiffAttention()

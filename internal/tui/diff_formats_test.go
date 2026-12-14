@@ -273,12 +273,87 @@ func TestDiffFormatSwitchKeepsAttentionAndComments(t *testing.T) {
 	}
 }
 
+func TestDiffMenuModes(t *testing.T) {
+	defer initAdaptiveStylesWithBackground(terminalIsDark, terminalBackground)
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		m := patchApp(t, whitespacePatch)
+		m.icons = true
+		m = pressKey(pressKey(m, 'S'), 'w')
+		if m.split || m.ignoreWhitespace {
+			t.Fatal("standalone keys changed diff modes")
+		}
+		m = pressKey(m, 'D')
+		for _, k := range "swACR" {
+			m = pressKey(m, k)
+			if m.modal != diffScopeModal || m.split || m.ignoreWhitespace {
+				t.Fatalf("unexpected menu shortcut %c", k)
+			}
+		}
+		r, _ := m.pickerBounds()
+		y := r.bottom - 1
+		rows := strings.Split(m.View().Content, "\n")
+		if !strings.Contains(ansi.Strip(rows[r.top-1]), "╭"+strings.Repeat("─", r.right-r.left)+"╮") ||
+			terminalRowCells(rows[y], 0)[r.left].Style.Bg != nil {
+			t.Fatal("expected a framed menu with the terminal background")
+		}
+		if !strings.Contains(ansi.Strip(rows[y-1]), strings.Repeat("─", r.right-r.left)) {
+			t.Fatal("missing separator above the diff buttons")
+		}
+		if !strings.Contains(ansi.Strip(rows[y]), " S: 󰯋  W:↹ ") {
+			t.Fatalf("diff modes: %s", ansi.Strip(rows[y]))
+		}
+		m = clickMouse(m, r.left+2, y-1)
+		m = clickMouse(m, r.left, y)
+		if m.modal != diffScopeModal || m.split {
+			t.Fatal("separator or padding activated a button")
+		}
+		left := r.left + 1
+		cells := terminalRowCells(rows[y], 0)[left:r.right]
+		for _, x := range []int{1, 10} {
+			if !sameColor(cells[x].Style.Bg, modalBtnNormalKey.GetBackground()) {
+				t.Fatalf("missing key highlight at %d", x)
+			}
+			if !sameColor(cells[x-1].Style.Fg, cells[x+1].Style.Bg) {
+				t.Fatalf("left cap at %d does not match the button fill", x-1)
+			}
+		}
+		active := cells[5].Style.Bg
+		if sameColor(cells[3].Style.Bg, active) || sameColor(cells[12].Style.Bg, active) {
+			t.Fatal("only unified should be highlighted")
+		}
+		m = applyActionFlashInput(m, tea.KeyPressMsg{Code: 'S'})
+		assertActionFlashCell(t, m, left+1, y)
+		m = applyActionFlashInput(m, actionFlashExpiredMsg{m.actionFlash})
+		if !m.split || m.modal != noModal || strings.Contains(ansi.Strip(m.View().Content), "W:↹") {
+			t.Fatal("DS did not close the menu after switching")
+		}
+		m = clickMouse(pressKey(m, 'D'), left+4, y)
+		if m.split || m.ignoreWhitespace || m.modal != noModal {
+			t.Fatal("clicking the active split icon did not toggle the layout")
+		}
+		m = clickMouse(pressKey(m, 'D'), left+6, y)
+		if !m.split || m.ignoreWhitespace || m.modal != noModal {
+			t.Fatal("clicking the active unified icon did not toggle the layout")
+		}
+		m = clickMouse(pressKey(m, 'D'), left+12, y)
+		if !m.ignoreWhitespace || m.modal != noModal {
+			t.Fatal("click did not toggle whitespace and close the menu")
+		}
+		m = pressKey(m, 'D')
+		cells = terminalRowCells(strings.Split(m.View().Content, "\n")[y], 0)[left:r.right]
+		if !sameColor(cells[3].Style.Bg, active) || sameColor(cells[5].Style.Bg, active) || !sameColor(cells[12].Style.Bg, active) {
+			t.Fatal("split and whitespace should be highlighted")
+		}
+	}
+}
+
 func TestDiffFormatKeyAndResize(t *testing.T) {
 	t.Parallel()
 	m := patchApp(t, formatsPatch)
-	m = pressKey(m, 'S')
+	m = pressKey(pressKey(m, 'D'), 'S')
 	if !m.split {
-		t.Fatal("S did not enable split")
+		t.Fatal("DS did not enable split")
 	}
 	m.openLineComment()
 	m, _ = updateApp(m, tea.KeyPressMsg{Code: 'S', Text: "S"})

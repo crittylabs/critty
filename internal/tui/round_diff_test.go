@@ -51,7 +51,16 @@ func TestDocumentRoundScope(t *testing.T) {
 	}
 	rangeApp := app
 	rangeApp.comparison.commits = []gitpkg.Commit{{ShortID: "abc1234", Subject: "First change"}}
-	rangeApp = pressKey(pressKey(rangeApp, 'D'), 'a')
+	rangeApp = pressKey(rangeApp, 'D')
+	menu, _ := rangeApp.pickerBounds()
+	rows := strings.Split(rangeApp.View().Content, "\n")
+	for i, scope := range rangeApp.diffScopes() {
+		initial := terminalRowCells(rows[menu.top+i], 0)[menu.left+2]
+		if initial.Content != scope[:1] || !sameColor(initial.Style.Bg, modalBtnNormalKey.GetBackground()) {
+			t.Fatalf("missing shortcut highlight for %s", scope)
+		}
+	}
+	rangeApp = pressKey(rangeApp, 'a')
 	rangeApp = pressKey(pressKey(rangeApp, 'D'), 'r')
 	if rangeApp.scopeName() != "round" || rangeApp.modal != noModal {
 		t.Fatal("r did not confirm round scope")

@@ -261,12 +261,8 @@ func (m *AppModel) flashReviewKeyButton(msg tea.KeyPressMsg) {
 		target = func(layout renderedScreenLayout) mouseRect { return layout.caretButton }
 	case key.Matches(msg, keys.MarkdownSource):
 		target = func(layout renderedScreenLayout) mouseRect { return layout.markdownViewButton }
-	case key.Matches(msg, keys.IgnoreWhitespace):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.whitespaceButton }
 	case msg.String() == "#":
 		target = func(layout renderedScreenLayout) mouseRect { return layout.lineNumbersButton }
-	case key.Matches(msg, keys.Split):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.splitButton }
 	case key.Matches(msg, keys.Images):
 		target = func(layout renderedScreenLayout) mouseRect { return layout.imagesButton }
 	default:

@@ -2030,16 +2030,8 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.modal = helpModal
 		return m, nil
 
-	case key.Matches(msg, keys.IgnoreWhitespace):
-		if m.whitespaceButton() != "" {
-			m.toggleWhitespace()
-		}
-		return m, nil
 	case msg.String() == "#":
 		m.toggleLineNumbers()
-		return m, nil
-	case key.Matches(msg, keys.Split):
-		m.toggleSplit()
 		return m, nil
 	case (msg.String() == "left" || msg.String() == "right") && m.focused == contentPane && m.splitPatchDocument(t):
 		m.movePatchDocumentSide(msg.String() == "left")
@@ -6273,8 +6265,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 
 	view := helpGroup{"View", []helpItem{
-		{keys: "S · ←/→", desc: "toggle split diff · switch sides"},
-		{keys: "w · click Diff", desc: "toggle whitespace filtering"},
+		{keys: "DS · ←/→", desc: "toggle split diff · switch sides"},
+		{keys: "DW · click Diff", desc: "toggle whitespace filtering"},
 		{keys: keys.Images.Help().Key, desc: "toggle image, math, and Mermaid previews (M-i also works in editors)"},
 		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
 		{keys: keys.Watch.Help().Key, desc: "toggle watching for updates"},

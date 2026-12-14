@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -107,12 +108,16 @@ func (m AppModel) scopeButton() string {
 }
 
 func (m *AppModel) openDiffScope() tea.Cmd {
-	if m.scopeButton() == "" {
+	scopes := m.diffScopes()
+	if len(scopes) > 1 || len(m.tabs) > 0 && m.supportsSplit() {
+		m.commitRequest = nil
+		m.pickerCursor = slices.Index(scopes, m.scopeName())
+		m.modal = diffScopeModal
+	}
+	if len(scopes) == 1 {
+		// Keep the notice for partial patches that cannot be compared.
 		return m.setRoundScope(true)
 	}
-	m.commitRequest = nil
-	m.pickerCursor = slices.Index(m.diffScopes(), m.scopeName())
-	m.modal = diffScopeModal
 	return nil
 }
 
@@ -208,6 +213,14 @@ func (m AppModel) editingCommitRange() bool {
 }
 
 func (m *AppModel) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
+	if m.hasDiffModes() && key.Matches(msg, keys.Split, keys.IgnoreWhitespace) {
+		r, _ := m.pickerBounds()
+		_, split, whitespace := m.diffModeRow(r.left, r.bottom-1)
+		if key.Matches(msg, keys.Split) {
+			return m.pickDiffMode(split, m.toggleSplit)
+		}
+		return m.pickDiffMode(whitespace, m.toggleWhitespace)
+	}
 	switch msg.String() {
 	case "a", "r", "c":
 		if m.modal == diffScopeModal {
@@ -250,9 +263,58 @@ func (m *AppModel) pickerKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+func (m AppModel) hasDiffModes() bool {
+	return m.modal == diffScopeModal && len(m.tabs) > 0 && m.supportsSplit()
+}
+
+// The buttons and their hit areas share the same glyph padding.
+func (m AppModel) diffModeRow(x, y int) (string, mouseRect, mouseRect) {
+	base := footerActionStyle.Padding(0).Bold(true)
+	icon := func(glyph string, active bool) string {
+		if active {
+			return modalBtnPrimaryFocusedLabel.Padding(0).Underline(false).Render(glyph)
+		}
+		return base.Render(glyph)
+	}
+	button := func(key, symbols string) string {
+		return m.headerEdge(icons.PillLeft, base.GetBackground(), lipgloss.NewStyle()) +
+			modalBtnNormalKey.Render(key) + base.Render(":") + symbols +
+			m.headerEdge(icons.PillRight, base.GetBackground(), lipgloss.NewStyle())
+	}
+	space := " "
+	row := space + button(keys.Split.Help().Key, icon(m.icons.Glyph(icons.SplitDiff, "◨ "), m.split)+
+		icon(m.icons.Glyph(icons.UnifiedDiff, "▤"), !m.split))
+	split := mouseRect{left: x + 1, top: y, right: x + lipgloss.Width(row), bottom: y + 1}
+	if m.whitespaceButton() == "" {
+		return row + space, split, mouseRect{}
+	}
+	row += space + button(keys.IgnoreWhitespace.Help().Key, icon("↹", m.ignoreWhitespace))
+	whitespace := mouseRect{left: split.right + 1, top: y, right: x + lipgloss.Width(row), bottom: y + 1}
+	return row + space, split, whitespace
+}
+
+func (m *AppModel) pickDiffMode(rect mouseRect, toggle func()) tea.Cmd {
+	if rect == (mouseRect{}) {
+		return nil
+	}
+	toggle()
+	m.flashActionRect(rect)
+	m.modal = noModal
+	return nil
+}
+
+func (m AppModel) pickerFrame() int {
+	if m.modal == diffScopeModal && m.width >= 3 && m.height >= 5 {
+		return 1
+	}
+	return 0
+}
+
 func (m AppModel) pickerPageSize() int {
-	available := m.height - 2
-	if m.modal == commitPickerModal {
+	available := m.height - 2 - 2*m.pickerFrame()
+	if m.hasDiffModes() {
+		available -= 2
+	} else if m.modal == commitPickerModal {
 		available--
 	}
 	return min(m.pickerCount(), max(1, min(12, available)))
@@ -265,6 +327,14 @@ func (m AppModel) pickerBounds() (mouseRect, int) {
 	h := m.pickerPageSize()
 	first := max(0, min(m.pickerCursor-h/2, m.pickerCount()-h))
 	anchor, w := layout.scopeButton, 10
+	if m.hasDiffModes() {
+		row, _, _ := m.diffModeRow(0, 0)
+		w = max(w, lipgloss.Width(row))
+		h += 2
+		if anchor.left == anchor.right {
+			anchor = layout.whitespaceButton
+		}
+	}
 	if m.modal == commitPickerModal {
 		anchor = layout.commitButton
 		cancel, save := m.pickerButtons(m.width)
@@ -276,9 +346,10 @@ func (m AppModel) pickerBounds() (mouseRect, int) {
 	if m.editingCommitRange() {
 		h++
 	}
-	w = max(1, min(w, m.width))
-	x := max(0, min(anchor.left, m.width-w))
-	y := max(0, min(anchor.bottom, m.height-h))
+	frame := m.pickerFrame()
+	w = max(1, min(w, m.width-2*frame))
+	x := max(frame, min(anchor.left+frame, m.width-w-frame))
+	y := max(frame, min(anchor.bottom+frame, m.height-h-frame))
 	return mouseRect{left: x, top: y, right: x + w, bottom: y + h}, first
 }
 
@@ -288,23 +359,24 @@ func (m AppModel) renderPicker(background string) string {
 	page := m.pickerPageSize()
 	thumb := newScrollThumb(0, m.pickerCount(), page, first)
 	bodyWidth := width
-	if thumb.bottom > thumb.top && width > 1 {
+	if m.pickerFrame() == 0 && thumb.bottom > thumb.top && width > 1 {
 		bodyWidth--
 	}
+	normal := lipgloss.NewStyle()
+	focused := footerActionStyle.Padding(0).Bold(true).Foreground(textColors.cyan)
+	if m.modal == commitPickerModal {
+		normal, focused = commitIDStyle, commitLabelStyle
+	}
+	borderStyle := lipgloss.NewStyle().Foreground(footerActionDivider)
 	var rows []string
 	for i := first; i < first+page; i++ {
-		normal := headerPathStyle
-		focused := selectedLineBg.Bold(true).Foreground(mdHeadingStyles[0].GetForeground())
-		if m.modal == commitPickerModal {
-			normal, focused = commitIDStyle, commitLabelStyle
-		}
 		style, marker := normal, "  "
 		if i == m.pickerCursor {
 			style, marker = focused, "› "
 		}
 		label := m.pickerLabel(i)
 		if m.modal == diffScopeModal {
-			label = renderAccessKey(label, style)
+			label = modalBtnNormalKey.Render(label[:1]) + style.Render(label[1:])
 		} else {
 			checked := m.editingCommitRange() && m.pickerRange.index <= i && i <= m.pickerRange.last
 			tint := lipgloss.Cyan
@@ -329,14 +401,28 @@ func (m AppModel) renderPicker(background string) string {
 		}
 		rows = append(rows, row)
 	}
+	if m.hasDiffModes() {
+		rows = append(rows, borderStyle.Render(strings.Repeat("─", width)))
+		row, _, _ := m.diffModeRow(r.left, r.bottom-1)
+		row = ansi.Truncate(row, width, "")
+		rows = append(rows, row+strings.Repeat(" ", width-lipgloss.Width(row)))
+	}
 	if m.editingCommitRange() {
 		cancel, save := m.pickerButtons(width)
 		gap := strings.Repeat(" ", max(0, width-lipgloss.Width(cancel)-lipgloss.Width(save)))
 		rows = append(rows, cancel+commitIDStyle.Render(gap)+save)
 	}
-	background = maskBackgroundImages(background, m.icons, image.Rect(r.left, r.top, r.right, r.bottom))
+	menu := strings.Join(rows, "\n")
+	bounds := image.Rect(r.left, r.top, r.right, r.bottom)
+	if m.pickerFrame() != 0 {
+		border := lipgloss.RoundedBorder()
+		top := borderStyle.Render(border.TopLeft + strings.Repeat(border.Top, width) + border.TopRight)
+		menu = renderPane(top, menu, border, borderStyle, thumb)
+		bounds = bounds.Inset(-1)
+	}
+	background = maskBackgroundImages(background, m.icons, bounds)
 	return lipgloss.NewCompositor(lipgloss.NewLayer(background),
-		lipgloss.NewLayer(strings.Join(rows, "\n")).X(r.left).Y(r.top).Z(1)).Render()
+		lipgloss.NewLayer(menu).X(bounds.Min.X).Y(bounds.Min.Y).Z(1)).Render()
 }
 
 func (m AppModel) pickerButtons(width int) (string, string) {
@@ -355,6 +441,16 @@ func (m *AppModel) pickerClick(mouse tea.Mouse) tea.Cmd {
 	r, first := m.pickerBounds()
 	if !r.contains(mouse) {
 		m.modal = noModal
+		return nil
+	}
+	if m.hasDiffModes() && mouse.Y >= r.bottom-2 {
+		_, split, whitespace := m.diffModeRow(r.left, r.bottom-1)
+		switch {
+		case split.contains(mouse):
+			return m.pickDiffMode(split, m.toggleSplit)
+		case whitespace.contains(mouse):
+			return m.pickDiffMode(whitespace, m.toggleWhitespace)
+		}
 		return nil
 	}
 	if m.editingCommitRange() && mouse.Y == r.bottom-1 {

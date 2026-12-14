@@ -1457,10 +1457,10 @@ def scenarios() -> None:
             lambda: re.search(unified_layout, attached_patch.screen()),
             "attached patch defaults to unified",
         )
-        attached_patch.keys("S")
+        attached_patch.keys("D", "S")
         wait_until(
             lambda: re.search(split_layout, attached_patch.screen()),
-            "S enables attached patch splitting",
+            "DS enables attached patch splitting",
         )
         wait_until(
             lambda: any(
@@ -1502,12 +1502,12 @@ def scenarios() -> None:
             lambda: re.search(r"Diff:[󰯋▤] ?↹", formats.screen()),
             "mouse disables whitespace-only changes",
         )
-        formats.keys("w")
+        formats.keys("D", "W")
         wait_until(
             lambda: re.search(unified_layout, formats.screen()),
-            "w restores whitespace changes",
+            "DW restores whitespace changes",
         )
-        formats.keys("S")
+        formats.keys("D", "S")
         wait_until(
             lambda: re.search(split_layout, formats.screen()),
             "side-by-side diff without source files",

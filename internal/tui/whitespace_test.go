@@ -21,7 +21,7 @@ func TestWhitespaceToggleAcrossFiles(t *testing.T) {
 	before := m.tabs[0].doc.Content
 	m.tab().cursorLine, m.tab().cursorSide = 1, "old"
 	m.tab().selecting, m.tab().selectSide = true, "old"
-	m = pressKey(m, 'w')
+	m = pressKey(pressKey(m, 'D'), 'W')
 	if !m.ignoreWhitespace || !strings.Contains(ansi.Strip(m.renderHeader()), "Diff:▤↹") {
 		t.Fatal("missing whitespace mode")
 	}
@@ -38,7 +38,7 @@ func TestWhitespaceToggleAcrossFiles(t *testing.T) {
 	if m.activeTab != 1 || len(m.tab().changedLines) != 0 {
 		t.Fatal("tab switch lost mode")
 	}
-	m = pressKey(m, 'w')
+	m = pressKey(pressKey(m, 'D'), 'W')
 	for _, tab := range m.tabs {
 		if !reflect.DeepEqual(tab.changedLines, tab.diff.ChangedLines) || !reflect.DeepEqual(tab.deletedAfter, tab.diff.DeletedAfter) {
 			t.Fatal("original diff not restored")
@@ -63,16 +63,16 @@ func TestWhitespaceControlKeepsHeaderPositions(t *testing.T) {
 	if before.whitespaceButton != after.whitespaceButton || before.splitButton != after.splitButton || !reflect.DeepEqual(before.isearchRegions, after.isearchRegions) {
 		t.Fatal("toggling whitespace moved header controls")
 	}
-	m = pressKey(m, 'w')
+	m = pressKey(pressKey(m, 'D'), 'W')
 	if m.ignoreWhitespace {
-		t.Fatal("w did not restore whitespace")
+		t.Fatal("DW did not restore whitespace")
 	}
 }
 
 func TestWhitespaceToggleKeepsOldComments(t *testing.T) {
 	m := patchApp(t, whitespacePatch)
 	m.tabs[1].state.Comments = []review.Comment{{ID: "old", Side: "old", StartLine: 10, EndLine: 10, Body: "keep this"}}
-	m = pressKey(m, 'w')
+	m = pressKey(pressKey(m, 'D'), 'W')
 	if len(m.tabs[1].deletedAfter[9]) != 1 || len(m.tabs[1].changeChunks) != 0 {
 		t.Fatal("comment context lost or counted as a change")
 	}
