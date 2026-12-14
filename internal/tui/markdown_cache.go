@@ -16,6 +16,7 @@ type markdownCache struct {
 	before        *markdownSource
 	wiki          *wikiEmbedCache
 	foldStates    map[*markdownFold]bool
+	panelStates   map[*markdownPanel]int
 	tableSorts    map[int]tableSort
 	footnoteVisit footnoteVisit
 }
@@ -81,6 +82,9 @@ func (t *FileTab) markdownDisplayLine(line int, before bool, fallback string, in
 	parsed := &source.lines[line-1]
 	if raw {
 		return parsed.renderTokens(inline, base, changed, images, true)
+	}
+	if parsed.panel != nil && line == t.panelHeaderLine(parsed.panel) {
+		return t.renderPanelTabs(parsed.panel, before)
 	}
 	if section := parsed.fold; section != nil && section.first == line && section.label != "" {
 		uri := foldURI(line, before)

@@ -1862,6 +1862,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.handleHorizontalScrollKey(msg)
 		return m, nil
 	}
+	if m.stepFocusedMarkdownPanel(msg.String()) {
+		return m, nil
+	}
 	if m.handleCaretKey(msg) {
 		return m, nil
 	}
@@ -4687,6 +4690,19 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			return m, nil
 		}
 	}
+	if m.modal == noModal && (m.hasTextSelection() || m.story.selection.hasText()) {
+		if uri := m.referenceAt(mouse.X, mouse.Y); strings.HasPrefix(uri, panelTabPrefix) {
+			left, top, right, bottom := m.commentBounds()
+			m.flashClickedLink(uri, mouse)
+			if m.sidebarVisible() && m.sidebarView == storyView && mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
+				m.story.setCursor(mouse.Y - top + m.story.viewport.YOffset())
+				return m, m.focusStoryReference(uri)
+			}
+			if cmd, ok := m.activateReference(uri); ok {
+				return m, cmd
+			}
+		}
+	}
 	if m.modal == noModal {
 		if m.showPRReload() {
 			_, layout := m.renderReviewScreen()
@@ -4781,6 +4797,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		left, top, right, bottom := m.commentBounds()
 		if mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
 			if m.tab().selecting {
+				if uri := m.referenceAt(mouse.X, mouse.Y); strings.HasPrefix(uri, panelTabPrefix) {
+					m.story.setCursor(mouse.Y - top + m.story.viewport.YOffset())
+					m.flashClickedLink(uri, mouse)
+					return m, m.focusStoryReference(uri)
+				}
 				return m, nil
 			}
 			story := &m.story
@@ -4820,8 +4841,14 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		}
 	}
 	pendingTextLink := ""
+	uri := m.referenceAt(mouse.X, mouse.Y)
+	if strings.HasPrefix(uri, panelTabPrefix) {
+		m.flashClickedLink(uri, mouse)
+		if cmd, ok := m.activateReference(uri); ok {
+			return m, cmd
+		}
+	}
 	if !m.tab().selecting {
-		uri := m.referenceAt(mouse.X, mouse.Y)
 		if uri != "" {
 			if !strings.HasPrefix(uri, "critty://image?") {
 				m.startTextSelection(mouse)
@@ -5547,6 +5574,7 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) tea.Cm
 		}
 		m.focused = contentPane
 		t.cursorLine, t.cursorSide = target.line, target.side
+		t.panelSelectionEnd.line = 0
 		t.cursorOnAnnotation = false
 		t.cursorOnForm = false
 		t.cursorAnnoIdx = 0
@@ -5557,6 +5585,7 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) tea.Cm
 }
 
 type contentMouseTarget struct {
+	panelInset      int
 	passive         bool // repeated context maps to a source line without extending its scroll range
 	endOfFile       bool
 	line            int
@@ -6299,6 +6328,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
 		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
+		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},
 		{keys: "T · M-t", desc: "cycle table order (also click a header) · sort by the next column"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},

@@ -96,10 +96,23 @@ func (t *FileTab) toggleFold(ref lineRef) bool {
 
 func (t *FileTab) foldLineHidden(ref lineRef, search bool) bool {
 	line := t.markdownParsedLine(ref.line, ref.side == "old")
-	if line == nil || line.fold == nil {
+	if line == nil {
 		return false
 	}
+	if line.panelDelimiter && (line.panel == nil || ref.line != t.panelHeaderLine(line.panel)) {
+		return true
+	}
+	if !search {
+		for panel := line.panel; panel != nil; panel = panel.parent {
+			if index := panel.tabAt(ref.line); index >= 0 && index != t.activePanelTab(panel) {
+				return true
+			}
+		}
+	}
 	section := line.fold
+	if section == nil {
+		return false
+	}
 	if section.hidesTag(ref.line) {
 		return true
 	}
@@ -119,10 +132,26 @@ func (t *FileTab) foldLineHidden(ref lineRef, search bool) bool {
 
 func (t *FileTab) revealCursorFolds() {
 	line := t.markdownParsedLine(t.cursorLine, t.cursorSide == "old")
-	if line == nil || line.fold == nil {
+	if line == nil {
 		return
 	}
+	for panel := line.panel; panel != nil; panel = panel.parent {
+		if index := panel.tabAt(t.cursorLine); index >= 0 {
+			t.setPanelTab(panel, index)
+		}
+	}
+	if line.panelDelimiter && line.panel != nil {
+		t.cursorLine = t.panelHeaderLine(line.panel)
+		t.cursorOnAnnotation = false
+		line = t.markdownParsedLine(t.cursorLine, t.cursorSide == "old")
+		if line == nil {
+			return
+		}
+	}
 	section := line.fold
+	if section == nil {
+		return
+	}
 	if section.hidesTag(t.cursorLine) {
 		t.cursorLine = section.first
 		t.cursorOnAnnotation = false

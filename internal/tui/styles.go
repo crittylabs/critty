@@ -319,6 +319,11 @@ var (
 			Background(lipgloss.Color("#444444")).
 			Padding(0, 1)
 
+	markdownActiveTabStyle = activeTabStyle.
+				Foreground(lipgloss.Color("#14372D")).
+				Background(lipgloss.Color("#62CAA2"))
+	markdownInactiveTabStyle = inactiveTabStyle.Foreground(lipgloss.Color("#96CBB6"))
+
 	fileMatchStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(warning)
@@ -431,6 +436,10 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	modalBtnNormalLabel = modalBtnLabel.PaddingLeft(1).Background(buttonBackground)
 	inactiveTabStyle = inactiveTabStyle.Foreground(textSecondary).Background(ld(lipgloss.Color("#F3F3F3"), lipgloss.Color("#222222")))
 	activeTabStyle = activeTabStyle.Foreground(textPrimary).Background(ld(lipgloss.Color("#DADADA"), lipgloss.Color("#444444")))
+	markdownActiveTabStyle = activeTabStyle.
+		Foreground(ld(lipgloss.Color("#E4FFF0"), lipgloss.Color("#14372D"))).
+		Background(ld(lipgloss.Color("#237D58"), lipgloss.Color("#62CAA2")))
+	markdownInactiveTabStyle = inactiveTabStyle.Foreground(ld(lipgloss.Color("#386F57"), lipgloss.Color("#96CBB6")))
 	tabCountDelimiter = tabCountDelimiter.Foreground(textSecondary)
 	contextBoxStyle = contextBoxStyle.Foreground(textPrimary)
 	cursorColor := ld(textColors.brightYellow, warning)

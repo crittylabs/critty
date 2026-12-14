@@ -425,6 +425,9 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		return ""
 	}
 	line, before := t.cursorLine, t.cursorSide == "old"
+	if t.panelBar(lineRef{line: line, side: t.cursorSide}) != nil {
+		return "`←`/`→` switch Markdown tab"
+	}
 	table := m.currentSortableTable() != nil
 	block := m.horizontalBlockAtLine(line)
 	scroll := t.cursorSide == "" && block != nil && block.window.maxOffset() > 0

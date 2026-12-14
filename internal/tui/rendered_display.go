@@ -32,6 +32,7 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	content = m.shadeMarkdownHeadings(content, layout, width)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
 	content = m.decorateMarkdownFences(content, width)
+	content = m.decorateMarkdownPanels(content, width)
 	content = m.decorateSourceJump(content)
 	if tab := m.tab(); tab.state != nil {
 		content = m.decorateCommentQuotes(content, width, tab.state.Comments, m.explicitBacklinks(tab))
@@ -301,6 +302,11 @@ type previewDisplaySpan struct {
 type previewDisplayBand struct{ start, height int }
 
 func (m *AppModel) sourceRowGutter(line int, before bool, row int, marker, number string) string {
+	return m.sourceRowGutterBase(line, before, row, marker, number) +
+		strings.Repeat(" ", m.tab().panelInset(line, before))
+}
+
+func (m *AppModel) sourceRowGutterBase(line int, before bool, row int, marker, number string) string {
 	t := m.tab()
 	if t.markdown != nil {
 		source := t.markdown.after

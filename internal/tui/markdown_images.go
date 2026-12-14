@@ -586,7 +586,8 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 	if m.images.hidden || m.tab().markdownSourceAt(line, before) {
 		return ""
 	}
-	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth())
+	inset := m.tab().panelInset(line, before)
+	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth()-2*inset)
 	var blocks []imagePreviewBlock
 	for _, ref := range m.tab().markdownImages {
 		if ref.line != line || ref.before != before {
@@ -624,7 +625,7 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 	if len(rows) == 0 {
 		return ""
 	}
-	return lipgloss.NewStyle().PaddingLeft(m.sourceGutterWidth()).Render(strings.Join(rows, "\n"))
+	return lipgloss.NewStyle().PaddingLeft(m.sourceGutterWidth() + inset).Render(strings.Join(rows, "\n"))
 }
 
 func (m *AppModel) markdownFencePreviewRows(ref lineRef, width int) []string {

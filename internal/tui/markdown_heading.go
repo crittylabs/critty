@@ -151,20 +151,22 @@ func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContent
 		i := span.row
 		row := rows[i]
 		rowWidth := ansi.StringWidth(row)
+		right := m.sourceColumnRight(span, width)
+		gutter := layout.gutter + span.panelInset
 		if i < len(layout.columns) && layout.columns[i].split > 0 {
 			leftWidth := layout.columns[i].split
 			rightStart := leftWidth + 3
 			if span.column == 0 {
-				rows[i] = line.headingRow(ansi.Cut(row, 0, leftWidth), leftWidth, layout.gutter, cursor) +
-					ansi.Cut(row, leftWidth, rowWidth)
+				rows[i] = line.headingRow(ansi.Cut(row, 0, right), right, gutter, cursor) +
+					ansi.Cut(row, right, rowWidth)
 			} else {
 				rows[i] = ansi.Cut(row, 0, rightStart) +
-					line.headingRow(ansi.Cut(row, rightStart, width), width-rightStart, layout.gutter, cursor) +
-					ansi.Cut(row, width, rowWidth)
+					line.headingRow(ansi.Cut(row, rightStart, right), right-rightStart, gutter, cursor) +
+					ansi.Cut(row, right, rowWidth)
 			}
 		} else {
-			rows[i] = line.headingRow(ansi.Cut(row, 0, width), width, layout.gutter, cursor) +
-				ansi.Cut(row, width, rowWidth)
+			rows[i] = line.headingRow(ansi.Cut(row, 0, right), right, gutter, cursor) +
+				ansi.Cut(row, right, rowWidth)
 		}
 	}
 	return strings.Join(rows, "\n")

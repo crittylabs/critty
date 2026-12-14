@@ -15,6 +15,9 @@ func (m *AppModel) caretPoint() (textPoint, bool) {
 		return textPoint{}, false
 	}
 	s := &m.textSelection
+	if s.retained != nil {
+		return textPoint{}, false
+	}
 	if s.active && s.tab == m.activeTab {
 		return s.cursor, true
 	}

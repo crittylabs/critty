@@ -309,9 +309,9 @@ func (l *renderedContentLayout) appendWikiEmbedRows(b *strings.Builder, rows []s
 	for i, row := range rows {
 		prefix := gutter
 		if i > 0 {
-			prefix = strings.Repeat(" ", l.gutter)
+			prefix = strings.Repeat(" ", l.gutter+target.panelInset)
 		}
-		l.addWikiEmbedSpan(len(l.rows), l.gutter+wikiEmbedIndent, 0, row, raw, target)
+		l.addWikiEmbedSpan(len(l.rows), l.gutter+target.panelInset+wikiEmbedIndent, 0, row, raw, target)
 		l.appendBlock(b, wikiEmbedRowText(row, prefix), target)
 	}
 }
@@ -322,7 +322,8 @@ func (l *renderedContentLayout) addWikiEmbedSpan(row, left, column int, text, ra
 	}
 	l.textSpans = append(l.textSpans, contentTextSpan{
 		row: row, left: left, right: left + ansi.StringWidth(text), column: column,
-		ref: lineRef{line: target.line, side: target.side}, text: ansi.Strip(text), source: raw,
+		panelInset: target.panelInset,
+		ref:        lineRef{line: target.line, side: target.side}, text: ansi.Strip(text), source: raw,
 		mapped: true, wikiEmbed: true,
 	})
 }

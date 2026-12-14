@@ -349,6 +349,18 @@ func (m *AppModel) referenceAt(x, y int) string {
 
 // Content links activate on release so dragging their labels can select text.
 func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
+	if strings.HasPrefix(uri, panelTabPrefix) {
+		if len(m.tabs) == 0 || !m.tab().activatePanelTab(uri) {
+			return nil, false
+		}
+		m.focused = contentPane
+		if m.hasTextSelection() {
+			m.textSelection.retainForPanelSwitch(m.tab().doc)
+		}
+		m.rebuildContent()
+		m.scrollToCursor()
+		return nil, true
+	}
 	if ref, ok := foldRef(uri); ok {
 		return nil, m.toggleMarkdownFold(ref)
 	}

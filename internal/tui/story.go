@@ -93,7 +93,8 @@ func (m *AppModel) layoutStory() {
 		content = pane.decorateCommentQuotes(content, width, state.Comments, m.explicitBacklinks(&m.tabs[index]))
 	}
 	story.layout, story.viewport = pane.contentLayout, pane.contentViewport
-	if story.selection.active && !slices.Equal(story.selection.spans, story.layout.textSpans) {
+	if retained := story.selection.retained; retained != nil && retained != story.tab.doc ||
+		retained == nil && story.selection.active && !slices.Equal(story.selection.spans, story.layout.textSpans) {
 		story.selection = contentTextSelection{}
 	}
 	if len(story.layout.rows) > 0 && story.layout.rows[len(story.layout.rows)-1].endOfFile {
@@ -138,7 +139,7 @@ func (m *AppModel) layoutStory() {
 }
 
 func (story storySidebar) view(focused, writable bool) string {
-	view := paintTextSelection(story.viewport.View(), story.selection, story.viewport.YOffset())
+	view := paintTextSelection(story.viewport.View(), story.selection, story.viewport.YOffset(), story.layout.textSpans)
 	if !focused || len(story.layout.rows) == 0 {
 		return view
 	}
@@ -202,6 +203,12 @@ func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
 }
 
 func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
+	if strings.HasPrefix(uri, panelTabPrefix) && m.story.tab.activatePanelTab(uri) {
+		m.focused = commentPane
+		m.story.selection.retainForPanelSwitch(m.story.tab.doc)
+		m.layoutStory()
+		return nil
+	}
 	if ref, ok := foldRef(uri); ok && m.story.tab.toggleFold(ref) {
 		m.layoutStory()
 		return nil

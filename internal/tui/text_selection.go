@@ -9,12 +9,14 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 // Text spans exclude gutters, annotations, images and split-diff padding.
 type contentTextSpan struct {
 	row, left, column   int
+	panelInset          int
 	ref                 lineRef
 	text                string
 	offset              int
@@ -35,6 +37,7 @@ type textPoint struct{ span, offset int }
 type contentTextSelection struct {
 	active, dragging bool
 	marking, hasGoal bool
+	retained         *document.Document // source of a selection retained across panel switches
 	goalX            int
 	tab              int
 	anchor, cursor   textPoint
@@ -67,7 +70,7 @@ func (l *renderedContentLayout) appendSourceRow(b *strings.Builder, block, plain
 		l.appendSourceBlock(b, block, target)
 		return
 	}
-	l.textSpans = append(l.textSpans, contentTextSpan{row: len(l.rows), left: l.gutter,
+	l.textSpans = append(l.textSpans, contentTextSpan{row: len(l.rows), left: l.gutter + target.panelInset, panelInset: target.panelInset,
 		ref: lineRef{line: target.line, side: target.side}, text: plain})
 	l.appendBlock(b, block, target)
 }
@@ -76,10 +79,11 @@ func (l *renderedContentLayout) addTextSpan(row, left, column int, text string, 
 	if target.line <= 0 || target.annotation || text == "" {
 		return
 	}
+	gutter := l.gutter + target.panelInset
 	l.textSpans = append(l.textSpans, contentTextSpan{
-		row: row, left: left + l.gutter, column: column,
+		row: row, left: left + gutter, column: column, panelInset: target.panelInset,
 		ref:  lineRef{line: target.line, side: target.side},
-		text: ansi.Strip(ansi.Cut(text, l.gutter, ansi.StringWidth(text))),
+		text: ansi.Strip(ansi.Cut(text, gutter, ansi.StringWidth(text))),
 	})
 }
 
@@ -205,6 +209,12 @@ func (m *AppModel) hasTextSelection() bool {
 
 func (s contentTextSelection) hasText() bool {
 	return s.active && s.anchor != s.cursor
+}
+
+func (s *contentTextSelection) retainForPanelSwitch(doc *document.Document) {
+	if s.hasText() {
+		s.retained = doc
+	}
 }
 
 func (m *AppModel) hasSelectedSourceText() bool {
@@ -390,7 +400,7 @@ func (m *AppModel) cancelRangeSelection() {
 		return
 	}
 	m.story.selection = contentTextSelection{}
-	if m.caretMode && m.textSelection.active {
+	if m.caretMode && m.textSelection.active && m.textSelection.retained == nil {
 		m.textSelection.anchor = m.textSelection.cursor
 		m.textSelection.marking = false
 		m.textSelection.dragging = false
@@ -436,7 +446,7 @@ func (m *AppModel) copySelectedText() tea.Cmd {
 	if text == "" {
 		return nil
 	}
-	if m.caretMode && m.hasTextSelection() {
+	if m.caretMode && m.hasTextSelection() && m.textSelection.retained == nil {
 		m.textSelection.anchor = m.textSelection.cursor
 		m.textSelection.marking = false
 	} else {
@@ -574,6 +584,12 @@ func (m AppModel) copyTextButton() string {
 // Wrapping can omit spaces between words. Keep those spaces when copying
 // across two displayed rows of the same source line.
 func (m *AppModel) prepareTextSpans() {
+	tab := m.tab()
+	if tab.markdown != nil {
+		m.contentLayout.textSpans = slices.DeleteFunc(m.contentLayout.textSpans, func(span contentTextSpan) bool {
+			return tab.panelBar(span.ref) != nil
+		})
+	}
 	type flow struct {
 		text   string
 		source string
@@ -659,7 +675,7 @@ func (m *AppModel) decorateTextSelection(content string) string {
 	if !s.active {
 		return content
 	}
-	if s.tab != m.activeTab || !slices.EqualFunc(s.spans, m.contentLayout.textSpans, func(a, b contentTextSpan) bool {
+	if s.tab != m.activeTab || s.retained != nil && s.retained != m.tab().doc || s.retained == nil && !slices.EqualFunc(s.spans, m.contentLayout.textSpans, func(a, b contentTextSpan) bool {
 		a.row, a.left, a.right = b.row, b.left, b.right
 		a.clipLeft, a.clipRight = b.clipLeft, b.clipRight
 		return a == b
@@ -668,22 +684,43 @@ func (m *AppModel) decorateTextSelection(content string) string {
 		m.recalculateLayout()
 		return content
 	}
-	s.spans = slices.Clone(m.contentLayout.textSpans)
-	m.textSelection.spans = s.spans
-	return paintTextSelection(content, s, 0)
+	if s.retained == nil {
+		s.spans = slices.Clone(m.contentLayout.textSpans)
+		m.textSelection.spans = s.spans
+	}
+	return paintTextSelection(content, s, 0, m.contentLayout.textSpans)
 }
 
-func paintTextSelection(content string, s contentTextSelection, offset int) string {
+func paintTextSelection(content string, s contentTextSelection, offset int, visible []contentTextSpan) string {
 	if !s.hasText() {
 		return content
 	}
 	a, b := s.bounds()
 	column := s.spans[a.span].column
+	type spanKey struct {
+		ref            lineRef
+		column, offset int
+		text           string
+	}
+	var visibleBySource map[spanKey]contentTextSpan
+	if s.retained != nil {
+		visibleBySource = make(map[spanKey]contentTextSpan, len(visible))
+		for _, span := range visible {
+			visibleBySource[spanKey{span.ref, span.column, span.offset, span.text}] = span
+		}
+	}
 	rows := strings.Split(content, "\n")
 	for i := a.span; i <= b.span; i++ {
 		span := s.spans[i]
 		if span.column != column {
 			continue
+		}
+		if s.retained != nil {
+			current, ok := visibleBySource[spanKey{span.ref, span.column, span.offset, span.text}]
+			if !ok {
+				continue
+			}
+			span = current
 		}
 		start, end := 0, len(span.text)
 		if i == a.span {

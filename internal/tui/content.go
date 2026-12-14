@@ -169,8 +169,9 @@ func (m *AppModel) rebuildDocumentContent() {
 	tableBlockMap := make(map[int]*tableBlock)
 	for i := range tableBlocks {
 		tb := &tableBlocks[i]
-		totalWidth := tb.fitColumns(textWidth, scrollableTableColumnLimit)
-		width, left := textWidth, m.sourceGutterWidth()
+		inset := t.panelInset(tb.startLine, false)
+		width, left := max(1, textWidth-2*inset), m.sourceGutterWidth()+inset
+		totalWidth := tb.fitColumns(width, scrollableTableColumnLimit)
 		if totalWidth > width {
 			width -= 2
 			left++
@@ -197,11 +198,12 @@ func (m *AppModel) rebuildDocumentContent() {
 	layout.gutter = m.sourceGutterWidth()
 	appendWrappedRow := func(row string, target contentMouseTarget, index, count int) {
 		before := target.side == "old"
+		textWidth := max(1, textWidth-2*target.panelInset)
 		wrapWidth := 0
 		continues := t.sourceRowContinues(target.line, before, index, count)
 		wrapsAtFence := continues && t.markdownFenceIndent(target.line, before, textWidth) > 0
 		if continues && !wrapsAtFence {
-			wrapWidth = min(contentWidth, textWidth+layout.gutter+1)
+			wrapWidth = min(contentWidth-target.panelInset, textWidth+layout.gutter+target.panelInset+1)
 		}
 		spans := len(layout.textSpans)
 		layout.appendWrappedSourceBlock(&b, row, target, wrapWidth, t.markdownHanging(target.line, before, index, textWidth))
@@ -250,6 +252,14 @@ func (m *AppModel) rebuildDocumentContent() {
 		return
 	}
 	m.appendTextFilePreview(&b, &layout)
+	searchPanels := m.searchingFoldedText()
+	panelEnds := t.panelFooters(false, searchPanels)
+	oldPanelEnds := t.panelFooters(true, searchPanels)
+	appendPanelFooters := func(panels []*markdownPanel) {
+		for _, panel := range panels {
+			layout.appendBlock(&b, panelFooter(panel, layout.gutter, contentWidth), contentMouseTarget{})
+		}
+	}
 	renderDeleted := func(afterLine int) {
 		dels := t.deletedAfter[afterLine]
 		cachedHL := t.deletedLineCache[afterLine]
@@ -257,7 +267,11 @@ func (m *AppModel) rebuildDocumentContent() {
 			if t.foldLineHidden(lineRef{line: del.OldLineNum, side: "old"}, m.searchingFoldedText()) {
 				continue
 			}
-			target := contentMouseTarget{line: del.OldLineNum, side: "old"}
+			inset := t.panelInset(del.OldLineNum, true)
+			target := contentMouseTarget{line: del.OldLineNum, side: "old", panelInset: inset}
+			textWidth := max(1, textWidth-2*inset)
+			embedWidth := max(1, embedWidth-2*inset)
+			contentWidth := max(1, contentWidth-inset)
 			isCursor := t.cursorSide == "old" && del.OldLineNum == t.cursorLine
 			isSelected := selectedLine(del.OldLineNum, "old")
 			isSidebarHighlight := sidebarHighlightSide == "old" && del.OldLineNum >= sidebarHighlightStart && del.OldLineNum <= sidebarHighlightEnd
@@ -297,8 +311,8 @@ func (m *AppModel) rebuildDocumentContent() {
 				}
 				appendWrappedRow(m.sourceRowGutter(del.OldLineNum, true, wi, marker, num)+content, target, wi, len(rows))
 			}
-			if tail := m.markdownHeadingTail(del.OldLineNum, true, contentWidth-layout.gutter); tail != "" {
-				layout.appendBlock(&b, strings.Repeat(" ", layout.gutter)+tail, target)
+			if tail := m.markdownHeadingTail(del.OldLineNum, true, contentWidth-layout.gutter-inset); tail != "" {
+				layout.appendBlock(&b, strings.Repeat(" ", layout.gutter+inset)+tail, target)
 			}
 			if rows := m.markdownFencePreviewRows(lineRef{line: del.OldLineNum, side: "old"}, contentWidth); len(rows) > 0 {
 				layout.appendBlock(&b, strings.Join(rows, "\n"), target)
@@ -306,6 +320,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			if images := m.renderMarkdownImages(del.OldLineNum, true); images != "" {
 				layout.appendBlock(&b, images, target)
 			}
+			appendPanelFooters(oldPanelEnds[del.OldLineNum])
 			for idx, ann := range oldAnnosByEndLine[del.OldLineNum] {
 				focused := m.focused == contentPane && t.cursorOnAnnotation && isCursor && t.cursorAnnoIdx == idx
 				appendAnnotation(ann, focused, contentMouseTarget{
@@ -324,7 +339,8 @@ func (m *AppModel) rebuildDocumentContent() {
 	for slot, i := range m.lineOrder(t) {
 		line := t.doc.Lines[i]
 		lineNum := i + 1
-		lineTarget := contentMouseTarget{line: lineNum, endOfFile: lineNum > sourceLineCount}
+		inset := t.panelInset(lineNum, false)
+		lineTarget := contentMouseTarget{line: lineNum, endOfFile: lineNum > sourceLineCount, panelInset: inset}
 		if t.viewPage != nil && lineTarget.endOfFile {
 			continue
 		}
@@ -341,6 +357,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		if t.foldLineHidden(lineRef{line: lineNum}, m.searchingFoldedText()) || t.markdownCommentLineHidden(lineNum) {
 			continue
 		}
+		textWidth := max(1, textWidth-2*inset)
+		embedWidth := max(1, embedWidth-2*inset)
+		contentWidth := max(1, contentWidth-inset)
 
 		isCursor := t.cursorSide == "" && lineNum == t.cursorLine
 		isSelected := selectedLine(lineNum, "")
@@ -480,7 +499,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			if formItem != nil && lineNum == formItem.Line {
 				firstFormLine = formLine
 			}
-			width, left := textWidth, m.sourceGutterWidth()
+			width, left := textWidth, m.sourceGutterWidth()+inset
 			if group >= 0 {
 				width--
 				left++
@@ -578,8 +597,8 @@ func (m *AppModel) rebuildDocumentContent() {
 			(!lineTarget.endOfFile || showCursor && isCursor) {
 			endOfFileRow = len(layout.rows) - 1
 		}
-		if tail := m.markdownHeadingTail(lineNum, false, contentWidth-layout.gutter); tail != "" {
-			layout.appendBlock(&b, strings.Repeat(" ", layout.gutter)+tail, lineTarget)
+		if tail := m.markdownHeadingTail(lineNum, false, contentWidth-layout.gutter-inset); tail != "" {
+			layout.appendBlock(&b, strings.Repeat(" ", layout.gutter+inset)+tail, lineTarget)
 		}
 		// Render inline annotations after this line
 		if rows := m.markdownFencePreviewRows(lineRef{line: lineNum}, contentWidth); len(rows) > 0 {
@@ -588,6 +607,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		if images := m.renderMarkdownImages(lineNum, false); images != "" {
 			layout.appendBlock(&b, images, lineTarget)
 		}
+		appendPanelFooters(panelEnds[lineNum])
 		if anns, ok := annosByEndLine[lineNum]; ok {
 			for idx, ann := range anns {
 				focused := m.focused == contentPane && t.cursorOnAnnotation && t.cursorSide == "" && t.cursorLine == lineNum && t.cursorAnnoIdx == idx

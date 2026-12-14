@@ -92,6 +92,8 @@ type markdownToken struct {
 
 type markdownLine struct {
 	fold             *markdownFold
+	panel            *markdownPanel
+	panelDelimiter   bool
 	source           string
 	headingLevel     int
 	headingEdge      *markdownLine
@@ -150,6 +152,7 @@ type markdownSource struct {
 	offsets         []int
 	markup          []markdownMarkup
 	fences          []markdownFence
+	panels          []*markdownPanel
 	headings        []outlineSymbol
 	headingText     []string
 	anchors         map[string]int
@@ -236,6 +239,26 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	lineAt := func(offset int) int {
 		return max(0, sort.Search(len(offsets), func(i int) bool { return offsets[i] > offset })-1)
 	}
+	var panels []*markdownPanel
+	if strings.Contains(source, "tabs") {
+		panels = m.projectPanelFences(data, root, context, offsets, start, lineAt)
+		if len(panels) > 0 {
+			context = parser.NewContext()
+			root = markdownBlockParser.Parse(data, parser.WithContext(context))
+		}
+	}
+	if strings.Contains(source, ".tabset") {
+		tabsets := m.projectTabsetHeadings(data, root, panels, start, end, lineAt, func(from, to int) {
+			row := lineAt(from)
+			edits[row] = append(edits[row], markdownEdit{start: from - offsets[row], end: to - offsets[row]})
+		})
+		panels = append(panels, tabsets...)
+		if len(tabsets) > 0 {
+			context = parser.NewContext()
+			root = markdownBlockParser.Parse(data, parser.WithContext(context))
+		}
+	}
+	m.assignPanels(panels)
 	folds := make(map[int]*markdownFold)
 	collectDetails(root, start, lineAt, folds)
 	refs := collectMarkdownReferences(root, data, context)
@@ -295,7 +318,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 					m.lines[start+row].headingLevel = heading.Level
 					if heading.HeadingKind == ast.HeadingKindATX {
 						addATXHeadingEdit(heading, row, offsets, edits)
-						m.markHeadingTail(start+row, heading.Level, end)
+						if !m.lines[start+row].panelDelimiter {
+							m.markHeadingTail(start+row, heading.Level, end)
+						}
 					}
 					mark(row, row, true)
 				}
@@ -324,7 +349,9 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 				}
 				if heading.HeadingKind == ast.HeadingKindATX {
 					addATXHeadingEdit(heading, first, offsets, edits)
-					m.markHeadingTail(start+last, heading.Level, end)
+					if !m.lines[start+last].panelDelimiter {
+						m.markHeadingTail(start+last, heading.Level, end)
+					}
 				} else if heading.HeadingKind == ast.HeadingKindSetext && last+1 < len(offsets) {
 					rule := markdownSetextRule{line: &m.lines[start+last+1], level: heading.Level}
 					for _, segment := range segments {

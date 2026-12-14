@@ -60,10 +60,7 @@ func (m *AppModel) shadeMarkdownCodeBlocks(content string, layout *renderedConte
 		if !line.codeBlock || line.previewTokens != nil || span.row >= len(rows) {
 			continue
 		}
-		right := width
-		if span.column == 0 && span.row < len(layout.columns) && layout.columns[span.row].split > 0 {
-			right = layout.columns[span.row].split
-		}
+		right := m.sourceColumnRight(span, width)
 		rows[span.row] = shadeCodeRow(rows[span.row], span.left, right)
 	}
 	return strings.Join(rows, "\n")

@@ -266,7 +266,7 @@ func (m AppModel) commitPanel() string {
 	}
 	body := strings.Join(content, "\n")
 	if !c.lineSelecting {
-		body = paintTextSelection(body, c.selection, start)
+		body = paintTextSelection(body, c.selection, start, nil)
 	}
 	return renderPane(top, body, border, line, newScrollThumb(0, len(rows), h, start))
 }

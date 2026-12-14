@@ -34,6 +34,7 @@ func (m *AppModel) selectSourceBlock() bool {
 		return false
 	}
 	t.selecting, t.selectSide = true, t.cursorSide
+	t.panelSelectionEnd.line = 0
 	t.selectAnchor = selection.first
 	t.blockSelection = selection
 	m.rebuildContent()
@@ -71,6 +72,7 @@ func (m *AppModel) selectAllSource() {
 	}
 	t.cursorOnAnnotation, t.cursorOnForm, t.cursorAnnoIdx = false, false, 0
 	t.selecting, t.selectAnchor, t.selectSide = true, first, side
+	t.panelSelectionEnd.line = 0
 	t.blockSelection = blockLineSelection{doc: t.doc, line: t.cursorLine, first: first, last: last}
 	m.rebuildContent()
 	m.scrollToCursor()
@@ -114,6 +116,10 @@ func (s blockLineSelection) rangeAtCursor() (int, int) {
 }
 
 func (t *FileTab) syncBlockSelection() {
+	cursorLine := t.selectionCursorLine()
+	if cursorLine == t.cursorLine {
+		t.panelSelectionEnd.line = 0
+	}
 	s := t.blockSelection
 	if s.line == 0 {
 		return
@@ -124,16 +130,24 @@ func (t *FileTab) syncBlockSelection() {
 	case t.selectSide != t.cursorSide || s.doc != t.doc ||
 		(s.source != nil && s.source != t.formattedMarkdownSource(t.selectSide == "old")):
 		t.selecting = false
-	case t.cursorLine != s.line:
+	case cursorLine != s.line:
 		start, end := s.rangeAtCursor()
 		t.selectAnchor = start
-		if t.cursorLine < s.line {
+		if cursorLine < s.line {
 			t.selectAnchor = end
 		}
 	default:
 		return
 	}
 	t.blockSelection = blockLineSelection{}
+}
+
+func (t *FileTab) selectionCursorLine() int {
+	if end := t.panelSelectionEnd; t.selecting && end.line != 0 &&
+		end.cursor == (lineRef{line: t.cursorLine, side: t.cursorSide}) {
+		return end.line
+	}
+	return t.cursorLine
 }
 
 // selectionRange returns the contiguous range containing the selection cursor.
@@ -146,7 +160,8 @@ func (m *AppModel) selectionRange() (int, int) {
 	if t.blockSelection.line > 0 {
 		return t.blockSelection.rangeAtCursor()
 	}
-	start, end := t.selectAnchor, t.cursorLine
+	cursorLine := t.selectionCursorLine()
+	start, end := t.selectAnchor, cursorLine
 	if start > end {
 		start, end = end, start
 	}
@@ -158,8 +173,8 @@ func (m *AppModel) selectionRange() (int, int) {
 	// covers the whole region.
 	for _, block := range reorderedRegions(m.lineOrder(t)) {
 		inside := func(line int) bool { return line >= block[0] && line <= block[1] }
-		if inside(t.selectAnchor) && inside(t.cursorLine) {
-			return t.cursorLine, t.cursorLine
+		if inside(t.selectAnchor) && inside(cursorLine) {
+			return cursorLine, cursorLine
 		}
 		if inside(start) {
 			start = block[0]
@@ -246,6 +261,7 @@ func (m *AppModel) toggleLineSelection() tea.Cmd {
 		return m.flashError("Line selection requires a source line")
 	}
 	t.selecting = true
+	t.panelSelectionEnd.line = 0
 	t.selectAnchor, t.selectSide = t.cursorLine, t.cursorSide
 	t.blockSelection = blockLineSelection{}
 	t.cursorOnAnnotation, t.cursorAnnoIdx = false, 0

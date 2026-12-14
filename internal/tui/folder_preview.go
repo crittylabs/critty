@@ -417,6 +417,12 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 				return true, p.loadMoreViewFile(nil)
 			}
 			if uri := m.referenceAt(mouse.X, mouse.Y); uri != "" {
+				if p.tab().activatePanelTab(uri) {
+					m.flashClickedLink(uri, mouse)
+					m.focusFolderPreview(contentPane)
+					p.rebuildContent()
+					return true, nil
+				}
 				if !m.folder.onNote(target.line) {
 					return true, m.openDirectoryEntry(target.line)
 				}
@@ -441,6 +447,16 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 
 func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	p := m.folder.pane
+	if m.focused == contentPane && !p.isearch.active {
+		if step := markdownTabStep(msg.String()); step != 0 {
+			t := p.tab()
+			if t.stepPanelTab(lineRef{line: t.cursorLine, side: t.cursorSide}, step) {
+				p.rebuildContent()
+				p.scrollToCursor()
+				return true, nil
+			}
+		}
+	}
 	switch {
 	case key.Matches(msg, keys.Cancel):
 		m.closeFolderPreview()

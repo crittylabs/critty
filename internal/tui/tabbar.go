@@ -11,6 +11,10 @@ import (
 )
 
 func (m AppModel) renderTabLabel(style lipgloss.Style, label string) string {
+	return renderTabLabel(m.icons, style, label)
+}
+
+func renderTabLabel(symbols icons.Set, style lipgloss.Style, label string) string {
 	width := style.GetWidth()
 	if width > 0 && width < 3 {
 		return inlineBackground(style, style.Render(label))
@@ -20,9 +24,9 @@ func (m AppModel) renderTabLabel(style lipgloss.Style, label string) string {
 		body = body.Width(width - 2)
 	}
 	edge := lipgloss.NewStyle().Foreground(style.GetBackground())
-	return edge.Render(m.icons.Edge(icons.TabLeft)) +
+	return edge.Render(symbols.Edge(icons.TabLeft)) +
 		inlineBackground(body, body.Render(label)) +
-		edge.Render(m.icons.Edge(icons.TabRight))
+		edge.Render(symbols.Edge(icons.TabRight))
 }
 
 // Keep the badge against the outer edge. Spare cells remain a clickable gap.

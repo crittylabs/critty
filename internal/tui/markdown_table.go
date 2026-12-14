@@ -128,7 +128,7 @@ func (table *tableBlock) fitColumns(width, minLimit int) int {
 	return total
 }
 
-func wrappedMarkdownTables(source *markdownSource, width int) map[int]*tableBlock {
+func wrappedMarkdownTables(source *markdownSource, width int, inset func(int) int) map[int]*tableBlock {
 	if source == nil {
 		return nil
 	}
@@ -139,16 +139,20 @@ func wrappedMarkdownTables(source *markdownSource, width int) map[int]*tableBloc
 	rows := make(map[int]*tableBlock)
 	for i := range tables {
 		table := &tables[i]
+		tableWidth := width
+		if inset != nil {
+			tableWidth -= 2 * inset(table.startLine)
+		}
 		// The regular comment renderer keeps multi-row previews intact.
 		if slices.ContainsFunc(source.lines[table.startLine-1:table.endLine], func(line markdownLine) bool {
 			return line.previewTokens != nil || line.previewHidden
 		}) {
 			continue
 		}
-		if width < 1+(3+minTableCellWidth)*len(table.colWidths) {
+		if tableWidth < 1+(3+minTableCellWidth)*len(table.colWidths) {
 			continue
 		}
-		table.fitColumns(width, minTableCellWidth)
+		table.fitColumns(tableWidth, minTableCellWidth)
 		for line := table.startLine; line <= table.endLine; line++ {
 			rows[line] = table
 		}

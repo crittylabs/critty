@@ -67,10 +67,14 @@ type FileTab struct {
 	commentOffset         int
 
 	// Visual selection mode
-	selecting      bool
-	selectAnchor   int
-	selectSide     string
-	blockSelection blockLineSelection
+	selecting         bool
+	selectAnchor      int
+	selectSide        string
+	blockSelection    blockLineSelection
+	panelSelectionEnd struct {
+		cursor lineRef
+		line   int
+	}
 
 	// Sidebar annotation list and cursor
 	sidebarItems  []sidebarItem
@@ -217,7 +221,7 @@ func (ft *FileTab) ensureHighlightCache() {
 
 func markdownPath(path string) bool {
 	ext := strings.ToLower(filepath.Ext(path))
-	return ext == ".md" || ext == ".markdown"
+	return ext == ".md" || ext == ".markdown" || ext == ".rmd"
 }
 
 // detectLanguage selects the lexer once per document so repeated highlight

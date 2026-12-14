@@ -64,9 +64,9 @@ func (t *FileTab) markdownCodeWrapWidth(line int, before bool, width int) int {
 
 func (m *AppModel) sourceColumnRight(span contentTextSpan, width int) int {
 	if span.column == 0 && span.row < len(m.contentLayout.columns) && m.contentLayout.columns[span.row].split > 0 {
-		return m.contentLayout.columns[span.row].split
+		width = m.contentLayout.columns[span.row].split
 	}
-	return width
+	return width - span.panelInset
 }
 
 // Add the frame and copy controls after recording the source spans.
@@ -95,7 +95,7 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 		}
 		right := m.sourceColumnRight(span, width)
 		current := showCursor && span.ref.line == t.cursorLine && span.ref.side == t.cursorSide
-		left := m.contentLayout.gutter - 1
+		left := m.contentLayout.gutter - 1 + span.panelInset
 		if span.column == 1 {
 			left += m.contentLayout.columns[span.row].split + 3
 		}
@@ -173,13 +173,14 @@ func (line *markdownLine) fenceInset() int {
 func (m *AppModel) markdownFencePreviewEdge(ref lineRef) (*markdownLine, int) {
 	t := m.tab()
 	before := ref.side == "old"
+	left := m.sourceGutterWidth() - 1 + t.panelInset(ref.line, before)
 	line := t.markdownParsedLine(ref.line, before)
 	if line != nil && line.fenceOpening > 0 && line.fenceEdge.width == 0 {
 		if opening := t.markdownParsedLine(line.fenceOpening, before); opening != nil {
-			return line, m.sourceGutterWidth() - 1 + opening.fenceInset()
+			return line, left + opening.fenceInset()
 		}
 	}
-	return nil, m.sourceGutterWidth() - 1
+	return nil, left
 }
 
 func (m *AppModel) frameMarkdownPreviewRow(ref lineRef, row string, width int) string {

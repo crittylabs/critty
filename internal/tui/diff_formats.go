@@ -529,10 +529,13 @@ func (m *AppModel) rebuildDiffContent() {
 	leftWidth, rightWidth := splitDiffWidth(width)
 	leftWrap, rightWrap := splitDiffWidth(m.wrappingContentWidth(width))
 	leftText, rightText := m.diffCellTextWidth(leftWrap), m.diffCellTextWidth(rightWrap)
+	searchPanels := m.searchingFoldedText()
+	leftPanelEnds := t.panelFooters(true, searchPanels)
+	rightPanelEnds := t.panelFooters(false, searchPanels)
 	if t.isMarkdown && !t.markdownSourceView && len(hunks) > 0 {
 		t.ensureMarkdownCache()
-		gutter.beforeTables = wrappedMarkdownTables(t.markdown.before, leftText)
-		gutter.afterTables = wrappedMarkdownTables(t.markdown.after, rightText)
+		gutter.beforeTables = wrappedMarkdownTables(t.markdown.before, leftText, func(line int) int { return t.panelInset(line, true) })
+		gutter.afterTables = wrappedMarkdownTables(t.markdown.after, rightText, func(line int) int { return t.panelInset(line, false) })
 		layout.appendBlock(&b, fitDiffCell(helpHeadingStyle.Render("Before"), leftWidth)+" │ "+helpHeadingStyle.Render("After"), contentMouseTarget{})
 	}
 	if len(hunks) == 0 {
@@ -582,6 +585,27 @@ func (m *AppModel) rebuildDiffContent() {
 				appendExtras(row.before)
 			}
 			appendExtras(row.after)
+			var leftEnds, rightEnds []*markdownPanel
+			if before.line > 0 {
+				line := before.line
+				if before.passive {
+					line = row.before.oldLine
+				}
+				leftEnds = leftPanelEnds[line]
+			}
+			if after.line > 0 {
+				rightEnds = rightPanelEnds[after.line]
+			}
+			for i := range max(len(leftEnds), len(rightEnds)) {
+				var l, r string
+				if i < len(leftEnds) {
+					l = panelFooter(leftEnds[i], layout.gutter, leftWidth)
+				}
+				if i < len(rightEnds) {
+					r = panelFooter(rightEnds[i], layout.gutter, rightWidth)
+				}
+				layout.appendBlock(&b, fitDiffCell(l, leftWidth)+" │ "+r, contentMouseTarget{})
+			}
 		}
 	}
 	if t.doc.Known != nil {
@@ -599,27 +623,27 @@ func (m *AppModel) appendSplitFencePreviews(b *strings.Builder, layout *rendered
 	if before.passive {
 		oldRef.line = row.before.oldLine
 	} else {
-		left = m.markdownFencePreviewRows(oldRef, leftWidth)
+		left = m.markdownFencePreviewRows(oldRef, leftWidth-before.panelInset)
 	}
-	right := m.markdownFencePreviewRows(newRef, rightWidth)
+	right := m.markdownFencePreviewRows(newRef, rightWidth-after.panelInset)
 	for i := range max(len(left), len(right)) {
 		var l, r string
 		if i < len(left) {
 			l = left[i]
 		} else {
-			l = m.frameMarkdownPreviewRow(oldRef, "", leftWidth)
+			l = m.frameMarkdownPreviewRow(oldRef, "", leftWidth-before.panelInset)
 		}
 		if i < len(right) {
 			r = right[i]
 		} else {
-			r = m.frameMarkdownPreviewRow(newRef, "", rightWidth)
+			r = m.frameMarkdownPreviewRow(newRef, "", rightWidth-after.panelInset)
 		}
 		start := len(layout.rows)
 		target := after
 		if target.line == 0 {
 			target = before
 		}
-		layout.appendBlock(b, l+" │ "+r, target)
+		layout.appendBlock(b, fitDiffCell(l, leftWidth)+" │ "+fitDiffCell(r, rightWidth), target)
 		for len(layout.columns) <= start {
 			layout.columns = append(layout.columns, diffMouseRow{})
 		}
@@ -649,6 +673,7 @@ type diffCellRow struct {
 	text, plain  string
 	width        int
 	hanging      int
+	panelInset   int
 	table        *diffTableRow
 	decoration   bool
 	continues    bool
@@ -664,7 +689,7 @@ type diffTableRow struct {
 
 func (r diffCellRow) fit(width int) string {
 	if r.continues && !r.wrapsAtFence {
-		return fitDiffCell(markSourceWrap(r.text, width), width)
+		return fitDiffCell(markSourceWrap(r.text, width-r.panelInset), width)
 	}
 	if r.plain == "" || r.width > width {
 		return fitDiffCell(r.text, width)
@@ -684,13 +709,13 @@ func (l *renderedContentLayout) addCellSpan(row, left, column int, cell diffCell
 		}
 		return
 	}
-	l.textSpans = append(l.textSpans, contentTextSpan{row: row, left: left + l.gutter, column: column,
+	l.textSpans = append(l.textSpans, contentTextSpan{row: row, left: left + l.gutter + target.panelInset, column: column, panelInset: target.panelInset,
 		ref: lineRef{line: target.line, side: target.side}, text: cell.plain})
 }
 
 func (l *renderedContentLayout) addDiffCellSpans(row, rowInCell, left, column, width int, cell diffCellRow, target contentMouseTarget, line *diffLine) {
 	if cell.wikiEmbed != "" && line != nil {
-		left += l.gutter + wikiEmbedIndent
+		left += l.gutter + target.panelInset + wikiEmbedIndent
 		l.addWikiEmbedSpan(row, left, column, cell.wikiEmbed, line.text, target)
 		return
 	}
@@ -699,7 +724,8 @@ func (l *renderedContentLayout) addDiffCellSpans(row, rowInCell, left, column, w
 	}
 	if table := cell.table; table != nil {
 		if rowInCell == 0 && table.columns != nil {
-			viewport := horizontalBlockViewport{left: left + l.gutter, window: horizontalViewport{width: width - l.gutter}}
+			viewport := horizontalBlockViewport{left: left + l.gutter + target.panelInset,
+				window: horizontalViewport{width: width - l.gutter - 2*target.panelInset}}
 			l.addTableSpans(row, column, table.columns, table.widths, table.line, target, viewport)
 		}
 		return
@@ -786,6 +812,9 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 		if before && ref.side != "old" {
 			sourceLine = line.oldLine
 		}
+		target.panelInset = t.panelInset(sourceLine, oldSide)
+		textWidth = max(1, textWidth-2*target.panelInset)
+		width = max(1, width-target.panelInset)
 		foldRef := lineRef{line: sourceLine}
 		if oldSide {
 			foldRef.side = "old"
@@ -805,10 +834,10 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 		if !raw {
 			inline = nil
 		}
-		if embedded := m.wikiEmbedRows(sourceLine, oldSide, m.diffCellTextWidth(width), inline); len(embedded) > 0 {
+		if embedded := m.wikiEmbedRows(sourceLine, oldSide, max(1, m.diffCellTextWidth(width)-target.panelInset), inline); len(embedded) > 0 {
 			cells := make([]diffCellRow, len(embedded))
 			for i, text := range embedded {
-				prefix := strings.Repeat(" ", m.sourceGutterWidth())
+				prefix := strings.Repeat(" ", m.sourceGutterWidth()+target.panelInset)
 				if i == 0 {
 					prefix = m.sourceRowGutter(sourceLine, oldSide, 0, marker, num)
 				}
@@ -861,17 +890,18 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 			text = sourceLineHighlight(sidebarHighlightBg, text)
 		}
 		cells[i] = diffCellRow{text: m.sourceRowGutter(sourceLine, oldSide, i, marker, num) + text, table: tableRow,
-			continues: tableRow == nil && t.sourceRowContinues(sourceLine, oldSide, i, len(rows))}
+			continues: tableRow == nil && t.sourceRowContinues(sourceLine, oldSide, i, len(rows)), panelInset: target.panelInset}
 		if t.isMarkdown && tableRow == nil {
 			cells[i].hanging = t.markdownHanging(sourceLine, oldSide, i, textWidth)
 			cells[i].wrapsAtFence = cells[i].continues && t.markdownFenceIndent(sourceLine, oldSide, textWidth) > 0
 		}
 		if i == 0 {
-			cells[i].plain, cells[i].width = plain, m.sourceGutterWidth()+plainWidth
+			cells[i].plain, cells[i].width = plain, m.sourceGutterWidth()+target.panelInset+plainWidth
 		}
 	}
-	if tail := m.markdownHeadingTail(sourceLine, oldSide, width-m.sourceGutterWidth()); tail != "" {
-		cells = append(cells, diffCellRow{text: strings.Repeat(" ", m.sourceGutterWidth()) + tail, decoration: true})
+	gutterWidth := m.sourceGutterWidth() + target.panelInset
+	if tail := m.markdownHeadingTail(sourceLine, oldSide, width-gutterWidth); tail != "" {
+		cells = append(cells, diffCellRow{text: strings.Repeat(" ", gutterWidth) + tail, decoration: true})
 	}
 	return cells, target
 }
