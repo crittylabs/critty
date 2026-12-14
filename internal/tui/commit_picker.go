@@ -304,7 +304,7 @@ func (m *AppModel) pickDiffMode(rect mouseRect, toggle func()) tea.Cmd {
 }
 
 func (m AppModel) pickerFrame() int {
-	if m.modal == diffScopeModal && m.width >= 3 && m.height >= 5 {
+	if m.width >= 3 && m.height >= 5 {
 		return 1
 	}
 	return 0
@@ -312,10 +312,8 @@ func (m AppModel) pickerFrame() int {
 
 func (m AppModel) pickerPageSize() int {
 	available := m.height - 2 - 2*m.pickerFrame()
-	if m.hasDiffModes() {
+	if m.hasDiffModes() || m.modal == commitPickerModal {
 		available -= 2
-	} else if m.modal == commitPickerModal {
-		available--
 	}
 	return min(m.pickerCount(), max(1, min(12, available)))
 }
@@ -337,14 +335,14 @@ func (m AppModel) pickerBounds() (mouseRect, int) {
 	}
 	if m.modal == commitPickerModal {
 		anchor = layout.commitButton
-		cancel, save := m.pickerButtons(m.width)
-		w = lipgloss.Width(cancel) + 2 + lipgloss.Width(save)
+		cancel, save, pad := m.pickerButtons(m.width)
+		w = lipgloss.Width(cancel) + 2 + lipgloss.Width(save) + 2*len(pad)
 		for i := first; i < first+h; i++ {
 			w = max(w, min(80, 7+ansi.StringWidth(m.pickerLabel(i))))
 		}
 	}
 	if m.editingCommitRange() {
-		h++
+		h += 2
 	}
 	frame := m.pickerFrame()
 	w = max(1, min(w, m.width-2*frame))
@@ -364,9 +362,6 @@ func (m AppModel) renderPicker(background string) string {
 	}
 	normal := lipgloss.NewStyle()
 	focused := footerActionStyle.Padding(0).Bold(true).Foreground(textColors.cyan)
-	if m.modal == commitPickerModal {
-		normal, focused = commitIDStyle, commitLabelStyle
-	}
 	borderStyle := lipgloss.NewStyle().Foreground(footerActionDivider)
 	var rows []string
 	for i := first; i < first+page; i++ {
@@ -401,16 +396,18 @@ func (m AppModel) renderPicker(background string) string {
 		}
 		rows = append(rows, row)
 	}
-	if m.hasDiffModes() {
+	if m.hasDiffModes() || m.editingCommitRange() {
 		rows = append(rows, borderStyle.Render(strings.Repeat("─", width)))
+	}
+	if m.hasDiffModes() {
 		row, _, _ := m.diffModeRow(r.left, r.bottom-1)
 		row = ansi.Truncate(row, width, "")
 		rows = append(rows, row+strings.Repeat(" ", width-lipgloss.Width(row)))
 	}
 	if m.editingCommitRange() {
-		cancel, save := m.pickerButtons(width)
-		gap := strings.Repeat(" ", max(0, width-lipgloss.Width(cancel)-lipgloss.Width(save)))
-		rows = append(rows, cancel+commitIDStyle.Render(gap)+save)
+		cancel, save, pad := m.pickerButtons(width)
+		gap := strings.Repeat(" ", max(0, width-2*len(pad)-lipgloss.Width(cancel)-lipgloss.Width(save)))
+		rows = append(rows, pad+cancel+gap+save+pad)
 	}
 	menu := strings.Join(rows, "\n")
 	bounds := image.Rect(r.left, r.top, r.right, r.bottom)
@@ -425,7 +422,12 @@ func (m AppModel) renderPicker(background string) string {
 		lipgloss.NewLayer(menu).X(bounds.Min.X).Y(bounds.Min.Y).Z(1)).Render()
 }
 
-func (m AppModel) pickerButtons(width int) (string, string) {
+func (m AppModel) pickerButtons(width int) (string, string, string) {
+	padding := ""
+	if width >= 8 {
+		padding = " "
+		width -= 2
+	}
 	cancel := m.renderModalButton(m.icons.Join(m.icons.Glyph(icons.Close, "×"), "Cancel"), "ESC", false)
 	save := m.renderPrimaryModalButton(m.icons.Join(m.icons.Glyph(icons.Save, "💾"), "Save"), "C-s", false)
 	if lipgloss.Width(cancel)+lipgloss.Width(save) > width {
@@ -434,7 +436,7 @@ func (m AppModel) pickerButtons(width int) (string, string) {
 		cancel = ansi.Truncate(cancel, max(0, width/2), "")
 		save = ansi.Truncate(save, max(0, width-width/2), "")
 	}
-	return cancel, save
+	return cancel, save, padding
 }
 
 func (m *AppModel) pickerClick(mouse tea.Mouse) tea.Cmd {
@@ -443,7 +445,10 @@ func (m *AppModel) pickerClick(mouse tea.Mouse) tea.Cmd {
 		m.modal = noModal
 		return nil
 	}
-	if m.hasDiffModes() && mouse.Y >= r.bottom-2 {
+	if (m.hasDiffModes() || m.editingCommitRange()) && mouse.Y == r.bottom-2 {
+		return nil
+	}
+	if m.hasDiffModes() && mouse.Y == r.bottom-1 {
 		_, split, whitespace := m.diffModeRow(r.left, r.bottom-1)
 		switch {
 		case split.contains(mouse):
@@ -454,7 +459,12 @@ func (m *AppModel) pickerClick(mouse tea.Mouse) tea.Cmd {
 		return nil
 	}
 	if m.editingCommitRange() && mouse.Y == r.bottom-1 {
-		cancel, save := m.pickerButtons(r.right - r.left)
+		cancel, save, pad := m.pickerButtons(r.right - r.left)
+		r.left += len(pad)
+		r.right -= len(pad)
+		if !r.contains(mouse) {
+			return nil
+		}
 		if mouse.X >= r.right-lipgloss.Width(save) {
 			return m.savePickerRange()
 		}

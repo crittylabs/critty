@@ -558,6 +558,10 @@ func TestCommitPickerRangeControls(t *testing.T) {
 	screen := func() []string { return strings.Split(ansi.Strip(m.View().Content), "\n") }
 	r, _ := m.pickerBounds()
 	before := ansi.StringWidth(strings.SplitN(screen()[r.top], "abc0000", 2)[0])
+	if !strings.Contains(screen()[r.top-1], "╭"+strings.Repeat("─", r.right-r.left)+"╮") ||
+		terminalRowCells(strings.Split(m.View().Content, "\n")[r.top+1], 0)[r.left].Style.Bg != nil {
+		t.Fatal("expected a framed commit list with the terminal background")
+	}
 	m = pressKey(m, tea.KeySpace)
 	r, _ = m.pickerBounds()
 	if !strings.Contains(screen()[r.top], "abc0000") || ansi.StringWidth(strings.SplitN(screen()[r.top], "abc0000", 2)[0]) != before || !strings.Contains(screen()[r.top], m.icons.Checkbox(true)) {
@@ -569,6 +573,11 @@ func TestCommitPickerRangeControls(t *testing.T) {
 	if *m.pickerRange != (commitSpan{0, 19}) || !strings.Contains(screen()[r.bottom-1], "Save C-s") || !strings.Contains(ansi.Strip(m.commitButton()), "abc0000-abc0019") {
 		t.Fatal("selecting the last row lost the first row or footer")
 	}
+	m = clickMouse(m, r.left+1, r.bottom-2)
+	m = clickMouse(m, r.right-1, r.bottom-1)
+	if m.modal != commitPickerModal || *m.pickerRange != (commitSpan{0, 19}) {
+		t.Fatal("separator or padding changed the range")
+	}
 	m = clickMouse(m, r.left+1, r.bottom-1)
 	if m.modal != noModal || m.scopeName() != "all" {
 		t.Fatal("clicking Cancel applied the draft")
@@ -576,7 +585,7 @@ func TestCommitPickerRangeControls(t *testing.T) {
 	m.openCommitPicker()
 	m = pressKey(pressKey(m, tea.KeySpace), tea.KeySpace)
 	r, _ = m.pickerBounds()
-	m = clickMouse(m, r.right-1, r.bottom-1)
+	m = clickMouse(m, r.right-2, r.bottom-1)
 	if m.modal != noModal || m.scopeName() != "all" {
 		t.Fatal("saving an empty selection did not return to all")
 	}
