@@ -217,6 +217,42 @@ type lineRef struct {
 	line int
 }
 
+func lineSelectionBoundary(side, destination string) string {
+	switch {
+	case contextSide(destination):
+		return "Expand the hidden lines before extending the selection"
+	case side != destination:
+		return "Cannot select deleted and current lines together"
+	default:
+		return ""
+	}
+}
+
+func (m *AppModel) toggleLineSelection() tea.Cmd {
+	t := m.tab()
+	if m.focused == contentPane && t.selecting {
+		t.selecting = false
+		m.rebuildContent()
+		return nil
+	}
+	if m.focused != contentPane || t.doc == nil || t.isBinary || contextSide(t.cursorSide) {
+		return m.flashError("Line selection requires a source line")
+	}
+	if t.cursorSide == "old" {
+		if _, ok := t.beforeSourceLines()[t.cursorLine]; !ok {
+			return m.flashError("Deleted source line unavailable")
+		}
+	} else if !t.doc.HasLine(t.cursorLine) || t.cursorLine > t.doc.SourceLineCount() {
+		return m.flashError("Line selection requires a source line")
+	}
+	t.selecting = true
+	t.selectAnchor, t.selectSide = t.cursorLine, t.cursorSide
+	t.blockSelection = blockLineSelection{}
+	t.cursorOnAnnotation, t.cursorAnnoIdx = false, 0
+	m.rebuildContent()
+	return nil
+}
+
 func (m *AppModel) visualLines(t *FileTab) []lineRef {
 	if t.doc == nil {
 		return nil
@@ -315,14 +351,18 @@ func (m *AppModel) visualLineIndex(t *FileTab, target lineRef) int {
 	return -1
 }
 
-func (m *AppModel) moveCursorBy(t *FileTab, step, count int) {
+func (m *AppModel) moveCursorBy(t *FileTab, step, count int) string {
 	for range count {
 		next, ok := m.adjacentLine(t, step)
-		if !ok || (t.selecting && next.side != t.selectSide) {
-			return
+		if !ok {
+			break
+		}
+		if t.selecting && next.side != t.selectSide {
+			return lineSelectionBoundary(t.selectSide, next.side)
 		}
 		t.cursorLine, t.cursorSide = next.line, next.side
 	}
+	return ""
 }
 
 // commentTargets lists a tab's comments in navigation order: file comments
@@ -829,7 +869,7 @@ func pageScrollRows(height int, halfPage bool) int {
 // scrollFilePage keeps the cursor visible, using the second rendered row from
 // the edge where the cursor scrolled out.  At a scroll limit, a half page
 // moves the cursor by lines and a full page moves it to the edge.
-func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
+func (m *AppModel) scrollFilePage(direction int, halfPage bool) tea.Cmd {
 	height := m.contentViewport.Height()
 	rows := pageScrollRows(height, halfPage)
 	previousTop := m.contentViewport.YOffset()
@@ -842,13 +882,16 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
 	t := m.tab()
 	if !scrolled && halfPage {
 		line, side := t.cursorLine, t.cursorSide
-		m.moveCursorBy(t, direction, rows)
+		warning := m.moveCursorBy(t, direction, rows)
 		if line != t.cursorLine || side != t.cursorSide || t.cursorOnAnnotation || t.cursorOnForm {
 			t.cursorOnAnnotation, t.cursorOnForm, t.cursorAnnoIdx = false, false, 0
 			m.rebuildContent()
 			m.contentViewport.SetYOffset(top)
 		}
-		return
+		if warning != "" {
+			return m.setFooterNotice(warning, true)
+		}
+		return nil
 	}
 	step, inset := direction, 1
 	if !scrolled {
@@ -859,6 +902,7 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
 		edge = top + height - 1
 	}
 	var nearest contentMouseTarget
+	var warning string
 	bestDistance := height + 1
 	for offset := range height {
 		row := edge + step*offset
@@ -873,12 +917,21 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
 		distance := max(inset-offset, offset-inset)
 		for _, x := range xPositions {
 			target, ok := m.contentMouseTargetAt(x, row)
-			if !ok || t.selecting && (target.annotation || target.side != t.selectSide) {
+			if !ok || t.selecting && target.annotation {
+				continue
+			}
+			if t.selecting && target.side != t.selectSide {
+				if warning == "" {
+					warning = lineSelectionBoundary(t.selectSide, target.side)
+				}
 				continue
 			}
 			if scrolled && target.line == t.cursorLine && target.side == t.cursorSide && target.annotation == t.cursorOnAnnotation &&
 				(!target.annotation || target.annotationIndex == t.cursorAnnoIdx) {
-				return
+				if bestDistance == height+1 && warning != "" {
+					return m.setFooterNotice(warning, true)
+				}
+				return nil
 			}
 			if distance <= bestDistance {
 				nearest, bestDistance = target, distance
@@ -887,13 +940,17 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) {
 	}
 	if bestDistance == height+1 || (nearest.line == t.cursorLine && nearest.side == t.cursorSide &&
 		nearest.annotation == t.cursorOnAnnotation && nearest.annotationIndex == t.cursorAnnoIdx) {
-		return
+		if warning != "" {
+			return m.setFooterNotice(warning, true)
+		}
+		return nil
 	}
 	t.cursorLine, t.cursorSide = nearest.line, nearest.side
 	t.cursorOnAnnotation, t.cursorAnnoIdx = nearest.annotation, nearest.annotationIndex
 	t.cursorOnForm = false
 	m.rebuildContent()
 	m.contentViewport.SetYOffset(top)
+	return nil
 }
 
 func (m *AppModel) scrollToCursor() {

@@ -1841,6 +1841,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
+		if key.Matches(msg, keys.VisualMode) {
+			return m, m.flashError("Line selection requires a source line")
+		}
 		if key.Matches(msg, keys.Quit) {
 			m.leaveCommit()
 			if m.readOnly {
@@ -2067,8 +2070,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.movePatchDocumentSide(msg.String() == "left")
 		return m, nil
 	case (msg.String() == "left" || msg.String() == "right") && m.focused == contentPane && m.alternateDiff(t):
-		m.moveDiffSide(msg.String() == "left")
-		return m, nil
+		return m, m.moveDiffSide(msg.String() == "left")
 	case key.Matches(msg, keys.Images):
 		cmd := m.toggleImages()
 		return m, cmd
@@ -2100,20 +2102,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case key.Matches(msg, keys.VisualMode):
-		if m.focused == contentPane && t.doc != nil && t.cursorLine > 0 {
-			if t.selecting {
-				t.selecting = false
-			} else {
-				t.selecting = true
-				t.selectAnchor = t.cursorLine
-				t.selectSide = t.cursorSide
-				t.blockSelection = blockLineSelection{}
-				t.cursorOnAnnotation = false
-				t.cursorAnnoIdx = 0
-			}
-			m.rebuildContent()
-			return m, nil
-		}
+		return m, m.toggleLineSelection()
 
 	case key.Matches(msg, keys.FormList):
 		m.openFormList()
@@ -2162,18 +2151,20 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		moved := false
 		switch {
 		case key.Matches(msg, keys.PageDown):
-			m.scrollFilePage(1, false)
-			return m, nil
+			return m, m.scrollFilePage(1, false)
 		case key.Matches(msg, keys.PageUp):
-			m.scrollFilePage(-1, false)
-			return m, nil
+			return m, m.scrollFilePage(-1, false)
 		case key.Matches(msg, keys.HalfPageDown):
-			m.scrollFilePage(1, true)
-			return m, nil
+			return m, m.scrollFilePage(1, true)
 		case key.Matches(msg, keys.HalfPageUp):
-			m.scrollFilePage(-1, true)
-			return m, nil
+			return m, m.scrollFilePage(-1, true)
 		case key.Matches(msg, keys.Down):
+			next, hasNext := m.adjacentLine(t, 1)
+			if hasNext && t.selecting {
+				if warning := lineSelectionBoundary(t.selectSide, next.side); warning != "" {
+					return m, m.flashWarning(warning)
+				}
+			}
 			if t.cursorOnAnnotation {
 				anns := m.annotationsAfterLine(t.cursorLine, t.cursorSide)
 				if t.cursorAnnoIdx < len(anns)-1 {
@@ -2181,7 +2172,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				} else {
 					t.cursorOnAnnotation = false
 					t.cursorAnnoIdx = 0
-					if next, ok := m.adjacentLine(t, 1); ok && (!t.selecting || next.side == t.selectSide) {
+					if hasNext {
 						t.cursorLine, t.cursorSide = next.line, next.side
 					} else if m.focusViewedButton() {
 						return m, nil
@@ -2192,7 +2183,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				if len(anns) > 0 && !t.selecting {
 					t.cursorOnAnnotation = true
 					t.cursorAnnoIdx = 0
-				} else if next, ok := m.adjacentLine(t, 1); ok && (!t.selecting || next.side == t.selectSide) {
+				} else if hasNext {
 					t.cursorLine, t.cursorSide = next.line, next.side
 				} else if m.focusViewedButton() {
 					return m, nil
@@ -2208,7 +2199,12 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					t.cursorAnnoIdx = 0
 				}
 			} else {
-				if prev, ok := m.adjacentLine(t, -1); ok && (!t.selecting || prev.side == t.selectSide) {
+				if prev, ok := m.adjacentLine(t, -1); ok {
+					if t.selecting {
+						if warning := lineSelectionBoundary(t.selectSide, prev.side); warning != "" {
+							return m, m.flashWarning(warning)
+						}
+					}
 					anns := m.annotationsAfterLine(prev.line, prev.side)
 					if len(anns) > 0 && !t.selecting {
 						t.cursorLine, t.cursorSide = prev.line, prev.side
@@ -2225,20 +2221,21 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				}
 			}
 			moved = true
-		case key.Matches(msg, keys.Top):
+		case key.Matches(msg, keys.Top, keys.Bottom):
+			if lines := m.visualLines(t); len(lines) > 0 {
+				target := lines[0]
+				if key.Matches(msg, keys.Bottom) {
+					target = lines[len(lines)-1]
+				}
+				if t.selecting {
+					if warning := lineSelectionBoundary(t.selectSide, target.side); warning != "" {
+						return m, m.flashWarning(warning)
+					}
+				}
+				t.cursorLine, t.cursorSide = target.line, target.side
+			}
 			t.cursorOnAnnotation = false
 			t.cursorAnnoIdx = 0
-			if lines := m.visualLines(t); len(lines) > 0 && (!t.selecting || lines[0].side == t.selectSide) {
-				t.cursorLine, t.cursorSide = lines[0].line, lines[0].side
-			}
-			moved = true
-		case key.Matches(msg, keys.Bottom):
-			t.cursorOnAnnotation = false
-			t.cursorAnnoIdx = 0
-			if lines := m.visualLines(t); len(lines) > 0 && (!t.selecting || lines[len(lines)-1].side == t.selectSide) {
-				last := lines[len(lines)-1]
-				t.cursorLine, t.cursorSide = last.line, last.side
-			}
 			moved = true
 		case key.Matches(msg, keys.Resolve, keys.ResolveNext):
 			if t.cursorOnAnnotation {
@@ -5355,8 +5352,7 @@ func (m *AppModel) handleMouseMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd
 	if msg.Mouse().Button != tea.MouseLeft {
 		return m, nil
 	}
-	m.updateMouseSelection(msg.Mouse(), true)
-	return m, nil
+	return m, m.updateMouseSelection(msg.Mouse(), true)
 }
 
 func (m *AppModel) updateCommentAddHover(mouse tea.Mouse) {
@@ -5511,18 +5507,18 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 		}
 		return m, nil
 	}
-	m.updateMouseSelection(mouse, false)
+	cmd := m.updateMouseSelection(mouse, false)
 	if !drag.started {
-		return m, nil
+		return m, cmd
 	}
 	t := m.tab()
 	t.selecting = t.cursorLine != t.selectAnchor || t.cursorSide != t.selectSide
 	m.rebuildContent()
 	m.updateCommentAddHover(mouse)
-	return m, nil
+	return m, cmd
 }
 
-func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) {
+func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) tea.Cmd {
 	left, top, _, bottom := m.contentBounds()
 	viewportY := mouse.Y - top + m.contentViewport.YOffset()
 	if autoScroll && mouse.Y <= top {
@@ -5532,18 +5528,18 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) {
 		m.contentViewport.ScrollDown(1)
 		viewportY = m.contentViewport.YOffset() + m.contentViewport.Height() - 1
 	} else if mouse.Y < top || mouse.Y >= bottom {
-		return
+		return nil
 	}
 
 	if target, ok := m.contentMouseTargetAt(mouse.X-left, viewportY); ok && target.line > 0 && !target.annotation {
 		drag := &m.lineDrag
-		if target.side != drag.ref.side {
-			return
+		if warning := lineSelectionBoundary(drag.ref.side, target.side); warning != "" {
+			return m.setFooterNotice(warning, true)
 		}
 		t := m.tab()
 		if !drag.started {
 			if target.line == drag.ref.line {
-				return
+				return nil
 			}
 			t.selectAnchor, t.selectSide = drag.ref.line, drag.ref.side
 			t.blockSelection = blockLineSelection{}
@@ -5557,6 +5553,7 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) {
 		t.selecting = true
 		m.rebuildContent()
 	}
+	return nil
 }
 
 type contentMouseTarget struct {

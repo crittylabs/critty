@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -111,11 +112,8 @@ func (m *AppModel) adjacentDiffLine(t *FileTab, step int) (lineRef, bool) {
 	return row.before.ref, true
 }
 
-func (m *AppModel) moveDiffSide(before bool) {
+func (m *AppModel) moveDiffSide(before bool) tea.Cmd {
 	t := m.tab()
-	if t.selecting {
-		return
-	}
 	current := lineRef{line: t.cursorLine, side: t.cursorSide}
 	for _, hunk := range diffHunks(t) {
 		for _, row := range hunk {
@@ -125,15 +123,22 @@ func (m *AppModel) moveDiffSide(before bool) {
 					line = row.before
 				}
 				if line != nil {
+					if t.selecting {
+						if warning := lineSelectionBoundary(t.selectSide, line.ref.side); warning != "" {
+							return m.flashWarning(warning)
+						}
+						return nil
+					}
 					t.cursorLine, t.cursorSide = line.ref.line, line.ref.side
 					t.cursorOnAnnotation, t.cursorOnForm = false, false
 					m.rebuildContent()
 					m.scrollToCursor()
 				}
-				return
+				return nil
 			}
 		}
 	}
+	return nil
 }
 
 func (m *AppModel) contentMouseTargetAt(x, y int) (contentMouseTarget, bool) {

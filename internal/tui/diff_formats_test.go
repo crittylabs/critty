@@ -17,6 +17,44 @@ const formatsPatch = "diff --git a/missing.go b/missing.go\n--- a/missing.go\n++
 	"@@ -10,4 +20,3 @@\n before\n-old one\n-old two\n+new one\n after\n" +
 	"@@ -40 +50 @@\n-tail\n+final\n"
 
+func TestDiffLineSelectionRejectsCrossingSides(t *testing.T) {
+	const patch = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n" +
+		"@@ -1,4 +1,2 @@\n first\n-old one\n-old two\n last\n"
+	for _, split := range []bool{false, true} {
+		app := patchApp(t, patch)
+		app.split = split
+		app.tab().cursorLine = 1
+		app.rebuildContent()
+		app = pressKey(app, 'v')
+		app = pressKey(app, 'j')
+		if !app.tab().selecting || app.tab().cursorLine != 1 || app.tab().cursorSide != "" ||
+			!app.notice.warning || !strings.Contains(app.renderFooter(), "Cannot select deleted and current lines together") {
+			t.Fatalf("split=%t: movement changed the range or failed to explain the boundary", split)
+		}
+
+		app = ctrlKey(app, 'g')
+		app = pressKey(app, 'j')
+		app = ctrlKey(app, tea.KeySpace)
+		app = pressKey(app, 'j')
+		first, last := app.selectionRange()
+		if !app.tab().selecting || app.selectionSide() != "old" || first != 2 || last != 3 {
+			t.Fatalf("split=%t: deleted lines cannot be selected together, range=%d–%d", split, first, last)
+		}
+	}
+}
+
+func TestLineSelectionRequiresSourceRow(t *testing.T) {
+	for _, input := range []tea.KeyPressMsg{{Code: 'v'}, {Code: tea.KeySpace, Mod: tea.ModCtrl}} {
+		app := patchApp(t, formatsPatch)
+		app.tab().cursorLine, app.tab().cursorSide = 1, expandDown
+		app.rebuildContent()
+		app, _ = updateApp(app, input)
+		if app.tab().selecting || !app.notice.warning || !strings.Contains(app.renderFooter(), "Line selection requires a source line") {
+			t.Fatalf("%s started a selection on a context control or failed to explain the error", input.String())
+		}
+	}
+}
+
 func TestSplitDiffReplacementAlignment(t *testing.T) {
 	t.Parallel()
 	patch := "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,3 @@\n-removed heading\n-alpha old beta\n+fresh introduction\n+alpha new beta\n+added footer\n"
