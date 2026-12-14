@@ -704,7 +704,10 @@ func paintTextSelection(content string, s contentTextSelection, offset int) stri
 			continue
 		}
 		row := rows[rowIndex]
-		rows[rowIndex] = ansi.Cut(row, 0, x) + inlineBackground(textSelectionBg, ansi.Cut(row, x, y)) + ansi.Cut(row, y, lipgloss.Width(row))
+		selected := paintInlineColors(textSelectionBg, ansi.Cut(row, x, y), inlineColorOptions{
+			override: true, adjustContrast: true,
+		})
+		rows[rowIndex] = ansi.Cut(row, 0, x) + selected + ansi.Cut(row, y, lipgloss.Width(row))
 	}
 	return strings.Join(rows, "\n")
 }

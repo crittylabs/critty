@@ -6,7 +6,7 @@
 - In single-line and multiline editors, `M-f` and `M-b` now move across Japanese words using the same boundaries as the reading caret.  Multiline word selection follows those boundaries too.
 - Incremental search centers its buttons on the pane border and keeps the query in the echo area.  In comment editors, the buttons sit on a rule below the draft.
 - Dialogs leave more room for their contents with one column of side padding and a title tab and close button in the top border.
-- Line selection explains when it cannot start or extend across deleted and current lines in a diff.
+- Caret mode highlights selected text on added and deleted diff lines.  Line selection explains when it cannot start or extend across deleted and current lines in a diff.
 
 ## 3.2.1
 

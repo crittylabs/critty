@@ -1067,7 +1067,7 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 				focused := focusedMarkdownBackground(background, style.GetBackground(), focusedCode)
 				adjust = adjust && background != nil && focused != background
 				background = focused
-			} else if background == nil {
+			} else if opts.override || background == nil {
 				background = style.GetBackground()
 			}
 			foreground := pen.Fg

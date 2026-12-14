@@ -1,11 +1,53 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 )
+
+func TestCaretSelectionHighlightsDiffText(t *testing.T) {
+	previous := terminalIsDark
+	initAdaptiveStyles(true)
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, split := range []bool{false, true} {
+		for _, text := range []string{"old one", "new one"} {
+			t.Run(fmt.Sprintf("split=%t/%s", split, text), func(t *testing.T) {
+				app := patchApp(t, formatsPatch)
+				app.split = split
+				app.rebuildContent()
+				var span contentTextSpan
+				for _, candidate := range app.contentLayout.textSpans {
+					if candidate.text == text {
+						span = candidate
+						break
+					}
+				}
+				if span.text == "" {
+					t.Fatalf("missing diff text %q", text)
+				}
+				app.tab().cursorLine, app.tab().cursorSide = span.ref.line, span.ref.side
+				app = pressKey(app, tea.KeyF7)
+				app = pressKey(app, 'v')
+				for range 3 {
+					app = pressKey(app, tea.KeyRight)
+				}
+				if got := app.selectedText(); got != text[:3] {
+					t.Fatalf("selection = %q, want %q", got, text[:3])
+				}
+				row := strings.Split(app.contentViewport.GetContent(), "\n")[span.row]
+				cells := terminalRowCells(row, 0)
+				for i := range len(text) {
+					if selected := sameColor(cells[span.left+i].Style.Bg, textSelectionBg.GetBackground()); selected != (i < 3) {
+						t.Fatalf("cell %d selected = %t", i, selected)
+					}
+				}
+			})
+		}
+	}
+}
 
 func TestCaretSelectCopyAndQuote(t *testing.T) {
 	app := setupAppWithDoc(t, "Aé界👩‍💻Z")
