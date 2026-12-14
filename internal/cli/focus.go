@@ -20,7 +20,7 @@ const documentPositionHelp = "Use +LINE[:COLUMN] before or after a document path
 func addFocusFlag(cmd *cobra.Command) {
 	usage := "focus a reviewed file at an optional line and column: PATH[:LINE[:COLUMN]]"
 	if cmd == viewCmd || cmd == rootCmd {
-		usage = "focus PATH[:LINE[:COLUMN]] or expand a folder (relative to DIR when browsing a directory)"
+		usage = "focus PATH[:LINE[:COLUMN]] or expand a folder (absolute or relative to the working directory or DIR)"
 	}
 	cmd.Flags().StringVar(&reviewFocus, "focus", "", usage)
 }
@@ -231,10 +231,25 @@ func resolveDirectoryFocus(mode *reviewMode, path string, line, column int) erro
 	if err != nil {
 		return err
 	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
+	// Accept the same path the caller used to derive DIR.  A shorter
+	// path such as a basename can also be relative to DIR.
+	target, err := filepath.Abs(path)
+	if err != nil {
+		return err
 	}
-	rel, err := filepath.Rel(dir, path)
+	if !filepath.IsAbs(path) {
+		rel, err := filepath.Rel(dir, target)
+		_, statErr := os.Stat(target)
+		if err != nil || !filepath.IsLocal(rel) || os.IsNotExist(statErr) {
+			target = filepath.Join(dir, path)
+		}
+	}
+	rel, err := filepath.Rel(dir, target)
+	if err != nil || !filepath.IsLocal(rel) {
+		// The caller and the viewer may use different aliases for the same
+		// directory.  Keep the tree's spelling when revealing the target.
+		rel, err = filepath.Rel(canonicalProjectDirectory(dir), canonicalProjectDirectory(target))
+	}
 	if err != nil || !filepath.IsLocal(rel) {
 		return fmt.Errorf("focus file is outside the selected directory: %s", path)
 	}

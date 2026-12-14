@@ -59,19 +59,31 @@ func TestDirectoryViewFocus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, focus := range []string{"sub/file:2:1", filepath.Join(root, "sub/file:2:1")} {
+	alias := filepath.Join(filepath.Dir(root), "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, focus := range []string{
+		"sub/file:2:1", "root/sub/file:2:1",
+		filepath.Join(root, "sub/file:2:1"), filepath.Join(alias, "sub/file:2:1"),
+	} {
 		reviewFocus = focus
 		mode := &reviewMode{docDirectory: true, docPath: "root"}
 		if err := resolveFocus(mode); err != nil || mode.focusPath != filepath.Join(root, "sub/file") || mode.focusLine != 2 || mode.focusColumn != 1 {
 			t.Fatalf("focus %q = %q:%d:%d, %v", focus, mode.focusPath, mode.focusLine, mode.focusColumn, err)
 		}
 	}
+	linked := &reviewMode{docDirectory: true, docPath: alias}
+	reviewFocus = filepath.Join(root, "sub")
+	if err := resolveFocus(linked); err != nil || linked.focusDir != filepath.Join(alias, "sub") {
+		t.Fatalf("focus in linked tree = %q, %v", linked.focusDir, err)
+	}
 	mode := &reviewMode{docDirectory: true, docPath: "root"}
 	reviewFocus = "sub/file:3"
 	if err := resolveFocus(mode); err != nil || mode.focusPath != filepath.Join(root, "sub/file:3") || mode.focusLine != 0 {
 		t.Fatalf("literal file name = %q, %v", mode.focusPath, err)
 	}
-	for _, focus := range []string{"sub:1", "sub/missing", "sub/file:9", "../outside"} {
+	for _, focus := range []string{"sub:1", "sub/missing", "sub/file:9", "../outside", filepath.Join(filepath.Dir(root), "outside")} {
 		reviewFocus = focus
 		if err := resolveFocus(mode); err == nil {
 			t.Errorf("accepted %q", focus)

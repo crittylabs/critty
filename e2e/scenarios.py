@@ -754,7 +754,9 @@ def transient_views() -> None:
         ("implicit-view-doc", ["notes.md:3", "--watch"]),
         ("browse-directory", ["browser", "--project=Sample Vault"]),
         ("browse-subdir", ["view", "browser/nested"]),
-        ("browse-focus-dir", ["--focus", "nested", "browser"]),
+        ("browse-focus-dir", ["--focus", str(folder.resolve()), "browser"]),
+        ("browse-relative", ["view", "--focus", "browser/nested/child.md", "browser/nested"]),
+        ("browse-absolute", ["view", "--focus", str(folder / "child.md"), str(folder)]),
         (
             "browse-focus-file",
             ["view", "--focus", "nested/child.md:1:3", "--attachment", "guide.md", "browser"],
@@ -938,6 +940,9 @@ def transient_views() -> None:
                 wait_until(lambda: "child.md" in screen() and "last.md" in screen(), "expanded folder and siblings")
                 tmux("send-keys", "-t", pane, "Down", "Enter")
                 wait_until(lambda: "Directory browser sample" in screen(), "cursor starts on the focused folder")
+            elif name in ("browse-relative", "browse-absolute"):
+                wait_until(lambda: "Directory browser sample" in screen(), "focus a file in its parent directory")
+                assert "last.md" not in screen(), screen()
             elif name == "browse-focus-file":
                 wait_until(
                     lambda: "Directory browser sample" in screen() and "last.md" in screen(),

@@ -16,6 +16,8 @@ Open a directory with `critty DIR` or `critty view DIR` to start Files and Searc
 
 Use `critty view --focus main.go:64 src` to open `src/main.go` at line 64 with `src` as the root.  Opening the file directly with `critty src/main.go:64` starts Files at the nearest Git or Obsidian root, falling back to your home directory or the filesystem root.
 
+To browse a file's parent directory, run `critty view --focus "$file" "$(dirname "$file")"`.  This works with absolute and relative paths.  For relative paths, Critty first looks for a match under the selected root from the working directory, then tries the path relative to the root.
+
 Use `--attachment FILE` to pin a file alongside the directory, even if it lives outside the tree.  Repeat the option to pin more files.  To start on an attachment, pass its original path to `--focus`.
 
 Select a folder to read its README or Obsidian folder note above a linked index.  Click the folder icon to expand or collapse it while keeping your place in the open file.
