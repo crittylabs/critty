@@ -30,6 +30,9 @@ func TestScrollbarClickAndDragOnSharedBorder(t *testing.T) {
 	}
 	app = pressMouse(app, x, top+2)
 	app = moveMouse(app, x+1, top+5)
+	if strings.Contains(ansi.Strip(app.View().Content), "┆") {
+		t.Fatal("scrolling showed a resize border")
+	}
 	if app.contentViewport.YOffset() == 0 {
 		t.Fatal("vertical drag did not scroll before release")
 	}

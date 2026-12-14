@@ -181,6 +181,7 @@ type AppModel struct {
 	version       string
 	width, height int
 	paneSizes     paneSizes
+	resizeStart   *paneSizes
 	paneResize    paneResizeDrag
 	scrollDrag    *scrollbarDrag
 	wheelFrame    *wheelFrame
@@ -1006,6 +1007,15 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.resizeStart != nil {
+		switch input := msg.(type) {
+		case tea.KeyPressMsg:
+			m.resizeKey(input)
+			return m, nil
+		case tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseMotionMsg, tea.MouseWheelMsg, tea.PasteMsg:
+			return m, nil
+		}
+	}
 	if m.browser != nil {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.MouseClickMsg:
@@ -1624,6 +1634,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if handled, cmd := m.handleControlX(msg); handled {
 		return m, cmd
+	}
+	if key.Matches(msg, keys.ResizePane) && m.modal == noModal && !m.isearch.active && m.focusedLineEditor() == nil {
+		return m, m.startKeyboardResize()
 	}
 	if m.browser != nil && m.modal == noModal && !m.isearch.active {
 		switch msg.String() {
@@ -4375,7 +4388,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		Width(paneWidth).
 		Height(m.contentViewport.Height()).
 		Render(content)
-	contentPane := renderPane(m.renderTabBar(), contentBox, lipgloss.RoundedBorder(), m.filePaneBorderStyle(),
+	contentPane := renderPane(m.renderTabBar(), contentBox, m.paneBorder(contentPane), m.filePaneBorderStyle(),
 		viewportScrollThumb(0, m.contentViewport))
 
 	mainRow := contentPane
@@ -5177,7 +5190,7 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	source := m.modal == noModal && m.folder.pane == nil && m.focused == contentPane && len(m.tabs) > 0 &&
 		m.tab().doc != nil && !m.tab().isBinary
 	browser := m.browser != nil && m.modal == noModal
-	if m.isearch.active || !editor && !source && !browser {
+	if m.isearch.active || !editor && m.modal != noModal {
 		return false, nil
 	}
 	if !pending {
@@ -5185,6 +5198,8 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return m.controlXPending, nil
 	}
 	switch {
+	case m.modal == noModal && msg.String() == "w":
+		return true, m.startKeyboardResize()
 	case browser && msg.String() == "/":
 		return true, m.openProjectSearch()
 	case (source || editor) && msg.String() == "h":
@@ -5734,7 +5749,7 @@ func (m AppModel) sidebarTabAt(x int) (sidebarView, bool) {
 // Focus brightens the border color, as with inline comment boxes.
 func (m AppModel) renderSidebarPane() string {
 	width := m.commentPanelWidth()
-	border := lipgloss.RoundedBorder()
+	border := m.paneBorder(commentPane)
 	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), ""), width, 0, border, line)
 	var view string
@@ -6265,6 +6280,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 
 	view := helpGroup{"View", []helpItem{
+		{keys: keys.ResizePane.Help().Key, desc: "resize the focused pane with arrows, hjkl or C-b/n/p/f.  RET applies, C-c/C-g cancels"},
 		{keys: "DS · ←/→", desc: "toggle split diff · switch sides"},
 		{keys: "DW · click Diff", desc: "toggle whitespace filtering"},
 		{keys: keys.Images.Help().Key, desc: "toggle image, math, and Mermaid previews (M-i also works in editors)"},

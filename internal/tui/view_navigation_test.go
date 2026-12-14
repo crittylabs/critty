@@ -76,6 +76,14 @@ func TestDirectoryViewResizesSidebar(t *testing.T) {
 	_, top, border, _ := app.contentBounds()
 	width := app.commentPanelWidth()
 	previewWidth := app.folder.pane.contentViewport.Width()
+	app = pressKey(pressKey(app, '|'), tea.KeyLeft)
+	if app.commentPanelWidth() != width+1 || app.folder.pane.contentViewport.Width() != previewWidth-1 {
+		t.Fatal("keyboard resize did not move the folder preview border")
+	}
+	app = ctrlKey(app, 'g')
+	if app.commentPanelWidth() != width || app.paneSizes.sidebarWidth != 0 {
+		t.Fatal("cancel did not restore automatic sidebar width")
+	}
 	app = pressMouse(app, border, top+1)
 	app = dragPaneTo(t, app, border-8, top+1)
 	if got := app.folder.pane.contentViewport.Width(); got != previewWidth-8 {

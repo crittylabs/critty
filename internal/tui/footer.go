@@ -31,11 +31,18 @@ func (m AppModel) renderFooter() string {
 	if m.width <= 0 {
 		return ""
 	}
+	if m.resizeStart != nil {
+		hint := "Resize · ←↓↑→ / hjkl / C-b/n/p/f move border · RET apply · C-c/C-g cancel"
+		if ansi.StringWidth(hint) > m.width {
+			hint = "Resize · ←↓↑→ move · RET apply · C-c/C-g cancel"
+		}
+		return renderFooterEcho(hint, footerNoticeStyle, m.width, true)
+	}
 	if m.isearch.active && m.modal == noModal {
 		controls, _ := m.isearchControls(0)
 		return m.renderISearchPrompt() + "\n" + controls
 	}
-	if p := m.folder.pane; p != nil && m.modal == noModal {
+	if p := m.folder.pane; p != nil && m.modal == noModal && !m.controlXPending {
 		if p.isearch.active {
 			return p.renderFooter()
 		}
@@ -95,7 +102,13 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true
 	case m.controlXPending:
 		if m.browser != nil && m.modal == noModal {
-			return "C-x · / project search · C-g cancel", footerStyle, false
+			return "C-x · w resize · / project search · C-g cancel", footerStyle, false
+		}
+		if m.modal == noModal {
+			if m.focused == contentPane && len(m.tabs) > 0 && m.tab().doc != nil && !m.tab().isBinary {
+				return "C-x · w resize · h select all · C-g cancel", footerStyle, false
+			}
+			return "C-x · w resize · C-g cancel", footerStyle, false
 		}
 		return "C-x · h select all · C-g cancel", footerStyle, false
 	case m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.prefix:

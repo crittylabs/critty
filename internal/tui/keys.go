@@ -78,6 +78,7 @@ type keyMap struct {
 	FormList         key.Binding
 	Help             key.Binding
 	FileTree         key.Binding
+	ResizePane       key.Binding
 
 	TreeExpandAll        key.Binding
 	TreeExpandBranch     key.Binding
@@ -141,6 +142,7 @@ var keys = keyMap{
 	FormList:         key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "answers and changes")),
 	Help:             key.NewBinding(key.WithKeys("alt+?", "alt+shift+/", "alt+shift+?"), key.WithHelp("M-?", "help")),
 	FileTree:         key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "switch sidebar view")),
+	ResizePane:       key.NewBinding(key.WithKeys("|", "shift+\\", "shift+|"), key.WithHelp("| · C-x w", "resize focused pane")),
 
 	TreeExpandAll:        key.NewBinding(key.WithKeys("{", "shift+[", "shift+{"), key.WithHelp("{", "expand all branches")),
 	TreeExpandBranch:     key.NewBinding(key.WithKeys("["), key.WithHelp("[", "expand the focused branch and its descendants")),

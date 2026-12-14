@@ -30,6 +30,40 @@ func TestMouseClickSelectsFileTab(t *testing.T) {
 	}
 }
 
+func TestKeyboardResizeSharedBorder(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 30))
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+	width := app.commentPanelWidth()
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: '\\', ShiftedCode: '|', Mod: tea.ModShift})
+	if footer := ansi.Strip(app.renderFooter()); !strings.Contains(footer, "hjkl") || !strings.Contains(footer, "C-c/C-g") {
+		t.Fatalf("missing resize instructions: %q", footer)
+	}
+	app = ctrlKey(pressKey(app, 'h'), 'b')
+	if !strings.Contains(ansi.Strip(app.View().Content), "┆┆") {
+		t.Fatal("missing dashed border between file and sidebar")
+	}
+	if app.commentPanelWidth() != width+2 || app.contentViewport.Width() != 120-width-4 {
+		t.Fatal("h and C-b did not move the border left by two columns")
+	}
+	app = pressKey(pressKey(app, tea.KeyRight), tea.KeyEnter)
+	if strings.Contains(ansi.Strip(app.View().Content), "┆") {
+		t.Fatal("dashed border remained after RET")
+	}
+	if app.resizeStart != nil || app.commentPanelWidth() != width+1 || app.modal != noModal {
+		t.Fatal("RET did not keep the new size")
+	}
+	app.focused = commentPane
+	app = pressKey(ctrlKey(app, 'x'), 'w')
+	app = ctrlKey(pressKey(app, 'l'), 'f')
+	if app.commentPanelWidth() != width-1 || app.focused != commentPane {
+		t.Fatal("l and C-f did not move the focused sidebar border right")
+	}
+	app = ctrlKey(app, 'c')
+	if app.resizeStart != nil || app.commentPanelWidth() != width+1 || app.modal != noModal {
+		t.Fatal("C-c did not restore the previous manual size")
+	}
+}
+
 func TestMouseResizesFileAndSidebarAtSharedBorder(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 30))
@@ -39,6 +73,7 @@ func TestMouseResizesFileAndSidebarAtSharedBorder(t *testing.T) {
 	y := top + 1
 	width := app.commentPanelWidth()
 	focus := app.focused
+	edge := "┆"
 	check := func(sidebarWidth int) {
 		t.Helper()
 		fileWidth := columns - sidebarWidth
@@ -48,7 +83,7 @@ func TestMouseResizesFileAndSidebarAtSharedBorder(t *testing.T) {
 				app.commentPanelWidth(), app.contentViewport.Width(), app.commentViewport.Width(), fileWidth, sidebarWidth)
 		}
 		row := strings.Split(ansi.Strip(app.View().Content), "\n")[y]
-		if ansi.StringWidth(row) != columns || ansi.Cut(row, fileWidth, fileWidth+1) != "│" || app.focused != focus {
+		if ansi.StringWidth(row) != columns || ansi.Cut(row, fileWidth, fileWidth+1) != edge || app.focused != focus {
 			t.Fatalf("frame or focus changed unexpectedly: %q, focus %v", row, app.focused)
 		}
 	}
@@ -67,6 +102,7 @@ func TestMouseResizesFileAndSidebarAtSharedBorder(t *testing.T) {
 	check(app.sidebarMinimumWidth())
 	app, frame = updateApp(app, tea.MouseMotionMsg{X: 0, Y: y, Button: tea.MouseLeft})
 	app = releaseMouse(app, border-12, y)
+	edge = "│"
 	check(width + 12)
 	app, _ = updateApp(app, frame())
 	check(width + 12)

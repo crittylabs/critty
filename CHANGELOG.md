@@ -4,6 +4,7 @@
 
 ### Added
 
+- Press `|` or `C-x w` to resize the focused pane.  Move a dashed border one cell at a time with the arrow keys, `hjkl`, or `C-b`/`C-n`/`C-p`/`C-f`.  Press Enter to keep the size or `C-c`/`C-g` to restore it.  Dragging a border also makes it dashed until release.
 - Click a scrollbar to jump to that percentage of the scroll range, or drag the thumb vertically to scroll.  On the border between the file and sidebar, drag horizontally to resize the panes.
 
 ### Changed

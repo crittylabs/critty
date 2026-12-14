@@ -356,6 +356,16 @@ def commit_range_comments() -> None:
     review.wait_screen("Introduce note", "commit picker opens from the full range")
     review.keys("Home", "Enter")
     review.wait_screen("M-n/M-p switch commit", "newest commit loaded and focused")
+
+    def file_row() -> int:
+        return next((i for i, row in enumerate(review.screen().splitlines()) if "Final content" in row), -1)
+
+    original = wait_until(lambda: max(0, file_row()), "file below the commit panel")
+    review.keys("|", "C-n")
+    review.wait_screen("C-c/C-g cancel", "resize instructions")
+    wait_until(lambda: file_row() == original + 1, "commit border moved down one row")
+    review.keys("C-c")
+    wait_until(lambda: file_row() == original, "cancel restored the commit border")
     review.keys("M-n")
     review.wait_screen("commit " + sha, "M-n selects older commit")
     review.keys("End", "M-o")

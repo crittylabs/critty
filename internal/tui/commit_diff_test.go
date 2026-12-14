@@ -52,6 +52,26 @@ func TestMouseResizesCommitPanelWithoutCrowdingFile(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: rows})
 	app, _ = updateApp(app, app.selectCommit(0)())
 	originalRows, originalFocus := app.visibleCommitRows(), app.focused
+	app.focused = commitPane
+	width := app.commentPanelWidth()
+	app = pressKey(pressKey(ctrlKey(app, 'x'), 'w'), 'h')
+	app = ctrlKey(pressKey(app, 'j'), 'n')
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "╰╌╌") || strings.Contains(screen, "┆") {
+		t.Fatal("only the Commit bottom border should be dashed")
+	}
+	if app.visibleCommitRows() != originalRows+2 || app.commentPanelWidth() != width {
+		t.Fatal("resizing Commit should only move its bottom border")
+	}
+	app = ctrlKey(pressKey(app, 'k'), 'p')
+	app = pressKey(app, tea.KeyDown)
+	if app.visibleCommitRows() != originalRows+1 {
+		t.Fatal("unexpected Commit height after k, C-p and Down")
+	}
+	app = ctrlKey(app, 'g')
+	if app.visibleCommitRows() != originalRows || app.paneSizes.commitRows != 0 {
+		t.Fatal("cancel did not restore automatic Commit height")
+	}
+	app.focused = originalFocus
 	y := app.headerHeight() - 1
 	app = clickMouse(app, app.width-1, y-1)
 	if got, want := app.comparison.offset, len(app.messageRows())-originalRows; got != want || want <= 0 {
@@ -60,6 +80,9 @@ func TestMouseResizesCommitPanelWithoutCrowdingFile(t *testing.T) {
 	x := app.width / 2
 	app = pressMouse(app, x, y)
 	app = dragPaneTo(t, app, x, y+4)
+	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, "╰╌╌") || strings.Contains(screen, "┆") {
+		t.Fatal("only the dragged Commit border should be dashed")
+	}
 	if got := app.visibleCommitRows(); got != originalRows+4 {
 		t.Fatalf("drag grew Commit to %d rows, want %d", got, originalRows+4)
 	}

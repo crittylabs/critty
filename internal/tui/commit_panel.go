@@ -214,7 +214,7 @@ func (m AppModel) commitPanel() string {
 	commit := c.commits[c.index]
 	rows := m.messageRows()
 	start, h := m.commitViewport()
-	border := lipgloss.RoundedBorder()
+	border := m.paneBorder(commitPane)
 	line := lipgloss.NewStyle().Foreground(commentBorderColor)
 	if m.focused == commitPane {
 		line = line.Foreground(commentFocusedBorderColor)

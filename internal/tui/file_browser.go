@@ -515,7 +515,7 @@ func (m AppModel) renderEmptyBrowser() (string, renderedScreenLayout) {
 
 func (m AppModel) renderDocumentPane(body string, thumbs ...scrollThumb) (string, renderedScreenLayout) {
 	title := m.renderHeader()
-	pane := renderPane(m.renderTabBar(), body, lipgloss.RoundedBorder(), m.filePaneBorderStyle(), thumbs...)
+	pane := renderPane(m.renderTabBar(), body, m.paneBorder(contentPane), m.filePaneBorderStyle(), thumbs...)
 	if m.sidebarVisible() {
 		pane = lipgloss.JoinHorizontal(lipgloss.Top, pane, m.renderSidebarPane())
 	}

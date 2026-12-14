@@ -3,6 +3,7 @@ package tui
 import (
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -46,14 +47,42 @@ func (m AppModel) maxCommitRows() int {
 	return rows - m.tabBarHeight() - minFilePaneRows - 1 // File tab bar and bottom border
 }
 
+func (m AppModel) canResizeCommit() bool {
+	return m.comparison.active() && m.maxCommitRows() > minCommitRows
+}
+
+func (m AppModel) canResizeSidebar() bool {
+	return (len(m.tabs) > 0 || m.browser != nil) && m.sidebarVisible() &&
+		m.width-minFilePaneWidth > m.sidebarMinimumWidth()
+}
+
+func (m AppModel) paneBorder(target pane) lipgloss.Border {
+	border := lipgloss.RoundedBorder()
+	drag := m.paneResize.divider
+	if m.scrollDrag != nil {
+		drag = noDivider
+	}
+	if target == commitPane {
+		if drag == commitDivider || m.resizeStart != nil && m.canResizeCommit() {
+			border.Bottom = "╌"
+		}
+	} else if drag == sidebarDivider || m.resizeStart != nil && m.focused != commitPane && m.canResizeSidebar() {
+		if target == contentPane {
+			border.Right = "┆"
+		} else {
+			border.Left = "┆"
+		}
+	}
+	return border
+}
+
 func (m *AppModel) startPaneResize(mouse tea.Mouse) bool {
 	m.paneResize = paneResizeDrag{}
-	if m.comparison.active() && mouse.X >= 0 && mouse.X < m.width && mouse.Y == m.headerHeight()-1 &&
-		m.maxCommitRows() > minCommitRows {
+	if m.canResizeCommit() && mouse.X >= 0 && mouse.X < m.width && mouse.Y == m.headerHeight()-1 {
 		m.paneResize = paneResizeDrag{divider: commitDivider, origin: mouse.Y, size: m.visibleCommitRows(), view: &cachedView{}}
 		return true
 	}
-	if (len(m.tabs) == 0 && m.browser == nil) || !m.sidebarVisible() || m.width-minFilePaneWidth <= m.sidebarMinimumWidth() {
+	if !m.canResizeSidebar() {
 		return false
 	}
 	_, top, _, bottom := m.contentBounds()
@@ -88,32 +117,73 @@ func (m *AppModel) resizePane(mouse tea.Mouse) {
 	drag := m.paneResize
 	switch drag.divider {
 	case commitDivider:
-		limit := m.maxCommitRows()
-		if !m.comparison.active() || limit <= minCommitRows {
-			return
-		}
-		current := m.visibleCommitRows()
-		if mouse.Y == drag.origin && current == drag.size {
-			return
-		}
-		rows := max(minCommitRows, min(limit, drag.size+mouse.Y-drag.origin))
-		if rows != current {
-			m.paneSizes.commitRows = rows
+		m.resizeCommit(drag.size + mouse.Y - drag.origin)
+	case sidebarDivider:
+		m.resizeSidebar(drag.size + drag.origin - mouse.X)
+	}
+}
+
+func (m *AppModel) resizeCommit(rows int) {
+	if !m.canResizeCommit() {
+		return
+	}
+	rows = max(minCommitRows, min(m.maxCommitRows(), rows))
+	if rows != m.visibleCommitRows() {
+		m.paneSizes.commitRows = rows
+		m.moveCommitCursor(0)
+	}
+}
+
+func (m *AppModel) resizeSidebar(width int) {
+	if !m.canResizeSidebar() {
+		return
+	}
+	width = max(m.sidebarMinimumWidth(), min(m.width-minFilePaneWidth, width))
+	if width != m.commentPanelWidth() {
+		m.setSidebarWidth(width)
+	}
+}
+
+func (m *AppModel) setSidebarWidth(width int) {
+	attention := m.captureDiffAttention()
+	m.paneSizes.sidebarWidth = width
+	m.recalculateLayout()
+	m.rebuildContent()
+	m.updateCommentSidebar()
+	m.restoreDiffAttention(attention)
+}
+
+func (m *AppModel) startKeyboardResize() tea.Cmd {
+	if !m.canResizeCommit() && (m.focused == commitPane || !m.canResizeSidebar()) {
+		return m.flashWarning("No movable border for this pane.")
+	}
+	m.paneResize = paneResizeDrag{}
+	sizes := m.paneSizes
+	m.resizeStart = &sizes
+	return nil
+}
+
+func (m *AppModel) resizeKey(msg tea.KeyPressMsg) {
+	switch {
+	case key.Matches(msg, keys.Confirm):
+		m.resizeStart = nil
+	case key.Matches(msg, keys.CancelSelection, keys.Cancel):
+		sizes := *m.resizeStart
+		m.resizeStart = nil
+		if m.paneSizes.commitRows != sizes.commitRows {
+			m.paneSizes.commitRows = sizes.commitRows
 			m.moveCommitCursor(0)
 		}
-	case sidebarDivider:
-		minimum, limit := m.sidebarMinimumWidth(), m.width-minFilePaneWidth
-		if !m.sidebarVisible() || limit <= minimum {
-			return
+		if m.paneSizes.sidebarWidth != sizes.sidebarWidth {
+			m.setSidebarWidth(sizes.sidebarWidth)
 		}
-		width := max(minimum, min(limit, drag.size+drag.origin-mouse.X))
-		if width != m.commentPanelWidth() {
-			attention := m.captureDiffAttention()
-			m.paneSizes.sidebarWidth = width
-			m.recalculateLayout()
-			m.rebuildContent()
-			m.updateCommentSidebar()
-			m.restoreDiffAttention(attention)
-		}
+	case m.focused != commitPane && key.Matches(msg, keys.HorizontalLeft):
+		m.resizeSidebar(m.commentPanelWidth() + 1)
+	case m.focused != commitPane && key.Matches(msg, keys.HorizontalRight):
+		m.resizeSidebar(m.commentPanelWidth() - 1)
+	case m.comparison.active() && key.Matches(msg, keys.Down):
+		m.resizeCommit(m.visibleCommitRows() + 1)
+	case m.comparison.active() && key.Matches(msg, keys.Up):
+		m.resizeCommit(m.visibleCommitRows() - 1)
 	}
 }
