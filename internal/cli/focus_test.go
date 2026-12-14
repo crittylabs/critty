@@ -43,6 +43,42 @@ func TestParseFocus(t *testing.T) {
 	}
 }
 
+func TestDirectoryViewFocus(t *testing.T) {
+	t.Chdir(t.TempDir())
+	old := reviewFocus
+	t.Cleanup(func() { reviewFocus = old })
+	if err := os.MkdirAll("root/sub", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"root/sub/file", "root/sub/file:3", "outside"} {
+		if err := os.WriteFile(path, []byte("one\ntwo\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := filepath.Abs("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, focus := range []string{"sub/file:2:1", filepath.Join(root, "sub/file:2:1")} {
+		reviewFocus = focus
+		mode := &reviewMode{docDirectory: true, docPath: "root"}
+		if err := resolveFocus(mode); err != nil || mode.focusPath != filepath.Join(root, "sub/file") || mode.focusLine != 2 || mode.focusColumn != 1 {
+			t.Fatalf("focus %q = %q:%d:%d, %v", focus, mode.focusPath, mode.focusLine, mode.focusColumn, err)
+		}
+	}
+	mode := &reviewMode{docDirectory: true, docPath: "root"}
+	reviewFocus = "sub/file:3"
+	if err := resolveFocus(mode); err != nil || mode.focusPath != filepath.Join(root, "sub/file:3") || mode.focusLine != 0 {
+		t.Fatalf("literal file name = %q, %v", mode.focusPath, err)
+	}
+	for _, focus := range []string{"sub:1", "sub/missing", "sub/file:9", "../outside"} {
+		reviewFocus = focus
+		if err := resolveFocus(mode); err == nil {
+			t.Errorf("accepted %q", focus)
+		}
+	}
+}
+
 func TestResolveFocusPatchAndCommand(t *testing.T) {
 	t.Chdir(t.TempDir())
 	originalFocus, originalExec := reviewFocus, resolveExec

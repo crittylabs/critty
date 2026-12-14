@@ -24,7 +24,7 @@ var reviewDemo bool
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  Files starts at the nearest Git or Obsidian root, or at the home directory or filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  When opening a file directly, Files starts at the nearest Git or Obsidian root, the home directory, or the filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -82,7 +82,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	defer cancel()
 	var browserPath, browserRoot, branch, gitProject string
 	projectRoot := cfg.ProjectRoot
-	if !mode.code() && !reviewDemo && len(mode.documents) == 0 {
+	if !mode.code() && !reviewDemo && (mode.docDirectory || len(mode.documents) == 0) {
 		var err error
 		browserPath, err = filepath.Abs(mode.docPath)
 		if err != nil {
@@ -90,6 +90,9 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		}
 		var gitRoot bool
 		browserRoot, gitRoot = tui.FindFileBrowserRoot(browserPath, mode.docDirectory)
+		if mode.focusDir != "" {
+			browserPath = mode.focusDir
+		}
 		projectRoot = browserRoot
 		if gitRoot {
 			gitProject = reviewGitProject(browserRoot)
@@ -180,8 +183,7 @@ func init() {
 	addFocusFlag(viewCmd)
 	addWatchFlag(viewCmd)
 	addHeaderFlags(viewCmd)
-	viewCmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, "Attach a document (repeatable)")
-	addStoryFlag(viewCmd)
+	addDocumentInputFlags(viewCmd)
 	reviewCmd.Flags().BoolVar(&reviewDemo, "demo", false, "try a review in the current terminal without saving")
 	if err := reviewCmd.Flags().MarkHidden("demo"); err != nil {
 		panic(err)

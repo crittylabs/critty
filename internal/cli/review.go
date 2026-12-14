@@ -18,7 +18,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/github"
 	"github.com/crittylabs/critty/v3/internal/history"
@@ -110,6 +109,7 @@ type reviewMode struct {
 	viewScript        string // temporary entry point for a sessionless viewer
 	source            *git.ReviewSource
 	focusPath         string
+	focusDir          string
 	focusLine         int
 	focusColumn       int
 	terminal          reviewMultiplexerContext
@@ -186,8 +186,11 @@ func runReviewInput(args []string, viewOnly bool) error {
 	if err := mode.validateTarget(); err != nil {
 		return err
 	}
-	if mode.docDirectory && (!viewOnly || len(mode.documents) > 0) {
-		return fmt.Errorf("pass a directory to the file viewer without review attachments")
+	if mode.docDirectory && !viewOnly {
+		return fmt.Errorf("pass a directory to the file viewer")
+	}
+	if mode.docDirectory && storyPath != "" {
+		return fmt.Errorf("--story cannot be combined with a directory")
 	}
 	if err := validateWatchMode(mode); err != nil {
 		return err
@@ -421,28 +424,12 @@ func resolveReviewMode(args []string) (*reviewMode, error) {
 		if err != nil {
 			return nil, err
 		}
-		info, err := os.Stat(filePath)
-		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("file not found: %s", filePath)
-		}
+		directory, err := validateDocumentPath(filePath, line)
 		if err != nil {
 			return nil, err
 		}
-		if !info.IsDir() && !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("not a regular file: %s", filePath)
-		}
-		mode := &reviewMode{docPath: filePath, docDirectory: info.IsDir()}
+		mode := &reviewMode{docPath: filePath, docDirectory: directory}
 		if line > 0 {
-			if mode.docDirectory {
-				return nil, fmt.Errorf("a directory has no line or column: %s", filePath)
-			}
-			exists, err := document.FileHasLine(filePath, line)
-			if err != nil {
-				return nil, err
-			}
-			if !exists {
-				return nil, fmt.Errorf("focus line %d is not in the review: %s", line, filePath)
-			}
 			mode.focusPath, mode.focusLine, mode.focusColumn = filePath, line, column
 		}
 		return mode, nil

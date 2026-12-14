@@ -9,6 +9,7 @@
 
 ### Changed
 
+- `critty DIR` and `critty view DIR` now start Files and Search at DIR.  Use `critty --focus src .` to expand a subdirectory while keeping its siblings visible, or specify a file and optional line and column.  Use `--attachment` to pin additional files.  Opening a file directly still finds the enclosing project.
 - When you open a file with `critty FILE` or `critty view FILE`, incremental search defaults to the current file.  Use `M-s m` to switch scope for the rest of the session.  New searches reset to regular expressions and smart case.  Recalling a query restores its matching options.
 - Press `D` to see the current diff layout and whitespace filter.  Use `DS` to switch between unified and side-by-side views and `DW` to toggle whitespace filtering.  These replace `S` and `w`.
 - The diff and commit menus now use the terminal background and a border that follows the light or dark theme.

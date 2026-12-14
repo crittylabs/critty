@@ -473,9 +473,14 @@ func TestProjectSearchRoot(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(home, ".obsidian"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	app = NewFileBrowser(dir, home, true, AppConfig{})
+	app = NewFileBrowser(filepath.Join(dir, "a.go"), home, false, AppConfig{})
 	if app.browser.searchRoot != home {
 		t.Fatal("expected vault-wide search")
+	}
+	root, _ := FindFileBrowserRoot(dir, true)
+	app = NewFileBrowser(dir, root, true, AppConfig{})
+	if app.browser.searchRoot != dir || app.browser.root.path != dir {
+		t.Fatal("opening a directory should root both Files and Search there")
 	}
 }
 

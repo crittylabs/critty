@@ -27,7 +27,11 @@ func addAttachmentFlags(cmd *cobra.Command) {
 }
 
 func addDocumentInputFlags(cmd *cobra.Command) {
-	cmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, "Attach a text document or supported image before the review (repeatable)")
+	usage := "Attach a text document or supported image before the review (repeatable)"
+	if cmd == rootCmd || cmd == viewCmd {
+		usage = "Attach a document or image, or pin it in a directory view (repeatable)"
+	}
+	cmd.Flags().StringArrayVar(&attachmentPaths, "attachment", nil, usage)
 	addStoryFlag(cmd)
 }
 

@@ -18,7 +18,11 @@ var reviewFocus string
 const documentPositionHelp = "Use +LINE[:COLUMN] before or after a document path to open at a position."
 
 func addFocusFlag(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&reviewFocus, "focus", "", "focus a reviewed file at an optional line and column: PATH[:LINE[:COLUMN]]")
+	usage := "focus a reviewed file at an optional line and column: PATH[:LINE[:COLUMN]]"
+	if cmd == viewCmd || cmd == rootCmd {
+		usage = "focus PATH[:LINE[:COLUMN]] or expand a folder (relative to DIR when browsing a directory)"
+	}
+	cmd.Flags().StringVar(&reviewFocus, "focus", "", usage)
 }
 
 func parseFocus(value string) (path string, line, column int, err error) {
@@ -138,7 +142,13 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 			return fmt.Errorf("focus line %d is not in the review: %s", line, path)
 		}
 		mode.focusPath, mode.focusLine, mode.focusColumn = doc.Path(), line, column
+		if mode.docDirectory {
+			mode.focusPath = doc.Source
+		}
 		return nil
+	}
+	if mode.docDirectory {
+		return resolveDirectoryFocus(mode, path, line, column)
 	}
 	var data []byte
 	if !mode.code() {
@@ -214,4 +224,58 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 	}
 	mode.focusPath, mode.focusLine, mode.focusColumn = path, line, column
 	return nil
+}
+
+func resolveDirectoryFocus(mode *reviewMode, path string, line, column int) error {
+	dir, err := filepath.Abs(mode.docPath)
+	if err != nil {
+		return err
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("focus file is outside the selected directory: %s", path)
+	}
+	path = filepath.Join(dir, rel)
+	directory, err := validateDocumentPath(path, line)
+	if err != nil {
+		return err
+	}
+	if directory {
+		mode.focusDir = path
+	} else {
+		mode.focusPath, mode.focusLine, mode.focusColumn = path, line, column
+	}
+	return nil
+}
+
+func validateDocumentPath(path string, line int) (directory bool, err error) {
+	info, err := os.Stat(path)
+	if os.IsNotExist(err) {
+		return false, fmt.Errorf("file not found: %s", path)
+	}
+	if err != nil {
+		return false, err
+	}
+	if info.IsDir() {
+		if line > 0 {
+			return false, fmt.Errorf("a directory has no line or column: %s", path)
+		}
+		return true, nil
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("not a regular file: %s", path)
+	}
+	if line > 0 {
+		exists, err := document.FileHasLine(path, line)
+		if err != nil {
+			return false, err
+		}
+		if !exists {
+			return false, fmt.Errorf("focus line %d is not in the review: %s", line, path)
+		}
+	}
+	return false, nil
 }

@@ -48,36 +48,62 @@ type browserDirectoryLoaded struct {
 	err     error
 }
 
-// NewFileBrowser opens a file or directory in its nearest project tree.
+// NewFileBrowser opens a directory or reveals a file in its project tree.
 func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	cfg.ReadOnly = true
-	m := NewApp(path, cfg)
-	m.isearch.allFiles = directory
-	start := path
+	// Browser pins use live source paths, including for attachments outside
+	// the tree.  Only a file inside the tree can expand its ancestors.
+	pins := cfg.Documents
+	cfg.Documents = nil
+	file := path
 	if directory {
-		m.filePath = ""
+		file = cfg.FocusPath
+		if file == "" && len(pins) > 0 {
+			file = pins[0].Source
+		}
+	}
+	m := NewApp(file, cfg)
+	m.isearch.allFiles = directory
+	if file == "" {
 		m.tabs = nil
 		m.focused = commentPane
 	} else {
-		start = filepath.Dir(path)
 		m.tab().viewDocument = true
-		m.browsing.watchPath = path
+		m.browsing.watchPath = file
 	}
-	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: path}
+	for i, pin := range pins {
+		if pin.Source == file {
+			m.tabs[i].pinned = true
+			continue
+		}
+		tab := m.newViewTab(pin.Source, nil)
+		tab.pinned = true
+		m.tabs = slices.Insert(m.tabs, i, tab)
+		if i <= m.activeTab {
+			m.activeTab++
+		}
+	}
+	start, reveal := path, path
+	if directory && path != root && cfg.FocusPath == "" {
+		m.focused = commentPane
+	} else if file != "" && within(root, file) {
+		start, reveal = filepath.Dir(file), file
+	}
+	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: reveal}
 	browser.projectRoot, browser.searchRoot = root, root
 	// Files can start at home or / for navigation.  Do not automatically
 	// search that entire tree when the caller opened a smaller directory.
 	home, _ := os.UserHomeDir()
-	if root != start && (root == home || root == filepath.Dir(root)) {
+	if !directory && root != start && (root == home || root == filepath.Dir(root)) {
 		if _, project := browserProject(root); !project {
 			browser.searchRoot = start
 		}
 	}
-	if directory {
-		browser.root = browser.addDirectory(path, nil)
-	} else {
-		browser.root = browser.addDirectory(start, browserNode(path, false))
+	var child *treeNode
+	if reveal != start {
+		child = browserNode(reveal, false)
 	}
+	browser.root = browser.addDirectory(start, child)
 	for dir := start; dir != root; {
 		dir = filepath.Dir(dir)
 		browser.root = browser.addDirectory(dir, browser.root)
@@ -88,11 +114,12 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 
 // FindFileBrowserRoot returns the starting tree root and whether it has a Git marker.
 func FindFileBrowserRoot(path string, directory bool) (string, bool) {
-	if !directory {
-		path = filepath.Dir(path)
+	if directory {
+		git, _ := browserProject(path)
+		return path, git
 	}
 	home, _ := os.UserHomeDir()
-	return fileBrowserRoot(path, home)
+	return fileBrowserRoot(filepath.Dir(path), home)
 }
 
 func fileBrowserRoot(start, home string) (string, bool) {
