@@ -83,6 +83,10 @@ func TestScrolledTableSort(t *testing.T) {
 	doc := "| Notes | More | ID |\n| --- | --- | --- |\n| " + long + " | " + long + " | 10 |\n| x | y | 2 |"
 	app := setupPrivateAppWithDoc(t, doc+"\n\n"+doc)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 65, Height: 35})
+	app.tab().cursorLine = 1
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "(/) scroll") {
+		t.Fatalf("wide table footer = %q, want scroll guide", got)
+	}
 	block := app.horizontalBlockAtLine(1)
 	app.scrollHorizontalBlock(*block, block.window.maxOffset())
 	block = app.horizontalBlockAtLine(1)
@@ -99,6 +103,16 @@ func TestTableSortOrder(t *testing.T) {
 	const doc = "| Name | Size |\n| --- | --- |\n| [Zulu](./z) | 2KB |\n| Able | 1KiB |\n| Beta | 1,024B |\n\nEnd"
 	app := setupPrivateAppWithDoc(t, doc)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
+	app.tab().cursorLine = 1
+	const footerTablePrompt = "T cycle sort order · M-t next column"
+	if !strings.Contains(ansi.Strip(app.renderFooter()), footerTablePrompt) {
+		t.Fatalf("line %d footer = %q, want table sort guide", app.tab().cursorLine, ansi.Strip(app.renderFooter()))
+	}
+	app.tab().cursorLine = 7
+	if strings.Contains(ansi.Strip(app.renderFooter()), footerTablePrompt) {
+		t.Fatal("sort guide shown outside the table")
+	}
+	app.tab().cursorLine = 1
 	left, top, _, _ := app.contentBounds()
 	x := left + app.sourceGutterWidth() + app.horizontalBlockAtLine(1).tableWidths[0] + 5
 	y := top + app.contentLayout.lineRanges[1].start
@@ -143,6 +157,27 @@ func TestTableSortOrder(t *testing.T) {
 	check(3, 4, 2)
 	if strings.Join(app.tab().doc.Lines, "\n") != doc {
 		t.Fatal("source changed")
+	}
+}
+
+func TestFooterSourceGuide(t *testing.T) {
+	t.Parallel()
+	const doc = "Before\n\n$$\nx + y\n$$\n\n[Guide](guide.md)"
+	app := setupPrivateAppWithDoc(t, doc)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app.tab().markdownImages = markdownMathRefs(doc, false)
+	for _, tc := range []struct {
+		line int
+		want string
+	}{
+		{1, footerHelpPrompt},
+		{4, "u line source · M-u file source"},
+		{7, "o open link"},
+	} {
+		app.tab().cursorLine = tc.line
+		if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, tc.want) {
+			t.Errorf("line %d footer = %q, want %q", tc.line, got, tc.want)
+		}
 	}
 }
 

@@ -549,8 +549,9 @@ func (m AppModel) renderDocumentPane(body string, thumbs ...scrollThumb) (string
 	}
 	screen := lipgloss.JoinVertical(lipgloss.Left, title, pane)
 	footerTop := lipgloss.Height(screen)
-	screen = lipgloss.JoinVertical(lipgloss.Left, screen, m.renderFooter())
-	var layout renderedScreenLayout
+	footer, footerKeys := m.renderFooterWithKeys(footerTop)
+	screen = lipgloss.JoinVertical(lipgloss.Left, screen, footer)
+	layout := renderedScreenLayout{footerKeys: footerKeys}
 	layout.finishButton, layout.hasFinishButton = m.reviewBarButtonRect(title, m.submitButton())
 	m.layoutISearch(footerTop, &layout)
 	if p := m.folder.pane; p != nil && m.modal == noModal {

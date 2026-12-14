@@ -417,6 +417,7 @@ type renderedScreenLayout struct {
 	modalRegions          []modalMouseRegion
 	isearchCursor         *tea.Cursor
 	isearchRegions        []isearchMouseRegion
+	footerKeys            []footerKeyRegion
 }
 
 func newRenderedContentLayout() renderedContentLayout {
@@ -1007,6 +1008,20 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft &&
+		click.Y >= m.height-2 && !m.isearch.active {
+		if m.modal == noModal || click.X != m.modalOpeningClick.X || click.Y != m.modalOpeningClick.Y ||
+			time.Since(m.modalOpenedAt) >= modalClickGuard {
+			screen, layout := m.renderReviewScreen()
+			if region, ok := layout.footerKeyAt(click.Mouse()); ok {
+				m.flashActionRegions(screen, []mouseRect{region.rect})
+				// Keep the click feedback when the key also has a visible control.
+				m.actionInput = false
+				m.modalOpeningClick, m.modalOpenedAt = click.Mouse(), time.Now()
+				msg = region.key
+			}
+		}
+	}
 	if m.resizeStart != nil {
 		switch input := msg.(type) {
 		case tea.KeyPressMsg:
@@ -4396,14 +4411,13 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		mainRow = lipgloss.JoinHorizontal(lipgloss.Top, contentPane, m.renderSidebarPane())
 	}
 
-	footer := m.renderFooter()
-
 	sections := []string{header, mainRow}
 	footerTop := lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, sections...))
+	footer, footerKeys := m.renderFooterWithKeys(footerTop)
 	if footer != "" {
 		sections = append(sections, footer)
 	}
-	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout}
+	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout, footerKeys: footerKeys}
 	if button := m.watchIndicator(); button != "" {
 		layout.watchIndicator, layout.hasWatchIndicator = m.reviewBarButtonRect(header, button)
 	}
@@ -7127,7 +7141,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	popup := image.Rect(menuRect.left, menuRect.top, menuRect.right, menuRect.bottom)
 	var warningArea image.Rectangle
 	if len(footerTop) > 0 {
-		if _, _, warning := m.footerEcho(); warning {
+		if _, _, warning, _ := m.footerEcho(); warning {
 			warningArea = image.Rect(0, footerTop[0], m.footerEchoWidth(), bgH)
 		}
 	}

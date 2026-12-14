@@ -300,7 +300,7 @@ func TestProjectTypeLabelsAndMenu(t *testing.T) {
 	key(tea.KeyTab)
 	s := &app.browser.search
 	empty := app.projectLayout()
-	echo, _, _ := app.footerEcho()
+	echo := ansi.Strip(app.renderFooter())
 	if !strings.Contains(echo, "Prefix + Tab") || strings.Contains(empty.body, "Prefix") {
 		t.Fatal(echo, empty.body)
 	}

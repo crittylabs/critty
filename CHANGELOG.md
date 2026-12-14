@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Click the amber keys in the footer to run the shortcuts available at your current focus.  Sort a table, switch between rendered and source views, open a link, or scroll wide content.  The footer also guides you through marking or pinning files, managing comments, and working with a selection.
+
 ## 3.2.1
 
 ### Added

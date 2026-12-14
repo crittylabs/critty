@@ -2,7 +2,9 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -28,39 +30,180 @@ func (m AppModel) footerEchoWidth() int {
 }
 
 func (m AppModel) renderFooter() string {
+	footer, _ := m.renderFooterWithKeys(0)
+	return footer
+}
+
+type footerKeyRegion struct {
+	rect mouseRect
+	key  tea.KeyPressMsg
+}
+
+func (l renderedScreenLayout) footerKeyAt(mouse tea.Mouse) (footerKeyRegion, bool) {
+	for _, region := range l.modalRegions {
+		if region.rect.contains(mouse) {
+			return footerKeyRegion{}, false
+		}
+	}
+	for _, region := range l.footerKeys {
+		if region.rect.contains(mouse) {
+			return region, true
+		}
+	}
+	return footerKeyRegion{}, false
+}
+
+func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
 	if m.width <= 0 {
-		return ""
+		return "", nil
 	}
 	if m.resizeStart != nil {
-		hint := "Resize · ←↓↑→ / hjkl / C-b/n/p/f move border · RET apply · C-c/C-g cancel"
-		if ansi.StringWidth(hint) > m.width {
-			hint = "Resize · ←↓↑→ move · RET apply · C-c/C-g cancel"
+		hint := "Resize · `←``↓``↑``→` / `h``j``k``l` / `C-b`/`C-n`/`C-p`/`C-f` move border · `RET` apply · `C-c`/`C-g` cancel"
+		if footerGuideWidth(hint) > m.width {
+			hint = "Resize · `←``↓``↑``→` move · `RET` apply · `C-c`/`C-g` cancel"
 		}
-		return renderFooterEcho(hint, footerNoticeStyle, m.width, true)
+		return renderFooterKeys(hint, footerNoticeStyle, m.width, top)
 	}
 	if m.isearch.active && m.modal == noModal {
 		controls, _ := m.isearchControls(0)
-		return m.renderISearchPrompt() + "\n" + controls
+		return m.renderISearchPrompt() + "\n" + controls, nil
 	}
 	if p := m.folder.pane; p != nil && m.modal == noModal && !m.controlXPending {
 		if p.isearch.active {
-			return p.renderFooter()
+			return p.renderFooter(), nil
 		}
-		return ansi.Truncate(" Local folder preview · s switch panes · Esc close", m.width, "")
+		if m.focused == contentPane {
+			if guide := p.footerSourceGuide(false); guide != "" {
+				return renderFooterKeys(guide+" · `Esc` close", footerStyle, m.width, top)
+			}
+		}
+		return renderFooterKeys(" Local folder preview · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
 	}
 
-	echo, style, wrap := m.footerEcho()
+	echo, style, wrap, guide := m.footerEcho()
 	buttons := m.footerActions()
-	if len(buttons) == 0 {
-		return renderFooterEcho(echo, style, m.width, wrap)
+	echoWidth := m.width
+	if len(buttons) > 0 {
+		echoWidth /= 2
 	}
-	echoWidth := m.width / 2
 	if echo == footerHelpPrompt && echoWidth < ansi.StringWidth(echo) {
 		echo = "M-? Help"
 	}
-	left := lipgloss.NewStyle().Width(echoWidth).Render(renderFooterEcho(echo, style, echoWidth, wrap))
+	if echo == footerHelpPrompt || echo == "M-? Help" {
+		echo = strings.Replace(echo, "M-?", "`M-?`", 1)
+	}
+	var keys []footerKeyRegion
+	var left string
+	if guide {
+		left, keys = renderFooterKeys(echo, style, echoWidth, top)
+	} else {
+		left = renderFooterEcho(echo, style, echoWidth, wrap)
+	}
+	if len(buttons) == 0 {
+		return left, keys
+	}
+	left = lipgloss.NewStyle().Width(echoWidth).Render(left)
 	right := m.renderFooterButtons(buttons, m.width-echoWidth)
-	return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, right), keys
+}
+
+// Only guide text authored here marks keys with backticks.  Notices and
+// errors are rendered separately and cannot introduce mouse actions.
+func renderFooterKeys(guide string, style lipgloss.Style, width, top int) (string, []footerKeyRegion) {
+	if guide == "" || width <= 0 {
+		return "", nil
+	}
+	var rows []string
+	var regions []footerKeyRegion
+	for i, line := range strings.Split(guide, "\n") {
+		row, keys := renderFooterKeyLine(line, style, width, top+i)
+		rows = append(rows, row)
+		regions = append(regions, keys...)
+	}
+	return strings.Join(rows, "\n"), regions
+}
+
+func renderFooterKeyLine(guide string, style lipgloss.Style, width, top int) (string, []footerKeyRegion) {
+	var out strings.Builder
+	var regions []footerKeyRegion
+	x := 0
+	if footerGuideWidth(guide) > width {
+		width--
+	}
+	keyStyle := footerGuideKeyStyle()
+	for i, part := range strings.Split(guide, "`") {
+		end := x + ansi.StringWidth(part)
+		if end > width {
+			if i%2 == 0 {
+				out.WriteString(style.Render(ansi.Cut(part, 0, max(0, width-x))))
+			}
+			out.WriteString(style.Render("…"))
+			break
+		}
+		if i%2 == 0 {
+			out.WriteString(style.Render(part))
+		} else {
+			out.WriteString(keyStyle.Render(part))
+			if key, ok := footerGuideKey(part); ok {
+				regions = append(regions, footerKeyRegion{mouseRect{left: x, right: end, top: top, bottom: top + 1}, key})
+			}
+		}
+		x = end
+	}
+	return out.String(), regions
+}
+
+func footerGuideWidth(guide string) int {
+	return ansi.StringWidth(strings.ReplaceAll(guide, "`", ""))
+}
+
+func footerGuideKeyStyle() lipgloss.Style {
+	ld := lipgloss.LightDark(terminalIsDark)
+	return lipgloss.NewStyle().
+		Foreground(ld(lipgloss.Color("#694B12"), lipgloss.Color("#E5C489"))).
+		Background(ld(lipgloss.Color("#F0E2C6"), lipgloss.Color("#42351F")))
+}
+
+func footerGuideKey(label string) (tea.KeyPressMsg, bool) {
+	var key tea.KeyPressMsg
+	switch {
+	case strings.HasPrefix(label, "M-"):
+		key.Mod, label = tea.ModAlt, label[2:]
+	case strings.HasPrefix(label, "C-"):
+		key.Mod, label = tea.ModCtrl, label[2:]
+	}
+	switch strings.ToUpper(label) {
+	case "RET":
+		key.Code = tea.KeyEnter
+	case "SPC", "SPACE":
+		key.Code = tea.KeySpace
+	case "ESC":
+		key.Code = tea.KeyEscape
+	case "TAB":
+		key.Code = tea.KeyTab
+	case "BACKSPACE":
+		key.Code = tea.KeyBackspace
+	case "DEL":
+		key.Code = tea.KeyDelete
+	case "←":
+		key.Code = tea.KeyLeft
+	case "→":
+		key.Code = tea.KeyRight
+	case "↑":
+		key.Code = tea.KeyUp
+	case "↓":
+		key.Code = tea.KeyDown
+	default:
+		r, n := utf8.DecodeRuneInString(label)
+		if n == 0 || n != len(label) {
+			return key, false
+		}
+		key.Code = r
+		if key.Mod == 0 {
+			key.Text = label
+		}
+	}
+	return key, true
 }
 
 func renderFooterEcho(text string, style lipgloss.Style, width int, wrap bool) string {
@@ -77,142 +220,261 @@ func renderFooterEcho(text string, style lipgloss.Style, width int, wrap bool) s
 	return style.Render(first) + "\n" + style.Render(ansi.Truncate(strings.ReplaceAll(rest, "\n", " "), width, "…"))
 }
 
-func (m AppModel) footerEcho() (string, lipgloss.Style, bool) {
+func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 	switch {
 	case m.prCheck.loading:
-		return "Reloading GitHub PR…  ESC cancel", footerNoticeStyle, false
+		return "Reloading GitHub PR…  ESC cancel", footerNoticeStyle, false, false
 	case m.prCheck.cancel != nil:
-		return "Checking GitHub PR…  ESC cancel", footerNoticeStyle, false
+		return "Checking GitHub PR…  ESC cancel", footerNoticeStyle, false, false
 	case m.prCheck.problem != "":
-		return headerLabel(m.prCheck.problem), footerErrorStyle, true
+		return headerLabel(m.prCheck.problem), footerErrorStyle, true, false
 	case m.reload.err != nil:
-		return m.renderReloadStatus(), footerErrorStyle, true
+		return m.renderReloadStatus(), footerErrorStyle, true, false
 	case m.locationError != "":
 		if m.locationError == copiedTextNotice || strings.HasPrefix(m.locationError, "Opened ") {
-			return headerLabel(m.locationError), footerNoticeStyle, false
+			return headerLabel(m.locationError), footerNoticeStyle, false, false
 		}
-		return headerLabel(m.locationError), footerErrorStyle, true
+		return headerLabel(m.locationError), footerErrorStyle, true, false
 	case m.modal == noModal && m.prCheck.watchProblem != "":
-		return headerLabel(m.prCheck.watchProblem), footerNoticeStyle, true
+		return headerLabel(m.prCheck.watchProblem), footerNoticeStyle, true, false
 	case m.modal == noModal && m.prCheck.changed:
-		return "PR head or base changed. Reload? M-r or click Reload PR", footerNoticeStyle, true
+		return "PR head or base changed. Reload? M-r or click Reload PR", footerNoticeStyle, true, false
 	case m.modal == noModal && m.prCheck.polling:
-		return "Watch: checking GitHub PR…", footerNoticeStyle, false
+		return "Watch: checking GitHub PR…", footerNoticeStyle, false, false
 	case m.finishPromptWarning != "" && m.modal == noModal:
-		return headerLabel(m.finishPromptWarning), footerErrorStyle, true
+		return headerLabel(m.finishPromptWarning), footerErrorStyle, true, false
 	case m.controlXPending:
 		if m.browser != nil && m.modal == noModal {
-			return "C-x · w resize · / project search · C-g cancel", footerStyle, false
+			return "C-x · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
 		}
 		if m.modal == noModal {
 			if m.focused == contentPane && len(m.tabs) > 0 && m.tab().doc != nil && !m.tab().isBinary {
-				return "C-x · w resize · h select all · C-g cancel", footerStyle, false
+				return "C-x · `w` resize · `h` select all · `C-g` cancel", footerStyle, false, true
 			}
-			return "C-x · w resize · C-g cancel", footerStyle, false
+			return "C-x · `w` resize · `C-g` cancel", footerStyle, false, true
 		}
-		return "C-x · h select all · C-g cancel", footerStyle, false
+		return "C-x · `h` select all · `C-g` cancel", footerStyle, false, true
 	case m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.prefix:
-		return "M-s · i case · w word · r regexp · h hidden", footerStyle, false
+		return "M-s · `i` case · `w` word · `r` regexp · `h` hidden", footerStyle, false, true
 	case m.notice.text != "":
 		if m.notice.warning {
-			return headerLabel(m.notice.text), footerErrorStyle, true
+			return headerLabel(m.notice.text), footerErrorStyle, true, false
 		}
-		return headerLabel(m.notice.text), footerNoticeStyle, false
+		return headerLabel(m.notice.text), footerNoticeStyle, false, false
 	case m.editorMark && m.isTextModal() && m.modalTextarea.Focused() && !m.modalTextarea.HasSelection():
-		return "Mark set · move to select", footerStyle, false
+		return "Mark set · move to select", footerStyle, false, true
 	case m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "":
-		return "C-c/C-g · ESC cancel selection", footerStyle, false
+		return "`C-c`/`C-g` · `ESC` cancel selection", footerStyle, false, true
 	case m.height < footerMinHeight:
-		return "", footerStyle, false
+		return "", footerStyle, false, true
 	case m.projectSearchFocused():
-		hint := "Tab fields · M-s i/w/r/h mode · Enter search · Esc Files"
+		hint := "`Tab` fields · `M-s` mode · `RET` search · `Esc` Files"
 		switch m.browser.search.field {
 		case typeField:
 			s := &m.browser.search
 			switch {
 			case s.labelFocus != 0:
-				hint = "←/→ move · Backspace/Del/C-d remove type"
+				hint = "`←`/`→` move · `Backspace`/`Del`/`C-d` remove type"
 			case s.menu.active():
-				hint = "↑/↓ select · Tab add · Esc dismiss"
+				hint = "`↑`/`↓` select · `Tab` add · `Esc` dismiss"
 			case s.inputs[2].Value() != "" && !s.menu.dismissed:
 				hint = "No completion"
 			case len(s.labels) > 0:
-				hint = "Prefix + Tab · ← select · Backspace remove"
+				hint = "Prefix + `Tab` · `←` select · `Backspace` remove"
 			default:
-				hint = "Prefix + Tab to add a type · Empty for all"
+				hint = "Prefix + `Tab` to add a type · Empty for all"
 			}
 		case hitsField:
-			hint = "↑↓ preview · Enter open · / edit · Esc Files"
+			hint = "`↑``↓` preview · `RET` open · `/` edit · `Esc` Files"
 		}
-		return hint, footerStyle, false
+		return hint, footerStyle, false, true
 	case m.modal == commitPickerModal && m.editingCommitRange():
-		return "RET save range · ESC cancel", footerStyle, false
+		return "`RET` save range · `ESC` cancel", footerStyle, false, true
 	case m.modal == commitPickerModal:
 		if m.reviewModel().comparison.loadRemote != nil {
-			return "RET view commit · ESC cancel", footerStyle, false
+			return "`RET` view commit · `ESC` cancel", footerStyle, false, true
 		}
-		return "RET view commit · SPC edit range", footerStyle, false
+		return "`RET` view commit · `SPC` edit range", footerStyle, false, true
+	case m.modal == helpModal:
+		return "`M-?` close Help", footerStyle, false, true
 	case m.modal != noModal:
-		return footerHelpPrompt, footerStyle, false
+		return footerHelpPrompt, footerStyle, false, false
 	}
-	return m.footerFocusGuide(), footerStyle, false
+	return m.footerFocusGuide(), footerStyle, false, true
 }
 
 func (m AppModel) footerFocusGuide() string {
-	if m.comparison.selection.hasText() || m.hasSelectedSourceText() {
-		return "C-c/C-g · ESC cancel selection"
+	if m.comparison.selection.hasText() || m.focused == commitPane && m.comparison.lineSelecting {
+		return "`M-w` copy · `ESC` cancel selection"
+	}
+	if m.story.selection.hasText() {
+		if !m.readOnly {
+			return "`M-w` copy · `RET` comment · `ESC` cancel"
+		}
+		return "`M-w` copy · `ESC` cancel selection"
 	}
 	if m.focused == commitPane {
-		return "M-n/M-p switch commit · n/N jump to message"
+		return "`M-n`/`M-p` switch commit · `n`/`N` jump to message"
 	}
 	if len(m.tabs) == 0 {
 		return footerHelpPrompt
 	}
 	t := m.tab()
-	if t.selecting {
+	if m.focused == contentPane && (t.selecting || m.hasTextSelection()) {
 		if m.readOnly {
-			return "M-w copy lines · C-c/C-g/ESC cancel"
+			return "`M-w` copy · `@` ref · `ESC` cancel"
 		}
-		return "RET comment on lines · C-c/C-g/ESC cancel"
+		return "`M-w` copy · `@` ref · `RET` comment · `ESC` cancel"
+	}
+	if m.focused == contentPane && m.viewedFocused {
+		if m.browser != nil {
+			if t.pinned {
+				return "`SPC` unpin this file"
+			}
+			return "`SPC` pin this file"
+		}
+		if m.canMarkViewed(t) {
+			if m.isViewed(t.path) {
+				return "`SPC` mark as unviewed"
+			}
+			return "`SPC` mark as viewed"
+		}
 	}
 	if id := m.selectedCommentID(); id != "" {
-		comment, drifted := m.driftedComment(id)
-		if m.threadCollapsed(id, comment.Resolved, drifted, true) {
-			return "RET unfold thread"
-		}
-		if m.readOnly {
-			return "RET open thread · ← fold"
-		}
-		if comment.Resolved {
-			return "RET open thread · r unresolve"
-		}
-		return "RET open · r resolve · R resolve+next"
+		return m.footerThreadGuide(id)
 	}
 	if m.focused == contentPane && !m.readOnly && !t.markdownSourceView && t.cursorSide == "" && !t.cursorOnAnnotation {
 		if item := m.formRows[t.path][t.cursorLine].item; item != nil {
 			switch {
 			case item.RankFixed:
-				return "SPC confirm order · fixed item"
+				return "`SPC` confirm order · fixed item"
 			case item.Rank:
-				return "SPC confirm · M-↑/↓ move · M-←/→ level"
+				return "`SPC` confirm · `M-↑`/`M-↓` move · `M-←`/`M-→` level"
 			case item.SelectAll != nil:
-				return "SPC select or clear all"
+				return "`SPC` select or clear all"
 			case form.IsTextField(*item):
-				return "SPC edit answer"
+				return "`SPC` edit answer"
 			case item.Choice:
-				return "SPC choose option"
+				return "`SPC` choose option"
 			default:
-				return "SPC toggle answer"
+				return "`SPC` toggle answer"
 			}
 		}
 	}
 	if m.focused == commentPane && m.sidebarView == filesView && m.outline.focused {
-		return "↑/↓ jump to entry · RET return to source"
+		return "`↑`/`↓` jump to entry · `RET` return to source"
+	}
+	if guide := m.footerSourceGuide(true); guide != "" {
+		return guide
 	}
 	if m.caretMode && m.focused == contentPane {
-		return "M-b/M-f move by word · v/C-SPC select text"
+		return "`M-b`/`M-f` move by word · `v`/`C-SPC` select text"
 	}
 	return footerHelpPrompt
+}
+
+func (m AppModel) footerThreadGuide(id string) string {
+	comment, drifted := m.driftedComment(id)
+	open := "`RET` open"
+	if m.threadCollapsed(id, comment.Resolved, drifted, true) {
+		open = "`RET` unfold"
+	}
+	var actions string
+	switch {
+	case m.readOnly:
+		if open == "`RET` open" {
+			actions = " · `←` fold"
+		}
+	case comment.Resolved:
+		actions = " · `r` reopen"
+	default:
+		actions = " · `r` resolve · `R` resolve+next"
+	}
+	if !m.readOnly && m.canDeleteComment(id) {
+		actions += " · `d` delete"
+	}
+	width := m.footerEchoWidth()
+	guide := open + actions
+	const threads = " · `[`/`]` threads"
+	const shortThreads = " · `[`/`]`"
+	for _, nav := range []string{" · `[` prev · `]` next thread", threads, shortThreads} {
+		if footerGuideWidth(guide+nav) <= width {
+			guide += nav
+			for _, pending := range []string{" · `{` prev · `}` next unresolved", " · `{`/`}` unresolved"} {
+				if footerGuideWidth(guide+pending) <= width {
+					return guide + pending
+				}
+			}
+			return guide
+		}
+	}
+	if m.height >= 30 && footerGuideWidth(threads) <= width {
+		return guide + "\n" + strings.TrimPrefix(threads, " · ")
+	}
+	return strings.TrimPrefix(shortThreads, " · ") + " · " + guide
+}
+
+func (m AppModel) footerSourceGuide(links bool) string {
+	if m.focused != contentPane || len(m.tabs) == 0 || m.viewedFocused {
+		return ""
+	}
+	t := m.tab()
+	if t.doc == nil || t.cursorLine < 1 || t.selecting || t.cursorOnAnnotation || t.cursorOnForm || contextSide(t.cursorSide) {
+		return ""
+	}
+	line, before := t.cursorLine, t.cursorSide == "old"
+	table := m.currentSortableTable() != nil
+	block := m.horizontalBlockAtLine(line)
+	scroll := t.cursorSide == "" && block != nil && block.window.maxOffset() > 0
+	var preview, link bool
+	if parsed := t.markdownParsedLine(line, before); parsed != nil {
+		preview = parsed.previewTokens != nil || parsed.previewHidden || len(parsed.wikiEmbeds) > 0
+		link = len(parsed.frontmatterLinks) > 0
+		for _, token := range parsed.tokens {
+			if token.uri != "" && !strings.HasPrefix(token.uri, foldPrefix) {
+				link = true
+				break
+			}
+		}
+	}
+	for _, ref := range t.markdownImages {
+		if ref.before != before {
+			continue
+		}
+		if ref.renderBody != "" {
+			preview = preview || line >= ref.renderFirst && line <= ref.line
+		} else if line == ref.line {
+			preview, link = true, true
+		}
+	}
+	source := t.isMarkdown && (preview || t.markdownLineOverride == (lineRef{line: line, side: t.cursorSide}))
+	link = links && (link || len(m.documentLinkSpans(line, before)) > 0)
+	var hints []string
+	if table {
+		hint := "`T` cycle sort order · `M-t` next column"
+		if source || link || scroll {
+			hint = "`T`/`M-t` sort"
+		}
+		hints = append(hints, hint)
+	}
+	if source {
+		hint := "`u` line source · `M-u` file source"
+		if table || link || scroll {
+			hint = "`u`/`M-u` source"
+		}
+		hints = append(hints, hint)
+	}
+	if link {
+		hint := "`o` open link"
+		if table || source || scroll {
+			hint = "`o` link"
+		}
+		hints = append(hints, hint)
+	}
+	if scroll {
+		hints = append(hints, "`(`/`)` scroll")
+	}
+	return strings.Join(hints, " · ")
 }
 
 func (m AppModel) footerActions() []string {

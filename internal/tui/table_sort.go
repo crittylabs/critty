@@ -235,15 +235,27 @@ func (m *AppModel) sortTableAt(x, y int) bool {
 	return false
 }
 
-func (m *AppModel) sortTableKey(next bool) bool {
+func (m *AppModel) currentSortableTable() *horizontalBlockViewport {
+	if m.focused != contentPane || len(m.tabs) == 0 {
+		return nil
+	}
 	t := m.tab()
-	if m.focused != contentPane || t.cursorSide != "" || t.cursorOnAnnotation || t.selecting {
-		return false
+	if t.cursorSide != "" || t.cursorOnAnnotation || t.selecting {
+		return nil
 	}
 	block := m.horizontalBlockAtLine(t.cursorLine)
 	if block == nil || len(block.tableWidths) == 0 {
+		return nil
+	}
+	return block
+}
+
+func (m *AppModel) sortTableKey(next bool) bool {
+	block := m.currentSortableTable()
+	if block == nil {
 		return false
 	}
+	t := m.tab()
 	state, active := t.markdown.tableSorts[block.startLine]
 	column := state.column
 	if next && active {

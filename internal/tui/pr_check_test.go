@@ -37,7 +37,7 @@ func TestPRCheckKeepsSummaryAndReloadsOnRequest(t *testing.T) {
 		t.Fatal("submitted before checking")
 	}
 	app = *model.(*AppModel)
-	if echo, _, _ := app.footerEcho(); !strings.Contains(echo, "Checking GitHub PR") {
+	if echo, _, _, _ := app.footerEcho(); !strings.Contains(echo, "Checking GitHub PR") {
 		t.Fatal(echo)
 	}
 	model, _ = app.updateMessage(cmd())
@@ -48,7 +48,7 @@ func TestPRCheckKeepsSummaryAndReloadsOnRequest(t *testing.T) {
 	app.reload.watch = true
 	model, cmd = app.handleKeyPress(tea.KeyPressMsg{Code: 'r', Mod: tea.ModAlt})
 	app = *model.(*AppModel)
-	if echo, _, _ := app.footerEcho(); !strings.Contains(echo, "Reloading GitHub PR") {
+	if echo, _, _, _ := app.footerEcho(); !strings.Contains(echo, "Reloading GitHub PR") {
 		t.Fatal(echo)
 	}
 	_, quit := app.updateMessage(cmd())
@@ -98,7 +98,7 @@ func TestManualPRCheckPromptsBeforeLoading(t *testing.T) {
 	app = *model.(*AppModel)
 	model, _ = app.updateMessage(cmd())
 	app = *model.(*AppModel)
-	if echo, _, _ := app.footerEcho(); !strings.Contains(echo, "Reload?") || !app.showPRReload() || loads != 0 {
+	if echo, _, _, _ := app.footerEcho(); !strings.Contains(echo, "Reload?") || !app.showPRReload() || loads != 0 {
 		t.Fatalf("confirmation: %q, loads %d", echo, loads)
 	}
 	model, cmd = app.handleKeyPress(key)

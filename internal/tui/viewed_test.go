@@ -194,10 +194,24 @@ func TestViewedButtonFocusAndOpenThreads(t *testing.T) {
 	if !app.viewedFocused {
 		t.Fatal("down from the last line did not focus Viewed")
 	}
-	app = pressKey(app, tea.KeyEnter)
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "SPC mark as viewed") {
+		t.Fatalf("missing Viewed shortcut: %q", got)
+	}
+	_, layout := app.renderReviewScreen()
+	for _, region := range layout.footerKeys {
+		if region.key.Code == tea.KeySpace {
+			x, y := region.rect.left, region.rect.top
+			app = applyActionFlashInput(app, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+			assertActionFlashCell(t, app, x, y)
+			break
+		}
+	}
 	path := app.tab().path
 	if !app.isViewed(path) {
-		t.Fatal("Enter did not mark the file Viewed")
+		t.Fatal("clicking the Space guide did not mark the file Viewed")
+	}
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "SPC mark as unviewed") {
+		t.Fatalf("missing Unviewed shortcut: %q", got)
 	}
 	app = pressKey(app, tea.KeyUp)
 	if app.viewedFocused || app.tab().cursorLine != 1 {

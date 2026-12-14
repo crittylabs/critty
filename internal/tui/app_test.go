@@ -1270,6 +1270,9 @@ func TestFooterEchoFollowsFocus(t *testing.T) {
 	}
 	checkEcho(footerHelpPrompt)
 	app.tab().cursorLine = 3
+	app.tab().selecting = true
+	checkEcho("M-w copy · @ ref · RET comment")
+	app.tab().selecting = false
 	checkEcho(guide)
 	app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 3, EndLine: 3, Body: "Please check."}}
 	app.selectComment(app.activeTab, app.commentTargets(app.activeTab)[0])
@@ -1278,7 +1281,16 @@ func TestFooterEchoFollowsFocus(t *testing.T) {
 	}
 	checkEcho("RET open · r resolve")
 	app.tab().foldedComments = map[string]bool{"thread": true}
-	checkEcho("RET unfold thread")
+	checkEcho("RET unfold · r resolve")
+	app.tab().state.Comments[0].Resolved = true
+	checkEcho("RET unfold · r reopen")
+	app.tab().state.Comments[0].Author = app.author
+	app.tab().state.Comments[0].ReviewRound = app.reviewRound()
+	checkEcho("RET unfold · r reopen · d delete")
+	app.width = 200
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "[ prev · ] next thread · { prev · } next unresolved") {
+		t.Fatalf("missing focused thread navigation: %q", got)
+	}
 }
 
 func TestDimRenderedDimsBackgrounds(t *testing.T) {

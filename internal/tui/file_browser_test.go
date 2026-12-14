@@ -406,6 +406,19 @@ func TestBrowserPinnedTabs(t *testing.T) {
 	if pinnedRect != unpinnedRect || strings.TrimSpace(ansi.Strip(label)) != "⚐" {
 		t.Fatalf("unstable portable pin button: %v, %v, %q", pinnedRect, unpinnedRect, label)
 	}
+	app.focused = contentPane
+	app.tab().cursorLine = 2
+	if !app.focusViewedButton() {
+		t.Fatal("could not focus the pin button")
+	}
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "SPC unpin this file") {
+		t.Fatalf("missing unpin shortcut: %q", got)
+	}
+	app = pressKey(app, ' ')
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "SPC pin this file") {
+		t.Fatalf("missing pin shortcut: %q", got)
+	}
+	app = pressKey(app, ' ')
 	app.icons = icons.Nerd
 	app.renderFileTree()
 	row := terminalRowCells(app.fileTree.lines[2], 0)
