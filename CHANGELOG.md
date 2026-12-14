@@ -6,6 +6,10 @@
 
 - Click a scrollbar to jump to that percentage of the scroll range, or drag the thumb vertically to scroll.  On the border between the file and sidebar, drag horizontally to resize the panes.
 
+### Changed
+
+- Folder previews mark the end of the README or folder note with the same symbol as the file viewer.  Without Nerd Fonts, the symbol changes from `☒` to `∅`.
+
 ### Fixed
 
 - In `critty .`, dragging the Files border had no effect when no file tabs were open, including during a folder preview.

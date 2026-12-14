@@ -76,7 +76,8 @@ func (m *AppModel) folderNoteSeparator(path string, width int) string {
 	if width < 5 {
 		return rule(width)
 	}
-	text := ansi.Truncate("End of "+browserLabel(filepath.Base(path)), width-4, "…")
+	text := m.icons.Join(m.icons.EOF(), "End of "+browserLabel(filepath.Base(path)))
+	text = ansi.Truncate(text, width-4, "…")
 	background := inactiveTabStyle.GetBackground()
 	if m.focused == contentPane {
 		background = lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#F9E5F9"), lipgloss.Color("#3D1C3D"))

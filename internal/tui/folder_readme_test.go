@@ -8,6 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 func TestReadmeName(t *testing.T) {
@@ -65,6 +67,21 @@ func TestBrowserDirectoryLink(t *testing.T) {
 	}
 }
 
+func TestFolderNoteSeparator(t *testing.T) {
+	app := AppModel{icons: icons.Nerd}
+	if got := ansi.Strip(app.folderNoteSeparator("README.md", 40)); !strings.Contains(got, " End of README.md") {
+		t.Fatalf("missing EOF marker in %q", got)
+	}
+	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+		app.icons = symbols
+		for width := range 25 {
+			if got := ansi.StringWidth(app.folderNoteSeparator("README.md", width)); got != width {
+				t.Fatalf("separator width = %d, want %d", got, width)
+			}
+		}
+	}
+}
+
 func TestBrowserFolderReadme(t *testing.T) {
 	root := t.TempDir()
 	for name, content := range map[string]string{
@@ -83,7 +100,7 @@ func TestBrowserFolderReadme(t *testing.T) {
 		t.Fatal("expected an independent Markdown preview with Files focused")
 	}
 	screen := ansi.Strip(app.View().Content)
-	if !strings.Contains(screen, "Example text") || !strings.Contains(screen, "▐ End of Readme.MD ▌") || strings.Contains(screen, "# Heading") ||
+	if !strings.Contains(screen, "Example text") || !strings.Contains(screen, "▐ ∅ End of Readme.MD ▌") || strings.Contains(screen, "# Heading") ||
 		len(strings.Split(screen, "\n")) != app.height {
 		t.Fatalf("unexpected preview:\n%s", screen)
 	}

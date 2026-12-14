@@ -113,7 +113,7 @@ func TestEndOfFileRowHasNoLineNumber(t *testing.T) {
 		{"empty file", "", 0, true, icons.Plain},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			marker := "☒"
+			marker := "∅"
 			if tc.symbols == icons.Nerd {
 				marker = ""
 			}

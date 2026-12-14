@@ -624,7 +624,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	m.contentLayout = layout
 	content := addFormGroupBrackets(b.String(), bracketRows, len(formGroups))
 	if t.viewPage == nil {
-		content = decorateEndOfFile(content, endOfFileRow, layout.gutter, contentWidth, m.icons.Glyph(icons.EndOfFile, "☒"))
+		content = decorateEndOfFile(content, endOfFileRow, layout.gutter, contentWidth, m.icons.EOF())
 	}
 	m.setRenderedSourceContent(content, contentWidth, groups)
 }
