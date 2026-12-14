@@ -102,6 +102,41 @@ func TestCodeColorPresentation(t *testing.T) {
 	}
 }
 
+func TestDiffSwatchColors(t *testing.T) {
+	defer initAdaptiveStylesWithBackground(terminalIsDark, terminalBackground)
+	const source = `const tint = "#686870"; // #686870`
+	const patch = "diff --git a/colors.ts b/colors.ts\n--- a/colors.ts\n+++ b/colors.ts\n"
+	want := color.RGBA{R: 0x68, G: 0x68, B: 0x70, A: 255}
+	for _, tc := range []struct {
+		hunk        string
+		dark, split bool
+	}{
+		{"@@ -0,0 +1 @@\n+", true, false},
+		{"@@ -1 +0,0 @@\n-", false, true},
+	} {
+		initAdaptiveStyles(tc.dark)
+		app := patchApp(t, patch+tc.hunk+source+"\n")
+		app.split = tc.split
+		for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+			app.icons, app.tab().symbols = symbols, symbols
+			app.rebuildContent()
+			row := app.contentViewport.GetContent()
+			cells, styles := renderedCells(row)
+			left := slices.Index(cells, '#') - 1
+			dot := slices.Index(cells, '●')
+			badge := symbols.Edge(icons.PillLeft) + "#686870" + symbols.Edge(icons.PillRight)
+			if left < 1 || dot < 0 || !strings.Contains(string(cells), badge) || !sameColor(styles[left+1].Bg, want) {
+				t.Fatalf("missing color preview: %q", row)
+			}
+			for _, i := range []int{left, left + 1 + len("#686870"), dot} {
+				if !sameColor(styles[i].Fg, want) || !sameColor(styles[i].Bg, styles[left-1].Bg) {
+					t.Fatalf("swatch %c at %d has colors %v on %v: %q", cells[i], i, styles[i].Fg, styles[i].Bg, row)
+				}
+			}
+		}
+	}
+}
+
 func TestColorSwatchesInFencesAndDiffs(t *testing.T) {
 	const source = "body { color: #abc; }"
 	fenced := parseMarkdownSource([]string{"```css", source, "```"}, nil)

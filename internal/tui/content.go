@@ -1061,7 +1061,8 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 		codeEdge := isInlineCodeEdge(next, pen)
 		if opts.adjustContrast {
 			background := pen.Bg
-			adjust := !codeEdge
+			// Code edges and swatch markers use the foreground as a fill.
+			adjust := !codeEdge && !isSwatchMarker(next)
 			if opts.markdownCursor {
 				focused := focusedMarkdownBackground(background, style.GetBackground(), focusedCode)
 				adjust = adjust && background != nil && focused != background
@@ -1070,7 +1071,6 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 				background = style.GetBackground()
 			}
 			foreground := pen.Fg
-			// The fractional blocks use foreground as the fill of inline code.
 			if adjust {
 				foreground = readableDiffForeground(foreground, background)
 			}

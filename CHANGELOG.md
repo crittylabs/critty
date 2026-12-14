@@ -15,6 +15,7 @@
 
 ### Fixed
 
+- In diffs, the ends of color badges and the dots beside color codes now show the exact source color.
 - In `critty .`, dragging the Files border had no effect when no file tabs were open, including during a folder preview.
 - With Nerd Fonts, clicking the second cell of the diff layout icon toggled whitespace filtering instead of switching between unified and side-by-side views.
 

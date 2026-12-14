@@ -89,6 +89,23 @@ func (span codeColorSpan) edges(symbols icons.Set) (string, string) {
 	return markdownColorDot, ""
 }
 
+// Swatch markers are painted as single glyphs in their own SGR runs.
+func isSwatchMarker(text string) bool {
+	if text == "" || text[0] < utf8.RuneSelf {
+		return false
+	}
+	_, size := utf8.DecodeRuneInString(text)
+	if size < len(text) && text[size] != '\x1b' {
+		return false
+	}
+	switch text[:size] {
+	case markdownColorDot, icons.Nerd.Edge(icons.PillLeft), icons.Nerd.Edge(icons.PillRight),
+		icons.Plain.Edge(icons.PillLeft), icons.Plain.Edge(icons.PillRight):
+		return true
+	}
+	return false
+}
+
 func codeColorStyle(style lipgloss.Style, swatch markdownColorSwatch, fill bool) lipgloss.Style {
 	color := swatch.color()
 	if fill {
