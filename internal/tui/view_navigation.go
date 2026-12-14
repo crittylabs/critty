@@ -126,7 +126,7 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	msg.request = m.browsing.request
 	focusLine := 0
 	if msg.reload && msg.force && m.tab().doc != nil {
-		focusLine = min(m.tab().cursorLine, m.tab().doc.SourceLineCount())
+		focusLine = min(m.tab().markdownOrigin(m.tab().cursorLine).source, m.tab().originalMarkdownDocument().SourceLineCount())
 	}
 	return func() tea.Msg {
 		if msg.fromBrowser && !regularFile(msg.path) {
@@ -150,8 +150,10 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		if !msg.force && msg.page != nil && m.tab().viewPage != nil && sameViewFile(msg.page.file, m.tab().viewPage.file) {
 			return nil
 		}
-		if !msg.force && msg.doc != nil && m.tab().doc != nil && msg.doc.Hash == m.tab().doc.Hash &&
-			msg.page == nil && m.tab().viewPage == nil {
+		tab := m.tab()
+		filtered := tab.markdownFilterState != nil && tab.markdownFilterState.eligible
+		if (!msg.force || filtered) && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash &&
+			msg.page == nil && tab.viewPage == nil {
 			return nil
 		}
 	}
@@ -184,11 +186,11 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			m.browsing.back = appendViewVisit(m.browsing.back, origin)
 		} else {
 			tab.markdownSourceView = origin.tab.markdownSourceView
-			if origin.tab.doc != nil && origin.tab.doc.Hash == tab.doc.Hash && origin.tab.markdownImages != nil {
+			if origin.tab.doc != nil && origin.tab.originalMarkdownDocument().Hash == tab.doc.Hash && origin.tab.markdownProjection == nil && origin.tab.markdownImages != nil {
 				tab.markdownImages = origin.tab.markdownImages
 				tab.markdownImagesPending = true
 			}
-			tab.cursorLine = min(origin.tab.cursorLine, max(1, len(tab.doc.Lines)))
+			tab.cursorLine = min(origin.tab.markdownOrigin(origin.tab.cursorLine).source, max(1, len(tab.doc.Lines)))
 			tab.contentOffset, tab.commentOffset = origin.tab.contentOffset, origin.tab.commentOffset
 		}
 	}

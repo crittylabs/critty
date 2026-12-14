@@ -28,9 +28,11 @@ func (m *AppModel) setRenderedSourceContent(content string, width int, groups ma
 	layout := &m.contentLayout
 	content = m.decorateCommentMarkers(content, layout, groups)
 	content = m.decorateTextSelection(content)
+	content = m.bracketMarkdownProjection(content)
 	content = m.highlightSourceRows(content, layout, width)
 	content = m.shadeMarkdownHeadings(content, layout, width)
 	content = m.shadeMarkdownCodeBlocks(content, layout, width)
+	content = m.shadeMarkdownProjection(content, width)
 	content = m.decorateMarkdownFences(content, width)
 	content = m.decorateMarkdownPanels(content, width)
 	content = m.decorateSourceJump(content)
@@ -320,21 +322,11 @@ func (m *AppModel) sourceRowGutterBase(line int, before bool, row int, marker, n
 					if row < band.start || row >= band.start+band.height {
 						continue
 					}
-					position := row - band.start
-					if position == band.height/2 {
-						row = band.start
-						break
+					if gutter := m.previewBracketGutter(row-band.start, band.height); gutter != "" {
+						return gutter
 					}
-					bracket := "⎜"
-					if position == 0 {
-						bracket = "⎛"
-					} else if position == band.height-1 {
-						bracket = "⎝"
-					}
-					if m.hideLineNumbers {
-						return lineNumStyle.Width(1).Render(bracket)
-					}
-					return " " + lineNumStyle.Render(bracket) + " "
+					row = band.start
+					break
 				}
 			}
 		}
@@ -349,6 +341,22 @@ func (m *AppModel) sourceRowGutterBase(line int, before bool, row int, marker, n
 		return marker + number + " "
 	}
 	return " " + continuationGutter
+}
+
+func (m *AppModel) previewBracketGutter(position, height int) string {
+	if position == height/2 {
+		return ""
+	}
+	bracket := "⎜"
+	if position == 0 {
+		bracket = "⎛"
+	} else if position == height-1 {
+		bracket = "⎝"
+	}
+	if m.hideLineNumbers {
+		return lineNumStyle.Width(1).Render(bracket)
+	}
+	return " " + lineNumStyle.Render(bracket) + " "
 }
 
 // Compose text and image boxes around the same center row.  Each image keeps

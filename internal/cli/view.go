@@ -154,6 +154,9 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 			return err
 		}
 	}
+	if !mode.code() && !reviewDemo {
+		appCfg.MarkdownFilters = cfg.MarkdownFilters
+	}
 	var model tui.AppModel
 	switch {
 	case mode.code():

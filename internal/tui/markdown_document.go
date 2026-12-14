@@ -131,6 +131,8 @@ type markdownLine struct {
 	markdownSuggestion bool
 	mark, listItem     *markdownMark
 	copyCode           string
+	filterLanguage     string
+	filterClosing      int
 	fenceEdge          markdownFenceEdge
 	fenceOpening       int
 	// plainRender caches the rendering without word-diff segments, and
@@ -176,10 +178,10 @@ func parseMarkdownWithSyntax(lines []string, known map[int]bool, rules *syntax.R
 }
 
 func parseMarkdownContent(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, footnoteLinks bool, suggestion ...chroma.Lexer) *markdownSource {
-	return parseMarkdownSections(lines, known, rules, symbols, footnoteLinks, 0, suggestion...)
+	return parseMarkdownSections(lines, known, rules, symbols, footnoteLinks, true, nil, suggestion...)
 }
 
-func parseMarkdownSections(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, footnoteLinks bool, split int, suggestion ...chroma.Lexer) *markdownSource {
+func parseMarkdownSections(lines []string, known map[int]bool, rules *syntax.Rules, symbols icons.Set, footnoteLinks, frontmatter bool, splits []int, suggestion ...chroma.Lexer) *markdownSource {
 	result := &markdownSource{syntax: rules, symbols: symbols, footnoteLinks: footnoteLinks, lines: make([]markdownLine, len(lines)), source: strings.Join(lines, "\n"), offsets: make([]int, len(lines))}
 	if len(suggestion) > 0 {
 		result.suggestionLexer = suggestion[0]
@@ -191,13 +193,20 @@ func parseMarkdownSections(lines []string, known map[int]bool, rules *syntax.Rul
 		result.lines[i] = markdownLine{source: line, literal: true, wrapStart: -1,
 			tokens: []markdownToken{{end: len(line), text: line}}}
 	}
-	for start := result.parseFrontmatter(known); start < len(lines); {
+	start := 0
+	if frontmatter {
+		start = result.parseFrontmatter(known)
+	}
+	for start < len(lines) {
 		if known != nil && !known[start+1] {
 			start++
 			continue
 		}
+		for len(splits) > 0 && splits[0] <= start {
+			splits = splits[1:]
+		}
 		end := start + 1
-		for end < len(lines) && end != split && (known == nil || known[end+1]) {
+		for end < len(lines) && (len(splits) == 0 || end < splits[0]) && (known == nil || known[end+1]) {
 			end++
 		}
 		result.parseRun(start, end, known != nil)

@@ -427,7 +427,7 @@ func (t *FileTab) switchPanelTab(panel *markdownPanel, index int, side string) {
 	t.setPanelTab(panel, index)
 	line := t.panelHeaderLine(panel)
 	if t.selecting {
-		if line == previous || t.selectSide != side || panel.tabAt(t.cursorLine) < 0 {
+		if line == previous || t.extendingLineSelection(lineRef{line: line, side: side}) != "" || panel.tabAt(t.cursorLine) < 0 {
 			return
 		}
 		t.panelSelectionEnd.line = t.selectionCursorLine()

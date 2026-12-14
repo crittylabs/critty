@@ -111,6 +111,9 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 	if m.browser != nil && len(m.tabs) == 0 {
 		return nil
 	}
+	if force {
+		m.refreshMarkdownFilters()
+	}
 	if m.readOnly && len(m.tabs) > 0 && m.tab().viewDocument {
 		if m.reloadBlocked() || m.reload.busy {
 			m.reload.pending = m.reload.pending || force
@@ -326,11 +329,14 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 			tab.markdownSourceView = previous.markdownSourceView && tab.markdownFile()
 			changed := tabContentChanged(previous, *tab)
 			tab.unread = previous.unread || changed
+			if !changed {
+				tab.markdownFilterState = previous.markdownFilterState
+			}
 			if !changed && (tab.attachment != nil || !m.multiFile) && previous.markdownImages != nil {
 				tab.markdownImages = markdownImageLayout(previous.markdownImages)
 				tab.markdownImagesPending = true
 			}
-			tab.cursorLine, tab.cursorSide = previous.cursorLine, previous.cursorSide
+			tab.cursorLine, tab.cursorSide = previous.markdownOrigin(previous.cursorLine).source, previous.cursorSide
 			tab.sidebarCursor = previous.sidebarCursor
 			tab.contentOffset, tab.commentOffset = previous.contentOffset, previous.commentOffset
 			delete(old, tab.path)
@@ -436,7 +442,7 @@ func tabContentChanged(before, after FileTab) bool {
 		if tab.doc == nil {
 			return ""
 		}
-		return tab.doc.Content
+		return tab.originalMarkdownDocument().Content
 	}
 	return content(before) != content(after) || !reflect.DeepEqual(before.diff, after.diff) ||
 		before.binaryRevision != after.binaryRevision || before.status != after.status || before.isBinary != after.isBinary || before.isDeleted != after.isDeleted ||

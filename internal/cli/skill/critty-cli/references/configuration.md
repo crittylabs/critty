@@ -45,6 +45,30 @@ Resolve finish prompt errors using the hook and source named in the diagnostic. 
 
 `remote_image_cache_max_bytes` is a global-only disk cache limit.  It defaults to 256 MiB.  Set it to `0` to bypass the cache.
 
+`[filters.NAME]` defines a named filter in global settings.  Set `lang` to the
+fence tags it handles and `command` to an argument array or a shell script
+string.  Critty runs strings with `$SHELL -ec`, defaulting to `/bin/sh -ec`
+when `$SHELL` is unset or empty.  In
+`[projects."DIRECTORY"]`, list names in `fence_filters` and optionally set
+directory-relative `exclude` globs.  The deepest matching real directory with
+a fence filter assignment supplies the rules.  For each fence, Critty tries
+the matching enabled filters in order until one succeeds.  An optional
+`test` uses the same array or string form
+as `command`.  Critty runs it once on first use per filter and project directory,
+with literal arguments and empty stdin.  A zero exit enables the filter.
+Commands receive the source fence body on stdin and produce
+Markdown on stdout.  In an argument array, use `{file}` for the source document path.  Use
+`{input.EXT}` for a temporary file containing the fence body.  The original
+fence remains visible if all candidates fail.
+To render `base` fences with the official Obsidian CLI, set
+`fence_filters = ["preset:obsidian-base"]` on the vault root.  The preset
+requires the CLI socket at `${XDG_RUNTIME_DIR-$HOME}/.obsidian-cli.sock` and
+retries while Obsidian indexes the temporary Base.
+For obaq, choose `preset:obaq-base` for `base` fences and
+`preset:obaq-dataviewjs` for `dataviewjs` fences.
+Watch mode refreshes results while the source file is unchanged.  See [Markdown fence filters](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#markdown-fence-filters)
+for examples and execution limits.
+
 ## History policy
 
 Retention settings apply only in global TOML files.  Omitted or empty `start` and `end` mean `auto`: the CLI retains originals quietly, reports any maintenance decision at task start, and rotates completed backups when capacity is exceeded.  This describes command behavior; it does not instruct agents to inspect old records or usage independently.  Project settings cannot authorize history actions.

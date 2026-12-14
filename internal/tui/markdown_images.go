@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
 
+	"github.com/crittylabs/critty/v3/internal/document"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/icons"
 )
@@ -63,6 +64,7 @@ func (ref markdownImage) target() imageTarget {
 
 type markdownImagesMsg struct {
 	path   string
+	doc    *document.Document
 	images []markdownImage
 }
 
@@ -200,7 +202,7 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 	t := *m.tab()
 	source := m.imageSource()
 	return func() tea.Msg {
-		msg := markdownImagesMsg{path: t.path, images: []markdownImage{}}
+		msg := markdownImagesMsg{path: t.path, doc: t.doc, images: []markdownImage{}}
 		local := t.attachment != nil || !m.multiFile || t.viewDocument
 		docPath := t.path
 		if t.attachment != nil {

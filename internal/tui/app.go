@@ -25,6 +25,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v3/internal/config"
 	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/form"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
@@ -130,6 +131,7 @@ type AppConfig struct {
 	MermaidFonts               []string
 	RemoteImageHosts           []string
 	RemoteImageCacheMaxBytes   int64
+	MarkdownFilters            config.MarkdownFilters
 
 	RenderFinishPrompt  func(*review.Session, bool) (string, error)
 	FinishPromptWarning string
@@ -141,6 +143,11 @@ const gutterWidth = 7
 const displayTabWidth = 4
 
 type AppModel struct {
+	markdownFilters       config.MarkdownFilters
+	markdownFilterTests   markdownFilterTests
+	markdownFilterPending bool
+	markdownFilterTimer   bool
+
 	prCheck         prCheckState
 	hideLineNumbers bool
 	maxWrapWidth    int
@@ -496,6 +503,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		syntax:           cfg.Syntax,
 		icons:            icons.Set(cfg.NerdFonts),
 		readOnly:         cfg.ReadOnly,
+		markdownFilters:  cfg.MarkdownFilters,
 		isearch:          isearchState{isearchOptions: isearchOptions{allFiles: true}},
 		searchHistory:    cfg.SearchHistory,
 		searchRing:       loadSearchRing(cfg.SearchHistory),
@@ -942,7 +950,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.scheduleMarkdownFilterWatch(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
 		app.dismissFooterNoticeOnInput(msg, noticeBefore)
@@ -955,7 +963,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.scheduleMarkdownFilterWatch(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
 	return model, cmd
@@ -1199,8 +1207,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case markdownImagesMsg:
+		var retired []FileTab
 		for i := range m.tabs {
-			if m.tabs[i].path == msg.path {
+			if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {
+				retired = append(retired, m.tabs[i])
 				m.tabs[i].markdownImages = msg.images
 				if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
 					return ref.target().isVideo()
@@ -1209,7 +1219,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 		}
-		return m, nil
+		return m, m.releaseRetiredMarkdownImages(retired)
 	case wikiEmbedsLoadedMsg:
 		m.finishWikiEmbeds(msg)
 		return m, nil
@@ -1464,6 +1474,15 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case browserSearchResult:
 		m.finishBrowserSearch(msg)
+		return m, nil
+	case markdownFilterTick:
+		m.markdownFilterTimer = false
+		if m.reload.watch {
+			m.refreshMarkdownFilters()
+		}
+		return m, nil
+	case markdownFiltersLoaded:
+		m.finishMarkdownFilters(msg)
 		return m, nil
 	case viewLinkLoadedMsg:
 		return m, m.finishViewLink(msg)
@@ -2164,7 +2183,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, keys.Down):
 			next, hasNext := m.adjacentLine(t, 1)
 			if hasNext && t.selecting {
-				if warning := lineSelectionBoundary(t.selectSide, next.side); warning != "" {
+				if warning := t.extendingLineSelection(next); warning != "" {
 					return m, m.flashWarning(warning)
 				}
 			}
@@ -2204,7 +2223,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			} else {
 				if prev, ok := m.adjacentLine(t, -1); ok {
 					if t.selecting {
-						if warning := lineSelectionBoundary(t.selectSide, prev.side); warning != "" {
+						if warning := t.extendingLineSelection(prev); warning != "" {
 							return m, m.flashWarning(warning)
 						}
 					}
@@ -2231,7 +2250,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					target = lines[len(lines)-1]
 				}
 				if t.selecting {
-					if warning := lineSelectionBoundary(t.selectSide, target.side); warning != "" {
+					if warning := t.extendingLineSelection(target); warning != "" {
 						return m, m.flashWarning(warning)
 					}
 				}
@@ -3961,7 +3980,7 @@ func (m AppModel) headerPosition(percentStyle lipgloss.Style) (position, percent
 	side := m.selectionSide()
 	total := 0
 	if t.doc != nil {
-		total = t.doc.SourceLineCount()
+		total = t.originalMarkdownDocument().SourceLineCount()
 	}
 	start, end := t.cursorLine, t.cursorLine
 	style := headerPositionStyle
@@ -3969,6 +3988,9 @@ func (m AppModel) headerPosition(percentStyle lipgloss.Style) (position, percent
 	if t.selecting {
 		start, end = m.selectionRange()
 		numberStyle = style.Background(headerSelection)
+	}
+	if t.markdownProjection != nil {
+		start, end = t.markdownOrigin(start).source, t.markdownOrigin(end).source
 	}
 	number := fmt.Sprint(start)
 	isSource := side != "old" && t.doc != nil
@@ -3999,7 +4021,7 @@ func (m AppModel) headerPosition(percentStyle lipgloss.Style) (position, percent
 		if t.viewPage != nil {
 			position += style.Render("+")
 		} else if total > 0 {
-			pct := 100 * min(max(t.cursorLine, 0), total) / total
+			pct := 100 * min(max(t.markdownOrigin(t.cursorLine).source, 0), total) / total
 			percent = percentStyle.Render(fmt.Sprintf(" %3d%% ", pct))
 		}
 	}
@@ -5560,10 +5582,10 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) tea.Cm
 
 	if target, ok := m.contentMouseTargetAt(mouse.X-left, viewportY); ok && target.line > 0 && !target.annotation {
 		drag := &m.lineDrag
-		if warning := lineSelectionBoundary(drag.ref.side, target.side); warning != "" {
+		t := m.tab()
+		if warning := t.lineSelectionBoundary(drag.ref, lineRef{line: target.line, side: target.side}); warning != "" {
 			return m.setFooterNotice(warning, true)
 		}
-		t := m.tab()
 		if !drag.started {
 			if target.line == drag.ref.line {
 				return nil
@@ -6272,8 +6294,12 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "Backspace (paths)", desc: "after a trailing /, remove one path component in fields and @references"},
 	}, innerWidth}
 	if m.readOnly {
+		selectHelp := "select a range or the whole file; C-c/C-g cancels"
+		if len(m.tabs) > 0 && m.tab().markdownProjection != nil {
+			selectHelp = "select lines within one filter result or one source region; C-c/C-g cancels"
+		}
 		editing.items = []helpItem{
-			{keys: "v/C-SPC/C-@ · C-x h", desc: "select a range or the whole file; C-c/C-g cancels"},
+			{keys: "v/C-SPC/C-@ · C-x h", desc: selectHelp},
 			{keys: "M-h", desc: "select a paragraph/block"},
 			{keys: "M-w/Y", desc: "copy selected text or lines"},
 			{keys: "@", desc: "copy a file/line reference"},
@@ -6318,14 +6344,19 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "Enter", desc: "focus the file from the search results"})
 	}
 
+	watchHelp, reloadHelp := "toggle watching for updates", "reload sources or review the updated PR diff"
+	if m.readOnly && len(m.markdownFilters) > 0 {
+		watchHelp = "watch source changes and refresh Markdown filters periodically"
+		reloadHelp = "reload sources and rerun Markdown filters"
+	}
 	view := helpGroup{"View", []helpItem{
 		{keys: keys.ResizePane.Help().Key, desc: "resize the focused pane with arrows, hjkl or C-b/n/p/f.  RET applies, C-c/C-g cancels"},
 		{keys: "DS · ←/→", desc: "toggle split diff · switch sides"},
 		{keys: "DW · click Diff", desc: "toggle whitespace filtering"},
 		{keys: keys.Images.Help().Key, desc: "toggle image, math, and Mermaid previews (M-i also works in editors)"},
 		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
-		{keys: keys.Watch.Help().Key, desc: "toggle watching for updates"},
-		{keys: keys.Reload.Help().Key, desc: "reload sources or review the updated PR diff"},
+		{keys: keys.Watch.Help().Key, desc: watchHelp},
+		{keys: keys.Reload.Help().Key, desc: reloadHelp},
 		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},

@@ -71,6 +71,15 @@ func (m *AppModel) rebuildContent() {
 		return
 	}
 	t := m.tab()
+	if t.needsMarkdownProjection() && !t.selecting && !m.hasTextSelection() {
+		attention := m.captureDiffAttention()
+		origin := t.markdownOrigin(attention.target.line)
+		t.syncMarkdownProjection()
+		if attention.valid {
+			attention.target.line = t.markdownDisplayLineAt(origin)
+			defer m.restoreDiffAttention(attention)
+		}
+	}
 	if ref := t.markdownLineOverride; ref.line != t.cursorLine || ref.side != t.cursorSide || t.cursorOnAnnotation || t.cursorOnForm {
 		t.markdownLineOverride = lineRef{}
 	}
@@ -406,7 +415,8 @@ func (m *AppModel) rebuildDocumentContent() {
 		marker := markers.forLine(comments[lineRef{line: lineNum}], unanswered, fallback)
 
 		// Line number
-		numStr := t.renderLineNumber(lineNum)
+		sourceNumber := t.markdownOrigin(lineNum).source
+		numStr := t.renderLineNumber(sourceNumber)
 		rank := m.rankMove(t, lineNum)
 		if tableBlockMap[lineNum] != nil {
 			rank = min(1, max(-1, slot-i))
@@ -426,7 +436,7 @@ func (m *AppModel) rebuildDocumentContent() {
 					numStyle = numStyle.Background(rankMovedDown.GetBackground())
 				}
 			}
-			numStr = numStyle.Render(strconv.Itoa(lineNum))
+			numStr = numStyle.Render(strconv.Itoa(sourceNumber))
 		}
 
 		// Check if this line is part of a table block

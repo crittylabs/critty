@@ -60,6 +60,10 @@ func (m *AppModel) selectAllSource() {
 			}
 		}
 	}
+	if t.markdownProjection != nil {
+		start, end := t.markdownSelectionBounds(t.cursorLine)
+		first, last = max(first, start), min(last, end)
+	}
 	if first > last {
 		return
 	}
@@ -183,6 +187,10 @@ func (m *AppModel) selectionRange() (int, int) {
 			end = block[1]
 		}
 	}
+	if t.markdownProjection != nil {
+		first, last := t.markdownSelectionBounds(t.selectAnchor)
+		return max(start, first), min(end, last)
+	}
 	return start, end
 }
 
@@ -241,6 +249,23 @@ func lineSelectionBoundary(side, destination string) string {
 	default:
 		return ""
 	}
+}
+
+func (t *FileTab) lineSelectionBoundary(anchor, destination lineRef) string {
+	if warning := lineSelectionBoundary(anchor.side, destination.side); warning != "" {
+		return warning
+	}
+	if t.markdownProjection != nil {
+		first, last := t.markdownSelectionBounds(anchor.line)
+		if destination.line < first || destination.line > last {
+			return "Cannot extend a line selection across a Markdown filter boundary"
+		}
+	}
+	return ""
+}
+
+func (t *FileTab) extendingLineSelection(destination lineRef) string {
+	return t.lineSelectionBoundary(lineRef{line: t.selectAnchor, side: t.selectSide}, destination)
 }
 
 func (m *AppModel) toggleLineSelection() tea.Cmd {
@@ -373,8 +398,10 @@ func (m *AppModel) moveCursorBy(t *FileTab, step, count int) string {
 		if !ok {
 			break
 		}
-		if t.selecting && next.side != t.selectSide {
-			return lineSelectionBoundary(t.selectSide, next.side)
+		if t.selecting {
+			if warning := t.extendingLineSelection(next); warning != "" {
+				return warning
+			}
 		}
 		t.cursorLine, t.cursorSide = next.line, next.side
 	}
@@ -936,11 +963,13 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) tea.Cmd {
 			if !ok || t.selecting && target.annotation {
 				continue
 			}
-			if t.selecting && target.side != t.selectSide {
-				if warning == "" {
-					warning = lineSelectionBoundary(t.selectSide, target.side)
+			if t.selecting {
+				if blocked := t.extendingLineSelection(lineRef{line: target.line, side: target.side}); blocked != "" {
+					if warning == "" {
+						warning = blocked
+					}
+					continue
 				}
-				continue
 			}
 			if scrolled && target.line == t.cursorLine && target.side == t.cursorSide && target.annotation == t.cursorOnAnnotation &&
 				(!target.annotation || target.annotationIndex == t.cursorAnnoIdx) {

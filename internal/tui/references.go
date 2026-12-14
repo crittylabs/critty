@@ -33,7 +33,7 @@ func (m *AppModel) copyReference() tea.Cmd {
 		}
 		text = "@" + escapeReferencePath(t.path)
 		if t.cursorSide != "old" && t.doc != nil && t.doc.HasLine(t.cursorLine) {
-			text += "#L" + strconv.Itoa(t.cursorLine)
+			text += "#L" + strconv.Itoa(t.markdownOrigin(t.cursorLine).source)
 		}
 	}
 	return tea.Batch(m.copyText(text), m.flashNotice("Copied reference to kill ring and system clipboard: "+text))

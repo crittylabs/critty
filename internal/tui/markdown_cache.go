@@ -26,8 +26,15 @@ func (t *FileTab) ensureMarkdownCache() {
 	if t.doc == nil || !t.isMarkdown || t.markdown != nil && t.markdown.doc == t.doc && t.markdown.diff == info && t.markdown.content == t.doc.Content && t.markdown.partial == (t.doc.Known != nil) {
 		return
 	}
+	frontmatter := true
+	var splits []int
+	if t.markdownProjection != nil {
+		frontmatter, splits = t.markdownFilterState.frontmatter, t.markdownProjection.splits
+	} else if t.markdownBreak > 0 {
+		splits = []int{t.markdownBreak}
+	}
 	cache := &markdownCache{doc: t.doc, diff: info, content: t.doc.Content, partial: t.doc.Known != nil,
-		after: parseMarkdownSections(t.doc.Lines, t.doc.Known, t.syntax, t.symbols, true, t.markdownBreak)}
+		after: parseMarkdownSections(t.doc.Lines, t.doc.Known, t.syntax, t.symbols, true, frontmatter, splits)}
 	if info != nil {
 		oldLines := t.beforeSourceLines()
 		last := 0

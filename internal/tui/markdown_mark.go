@@ -71,6 +71,10 @@ func (m *markdownSource) markMarkdownCode(node *ast.CodeBlock, data []byte, boun
 			m.lines[row].fenceOpening = opening + 1
 		}
 		m.lines[opening].copyCode = code
+		if closing > opening {
+			m.lines[opening].filterLanguage, _ = node.Language(data)
+			m.lines[opening].filterClosing = closing + 1
+		}
 	}
 	if first <= last {
 		mark := m.markMarkdownRows(first, last, item, true)

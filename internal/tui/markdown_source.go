@@ -51,8 +51,14 @@ func (m *AppModel) setMarkdownView(source bool, override lineRef) tea.Cmd {
 	attention := m.captureDiffAttention()
 	t := m.tab()
 	t.markdownSourceView, t.markdownLineOverride = source, override
+	projectionChanged := t.needsMarkdownProjection()
+	if projectionChanged {
+		t.selecting = false
+	}
 	m.rebuildContent()
-	m.restoreDiffAttention(attention)
+	if !projectionChanged {
+		m.restoreDiffAttention(attention)
+	}
 	return m.prepareImage()
 }
 

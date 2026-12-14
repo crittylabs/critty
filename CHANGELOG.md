@@ -9,6 +9,7 @@
 - Caret mode highlights selected text on added and deleted diff lines.  Line selection explains when it cannot start or extend across deleted and current lines in a diff.
 - Switch between bordered panels in Markdown rendered from [Obsidian Tab Panels](https://github.com/GnoxNahte/obsidian-tab-panels#syntax) fences or [R Markdown tabsets](https://pkg.yihui.org/rmarkdown-cookbook/html-tabs).  Click a tab or use the arrow keys on its tab bar.  Searching can find text in any panel.
 - Keep machine-specific settings in `config.d/*.toml` alongside the shared `config.toml`.  Critty reads the drop-ins in filename order before project settings.
+- Render Obsidian Bases and DataviewJS results in `critty view` with [Markdown fence filters](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#markdown-fence-filters).  Select a built-in preset for the official Obsidian CLI or obaq in global configuration for a trusted directory.  Critty can check a filter's availability on first use and tries the next matching filter when a command fails.  Press `M-u` to see the original Markdown, `M-r` to rerun queries, or `W` to refresh results periodically.
 
 ## 3.2.1
 

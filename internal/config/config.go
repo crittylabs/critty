@@ -51,6 +51,8 @@ type Config struct {
 
 	RemoteImageCacheMaxBytes int64 `json:"remote_image_cache_max_bytes"`
 
+	MarkdownFilters MarkdownFilters `json:"-"`
+
 	// ProjectRoot is the directory the project-level config was resolved
 	// against (git top level or cwd).  Not part of the file format.
 	ProjectRoot string `json:"-"`
@@ -59,26 +61,28 @@ type Config struct {
 // fileConfig is the on-disk shape; booleans are pointers so a project file
 // can explicitly override a global true with false.
 type fileConfig struct {
-	MaxWrapWidth     *int              `toml:"max_wrap_width"`
-	LineNumbers      *bool             `toml:"line_numbers"`
-	Syntax           syntax.Config     `toml:"syntax"`
-	NerdFonts        *string           `toml:"nerd_fonts"`
-	MermaidMerman    *string           `toml:"mermaid_merman"`
-	MermaidMmdr      *string           `toml:"mermaid_mmdr"`
-	MermaidFonts     []string          `toml:"mermaid_fonts"`
-	MathRaTeX        *string           `toml:"math_ratex"`
-	RemoteImageHosts []string          `toml:"remote_image_hosts"`
-	History          historyConfig     `toml:"history"`
-	Output           string            `toml:"output"`
-	Author           string            `toml:"author"`
-	Split            *bool             `toml:"split"`
-	IgnorePatterns   []string          `toml:"ignore_patterns"`
-	Launchers        []string          `toml:"launchers"`
-	TextconvDrivers  []string          `toml:"textconv_drivers"`
-	Quiet            *bool             `toml:"quiet"`
-	CleanupOnApprove *bool             `toml:"cleanup_on_approve"`
-	DisableStats     *bool             `toml:"disable_stats"`
-	Prompts          map[string]string `toml:"prompts"`
+	Filters          map[string]fenceFilterDefinition `toml:"filters"`
+	Projects         map[string]any                   `toml:"projects"`
+	MaxWrapWidth     *int                             `toml:"max_wrap_width"`
+	LineNumbers      *bool                            `toml:"line_numbers"`
+	Syntax           syntax.Config                    `toml:"syntax"`
+	NerdFonts        *string                          `toml:"nerd_fonts"`
+	MermaidMerman    *string                          `toml:"mermaid_merman"`
+	MermaidMmdr      *string                          `toml:"mermaid_mmdr"`
+	MermaidFonts     []string                         `toml:"mermaid_fonts"`
+	MathRaTeX        *string                          `toml:"math_ratex"`
+	RemoteImageHosts []string                         `toml:"remote_image_hosts"`
+	History          historyConfig                    `toml:"history"`
+	Output           string                           `toml:"output"`
+	Author           string                           `toml:"author"`
+	Split            *bool                            `toml:"split"`
+	IgnorePatterns   []string                         `toml:"ignore_patterns"`
+	Launchers        []string                         `toml:"launchers"`
+	TextconvDrivers  []string                         `toml:"textconv_drivers"`
+	Quiet            *bool                            `toml:"quiet"`
+	CleanupOnApprove *bool                            `toml:"cleanup_on_approve"`
+	DisableStats     *bool                            `toml:"disable_stats"`
+	Prompts          map[string]string                `toml:"prompts"`
 
 	PRWatch                *bool `toml:"pr_watch"`
 	PRWatchIntervalMinutes *int  `toml:"pr_watch_interval_minutes"`
@@ -136,6 +140,23 @@ func Load(projectRoot string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	filters := markdownFilterConfig{definitions: map[string]fenceFilterDefinition{
+		"preset:obsidian-base": {
+			Languages: []string{"base"},
+			Command:   []string{"sh", "-c", obsidianBaseQuery, "obsidian-base", "path={input.base}"},
+			Test:      []string{"/bin/sh", "-ec", "command -v obsidian"},
+		},
+		"preset:obaq-base": {
+			Languages: []string{"base"},
+			Command:   []string{"obaq", "-l", "bases", "-e", "@-", "-f", "markdown", "-t", "{file}"},
+			Test:      []string{"/bin/sh", "-ec", "command -v obaq"},
+		},
+		"preset:obaq-dataviewjs": {
+			Languages: []string{"dataviewjs"},
+			Command:   []string{"obaq", "-l", "dataviewjs", "-e", "@-", "-f", "markdown", "-t", "{file}"},
+			Test:      []string{"/bin/sh", "-ec", "command -v obaq"},
+		},
+	}}
 	for _, path := range paths {
 		global, err := readFile(path)
 		if err != nil {
@@ -148,6 +169,13 @@ func Load(projectRoot string) (*Config, error) {
 		if err := applyGlobal(cfg, global, path); err != nil {
 			return nil, err
 		}
+		if err := filters.merge(global); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	cfg.MarkdownFilters, err = filters.resolve()
+	if err != nil {
+		return nil, err
 	}
 
 	if projectRoot != "" {

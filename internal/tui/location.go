@@ -178,6 +178,7 @@ func (m *AppModel) openDiskSourceEditor(location sourceLocation) tea.Cmd {
 			if tab.attachment != nil {
 				location.path = tab.attachment.Source
 			}
+			location.line = tab.markdownOrigin(location.line).source
 			if tab.textconv.Command != "" || tab.isBinary {
 				location.line = 0
 			}
@@ -221,16 +222,18 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 		if !m.tabMatchesSourcePath(t, path) || (t.outsideChanges && location.line > 0) {
 			continue
 		}
-		if location.line > 0 && (t.doc == nil || !t.doc.HasLine(location.line)) {
+		if location.line > 0 && (t.doc == nil || !t.originalMarkdownDocument().HasLine(location.line)) {
 			continue
 		}
-		ref := lineRef{line: max(1, location.line)}
+		display := location
+		display.line = t.markdownDisplayLineAt(markdownLineOrigin{source: location.line})
+		ref := lineRef{line: max(1, display.line)}
 		if location.line == 0 {
 			if lines := m.visualLines(t); len(lines) > 0 {
 				ref = lines[0]
 			}
 		}
-		m.setSourceJump(t, location)
+		m.setSourceJump(t, display)
 		m.focusSourceRef(i, ref)
 		return true
 	}

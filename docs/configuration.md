@@ -64,6 +64,8 @@ files.  History fields merge individually.
 | `syntax.aliases` | Table mapping code-fence language names to supported syntax languages. |
 | `syntax.files` | Ordered array of filename or project-relative path patterns and syntax languages. |
 | `syntax.trim_suffixes` | Ordered array of suffixes to remove for language detection. |
+| `filters` | Global-only table of named Markdown filter commands. |
+| `projects` | Global-only table assigning filters to trusted directories. |
 | `history` | Global-only table controlling task retention. |
 | `math_ratex` | Global-only RaTeX selection: `auto` (default), `off`, a command name, or an absolute executable path. |
 | `mermaid_merman`, `mermaid_mmdr` | Global-only Mermaid CLI selections with the same `auto`, `off`, command, or absolute path values. |
@@ -84,6 +86,145 @@ Global settings are applied first, followed by project settings.  Settings merge
 Unknown keys are ignored by the current loader.  Omit a key when no override is intended; TOML has no `null`.
 
 Press `DS` or click the layout icon next to `Diff:` in the header to switch between unified and side-by-side diffs.  Press `DW` or click `Diff:` to toggle whitespace filtering.  Runtime changes do not edit settings or comment coordinates.  Split views show all available source lines, including unchanged lines outside diff hunks.  Narrow panes temporarily use unified rendering and return to two columns when widened.  Both views support supplied unified patches without source files; missing context remains unavailable.
+
+## Markdown fence filters
+
+In `critty view`, a filter replaces a code fence with the Markdown produced
+by a command.  Add this rule to a global TOML file to sort lines in `sort`
+fences under a trusted directory.
+
+```toml
+[filters.sort]
+lang = ["sort"]
+command = ["sort"]
+
+[projects."~/Documents/Notes"]
+fence_filters = ["sort"]
+```
+
+For example, the following fence displays three bullets in alphabetical order.
+
+````markdown
+```sort
+- Pear
+- Apple
+- Banana
+```
+````
+
+Define each command in `[filters.NAME]`.  List the exact fence language tags
+it handles in `lang` and set `command` to an argument array or a shell script.
+In `[projects."DIRECTORY"]`, list the filter names in `fence_filters` in the
+order Critty should try them.  For each fence, Critty tries enabled filters
+that match its language in that order and uses the first successful result.
+
+Use an absolute directory or a path starting with `~/`.  Critty resolves
+symlinks and selects the deepest directory with a `fence_filters` setting
+that contains the file.  Set `fence_filters = []` to disable inherited filters
+under that directory.  An optional project `exclude` array matches paths
+relative to the directory with case-sensitive globs using `/` and `**`.
+Conflicting directory aliases resolving to the same location disable filters
+there.
+
+Named commands can live in shared settings and directory assignments in a
+local drop-in.  Later global files can replace individual settings, and
+assignments can refer to definitions loaded from any global file.  Existing
+`[[projects."DIRECTORY"]]` rules continue to work.
+
+Critty runs an argument array directly.  In an array, an argument equal to
+`{file}` becomes the absolute document path.  Use a string for shell syntax,
+for example `command = "sort | uniq"`.  Critty runs a string with `$SHELL -ec`
+and uses `/bin/sh -ec` when `$SHELL` is unset or empty.  Both forms run in
+the selected directory.  The command reads the fence body on stdin and writes UTF-8
+Markdown on stdout.  For commands that need a file, use `{input}` or a
+placeholder with an extension such as `path={input.base}`.  Critty writes the
+fence body to one temporary file in the working directory, substitutes its
+relative path, and removes it after the command finishes.  Use the same
+placeholder each time the command refers to that file.
+
+Use an optional `test` to check whether a filter is available.  It accepts
+the same array or string forms as `command`, for example
+`test = "command -v obaq"`.  The first time a fence needs the filter, Critty
+runs its test in the selected directory with only the configured arguments
+and empty stdin.  Critty passes placeholders literally and uses only the exit
+status.  A zero exit enables the filter, and a failure lets Critty try the
+next matching filter.  Critty remembers the result for the filter and directory
+until the viewer exits, including across refreshes.
+
+Critty shades the result and shows the closing fence's
+line number in the middle of a bracket.  Move through the result with the
+usual navigation keys, follow links with `o`, and sort tables with `T`.  A
+line-range selection stays within one result or a contiguous part of the
+original document.  Filter commands run only on fences from the original
+document.
+Use `M-u` to switch to the original Markdown.  If a command exits with a
+nonzero status, fails to start, or times out, Critty tries the next enabled
+filter within the time limit.  If none succeeds, the original fence remains
+visible.  A successful command can replace a fence with empty output.
+Critty filters up to 32 closed fences per fully loaded document, each with up
+to 64 KiB of input.  Tests and filter commands share a five-second deadline,
+with up to three seconds per invocation.  Filter output has a 256 KiB budget.
+
+Press `M-r` to refresh the results.  Use `W` or `--watch` to refresh them
+periodically, with five seconds between runs.  Both rerun the queries with an
+unchanged Markdown file.  If the results are unchanged, the display stays in
+place.
+
+Only user-level configuration can enable filters.  Commands run with your
+OS permissions, so enable filters in directories whose contents you trust.
+
+### Render inline Bases with Obsidian CLI
+
+Enable the [official Obsidian CLI](https://obsidian.md/help/cli#bases) in
+Obsidian's General settings and open the vault in the app.  Select the built-in
+`preset:obsidian-base` filter in a global TOML file and replace
+`~/Documents/Vault` with the vault root.
+
+```toml
+[projects."~/Documents/Vault"]
+fence_filters = ["preset:obsidian-base"]
+```
+
+On first use, the preset checks whether `obsidian` is on `PATH`.  Before each
+CLI call, including retries, Critty checks that
+`${XDG_RUNTIME_DIR-$HOME}/.obsidian-cli.sock` exists as a Unix socket.  Without
+the socket, Critty skips the call and tries any remaining configured filters.
+Critty writes the fence body to a temporary `.base` file in the vault and
+uses `obsidian base:query` to render its default view.  Newly created Bases
+often return `Base file not found` until Obsidian indexes them.  The preset
+retries that response briefly.  Within queries that use `this.file`, Obsidian
+uses the temporary Base as the context.
+
+Put the Bases YAML in a `base` fence in a note in that vault.
+
+````markdown
+```base
+filters:
+  and:
+    - file.inFolder("Projects")
+views:
+  - type: table
+    name: Projects
+    order: [file.name]
+```
+````
+
+### Render inline Bases and DataviewJS with obaq
+
+Install [obaq](https://www.npmjs.com/package/obaq) and select
+`preset:obaq-base` for `base` fences or `preset:obaq-dataviewjs` for
+`dataviewjs` fences in a global TOML file.  On first use, each preset checks
+whether `obaq` is on `PATH`.  Both presets use the source note as the context
+for queries and can run with the Obsidian app closed.  The DataviewJS preset
+executes the JavaScript in the fence.
+
+```toml
+[projects."~/Documents/Vault"]
+fence_filters = ["preset:obaq-base", "preset:obaq-dataviewjs"]
+```
+
+To prefer the official CLI for Bases and use obaq as a fallback, put
+`preset:obsidian-base` before `preset:obaq-base` in `fence_filters`.
 
 ## Reading layout
 

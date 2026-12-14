@@ -39,6 +39,8 @@ type FileTab struct {
 	pinned                bool
 	viewDocument          bool // local document reached by browsing in view mode
 	viewPage              *viewFilePage
+	markdownFilterState   *markdownFilterState
+	markdownProjection    *markdownFilterProjection
 	markdownBreak         int // Number of lines before an independent Markdown section.
 	markdownSourceView    bool
 	markdownLineOverride  lineRef

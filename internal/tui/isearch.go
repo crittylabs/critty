@@ -576,7 +576,7 @@ func (m *AppModel) isearchTabMatches(t *FileTab, tab int) []isearchMatch {
 	var matches []isearchMatch
 	text := isearchLineText(t)
 	for i, ref := range m.visualLines(t) {
-		if t.selecting && ref.side != t.selectSide {
+		if t.selecting && t.extendingLineSelection(ref) != "" {
 			continue
 		}
 		for ordinal, loc := range m.isearch.findMatches(text(ref)) {

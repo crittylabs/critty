@@ -124,7 +124,7 @@ func (m *AppModel) moveDiffSide(before bool) tea.Cmd {
 				}
 				if line != nil {
 					if t.selecting {
-						if warning := lineSelectionBoundary(t.selectSide, line.ref.side); warning != "" {
+						if warning := t.extendingLineSelection(line.ref); warning != "" {
 							return m.flashWarning(warning)
 						}
 						return nil
