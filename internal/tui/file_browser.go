@@ -52,6 +52,7 @@ type browserDirectoryLoaded struct {
 func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	cfg.ReadOnly = true
 	m := NewApp(path, cfg)
+	m.isearch.allFiles = directory
 	start := path
 	if directory {
 		m.filePath = ""

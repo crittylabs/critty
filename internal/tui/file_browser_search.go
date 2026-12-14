@@ -15,9 +15,12 @@ import (
 type browserISearch struct {
 	origin *viewVisit
 	focus  pane
-	all    bool
 	scan   *browserSearchScan
 	more   bool
+}
+
+func (s *browserISearch) hasSelection() bool {
+	return s.origin != nil && s.origin.tab.selecting
 }
 
 type browserSearchScan struct {
@@ -36,11 +39,11 @@ type browserSearchResult struct {
 func (m *AppModel) startBrowserISearch(forward bool) {
 	m.browser.openPath, m.browser.step = "", 0
 	m.browsing.request++
-	search := &browserISearch{all: true, focus: m.focused}
+	search := &browserISearch{focus: m.focused}
 	state := isearchState{isearchOptions: m.isearch.isearchOptions, active: true, forward: forward, browser: search}
 	if len(m.tabs) > 0 {
 		origin := m.currentViewVisit()
-		search.origin, search.all = &origin, !m.tab().selecting
+		search.origin = &origin
 		state.originTab = m.activeTab
 		state.origin = lineRef{line: origin.tab.cursorLine, side: origin.tab.cursorSide}
 	}
@@ -119,7 +122,7 @@ func (m *AppModel) skipISearchPage() {
 	}
 	s := &m.isearch
 	s.browser.more = false
-	if s.browser.all {
+	if m.isearchAllFiles() {
 		m.scanAfterSearchFile()
 	} else {
 		s.failing = true

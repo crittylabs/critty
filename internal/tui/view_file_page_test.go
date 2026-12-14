@@ -93,6 +93,7 @@ func TestFileBrowserISearchOffersTheNextPage(t *testing.T) {
 	app, _ = updateApp(app, app.loadDocuments()())
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
 	app = ctrlKey(app, 's')
+	app = typeSearch(pressAltKey(app, 's'), "m")
 	app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
 	app = ctrlKey(app, 's')
 	if !app.isearchPagePrompt() || app.tab().doc.Content != first || app.isearch.browser.scan != nil {

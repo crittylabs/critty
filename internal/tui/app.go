@@ -6257,7 +6257,11 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}, innerWidth}
 
 	if m.browser != nil {
-		search.items[0].desc = "search file contents in tree order; repeat to wrap"
+		if m.isearch.allFiles {
+			search.items[0].desc = "search file contents in tree order; repeat to wrap"
+		} else {
+			search.items[0].desc = "search the current file; use M-s m to search in tree order"
+		}
 		search.items = append(search.items,
 			helpItem{keys: "P", desc: "pin or unpin a file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
 			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},

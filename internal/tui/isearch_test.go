@@ -427,10 +427,11 @@ func TestISearchToggles(t *testing.T) {
 		t.Fatalf("M-s c did not fold case: %q", prompt())
 	}
 
+	app = typeSearch(pressAltKey(app, 's'), "w")
 	app = ctrlKey(app, 'g')
 	app = ctrlKey(app, 's')
-	if !app.isearch.caseFold || app.isearch.mode != isearchRegexp {
-		t.Fatal("search options did not persist to the next search")
+	if app.isearch.caseFold || app.isearch.mode != isearchRegexp {
+		t.Fatal("a new search should use regular expressions and smart case")
 	}
 }
 
@@ -874,7 +875,7 @@ func TestISearchSavesAndRestoresProjectHistory(t *testing.T) {
 	app = ctrlKey(app, 's')
 	app = typeSearch(app, "gamma")
 	app = ctrlKey(app, 'g')
-	want := []searchhistory.Entry{{Query: "beta", Mode: "word", CaseFold: true}, {Query: "gamma", Mode: "word", CaseFold: true}}
+	want := []searchhistory.Entry{{Query: "beta", Mode: "word", CaseFold: true}, {Query: "gamma", Mode: "regexp"}}
 	saved, err := store.Load()
 	if err != nil || len(saved) != 2 || saved[0] != want[0] || saved[1] != want[1] {
 		t.Fatalf("saved = %+v, %v", saved, err)
@@ -885,13 +886,13 @@ func TestISearchSavesAndRestoresProjectHistory(t *testing.T) {
 	restarted, _ = updateApp(restarted, tea.WindowSizeMsg{Width: 100, Height: 30})
 	restarted = ctrlKey(restarted, 's')
 	restarted = ctrlKey(restarted, 's')
-	if s := restarted.isearch; s.query != "gamma" || s.mode != isearchWord || !s.caseFold {
+	if s := restarted.isearch; s.query != "gamma" || s.mode != isearchRegexp || s.caseFold {
 		t.Fatalf("C-s C-s recalled %q mode %v caseFold %v", s.query, s.mode, s.caseFold)
 	}
 	assertCursor(t, restarted, 4)
 	restarted = altKey(restarted, 'p')
-	if restarted.isearch.query != "beta" {
-		t.Fatalf("M-p after C-s C-s recalled %q", restarted.isearch.query)
+	if s := restarted.isearch; s.query != "beta" || s.mode != isearchWord || !s.caseFold {
+		t.Fatalf("M-p recalled %q mode %v caseFold %v", s.query, s.mode, s.caseFold)
 	}
 }
 

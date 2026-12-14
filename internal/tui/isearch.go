@@ -279,7 +279,8 @@ func (m *AppModel) applyISearchMouse(action isearchMouseAction, x int) tea.Cmd {
 	return cmd
 }
 
-// isearchOptions persist from one search to the next during a run.
+// Only the file scope persists between searches.  History entries restore
+// the matching mode and case setting for their own query.
 type isearchOptions struct {
 	mode     isearchMode
 	caseFold bool // ignore case always instead of smart case
@@ -449,7 +450,7 @@ func (s isearchState) findMatches(text string) [][]int {
 func (m *AppModel) isearchAllFiles() bool {
 	s := &m.isearch
 	if s.browser != nil {
-		return s.browser.all
+		return s.allFiles && !s.browser.hasSelection()
 	}
 	return s.target == searchFiles && s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
 }
@@ -836,11 +837,7 @@ func (m *AppModel) toggleISearch(key string) {
 		if s.target != searchFiles {
 			return
 		}
-		if s.browser != nil {
-			if s.browser.origin == nil || !s.browser.origin.tab.selecting {
-				s.browser.all = !s.browser.all
-			}
-		} else {
+		if s.browser == nil || !s.browser.hasSelection() {
 			s.allFiles = !s.allFiles
 		}
 	default:
@@ -1001,7 +998,7 @@ func (m *AppModel) isearchFromOrigin() {
 	if !ok && m.offerISearchPage() {
 		return
 	}
-	if !ok && s.browser != nil && s.browser.all {
+	if !ok && s.browser != nil && m.isearchAllFiles() {
 		m.scanAfterSearchFile()
 		return
 	}
@@ -1053,7 +1050,7 @@ func (m *AppModel) isearchRepeat(forward bool) {
 	}
 	if s.browser != nil {
 		s.browser.more = false
-		if s.browser.all {
+		if m.isearchAllFiles() {
 			m.repeatBrowserISearch(forward)
 			return
 		}
@@ -1226,6 +1223,7 @@ func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
 		cmd = m.recordISearch()
 	}
 	s.active, s.re = false, nil
+	s.mode, s.caseFold = isearchRegexp, false
 	if search := s.browser; search != nil {
 		search.cancelScan()
 		if cancel {

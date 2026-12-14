@@ -238,6 +238,11 @@ func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) 
 	if !app.isearch.found || app.tab().path != start {
 		t.Fatal("search did not start in the current document")
 	}
+	app = ctrlKey(app, 's')
+	if app.isearchAllFiles() || !app.isearch.failing || app.isearch.browser.scan != nil {
+		t.Fatal("opening a file should limit search to that file by default")
+	}
+	app = typeSearch(pressAltKey(app, 's'), "m")
 	repeat := func(key rune) {
 		t.Helper()
 		var cmd tea.Cmd
@@ -262,6 +267,16 @@ func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) 
 	app = ctrlKey(app, 'g')
 	if app.tab().path != start || app.isearch.active || len(app.browsing.back) != 0 {
 		t.Fatal("cancelling browser search did not restore its origin")
+	}
+	app = ctrlKey(app, 'r')
+	if !app.isearchAllFiles() {
+		t.Fatal("the next search should keep the chosen scope")
+	}
+	app = clickISearchAction(t, app, isearchFiles)
+	app = ctrlKey(app, 'g')
+	app = ctrlKey(app, 's')
+	if app.isearchAllFiles() {
+		t.Fatal("the Files button should also set the scope for the next search")
 	}
 }
 

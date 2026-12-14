@@ -9,6 +9,7 @@
 
 ### Changed
 
+- When you open a file with `critty FILE` or `critty view FILE`, incremental search defaults to the current file.  Use `M-s m` to switch scope for the rest of the session.  New searches reset to regular expressions and smart case.  Recalling a query restores its matching options.
 - Press `D` to see the current diff layout and whitespace filter.  Use `DS` to switch between unified and side-by-side views and `DW` to toggle whitespace filtering.  These replace `S` and `w`.
 - The diff and commit menus now use the terminal background and a border that follows the light or dark theme.
 - Folder previews mark the end of the README or folder note with the same symbol as the file viewer.  Without Nerd Fonts, the symbol changes from `☒` to `∅`.
