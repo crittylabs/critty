@@ -147,7 +147,7 @@ func (m *AppModel) flashClickedButton(mouse tea.Mouse) {
 		for _, region := range layout.modalRegions {
 			action := region.action
 			if region.rect.contains(mouse) && (region.button || action.close || action.resolve ||
-				action.openImage || action.toggleImages || action.search == isearchStart ||
+				action.openImage || action.toggleImages || action.search.isButton() ||
 				m.modal == referenceMenuModal && action.pick) {
 				m.flashActionRegions(screen, []mouseRect{region.rect})
 				return

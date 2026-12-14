@@ -508,9 +508,25 @@ func TestISearchMouseControls(t *testing.T) {
 	for _, width := range []int{18, 100} {
 		app := newISearchApp(t, 1)
 		app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 40})
+		height := app.contentViewport.Height()
 		app = pressKey(app, '/')
 		if !app.isearch.active {
 			t.Fatal("Search did not start incremental search")
+		}
+		if app.contentViewport.Height() != height {
+			t.Fatalf("starting search changed the pane height at width %d", width)
+		}
+		_, layout := app.renderReviewScreen()
+		_, _, _, bottom := app.contentBounds()
+		want := []isearchMouseAction{isearchCancel, isearchCaseFold, isearchEdit, isearchPrevious, isearchNext, isearchFiles, isearchKeep}
+		for i, action := range want {
+			if i >= len(layout.isearchRegions) || layout.isearchRegions[i].action != action || layout.isearchRegions[i].rect.top != bottom {
+				t.Fatalf("width %d, expected action %v at %d on the bottom border, got %+v", width, action, bottom, layout.isearchRegions)
+			}
+		}
+		first, last := layout.isearchRegions[0].rect, layout.isearchRegions[len(want)-1].rect
+		if difference := first.left - (app.contentPaneWidth() - last.right); difference < -1 || difference > 1 {
+			t.Fatalf("width %d, controls are not centered: %+v to %+v", width, first, last)
 		}
 		app = typeSearch(app, "alpha")
 		app = clickISearchAction(t, app, isearchCaseFold)
@@ -923,7 +939,7 @@ func TestISearchEditorResumesWithEditedQuery(t *testing.T) {
 	if !app.isearch.editing || app.isearchInput.Value() != "bet" {
 		t.Fatalf("M-e did not open the editor with the query: editing %v, value %q", app.isearch.editing, app.isearchInput.Value())
 	}
-	if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, "Edit regexp I-search: bet") || !strings.Contains(prompt, "Done") {
+	if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, "Edit regexp I-search: bet") || strings.Contains(prompt, "\n") {
 		t.Fatalf("editor footer = %q", prompt)
 	}
 	app = ctrlKey(app, 'a')
@@ -1100,6 +1116,21 @@ func TestCommentEditorISearch(t *testing.T) {
 	app = typeSearch(ctrlKey(app, 'r'), "draft")
 	if !app.isearch.found || app.isearch.count != 1 || app.modalTextarea.Value() != "Unsaved draft" {
 		t.Fatal("new comment should find text in the unsaved draft")
+	}
+	_, layout := app.renderReviewScreen()
+	var draftBottom, separator, prompt int
+	for _, region := range layout.modalRegions {
+		switch {
+		case region.action.textarea:
+			draftBottom = region.rect.bottom
+		case region.action.search == isearchCancel:
+			separator = region.rect.top
+		case region.action.search == isearchInput:
+			prompt = region.rect.top
+		}
+	}
+	if separator != draftBottom || prompt != separator+1 {
+		t.Fatalf("draft ends at %d, controls at %d, prompt at %d", draftBottom, separator, prompt)
 	}
 	app = pressKey(app, tea.KeyEscape)
 	app.modal = replyModal

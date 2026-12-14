@@ -187,7 +187,7 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 		cols, rows, percent int
 	}{
 		{' ', 30, 8, 150}, {'+', 40, 10, 200}, {' ', 60, 15, 300}, {' ', 80, 20, 400},
-		{' ', 92, 23, 460}, {' ', 92, 23, 460}, // the screen caps zooming in
+		{' ', 94, 24, 470}, {' ', 94, 24, 470}, // the screen caps zooming in
 		{tea.KeyBackspace, 80, 20, 400}, {'-', 60, 15, 300},
 	} {
 		app = pressKey(app, step.key)

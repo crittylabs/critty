@@ -65,12 +65,11 @@ func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
 		return renderFooterKeys(hint, footerNoticeStyle, m.width, top)
 	}
 	if m.isearch.active && m.modal == noModal {
-		controls, _ := m.isearchControls(0)
-		return m.renderISearchPrompt() + "\n" + controls, nil
+		return m.renderISearchPrompt() + strings.Repeat("\n ", max(0, m.isearch.echoRows-1)), nil
 	}
 	if p := m.folder.pane; p != nil && m.modal == noModal && !m.controlXPending {
 		if p.isearch.active {
-			return p.renderFooter(), nil
+			return p.renderISearchPrompt(), nil
 		}
 		if m.focused == contentPane {
 			if guide := p.footerSourceGuide(false); guide != "" {
@@ -100,6 +99,9 @@ func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
 		left = renderFooterEcho(echo, style, echoWidth, wrap)
 	}
 	if len(buttons) == 0 {
+		if left == "" && m.modal == noModal && (m.browser != nil || len(m.tabs) > 0 || m.comparison.active()) {
+			left = " "
+		}
 		return left, keys
 	}
 	left = lipgloss.NewStyle().Width(echoWidth).Render(left)

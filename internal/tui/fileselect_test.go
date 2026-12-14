@@ -83,7 +83,7 @@ func TestFileSelectFlow(t *testing.T) {
 		t.Fatalf("modal not rendered: %q", rendered)
 	}
 	filtered := modalFrameRows(app, rendered)
-	if height := filtered[1] - filtered[0] + 1; height != len(app.tabs)+10 {
+	if height := filtered[1] - filtered[0] + 1; height != len(app.tabs)+9 {
 		t.Fatalf("dialog height = %d for %d tabs", height, len(app.tabs))
 	}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyBackspace})
@@ -158,6 +158,10 @@ func TestFileSelectCloseButton(t *testing.T) {
 		if region.rect.top != titleRow {
 			t.Fatalf("close button row = %d, title row = %d", region.rect.top, titleRow)
 		}
+		row := strings.Split(ansi.Strip(app.View().Content), "\n")[titleRow]
+		if !strings.Contains(row, "╭") || ansi.Cut(row, region.rect.right, region.rect.right+1) != "╮" {
+			t.Fatalf("title and close button are not in the top border: %q", row)
+		}
 		app = clickMouse(app, region.rect.left, region.rect.top)
 		if app.modal != noModal || app.activeTab != 1 {
 			t.Fatalf("x: modal = %v, tab = %d", app.modal, app.activeTab)
@@ -189,13 +193,12 @@ func TestRenderFileRowHighlightsMatches(t *testing.T) {
 }
 
 // modalFrameRows returns the first and last rows of the dialog frame,
-// identified by full-width border rows of the dialog's width so the pane
-// frames behind the dialog do not match.
+// identified by the dialog title and its full-width bottom edge.
 func modalFrameRows(app AppModel, rendered string) [2]int {
 	inner := strings.Repeat("─", app.modalWidth()-2)
 	rows := [2]int{-1, -1}
 	for y, line := range strings.Split(rendered, "\n") {
-		if strings.Contains(line, "╭"+inner+"╮") {
+		if strings.Contains(line, "╭") && strings.Contains(line, "Open file") && strings.Contains(line, "╮") {
 			rows[0] = y
 		}
 		if strings.Contains(line, "╰"+inner+"╯") {

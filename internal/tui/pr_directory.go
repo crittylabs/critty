@@ -393,10 +393,7 @@ func (m *prDirectory) layout() (tea.View, []modalMouseRegion) {
 	}
 	spacious := m.height >= 19
 	compact := m.height < 13
-	padX, padY := 1, 0
-	if m.width >= 50 {
-		padX = 2
-	}
+	padX, padY := modalStyle.GetPaddingLeft(), 0
 	if spacious {
 		padY = 1
 	}
@@ -432,17 +429,21 @@ func (m *prDirectory) layout() (tea.View, []modalMouseRegion) {
 	inactivePathStyle := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#68737d"), lipgloss.Color("#87919b")))
 	warnStyle := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#805600"), warning))
 	titleStyle := warnStyle.Bold(true)
-	title := "Repository mismatch"
+	titleText := "Repository mismatch"
 	accept, cancel := "Continue", "Cancel"
 	if m.create != "" {
-		title, accept, cancel = "Create directory?", "Create", "Back"
-		add(titleStyle.Render(ansi.Truncate(title, width, "")))
-		space()
+		titleText, accept, cancel = "Create directory?", "Create", "Back"
+	}
+	dialog := AppModel{}
+	title, closeRegion := dialog.modalTitleRow(titleStyle.Render(titleText), width)
+	closeRegion.action.focus = prDirectoryCancel
+	regions = append(regions, closeRegion)
+	add(title)
+	space()
+	if m.create != "" {
 		path, _ := abbreviateHome(m.create, m.home)
 		add(pathStyle.Render(wrap(sanitizeLineText(path))))
 	} else {
-		add(titleStyle.Render(ansi.Truncate(title, width, "")))
-		space()
 		if m.height >= 10 {
 			add(warnStyle.Render(wrap("This directory has no Git remote for " + m.Repository + ".")))
 		}
@@ -534,13 +535,14 @@ func (m *prDirectory) layout() (tea.View, []modalMouseRegion) {
 
 	content := lipgloss.NewStyle().Width(width).Render(strings.Join(lines, "\n"))
 	frame := modalStyle.UnsetWidth().Padding(padY, padX)
-	if len(lines)+strings.Count(buttons, "\n")+frame.GetVerticalFrameSize() > m.height {
+	if len(lines)+strings.Count(buttons, "\n")+frame.GetVerticalFrameSize()-1 > m.height {
 		frame = frame.BorderTop(false).BorderBottom(false)
 	}
 	box := frame.Render(content)
+	box, headerRows := dialog.embedModalHeader(box, frame, regions)
 	// Place puts the extra cell on the right or bottom when centering.
 	x := max(0, (m.width-lipgloss.Width(box))/2) + padX + 1
-	y := max(0, (m.height-lipgloss.Height(box))/2) + padY + frame.GetBorderTopSize()
+	y := max(0, (m.height-lipgloss.Height(box))/2) + padY + frame.GetBorderTopSize() - headerRows
 	view := tea.NewView(lipgloss.Place(max(1, m.width), max(1, m.height), lipgloss.Center, lipgloss.Center, box))
 	view.AltScreen, view.MouseMode = true, tea.MouseModeAllMotion
 	input := mouseRect{}

@@ -3532,14 +3532,7 @@ func (m *AppModel) recalculateLayout() {
 	m.layoutStory()
 	m.layoutFilesSidebar()
 
-	modalWidth := m.width * 2 / 3
-	if modalWidth < 50 {
-		modalWidth = 50
-	}
-	if modalWidth > m.width-4 {
-		modalWidth = m.width - 4
-	}
-	m.modalTextarea.SetWidth(modalWidth - 10)
+	m.modalTextarea.SetWidth(m.modalInnerWidth() - 4)
 	m.modalTextarea.SetHeight(6)
 	if m.pathInputType() != "" {
 		m.resizePathInput()
@@ -4422,7 +4415,6 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		layout.watchIndicator, layout.hasWatchIndicator = m.reviewBarButtonRect(header, button)
 	}
 	m.layoutDiffControls(header, &layout)
-	m.layoutISearch(footerTop, &layout)
 	if !t.selecting {
 		layout.finishButton, layout.hasFinishButton = m.reviewBarButtonRect(header, m.submitButton())
 	}
@@ -4446,7 +4438,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
 	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
 
-	full := lipgloss.JoinVertical(lipgloss.Left, sections...)
+	full := m.renderISearchFrame(lipgloss.JoinVertical(lipgloss.Left, sections...), footerTop, &layout)
 
 	if m.modal != noModal {
 		underlyingModal := noModal
@@ -5609,7 +5601,8 @@ func (m AppModel) singleFileView() bool {
 }
 
 func (m AppModel) sidebarVisible() bool {
-	return !m.viewMode && (!m.singleFileView() || len(m.outline.rows) > 0)
+	return !m.viewMode && (m.width <= 0 || m.width >= m.sidebarMinimumWidth()+12) &&
+		(!m.singleFileView() || len(m.outline.rows) > 0)
 }
 
 func (m AppModel) commentPanelWidth() int {
@@ -6599,12 +6592,17 @@ func (m AppModel) helpPageSize(width, height, lineCount int) int {
 }
 
 func (m AppModel) modalSearchFooter(width, top int) (string, []modalMouseRegion) {
-	controls, hits := m.isearchControls(top + 1)
-	regions := []modalMouseRegion{{rect: mouseRect{left: 0, right: width, top: top, bottom: top + 1}, action: modalMouseAction{search: isearchInput}}}
+	color := modalStyle.GetBorderTopForeground()
+	if m.isearch.target == searchEditor {
+		color = commentFocusedBorderColor
+	}
+	rail := lipgloss.NewStyle().Foreground(color)
+	controls, hits := m.isearchBorder(width, top, modalStyle.GetBorderStyle().Bottom, rail)
+	regions := []modalMouseRegion{{rect: mouseRect{left: 0, right: width, top: top + 1, bottom: top + 2}, action: modalMouseAction{search: isearchInput}}}
 	for _, hit := range hits {
 		regions = append(regions, modalMouseRegion{rect: hit.rect, action: modalMouseAction{search: hit.action}})
 	}
-	return m.renderISearchPrompt() + "\n" + controls, regions
+	return controls + "\n" + m.renderISearchPrompt(), regions
 }
 
 func (m AppModel) helpFooter(width, pageSize, top int) (string, []modalMouseRegion) {
@@ -6753,7 +6751,9 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	}
 	frameStyle := modalStyle
 	switch m.modal {
-	case commentModal, fileCommentModal, replyModal, editModal, formTextModal:
+	case commentModal, fileCommentModal, replyModal, editModal:
+		frameStyle = frameStyle.BorderForeground(commentFocusedBorderColor).PaddingBottom(0)
+	case formTextModal:
 		frameStyle = frameStyle.BorderForeground(commentFocusedBorderColor)
 	}
 	var modalContent string
@@ -6763,7 +6763,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	bgW := lipgloss.Width(background)
 	bgH := lipgloss.Height(background)
 	modalWidth := m.modalWidth()
-	innerWidth := modalWidth - 6
+	innerWidth := m.modalInnerWidth()
 
 	layoutKind := m.modal
 	if m.modal == fileCommentModal && m.askAI != nil && m.askAI.Anchor.StartLine > 0 {
@@ -6838,7 +6838,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			start, end, side = c.StartLine, c.EndAt(), c.Side
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitle(titleText, innerWidth)
+		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
 		contextContent := m.renderContextPreview(side, start, end, innerWidth-4, 0)
 		if m.askAI != nil && m.askAI.Anchor.Drifted {
 			contextContent = driftedContext(m.askAI.Anchor)
@@ -6872,6 +6872,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			}
 			content, textareaRegion := m.layoutCommentTextarea(content, m.clipboardTextareaView(), innerWidth, &contentRegions)
 			contentRegions = append(contentRegions, textareaRegion)
+			content = m.editorSearchSeparatorPrefix(content)
 			buttons, buttonRegions := m.layoutEditorActions(buttonSpecs, innerWidth, strings.Count(content, "\n"))
 			content += buttons
 			contentRegions = append(contentRegions, buttonRegions...)
@@ -6908,7 +6909,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			}
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitle(titleText, innerWidth)
+		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
 		path := contextBoxStyle.Width(innerWidth - 2).Render(context)
 		textareaView := m.clipboardTextareaView()
 		pathInput := m.pathInputType() != ""
@@ -6917,11 +6918,13 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 		before := title + "\n" + path + "\n\n"
 		if pathInput {
-			title, closeRegion = m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
 			before = title + "\n" + path + "\n"
+		} else if m.modal == formTextModal {
+			before = title + "\n\n" + path + "\n\n"
 		}
 		prefix, textareaRegion := m.layoutCommentTextarea(before, textareaView, innerWidth, &regions)
 		regions = append(regions, textareaRegion)
+		prefix = m.editorSearchSeparatorPrefix(prefix)
 		buttons, buttonRegions := m.layoutEditorActions([]modalButtonSpec{
 			{rendered: m.renderPrimaryModalButton(saveLabel, "C-s", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 			{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Close"), "esc", m.modalFocus == 2), action: modalMouseAction{focus: 2}},
@@ -6945,7 +6948,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			titleText = "Edit Reply"
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitle(titleText, innerWidth)
+		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
 		if m.hasModalResolution() {
 			comment, _ := m.driftedComment(m.editingID)
 			checkbox := renderResolution(comment.Resolved, "Resolved", false, false, m.icons) + " " + modalBtnNormalKey.Render("M-r")
@@ -6955,10 +6958,10 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 				left, top = 0, 1
 				checkbox = ansi.Truncate(checkbox, innerWidth, "…")
 				checkboxWidth = lipgloss.Width(checkbox)
-				title += checkbox + "\n"
+				title += "\n" + checkbox
 			} else {
 				title = ansi.Truncate(modalTitleStyle.MarginBottom(0).Render(titleText), max(0, left-1), "…")
-				title = lipgloss.NewStyle().Width(left).Render(title) + checkbox + "  " + m.modalCloseButton() + "\n"
+				title = lipgloss.NewStyle().Width(left).Render(title) + checkbox + "  " + m.modalCloseButton()
 			}
 			regions = append(regions, modalMouseRegion{
 				rect:   mouseRect{left: left, right: left + checkboxWidth, top: top, bottom: top + 1},
@@ -6995,6 +6998,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			}
 			content, textareaRegion := m.layoutCommentTextarea(content, m.clipboardTextareaView(), innerWidth, &contentRegions)
 			contentRegions = append(contentRegions, textareaRegion)
+			content = m.editorSearchSeparatorPrefix(content)
 			buttonY := strings.Count(content, "\n")
 			buttonRow, buttonRegions := m.layoutEditorActions(buttonSpecs, innerWidth, buttonY)
 			content += buttonRow
@@ -7099,6 +7103,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 	}
 	modalContent = paintScrollThumbs(modalContent, frameStyle, thumbs...)
+	modalContent, headerRows := m.embedModalHeader(modalContent, frameStyle, regions)
 	modalW := lipgloss.Width(modalContent)
 	modalH := lipgloss.Height(modalContent)
 
@@ -7117,7 +7122,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		my = 0
 	}
 	contentX := mx + frameStyle.GetBorderLeftSize() + frameStyle.GetPaddingLeft()
-	contentY := my + frameStyle.GetBorderTopSize() + frameStyle.GetPaddingTop()
+	contentY := my + frameStyle.GetBorderTopSize() + frameStyle.GetPaddingTop() - headerRows
 	var bar *scrollThumb
 	for _, thumb := range thumbs {
 		if thumb.limit > 0 {
@@ -7169,7 +7174,7 @@ func (m AppModel) modalWidth() int {
 }
 
 func (m AppModel) modalInnerWidth() int {
-	return m.modalWidth() - 6
+	return m.modalWidth() - modalStyle.GetHorizontalFrameSize()
 }
 
 func dimRendered(s string, w, h int, keep ...image.Rectangle) string {

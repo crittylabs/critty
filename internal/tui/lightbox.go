@@ -224,6 +224,10 @@ func (m *AppModel) handleLightboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *AppModel) handleLightboxMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	for _, region := range m.modalMouseRegions() {
+		if region.action.close && region.rect.contains(mouse) {
+			m.closeLightbox()
+			return m, nil
+		}
 		if region.action.openImage && region.rect.contains(mouse) {
 			return m, m.openImageExternally(m.lightbox.target)
 		}
@@ -251,7 +255,7 @@ func (m AppModel) lightboxContent() (string, int, []modalMouseRegion) {
 		size = fmt.Sprintf(" (%d×%d)", img.width, img.height)
 	}
 	label := m.lightbox.target.label()
-	if room := innerWidth - lipgloss.Width(size) - lipgloss.Width(m.modalCloseButton()) - 1; lipgloss.Width(label) > room && room > 1 {
+	if room := innerWidth - lipgloss.Width(size) - lipgloss.Width(m.modalCloseButton()) - 4; lipgloss.Width(label) > room && room > 1 {
 		label = ansi.TruncateLeft(label, lipgloss.Width(label)-room+1, "…")
 	}
 	title, closeRegion := m.modalTitle(label+size, innerWidth)
@@ -259,7 +263,7 @@ func (m AppModel) lightboxContent() (string, int, []modalMouseRegion) {
 	var regions []modalMouseRegion
 	if img.ready {
 		body = img.placeholder()
-		top := strings.Count(title, "\n")
+		top := strings.Count(title, "\n") + 1
 		regions = append(regions, modalMouseRegion{
 			rect:   mouseRect{left: 2, top: top, right: 2 + img.columns, bottom: top + img.rows},
 			action: modalMouseAction{openImage: true},

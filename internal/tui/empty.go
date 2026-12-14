@@ -31,7 +31,7 @@ func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 		footerKeys[i].rect.bottom += footerTop
 	}
 	layout := renderedScreenLayout{footerKeys: footerKeys}
-	m.layoutISearch(footerTop, &layout)
+	body = m.renderISearchFrame(body, footerTop, &layout)
 	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
 	if m.modal != noModal {
 		body, layout.modalRegions = m.renderWithModalLayout(body, footerTop)

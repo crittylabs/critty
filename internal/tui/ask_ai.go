@@ -438,7 +438,7 @@ func (m *AppModel) aiQuestionContext() string {
 			}
 		}
 		if body != "" {
-			context += "\n" + ansi.Truncate(headerLabel(body), max(1, m.modalWidth()-10), "…")
+			context += "\n" + ansi.Truncate(headerLabel(body), max(1, m.modalInnerWidth()-4), "…")
 		}
 	}
 	return context

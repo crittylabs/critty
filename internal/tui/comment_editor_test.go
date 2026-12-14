@@ -394,6 +394,24 @@ func TestMouseClickCommentModalCloseConfirmsUnsavedText(t *testing.T) {
 					app.modalTextarea.SetValue("unsaved text")
 				}
 
+				rendered, layout := app.renderReviewScreen()
+				var frame, reference mouseRect
+				var actionsBottom int
+				for _, region := range layout.modalRegions {
+					switch {
+					case region.action.dialog:
+						frame = region.rect
+					case region.action.scrollable:
+						reference = region.rect
+					case region.button:
+						actionsBottom = max(actionsBottom, region.rect.bottom)
+					}
+				}
+				if reference.top != frame.top+2 || actionsBottom != frame.bottom-1 {
+					t.Fatalf("reference starts at %d, actions end at %d, frame spans %d–%d:\n%s",
+						reference.top, actionsBottom, frame.top, frame.bottom, ansi.Strip(rendered))
+				}
+
 				app = clickModalAction(t, app, "Close ESC")
 				if !dirty {
 					if app.modal != noModal {

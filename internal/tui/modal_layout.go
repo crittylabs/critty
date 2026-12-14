@@ -5,7 +5,66 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
+
+// embedModalHeader moves the first content row into the top rail. Header hit
+// regions stay relative to the body origin, which moves up by one row.
+func (m AppModel) embedModalHeader(box string, frame lipgloss.Style, regions []modalMouseRegion) (string, int) {
+	if frame.GetBorderTopSize() == 0 {
+		return box, 0
+	}
+	closeIndex := slices.IndexFunc(regions, func(region modalMouseRegion) bool {
+		return region.action.close && region.rect.top == 0
+	})
+	if closeIndex < 0 {
+		return box, 0
+	}
+	lines := strings.Split(box, "\n")
+	bodyX := frame.GetBorderLeftSize() + frame.GetPaddingLeft()
+	bodyY := frame.GetBorderTopSize() + frame.GetPaddingTop()
+	if bodyY >= len(lines) {
+		return box, 0
+	}
+	width := lipgloss.Width(lines[0])
+	close := regions[closeIndex].rect
+	buttonLeft := close.left
+	for _, region := range regions {
+		if region.action.resolve && region.rect.top == 0 {
+			buttonLeft = region.rect.left
+		}
+	}
+	row := lines[bodyY]
+	buttons := ansi.Cut(row, bodyX+buttonLeft, bodyX+close.right)
+	railEnd := width - frame.GetBorderRightSize()
+	railStart := frame.GetBorderLeftSize()
+	buttonX := railEnd - lipgloss.Width(buttons)
+	if buttonX < railStart {
+		return box, 0
+	}
+	for i := range regions {
+		region := &regions[i]
+		if region.rect.top == 0 && (region.action.close || region.action.resolve) {
+			region.rect.translate(buttonX-bodyX-buttonLeft, 1-bodyY)
+		}
+	}
+
+	title := ansi.Cut(row, bodyX, bodyX+buttonLeft)
+	title = ansi.Cut(title, 0, lipgloss.Width(strings.TrimRight(ansi.Strip(title), " ")))
+	titleRoom := buttonX - railStart - 1
+	if titleRoom >= 5 && title != "" {
+		title = ansi.Truncate(title, titleRoom-4, "…")
+		title = m.renderTabLabel(activeTabStyle.UnsetForeground(), " "+title+" ")
+	} else {
+		title = ansi.Truncate(title, max(0, titleRoom), "")
+	}
+	border := frame.GetBorderStyle()
+	rail := lipgloss.NewStyle().Foreground(frame.GetBorderTopForeground())
+	lines[0] = rail.Render(border.TopLeft) + title +
+		rail.Render(strings.Repeat(border.Top, buttonX-railStart-lipgloss.Width(title))) +
+		buttons + rail.Render(border.TopRight)
+	return strings.Join(slices.Delete(lines, bodyY, bodyY+1), "\n"), 1
+}
 
 type modalMouseAction struct {
 	resolve         bool

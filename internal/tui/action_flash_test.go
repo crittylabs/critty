@@ -107,6 +107,41 @@ func TestActionFlashIncludesSubmitCap(t *testing.T) {
 	}
 }
 
+func TestActionFlashForISearchKeep(t *testing.T) {
+	for _, editor := range []bool{false, true} {
+		app := newISearchApp(t, 1)
+		if editor {
+			app.modal = fileCommentModal
+			app.modalTextarea.Focus()
+			app.modalTextarea.SetValue("Sample")
+			app = ctrlKey(app, 'r')
+		} else {
+			app = ctrlKey(app, 's')
+		}
+		_, layout := app.renderReviewScreen()
+		var keep mouseRect
+		for _, region := range layout.isearchRegions {
+			if region.action == isearchKeep {
+				keep = region.rect
+			}
+		}
+		for _, region := range layout.modalRegions {
+			if region.action.search == isearchKeep {
+				keep = region.rect
+			}
+		}
+		if keep.right <= keep.left {
+			t.Fatalf("editor=%v: no search Keep button", editor)
+		}
+		x, y := keep.left+1, keep.top
+		app = applyActionFlashInput(app, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		if app.isearch.active || app.actionFlash == nil {
+			t.Fatalf("editor=%v: Keep did not exit with activation feedback", editor)
+		}
+		assertActionFlashCell(t, app, x, y)
+	}
+}
+
 func applyActionFlashInput(app AppModel, msg tea.Msg) AppModel {
 	model, _ := app.Update(msg)
 	if app, ok := model.(*AppModel); ok {

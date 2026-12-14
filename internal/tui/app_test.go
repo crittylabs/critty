@@ -1144,8 +1144,8 @@ func TestFooterButtonsFitHeightBudget(t *testing.T) {
 				t.Fatalf("height %d: footer visible = %t", height, shown)
 			}
 			if !shown {
-				if !strings.HasSuffix(rows[len(rows)-1], "╯") {
-					t.Fatal("hidden footer did not leave the pane's bottom border visible")
+				if !strings.HasSuffix(rows[len(rows)-2], "╯") || strings.TrimSpace(rows[len(rows)-1]) != "" {
+					t.Fatal("compact footer did not reserve an echo row below the pane")
 				}
 				return
 			}

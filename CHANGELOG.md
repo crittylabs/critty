@@ -4,6 +4,8 @@
 
 - Click the amber keys in the footer to run the shortcuts available at your current focus.  Sort a table, switch between rendered and source views, open a link, or scroll wide content.  The footer also guides you through marking or pinning files, managing comments, and working with a selection.
 - In single-line and multiline editors, `M-f` and `M-b` now move across Japanese words using the same boundaries as the reading caret.  Multiline word selection follows those boundaries too.
+- Incremental search centers its buttons on the pane border and keeps the query in the echo area.  In comment editors, the buttons sit on a rule below the draft.
+- Dialogs leave more room for their contents with one column of side padding and a title tab and close button in the top border.
 
 ## 3.2.1
 

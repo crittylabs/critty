@@ -163,16 +163,15 @@ func TestISearchEditorSelectsAndCopiesWithMouse(t *testing.T) {
 	if app.isearchInput.selectedText() != "lph" {
 		t.Fatalf("drag selected %q", app.isearchInput.selectedText())
 	}
-	if controls, _ := app.isearchControls(0); !strings.Contains(ansi.Strip(controls), "Copy") {
-		t.Fatalf("controls = %q", ansi.Strip(controls))
-	}
 	_, layout = app.renderReviewScreen()
+	copied := false
 	for _, region := range layout.isearchRegions {
 		if region.action == isearchCopy {
 			app, _ = clickMouseCmd(app, region.rect.left, region.rect.top)
+			copied = true
 		}
 	}
-	if app.killRing.current() != "lph" || app.isearchInput.hasSelection() || !app.isearch.editing {
+	if !copied || app.killRing.current() != "lph" || app.isearchInput.hasSelection() || !app.isearch.editing {
 		t.Fatalf("copy: ring %q selected %v editing %v", app.killRing.current(), app.isearchInput.hasSelection(), app.isearch.editing)
 	}
 	app = ctrlKey(app, 'a')

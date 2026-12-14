@@ -65,8 +65,8 @@ func TestCaretWrappedRowsAndScroll(t *testing.T) {
 	if app.contentViewport.YOffset() == 0 || c == nil || c.Y < top || c.Y >= bottom {
 		t.Fatalf("cursor not scrolled into view: %v, scroll %d", c, app.contentViewport.YOffset())
 	}
-	if app.contentViewport.Height() != fullHeight-1 || app.commentViewport.Height() != fullHeight-1 {
-		t.Fatal("selection buttons should take one row from both panes")
+	if app.contentViewport.Height() != fullHeight || app.commentViewport.Height() != fullHeight {
+		t.Fatal("selection buttons should fit in the reserved echo row")
 	}
 	app = pressKey(app, tea.KeyEscape)
 	app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))

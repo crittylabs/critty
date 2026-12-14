@@ -166,6 +166,7 @@ func TestTextSelectionCopyButtonFitsShortTerminal(t *testing.T) {
 	app.width, app.height = 54, 18
 	app.recalculateLayout()
 	app.rebuildContent()
+	height := app.contentViewport.Height()
 	left, top, _, _ := app.contentBounds()
 	app = pressMouse(app, left+gutterWidth+1, top)
 	app = releaseMouse(app, left+gutterWidth+5, top)
@@ -175,7 +176,7 @@ func TestTextSelectionCopyButtonFitsShortTerminal(t *testing.T) {
 	}
 	app = pressKey(app, tea.KeyEscape)
 	app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))
-	if app.contentViewport.Height() != app.height-app.headerHeight()-app.tabBarHeight()-1 {
+	if app.contentViewport.Height() != height {
 		t.Fatal("cancel did not restore the content height")
 	}
 }

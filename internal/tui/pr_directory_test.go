@@ -116,7 +116,7 @@ func TestPRDirectorySelection(t *testing.T) {
 		}
 		m.Checkout = filepath.Join(cwd, strings.Repeat("subdirectory/", 6), "project")
 		view = ansi.Strip(m.View().Content)
-		if !strings.Contains(view, "/↩") || !strings.Contains(view, "│     ↪s") {
+		if !strings.Contains(view, "/↩") || !strings.Contains(view, "│"+strings.Repeat(" ", modalStyle.GetPaddingLeft()+3)+"↪") {
 			t.Fatalf("missing wrap markers at the path indent:\n%s", view)
 		}
 		m.move(1)

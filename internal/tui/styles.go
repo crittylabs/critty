@@ -154,7 +154,7 @@ var (
 	modalStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(accent).
-			Padding(1, 2).
+			Padding(1).
 			Width(60)
 
 	closeButtonStyle = lipgloss.NewStyle().

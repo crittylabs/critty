@@ -14,6 +14,32 @@ import (
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
+func TestSubmitTitleMatchesFrame(t *testing.T) {
+	t.Parallel()
+	app, _ := formTestApp(t)
+	app.openFinishModal()
+	for _, verdict := range []review.Verdict{review.VerdictApprove, review.VerdictComment, review.VerdictReject} {
+		app.finishVerdict = verdict
+		rendered, layout := app.renderReviewScreen()
+		for _, region := range layout.modalRegions {
+			if !region.action.dialog {
+				continue
+			}
+			row := strings.Split(rendered, "\n")[region.rect.top]
+			cells := terminalRowCells(row, 0)
+			title := strings.Index(ansi.Strip(row), "Submit review")
+			if title < 0 {
+				t.Fatalf("%s: no Submit title in top frame", verdict)
+			}
+			x := ansi.StringWidth(ansi.Strip(row)[:title])
+			if !sameColor(cells[x].Style.Fg, cells[region.rect.left].Style.Fg) {
+				t.Fatalf("%s: title color %v differs from frame color %v",
+					verdict, cells[x].Style.Fg, cells[region.rect.left].Style.Fg)
+			}
+		}
+	}
+}
+
 func TestSubmitPendingNotices(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"required", "threads", "optional", "optional-and-threads", "complete"} {

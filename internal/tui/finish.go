@@ -466,7 +466,7 @@ func (m AppModel) finishNotices(width int) string {
 }
 
 func (m AppModel) finishModalContent(width int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Foreground(success).Render("Submit review"), width)
+	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Foreground(m.finishAttentionColor()).Render("Submit review"), width)
 	content := title + "\n"
 	choices, _ := m.finishChoices(width, 0)
 	var reference strings.Builder

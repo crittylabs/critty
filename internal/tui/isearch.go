@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dlclark/regexp2/v2"
 
+	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/searchhistory"
 )
 
@@ -119,14 +120,13 @@ const (
 	isearchSkipPage
 )
 
-type isearchControl struct {
-	label, hint string
-	action      isearchMouseAction
-}
-
 type isearchMouseRegion struct {
 	rect   mouseRect
 	action isearchMouseAction
+}
+
+func (action isearchMouseAction) isButton() bool {
+	return action != 0 && action != isearchInput
 }
 
 func (m AppModel) isearchWidth() int {
@@ -136,77 +136,136 @@ func (m AppModel) isearchWidth() int {
 	return m.width
 }
 
-func (m AppModel) isearchControls(top int) (string, []isearchMouseRegion) {
-	widthLimit := m.isearchWidth()
-	var b strings.Builder
-	var regions []isearchMouseRegion
-	x, y := 0, top
-	filesLabel := "Files:current"
+func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style) (string, []isearchMouseRegion) {
+	type button struct {
+		label, compact string
+		action         isearchMouseAction
+	}
+	caseIcon := m.icons.Glyph(icons.SearchCase, "Aa")
+	scopeIcon := m.icons.Glyph(icons.Search, "⌕")
+	caseMode, scope := "smart", "file"
+	if m.isearch.caseFold {
+		caseMode = "ignore"
+	}
 	if m.isearchAllFiles() {
-		filesLabel = "Files:all"
+		scope = "multi"
 	}
-	editLabel := "Edit"
-	if m.isearch.editing {
-		editLabel = "Done"
+	cancel := m.icons.Glyph(icons.SearchCancel, "⟲")
+	edit := m.icons.Glyph(icons.Edit, "✎")
+	close := m.icons.Glyph(icons.Close, "×")
+	buttons := []button{
+		{cancel, cancel, isearchCancel},
+		{caseIcon + ":" + caseMode, caseIcon, isearchCaseFold},
+		{edit, edit, isearchEdit},
+		{"↑", "↑", isearchPrevious},
+		{"↓", "↓", isearchNext},
 	}
-	controls := []isearchControl{
-		{"Prev", "C-r", isearchPrevious},
-		{"Next", "C-s", isearchNext},
-		{"Keep", "RET", isearchKeep},
-		{"Cancel", "ESC", isearchCancel},
-		{editLabel, "M-e", isearchEdit},
-		{m.isearch.caseLabel(), "M-s i", isearchCaseFold},
-		{filesLabel, "M-s m", isearchFiles},
+	if m.isearch.target == searchFiles {
+		buttons = append(buttons, button{scopeIcon + ":" + scope, scopeIcon, isearchFiles})
 	}
-	pagePrompt := m.isearchPagePrompt() && !m.isearch.editing
-	if pagePrompt {
-		controls = []isearchControl{
-			{"Yes", "y", isearchLoadPage},
-			{"No", "n", isearchSkipPage},
-		}
+	buttons = append(buttons, button{close, close, isearchKeep})
+	if m.isearchPagePrompt() && !m.isearch.editing {
+		buttons = []button{{"Yes", "y", isearchLoadPage}, {"No", "n", isearchSkipPage}}
 	} else if m.isearch.editing && m.isearchInput.hasSelection() {
-		controls = append([]isearchControl{{"Copy", "M-w", isearchCopy}}, controls...)
+		buttons = append(buttons, button{"Copy", "Y", isearchCopy})
 	}
-	for _, spec := range controls {
-		if m.isearch.target != searchFiles && spec.action == isearchFiles {
-			continue
+
+	background := inlineCommentHeaderBackground()
+	style := commentNavButtonStyle.Background(background)
+	edge := rail.Foreground(background)
+	left, right := edge.Render(m.icons.Edge(icons.PillLeft)), edge.Render(m.icons.Edge(icons.PillRight))
+	var labels []string
+	total := 0
+	for _, b := range buttons {
+		label := left + style.Render(b.label) + right
+		labels = append(labels, label)
+		total += ansi.StringWidth(label)
+	}
+	if total+len(labels)-1 > width {
+		total = 0
+		for i, b := range buttons {
+			labels[i] = style.Render(b.label)
+			total += ansi.StringWidth(b.label)
 		}
-		hint := spec.hint
-		if !pagePrompt && (!m.isearch.target.modalSearch() || widthLimit < 60) {
-			hint = ""
+	}
+	if total+len(labels)-1 > width {
+		total = 0
+		for i, b := range buttons {
+			labels[i] = style.Render(b.compact)
+			total += ansi.StringWidth(b.compact)
 		}
-		button := renderBarButton(spec.label, hint)
-		width := lipgloss.Width(button)
-		if x > 0 && x+1+width > widthLimit {
-			b.WriteByte('\n')
-			x, y = 0, y+1
-		}
-		if x > 0 {
-			b.WriteByte(' ')
+	}
+	gap := 1
+	if total+len(labels)-1 > width {
+		gap = 0
+	}
+	for total > width && len(labels) > 0 {
+		total -= ansi.StringWidth(labels[len(labels)-1])
+		labels = labels[:len(labels)-1]
+	}
+	total += gap * max(0, len(labels)-1)
+	x := (width - total) / 2
+	var out strings.Builder
+	var regions []isearchMouseRegion
+	out.WriteString(rail.Render(strings.Repeat(fill, x)))
+	for i, label := range labels {
+		if i > 0 && gap > 0 {
+			out.WriteString(rail.Render(fill))
 			x++
 		}
-		b.WriteString(button)
+		end := x + ansi.StringWidth(label)
+		out.WriteString(label)
 		regions = append(regions, isearchMouseRegion{
-			rect: mouseRect{left: x, right: x + width, top: y, bottom: y + 1}, action: spec.action,
+			rect:   mouseRect{left: x, right: end, top: top, bottom: top + 1},
+			action: buttons[i].action,
 		})
-		x += width
+		x = end
 	}
-	return b.String(), regions
+	out.WriteString(rail.Render(strings.Repeat(fill, width-x)))
+	return out.String(), regions
 }
 
-func (m AppModel) layoutISearch(footerTop int, layout *renderedScreenLayout) {
-	if m.isearch.active && m.modal == noModal {
-		_, regions := m.isearchControls(footerTop + 1)
-		layout.isearchRegions = append(layout.isearchRegions, regions...)
-		if m.isearchPagePrompt() {
-			return
+// Put the controls inside the existing frame, keeping the query in the echo area.
+func (m AppModel) renderISearchFrame(screen string, footerTop int, layout *renderedScreenLayout) string {
+	viewer := m
+	if p := m.folder.pane; p != nil {
+		viewer = *p
+	}
+	if !viewer.isearch.active || m.modal != noModal {
+		return screen
+	}
+	left, width, row, pane := 1, m.contentPaneWidth()-2, footerTop-1, contentPane
+	switch {
+	case viewer.isearch.target.sidebar() && m.sidebarVisible():
+		left, width, pane = m.contentPaneWidth()+1, m.commentPanelWidth()-2, commentPane
+	case viewer.isearch.target == searchCommitLog:
+		left, width, row, pane = 1, m.width-2, m.headerHeight()-1, commitPane
+	}
+	if width > 0 && row >= 0 && row < m.height {
+		rail := m.filePaneBorderStyle()
+		if pane != contentPane {
+			rail = lipgloss.NewStyle().Foreground(commentFocusedBorderColor)
 		}
-		_, x := m.isearchPrompt()
+		border := m.paneBorder(pane)
+		line, regions := viewer.isearchBorder(width, row, border.Bottom, rail)
+		rows := strings.Split(screen, "\n")
+		if row < len(rows) {
+			rows[row] = ansi.Cut(rows[row], 0, left) + line + ansi.Cut(rows[row], left+width, m.width)
+			screen = strings.Join(rows, "\n")
+			for _, region := range regions {
+				region.rect.translate(left, 0)
+				layout.isearchRegions = append(layout.isearchRegions, region)
+			}
+		}
+	}
+	if !viewer.isearchPagePrompt() {
+		_, x := viewer.isearchPrompt()
 		layout.isearchCursor = tea.NewCursor(x, footerTop)
 		layout.isearchRegions = append(layout.isearchRegions, isearchMouseRegion{
 			rect: mouseRect{left: 0, right: m.width, top: footerTop, bottom: footerTop + 1}, action: isearchInput,
 		})
 	}
+	return screen
 }
 
 func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
@@ -222,10 +281,13 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 	} else if len(m.tabs) == 0 && m.focused != commitPane && m.isearch.browser == nil {
 		return false, nil
 	}
-	_, layout := m.renderReviewScreen()
+	screen, layout := m.renderReviewScreen()
 	for _, region := range layout.isearchRegions {
 		if !region.rect.contains(mouse) {
 			continue
+		}
+		if region.action.isButton() {
+			m.flashActionRegions(screen, []mouseRect{region.rect})
 		}
 		return true, viewer.applyISearchMouse(region.action, mouse.X)
 	}
@@ -321,6 +383,7 @@ func (t isearchTarget) modalSearch() bool { return t == searchHelp || t == searc
 type isearchState struct {
 	isearchOptions
 	active   bool
+	echoRows int
 	target   isearchTarget
 	layout   *searchLayout
 	editor   editorSearchIndex
@@ -582,8 +645,9 @@ func (m *AppModel) startISearch(forward bool) {
 			originTab: -1, origin: lineRef{line: row}, originOffset: offset, layout: help}
 		return
 	}
+	echoRows := m.footerHeight()
 	if target := m.sidebarSearchTarget(); target.sidebar() {
-		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: target, forward: forward,
+		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, echoRows: echoRows, target: target, forward: forward,
 			originTab: -1, originOffset: m.searchViewport(target).YOffset()}
 		m.recalculateLayout()
 		if target == searchComments {
@@ -593,7 +657,7 @@ func (m *AppModel) startISearch(forward bool) {
 		return
 	}
 	if m.focused == commitPane && m.comparison.active() {
-		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchCommitLog, forward: forward, originTab: -1, origin: lineRef{line: m.comparison.cursor + 1}, originOffset: m.comparison.offset}
+		m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, echoRows: echoRows, target: searchCommitLog, forward: forward, originTab: -1, origin: lineRef{line: m.comparison.cursor + 1}, originOffset: m.comparison.offset}
 		m.recalculateLayout()
 		return
 	}
@@ -605,6 +669,7 @@ func (m *AppModel) startISearch(forward bool) {
 	m.isearch = isearchState{
 		isearchOptions:     m.isearch.isearchOptions,
 		active:             true,
+		echoRows:           echoRows,
 		forward:            forward,
 		originTab:          m.activeTab,
 		origin:             lineRef{side: t.cursorSide, line: t.cursorLine},

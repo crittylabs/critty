@@ -40,6 +40,13 @@ func (m AppModel) layoutEditorActions(buttons []modalButtonSpec, width, top int)
 	return layoutModalActions(append(buttons, m.editorPreviewButtons()...), width, top)
 }
 
+func (m AppModel) editorSearchSeparatorPrefix(prefix string) string {
+	if m.isearch.target == searchEditor && strings.HasSuffix(prefix, "\n\n") {
+		return strings.TrimSuffix(prefix, "\n")
+	}
+	return prefix
+}
+
 func (m *AppModel) startEditorSearch() {
 	m.isearch = isearchState{isearchOptions: m.isearch.isearchOptions, active: true, target: searchEditor, originTab: -1}
 	m.indexEditorSearch()

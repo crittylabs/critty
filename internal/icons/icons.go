@@ -122,6 +122,8 @@ const (
 	EndOfFile
 	Story
 	Search
+	SearchCase
+	SearchCancel
 	ListFlat
 	QuoteBacklink
 	ToggleOff
@@ -202,6 +204,8 @@ var glyphs = [...]string{
 	EndOfFile:     "\uf05e",
 	Story:         "\uf405",
 	Search:        "\uea6d",
+	SearchCase:    "\U000f0b34",
+	SearchCancel:  "\uf0e2",
 	ListFlat:      "\ueb84",
 	QuoteBacklink: "\uf101",
 	ToggleOff:     "\uf204",

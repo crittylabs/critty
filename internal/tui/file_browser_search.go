@@ -40,7 +40,7 @@ func (m *AppModel) startBrowserISearch(forward bool) {
 	m.browser.openPath, m.browser.step = "", 0
 	m.browsing.request++
 	search := &browserISearch{focus: m.focused}
-	state := isearchState{isearchOptions: m.isearch.isearchOptions, active: true, forward: forward, browser: search}
+	state := isearchState{isearchOptions: m.isearch.isearchOptions, active: true, echoRows: m.footerHeight(), forward: forward, browser: search}
 	if len(m.tabs) > 0 {
 		origin := m.currentViewVisit()
 		search.origin = &origin
