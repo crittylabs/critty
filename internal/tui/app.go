@@ -926,12 +926,13 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 	noticeBefore := m.notice.generation
 	previousHeaderHeight := m.headerHeight()
 	previousFooterHeight := -1
-	if m.wheelFrame == nil && (len(m.tabs) > 0 || m.browser != nil) && m.width > 0 && m.height > 0 {
+	if (m.wheelFrame == nil || m.notice.text != "") && (len(m.tabs) > 0 || m.browser != nil) && m.width > 0 && m.height > 0 {
 		previousFooterHeight = m.footerHeight()
 	}
 	model, cmd := m.update(msg)
 	switch app := model.(type) {
 	case AppModel:
+		app.dismissFooterNoticeOnInput(msg, noticeBefore)
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
 		cmd = tea.Batch(cmd, app.syncFolderPreview())
 		app.updateFinishVerdictOnInput(emptyBefore)
@@ -944,6 +945,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 			app.prepareWikiEmbeds(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
+		app.dismissFooterNoticeOnInput(msg, noticeBefore)
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
 		cmd = tea.Batch(cmd, app.syncFolderPreview())
 		app.updateFinishVerdictOnInput(emptyBefore)

@@ -1210,8 +1210,10 @@ def scenarios() -> None:
         wait_until(lambda: "Add Reply" not in copying.screen(), "reply editor closed")
         copying.click("Before")
         for cancel in ("C-c", "C-g"):
-            copying.keys("C-Space", "C-n")
+            copying.keys("C-Space")
             copying.wait_screen("Selection started", "line selection announced")
+            copying.keys("C-n")
+            copying.wait_screen("M-w copy", "selection guide replaces the notice as the range grows")
             copying.keys(cancel)
             copying.wait_screen("Selection cleared", f"{cancel} cancels the selection")
             copying.keys("M-g")

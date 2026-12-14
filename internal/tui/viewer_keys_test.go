@@ -74,7 +74,7 @@ func TestCancelRangeSelection(t *testing.T) {
 				app.tab().cursorLine = 1
 				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 				app = tc.start(app)
-				if !app.rangeSelecting() || !strings.Contains(app.renderFooter(), "Selection started") {
+				if !app.rangeSelecting() {
 					t.Fatalf("selection did not start: %q", app.renderFooter())
 				}
 				modal, line := app.modal, app.tab().cursorLine

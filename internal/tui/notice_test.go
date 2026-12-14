@@ -29,9 +29,8 @@ func TestCopyNoticeExpires(t *testing.T) {
 			if cmd == nil || !strings.Contains(ansi.Strip(app.renderFooter()), "Copied reference") || !hasForeground(app.renderFooter(), footerNoticeStyle.GetForeground(), "Copied") {
 				t.Fatal("copy did not show a styled timed notice")
 			}
-			app = pressKey(app, tea.KeyDown)
-			if app.notice.text == "" {
-				t.Fatal("navigation cleared the notice before its timeout")
+			if moved := pressKey(app, tea.KeyDown); moved.notice.text != "" {
+				t.Fatal("navigation kept the copy notice")
 			}
 			app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))
 			if app.notice.text != "" || app.renderFooter() != footer || app.contentViewport.Height() != viewport {
@@ -69,6 +68,48 @@ func TestNoticeReplacementAndPriority(t *testing.T) {
 	app.flashNotice(strings.Repeat("日本語", 30))
 	if lipgloss.Width(app.renderFooter()) > app.width {
 		t.Fatal("notice overflowed terminal width")
+	}
+}
+
+func TestSelectionNoticeYieldsToGuide(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "first\nsecond\nthird")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+	app.tab().cursorLine = 1
+	app = ctrlKey(app, tea.KeySpace)
+	if !strings.Contains(app.renderFooter(), "Selection started") {
+		t.Fatal("starting the selection did not show a notice")
+	}
+	app, _ = updateApp(app, tea.MouseMotionMsg{Button: tea.MouseNone})
+	if !strings.Contains(app.renderFooter(), "Selection started") {
+		t.Fatal("hovering cleared the selection notice")
+	}
+	app = ctrlKey(app, 'n')
+	footer := ansi.Strip(app.renderFooter())
+	if strings.Contains(footer, "Selection started") || !strings.Contains(footer, "M-w copy") || !strings.Contains(footer, "RET comment") {
+		t.Fatalf("extending the selection did not show the guide: %q", footer)
+	}
+	app = ctrlKey(app, 'g')
+	if !strings.Contains(app.renderFooter(), "Selection cleared") {
+		t.Fatal("clearing the selection did not show a notice")
+	}
+	app = pressKey(app, tea.KeyDown)
+	if strings.Contains(app.renderFooter(), "Selection cleared") {
+		t.Fatal("selection notice hid the guide after navigation")
+	}
+}
+
+func TestWheelDismissesWrappedNotice(t *testing.T) {
+	app := setupAppWithDoc(t, strings.Repeat("sample\n", 40))
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 60, Height: 24})
+	height := app.contentViewport.Height()
+	app.flashWarning(strings.Repeat("warning ", 12))
+	if app.contentViewport.Height() >= height {
+		t.Fatal("wrapped warning did not make space in the footer")
+	}
+	left, top, _, _ := app.contentBounds()
+	app, _ = updateApp(app, tea.MouseWheelMsg{X: left, Y: top + 1, Button: tea.MouseWheelDown})
+	if app.notice.text != "" || app.contentViewport.Height() != height {
+		t.Fatal("scrolling did not dismiss the notice and restore the viewport")
 	}
 }
 
