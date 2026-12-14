@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -356,5 +357,36 @@ func TestReadingSettingsPrecedence(t *testing.T) {
 	writeConfig(t, GlobalPath(), "max_wrap_width = -1")
 	if _, err := Load(""); err == nil {
 		t.Fatal("negative width accepted")
+	}
+}
+
+func TestGlobalDropIns(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := filepath.Join(filepath.Dir(GlobalPath()), "config.d")
+	writeConfig(t, GlobalPath(), "quiet = true\nlaunchers = ['mux']\n[history]\nkeep_days = 12")
+	writeConfig(t, filepath.Join(dir, "90-local.toml"), "quiet = false\nlaunchers = []\n[history]\narchive_dir = '/archive'\n[prompts]\nfinish = 'local'")
+	writeConfig(t, filepath.Join(dir, "10-shared.toml"), "[prompts]\nfinish = 'shared'\nother = 'kept'")
+	writeConfig(t, filepath.Join(dir, "ignore.txt"), "invalid [")
+	project := t.TempDir()
+	writeConfig(t, ProjectPath(project), "author = 'Project'\n[history]\nkeep_days = 99\n[prompts]\nother = 'project'")
+
+	cfg, err := Load(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Quiet || cfg.Launchers == nil || len(cfg.Launchers) != 0 || cfg.History.KeepDays != 12 ||
+		cfg.History.ArchiveDir != "/archive" || cfg.Author != "Project" {
+		t.Fatalf("unexpected merged configuration: %+v", cfg)
+	}
+	prompts, err := LoadPromptOverrides(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]PromptOverride{
+		"finish": {Value: "local", Source: filepath.Join(dir, "90-local.toml")},
+		"other":  {Value: "project", Source: ProjectPath(project)},
+	}
+	if !reflect.DeepEqual(prompts, want) {
+		t.Fatalf("prompt overrides = %+v, want %+v", prompts, want)
 	}
 }

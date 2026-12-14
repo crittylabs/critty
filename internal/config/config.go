@@ -63,12 +63,12 @@ type fileConfig struct {
 	LineNumbers      *bool             `toml:"line_numbers"`
 	Syntax           syntax.Config     `toml:"syntax"`
 	NerdFonts        *string           `toml:"nerd_fonts"`
-	MermaidMerman    string            `toml:"mermaid_merman"`
-	MermaidMmdr      string            `toml:"mermaid_mmdr"`
+	MermaidMerman    *string           `toml:"mermaid_merman"`
+	MermaidMmdr      *string           `toml:"mermaid_mmdr"`
 	MermaidFonts     []string          `toml:"mermaid_fonts"`
-	MathRaTeX        string            `toml:"math_ratex"`
+	MathRaTeX        *string           `toml:"math_ratex"`
 	RemoteImageHosts []string          `toml:"remote_image_hosts"`
-	History          *history.Policy   `toml:"history"`
+	History          historyConfig     `toml:"history"`
 	Output           string            `toml:"output"`
 	Author           string            `toml:"author"`
 	Split            *bool             `toml:"split"`
@@ -86,6 +86,37 @@ type fileConfig struct {
 	RemoteImageCacheMaxBytes *int64 `toml:"remote_image_cache_max_bytes"`
 }
 
+type historyConfig struct {
+	Start      *string `toml:"start"`
+	End        *string `toml:"end"`
+	KeepDays   *int    `toml:"keep_days"`
+	ArchiveDir *string `toml:"archive_dir"`
+	MaxBytes   *int64  `toml:"max_bytes"`
+}
+
+func override[T any](target *T, value *T) {
+	if value != nil {
+		*target = *value
+	}
+}
+
+// globalPaths returns the main file followed by drop-ins in filename order.
+func globalPaths() ([]string, error) {
+	main := GlobalPath()
+	dir := filepath.Join(filepath.Dir(main), "config.d")
+	entries, err := os.ReadDir(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("reading config directory %s: %w", dir, err)
+	}
+	paths := []string{main}
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".toml") {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return paths, nil
+}
+
 // GlobalPath returns the global config file path.
 func GlobalPath() string {
 	return filepath.Join(xdg.ConfigHome(), "config.toml")
@@ -101,30 +132,22 @@ func ProjectPath(root string) string {
 func Load(projectRoot string) (*Config, error) {
 	cfg := &Config{PRWatchIntervalMinutes: 3, NerdFonts: "auto", RemoteImageCacheMaxBytes: remoteimage.DefaultCacheMaxBytes}
 
-	global, err := readFile(GlobalPath())
+	paths, err := globalPaths()
 	if err != nil {
 		return nil, err
 	}
-	apply(cfg, global)
-	// Executable selection is a user setting, never repository-controlled.
-	if global != nil {
-		cfg.MathRaTeX = global.MathRaTeX
-		cfg.MermaidMerman, cfg.MermaidMmdr, cfg.MermaidFonts = global.MermaidMerman, global.MermaidMmdr, global.MermaidFonts
-		// Only the user can opt in to network requests triggered by review content.
-		cfg.RemoteImageHosts = global.RemoteImageHosts
-		if err := remoteimage.ValidateHosts(cfg.RemoteImageHosts); err != nil {
+	for _, path := range paths {
+		global, err := readFile(path)
+		if err != nil {
 			return nil, err
 		}
-		if global.RemoteImageCacheMaxBytes != nil {
-			cfg.RemoteImageCacheMaxBytes = *global.RemoteImageCacheMaxBytes
-			if cfg.RemoteImageCacheMaxBytes < 0 {
-				return nil, fmt.Errorf("remote_image_cache_max_bytes in %s must be nonnegative", GlobalPath())
-			}
+		if global == nil {
+			continue
 		}
-	}
-	// Retention can delete saved data, so repositories cannot enable it.
-	if global != nil && global.History != nil {
-		cfg.History = *global.History
+		apply(cfg, global)
+		if err := applyGlobal(cfg, global, path); err != nil {
+			return nil, err
+		}
 	}
 
 	if projectRoot != "" {
@@ -230,7 +253,10 @@ type PromptOverride struct {
 // LoadPromptOverrides rereads only the prompt settings so a reviewer can
 // correct a finish template without restarting the current review.
 func LoadPromptOverrides(projectRoot string) (map[string]PromptOverride, error) {
-	paths := []string{GlobalPath()}
+	paths, err := globalPaths()
+	if err != nil {
+		return nil, err
+	}
 	if projectRoot != "" {
 		paths = append(paths, ProjectPath(projectRoot))
 	}
@@ -247,6 +273,32 @@ func LoadPromptOverrides(projectRoot string) (map[string]PromptOverride, error) 
 		}
 	}
 	return overrides, nil
+}
+
+// Executable selection, network requests, and retention are user settings.
+func applyGlobal(cfg *Config, fc *fileConfig, path string) error {
+	override(&cfg.MathRaTeX, fc.MathRaTeX)
+	override(&cfg.MermaidMerman, fc.MermaidMerman)
+	override(&cfg.MermaidMmdr, fc.MermaidMmdr)
+	if fc.MermaidFonts != nil {
+		cfg.MermaidFonts = fc.MermaidFonts
+	}
+	if fc.RemoteImageHosts != nil {
+		if err := remoteimage.ValidateHosts(fc.RemoteImageHosts); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		cfg.RemoteImageHosts = fc.RemoteImageHosts
+	}
+	if fc.RemoteImageCacheMaxBytes != nil && *fc.RemoteImageCacheMaxBytes < 0 {
+		return fmt.Errorf("remote_image_cache_max_bytes in %s must be nonnegative", path)
+	}
+	override(&cfg.RemoteImageCacheMaxBytes, fc.RemoteImageCacheMaxBytes)
+	override(&cfg.History.Start, fc.History.Start)
+	override(&cfg.History.End, fc.History.End)
+	override(&cfg.History.KeepDays, fc.History.KeepDays)
+	override(&cfg.History.ArchiveDir, fc.History.ArchiveDir)
+	override(&cfg.History.MaxBytes, fc.History.MaxBytes)
+	return nil
 }
 
 func apply(cfg *Config, fc *fileConfig) {

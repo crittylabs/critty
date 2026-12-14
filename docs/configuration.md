@@ -28,6 +28,20 @@ Prompt keys with `:` or `.` must be quoted.  The name is a single map key; an un
 
 Critty checks both finish prompts for the current review mode at startup.  If the selected prompt fails at submission, the error identifies the hook and its source.  Correct the configuration or template and retry in the same review.  Comments and the overall draft are kept while the submission is pending.
 
+## Split global settings across files
+
+Place extra TOML files directly in `$XDG_CONFIG_HOME/critty/config.d/`, usually
+`~/.config/critty/config.d/`.  Critty loads `config.toml` first, then the
+`*.toml` files in filename order, then the project's `.critty.toml`.  You can
+use drop-ins without a main file.  For example, track `config.toml` and
+`config.d/10-shared.toml` in your dotfiles and keep machine-specific settings in
+an untracked `config.d/90-local.toml`.  Symlinks to TOML files are supported.
+
+Drop-ins have the same global permissions as `config.toml`.  The merge rules
+below also apply between drop-ins, with the later file taking the role of the
+project file.  Global-only options follow the same precedence across global
+files.  History fields merge individually.
+
 ## Supported settings and precedence
 
 | Key | Type and role |
@@ -337,7 +351,7 @@ Inputs are limited to 64 KiB.  Each command has a three-second deadline; generat
 
 ## History settings
 
-Only the global `config.toml` supplies history policy.  Project history settings do not override it or authorize removing records.  See the [review history design](review-history.md) for task boundaries, archive layout, and retention decisions.
+Only global settings supply history policy.  Project history settings do not override it or authorize removing records.  See the [review history design](review-history.md) for task boundaries, archive layout, and retention decisions.
 
 ```toml
 [history]
