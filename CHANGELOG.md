@@ -1,18 +1,17 @@
 # Changelog
 
-## Unreleased
+## 3.2.1
 
 ### Added
 
-- Press `|` or `C-x w` to resize the focused pane.  Move a dashed border one cell at a time with the arrow keys, `hjkl`, or `C-b`/`C-n`/`C-p`/`C-f`.  Press Enter to keep the size or `C-c`/`C-g` to restore it.  Dragging a border also makes it dashed until release.
-- Click a scrollbar to jump to that percentage of the scroll range, or drag the thumb vertically to scroll.  On the border between the file and sidebar, drag horizontally to resize the panes.
+- Resize the focused pane with `|` or `C-x w` and the arrow keys.  Press Enter to keep the size or `C-g` to restore it.  A dashed border shows which edge moves, including when you drag it.
+- Click a scrollbar to jump to the corresponding position or drag the thumb vertically to scroll.  Drag horizontally on the same border to resize the panes.
 
 ### Changed
 
-- `critty DIR` and `critty view DIR` now start Files and Search at DIR.  Use `critty --focus src .` to expand a subdirectory while keeping its siblings visible, or specify a file and optional line and column.  Use `--attachment` to pin additional files.  Opening a file directly still finds the enclosing project.
+- `critty DIR` and `critty view DIR` now start Files and Search at DIR.  Use `critty --focus src .` to expand a subdirectory while keeping its siblings visible.  To open a file in its parent directory, use `critty view --focus "$file" "$(dirname "$file")"`.  Use `--attachment` to pin additional files.  Opening a file directly still finds the enclosing project.
 - When you open a file with `critty FILE` or `critty view FILE`, incremental search defaults to the current file.  Use `M-s m` to switch scope for the rest of the session.  New searches reset to regular expressions and smart case.  Recalling a query restores its matching options.
-- Press `D` to see the current diff layout and whitespace filter.  Use `DS` to switch between unified and side-by-side views and `DW` to toggle whitespace filtering.  These replace `S` and `w`.
-- The diff and commit menus now use the terminal background and a border that follows the light or dark theme.
+- Press `D` to see the current diff layout and whitespace filter.  Use `DS` to switch between unified and side-by-side views and `DW` to toggle whitespace filtering.  These replace `S` and `w`.  The diff and commit menus now use the terminal background with a border that follows the light or dark theme.
 - Folder previews mark the end of the README or folder note with the same symbol as the file viewer.  Without Nerd Fonts, the symbol changes from `☒` to `∅`.
 
 ### Fixed

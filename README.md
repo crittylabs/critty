@@ -82,7 +82,9 @@ critty sessions resume <id>  # Continue a saved review
 
 ## Browse files and read Markdown
 
-Run `critty DIR` to browse a project or Obsidian vault.  Select a folder to read its README or folder note alongside a linked index.  Search across the project with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.
+Run `critty DIR` to browse and search just that directory.  Use `critty --focus src .` to expand `src` while keeping the rest of the project in view.  Select a folder to read its README or Obsidian folder note alongside a linked index.
+
+Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
 
 Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.
 
