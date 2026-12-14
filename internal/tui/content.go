@@ -686,6 +686,7 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		if scroll.maxOffset > 0 {
 			page := min(scroll.height, lipgloss.Height(thread.text))
 			thumb = newScrollThumb(0, scroll.maxOffset+scroll.height, page, scroll.offset)
+			button.scrollbar = mouseRect{left: maxWidth - 1, right: maxWidth, top: 1, bottom: 1 + page}
 		}
 		for i := range thread.actions {
 			thread.actions[i].rect.translate(1, 1)

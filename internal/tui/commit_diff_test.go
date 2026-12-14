@@ -53,6 +53,10 @@ func TestMouseResizesCommitPanelWithoutCrowdingFile(t *testing.T) {
 	app, _ = updateApp(app, app.selectCommit(0)())
 	originalRows, originalFocus := app.visibleCommitRows(), app.focused
 	y := app.headerHeight() - 1
+	app = clickMouse(app, app.width-1, y-1)
+	if got, want := app.comparison.offset, len(app.messageRows())-originalRows; got != want || want <= 0 {
+		t.Fatalf("commit scrollbar offset = %d, want %d", got, want)
+	}
 	x := app.width / 2
 	app = pressMouse(app, x, y)
 	app = dragPaneTo(t, app, x, y+4)

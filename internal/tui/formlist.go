@@ -245,6 +245,11 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 	available := max(1, maxLines)
 	start, end := fileSelectWindow(len(lines), selectedLine, available)
 	thumb := newScrollThumb(strings.Count(content, "\n"), len(lines), available, start)
+	if thumb.limit > 0 {
+		for _, line := range lines {
+			thumb.picks = append(thumb.picks, line.row)
+		}
+	}
 	for _, l := range lines[start:end] {
 		if l.row >= 0 {
 			top := strings.Count(content, "\n")

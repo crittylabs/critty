@@ -494,7 +494,11 @@ func TestProjectPanelControls(t *testing.T) {
 		s.layout = layout
 		s.selected = 0
 		start := app.projectLayout()
-		s.selected = 49
+		_, top, right, _ := app.commentBounds()
+		app = clickMouse(app, right, top+start.thumb.track+start.resultHeight-1)
+		if s.selected != 49 {
+			t.Fatalf("clicking the end of the results scrollbar selected hit %d, want 49", s.selected)
+		}
 		end := app.projectLayout()
 		if start.thumb.top <= slices.Index(start.rows, layoutButton) || end.thumb.top <= start.thumb.top {
 			t.Fatalf("thumb position: %v -> %v", start.thumb, end.thumb)

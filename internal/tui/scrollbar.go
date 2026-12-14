@@ -11,7 +11,10 @@ const scrollThumbGlyph = "▌"
 
 // scrollThumb is a half-open range of rows on a frame's right border.
 type scrollThumb struct {
-	top, bottom int
+	top, bottom   int
+	track, page   int
+	offset, limit int
+	picks         []int // selectable item at each row in a list with headings
 }
 
 func newScrollThumb(top, total, page, offset int) scrollThumb {
@@ -22,8 +25,9 @@ func newScrollThumb(top, total, page, offset int) scrollThumb {
 	// row for it to travel. Round to the nearest cell at both steps.
 	length := max(1, min(page-1, (page*page+total/2)/total))
 	last := total - page
-	top += (min(max(0, offset), last)*(page-length) + last/2) / last
-	return scrollThumb{top, top + length}
+	offset = min(max(0, offset), last)
+	start := top + (offset*(page-length)+last/2)/last
+	return scrollThumb{top: start, bottom: start + length, track: top, page: page, offset: offset, limit: last}
 }
 
 func viewportScrollThumb(top int, view viewport.Model) scrollThumb {
@@ -32,6 +36,13 @@ func viewportScrollThumb(top int, view viewport.Model) scrollThumb {
 
 func (t scrollThumb) contains(row int) bool {
 	return t.top <= row && row < t.bottom
+}
+
+func (t scrollThumb) translated(y int) scrollThumb {
+	t.top += y
+	t.bottom += y
+	t.track += y
+	return t
 }
 
 // paintScrollThumbs replaces the final border glyph on the indicated rows.

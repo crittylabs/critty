@@ -361,6 +361,13 @@ func TestThreadScrollingUsesSelectedSurface(t *testing.T) {
 			if got := app.threadScrolls[key].offset; got != max(0, before.offset-3) {
 				t.Fatalf("wheel offset = %d, before = %+v", got, before)
 			}
+			if !sidebar {
+				bar := app.contentLayout.actions[0].scrollbar
+				app = clickMouse(app, left+bar.left, top+bar.bottom-1-app.contentViewport.YOffset())
+				if got := app.threadScrolls[key].offset; got != before.maxOffset || app.modal != noModal {
+					t.Fatalf("thread scrollbar offset = %d, want %d without opening the thread", got, before.maxOffset)
+				}
+			}
 		})
 	}
 }

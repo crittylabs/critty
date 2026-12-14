@@ -182,6 +182,7 @@ type AppModel struct {
 	width, height int
 	paneSizes     paneSizes
 	paneResize    paneResizeDrag
+	scrollDrag    *scrollbarDrag
 	wheelFrame    *wheelFrame
 	focused       pane
 	modal         modalType
@@ -357,6 +358,7 @@ type renderedContentLayout struct {
 }
 
 type commentHeaderRegion struct {
+	scrollbar     mouseRect
 	threadActions []threadActionRegion
 	resolve       mouseRect
 	up            mouseRect
@@ -366,7 +368,7 @@ type commentHeaderRegion struct {
 }
 
 func (r *commentHeaderRegion) translate(x, y int) {
-	for _, rect := range []*mouseRect{&r.resolve, &r.up, &r.down, &r.delete} {
+	for _, rect := range []*mouseRect{&r.resolve, &r.up, &r.down, &r.delete, &r.scrollbar} {
 		rect.translate(x, y)
 	}
 	for i := range r.threadActions {
@@ -854,7 +856,18 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg, tea.MouseWheelMsg, tea.WindowSizeMsg:
 		m.actionFlash = nil
 	}
-	if motion, ok := msg.(tea.MouseMotionMsg); ok && m.paneResize.divider != noDivider {
+	if m.scrollDrag != nil {
+		switch input := msg.(type) {
+		case tea.MouseClickMsg, tea.KeyPressMsg, tea.WindowSizeMsg, tea.BlurMsg:
+			m.scrollDrag = nil
+			m.paneResize = paneResizeDrag{}
+		case tea.MouseMotionMsg:
+			m.chooseBorderDrag(input.Mouse())
+		case tea.MouseReleaseMsg:
+			m.chooseBorderDrag(input.Mouse())
+		}
+	}
+	if motion, ok := msg.(tea.MouseMotionMsg); ok && m.paneResize.divider != noDivider && m.scrollDrag == nil {
 		cmd := m.queuePaneResize(motion.Mouse())
 		return m, cmd
 	}
@@ -1487,6 +1500,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		model, clickCmd := m.handleMouseClick(msg)
 		return model, tea.Batch(cmd, clickCmd)
 	case tea.MouseMotionMsg:
+		if m.scrollDrag != nil {
+			cmd := m.dragScrollbar(msg.Mouse(), false)
+			return m, cmd
+		}
 		m.updateProjectHover(msg.Mouse())
 		m.killRing.interrupt()
 		return m.handleMouseMotion(msg)
@@ -1496,6 +1513,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.MouseReleaseMsg:
 		m.killRing.interrupt()
+		if m.scrollDrag != nil {
+			cmd := m.dragScrollbar(msg.Mouse(), true)
+			return m, cmd
+		}
 		return m.handleMouseRelease(msg)
 	case tea.MouseWheelMsg:
 		m.killRing.interrupt()
@@ -4582,11 +4603,17 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		}
 	}()
 	m.flashClickedButton(mouse)
+	m.scrollDrag = m.scrollbarAt(mouse)
+	resizing := m.modal == noModal && m.startPaneResize(mouse)
+	if d := m.scrollDrag; d != nil && !resizing && !d.thumb.contains(mouse.Y) {
+		cmd := m.dragScrollbar(mouse, false)
+		return m, cmd
+	}
+	if resizing || m.scrollDrag != nil {
+		return m, nil
+	}
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerClick(mouse)
-	}
-	if m.modal == noModal && m.startPaneResize(mouse) {
-		return m, nil
 	}
 	if m.modal == noModal && m.folder.pane != nil {
 		if handled, cmd := m.folderPreviewClick(mouse); handled {
@@ -5000,6 +5027,16 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 }
 
 func (m *AppModel) handleCommentHeaderClick(region commentHeaderRegion, point, screen tea.Mouse) bool {
+	if region.scrollbar.contains(point) {
+		key := threadViewKey{path: m.tab().path, id: region.id}
+		scroll := m.threadScrolls[key]
+		top := region.scrollbar.top + screen.Y - point.Y
+		thumb := newScrollThumb(top, scroll.height+scroll.maxOffset, scroll.height, scroll.offset)
+		if thumb.page >= 2 {
+			m.scrollDrag = &scrollbarDrag{target: scrollThreadBody, origin: screen, thumb: thumb, thread: key}
+			return true
+		}
+	}
 	flash := func(rect mouseRect) {
 		rect.translate(screen.X-point.X, screen.Y-point.Y)
 		m.flashActionRect(rect)
@@ -6261,8 +6298,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "O", desc: "open all comments or return to default folding"},
 		)
 	}
+	view.items = append(view.items, helpItem{keys: "click/drag scrollbar", desc: "jump to the clicked percentage or drag vertically to scroll"})
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
-		view.items = append(view.items, helpItem{keys: "drag File/Sidebar border", desc: "adjust the file and sidebar widths"})
+		view.items = append(view.items, helpItem{keys: "drag File/Sidebar border", desc: "drag horizontally to adjust the file and sidebar widths"})
 	}
 	if m.readOnly {
 		view.items = append(view.items,
@@ -7054,6 +7092,13 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	}
 	contentX := mx + frameStyle.GetBorderLeftSize() + frameStyle.GetPaddingLeft()
 	contentY := my + frameStyle.GetBorderTopSize() + frameStyle.GetPaddingTop()
+	var bar *scrollThumb
+	for _, thumb := range thumbs {
+		if thumb.limit > 0 {
+			translated := thumb.translated(contentY)
+			bar = &translated
+		}
+	}
 	for i := range regions {
 		regions[i].rect.left += contentX
 		regions[i].rect.right += contentX
@@ -7062,7 +7107,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	}
 	regions = append(regions, modalMouseRegion{
 		rect:   mouseRect{left: mx, top: my, right: mx + modalW, bottom: my + modalH},
-		action: modalMouseAction{dialog: true},
+		action: modalMouseAction{dialog: true, scrollbar: bar},
 	})
 
 	dialog := image.Rect(mx, my, mx+modalW, my+modalH)

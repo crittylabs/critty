@@ -12,6 +12,7 @@ type modalMouseAction struct {
 	openImage       bool
 	toggleImages    bool
 	dialog          bool // the whole dialog frame
+	scrollbar       *scrollThumb
 	close           bool
 	lineInput       bool
 	pick            bool

@@ -407,6 +407,11 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 	}
 	start, end := fileSelectWindow(len(entries), selected, height)
 	thumb := newScrollThumb(len(rows), len(entries), height, start)
+	if thumb.limit > 0 {
+		for _, entry := range entries {
+			thumb.picks = append(thumb.picks, entry.pick)
+		}
+	}
 	for _, entry := range entries[start:end] {
 		if entry.pick >= 0 {
 			top := len(rows)
