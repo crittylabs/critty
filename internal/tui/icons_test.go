@@ -204,9 +204,9 @@ func TestNerdFontHeaderControls(t *testing.T) {
 						t.Fatalf("control %q icon missing", control.button)
 					}
 				}
-				app = clickMouse(app, layout.splitButton.left, layout.splitButton.top)
-				if !app.split {
-					t.Fatal("split button did not toggle split")
+				app = clickMouse(app, layout.splitButton.left+1, layout.splitButton.top)
+				if !app.split || app.ignoreWhitespace {
+					t.Fatal("second cell of the unified icon did not toggle only the diff layout")
 				}
 				_, after := app.renderReviewScreen()
 				if after.splitButton != layout.splitButton {
@@ -215,6 +215,18 @@ func TestNerdFontHeaderControls(t *testing.T) {
 				app = clickMouse(app, after.whitespaceButton.left, after.whitespaceButton.top)
 				if !app.ignoreWhitespace {
 					t.Fatal("whitespace button did not toggle filtering")
+				}
+				app = clickMouse(app, layout.splitButton.left+1, layout.splitButton.top)
+				if app.split || !app.ignoreWhitespace {
+					t.Fatal("second cell of the split icon did not preserve whitespace filtering")
+				}
+				app = clickMouse(app, layout.splitButton.left+2, layout.splitButton.top)
+				if app.split || app.ignoreWhitespace {
+					t.Fatal("cell after the icon did not toggle only whitespace filtering")
+				}
+				app = clickMouse(app, layout.splitButton.left, layout.splitButton.top)
+				if !app.split || app.ignoreWhitespace {
+					t.Fatal("first cell did not toggle only the diff layout")
 				}
 				_, after = app.renderReviewScreen()
 				app = clickMouse(app, after.watchIndicator.left, after.watchIndicator.top)

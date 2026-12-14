@@ -175,7 +175,7 @@ func (m AppModel) splitButton() string {
 	if m.split {
 		glyph = m.icons.Glyph(icons.SplitDiff, "◨")
 	}
-	return diffControlStyle().Render(strings.TrimSuffix(glyph, " "))
+	return diffControlStyle().Render(glyph)
 }
 
 func diffControlStyle() lipgloss.Style {
@@ -201,15 +201,11 @@ func (m AppModel) diffControls() diffHeaderControls {
 	style := diffControlStyle()
 	c.prefix = style.Render("Diff:")
 	if c.whitespace && c.split != "" {
-		padding := ""
-		if m.icons {
-			padding = " "
-		}
 		marker := " "
 		if m.ignoreWhitespace {
 			marker = "↹"
 		}
-		c.whitespaceMarker = style.Render(padding + marker)
+		c.whitespaceMarker = style.Render(marker)
 	}
 	return c
 }
