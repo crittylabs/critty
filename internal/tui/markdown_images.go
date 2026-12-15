@@ -715,3 +715,26 @@ func (m AppModel) imagesButton() string {
 	}
 	return m.renderFooterStatus(mark, "Images")
 }
+
+func (m AppModel) finishMarkdownImages(msg markdownImagesMsg) (tea.Model, tea.Cmd) {
+	var retired []FileTab
+	for i := range m.tabs {
+		if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {
+			retired = append(retired, m.tabs[i])
+			refs := slices.Clone(msg.images)
+			if m.tabs[i].refreshImages {
+				for j := range refs {
+					refs[j].refresh = refs[j].renderBody != ""
+				}
+				m.tabs[i].refreshImages = false
+			}
+			m.tabs[i].markdownImages = refs
+			if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
+				return ref.target().isVideo()
+			}) {
+				m.rebuildContent()
+			}
+		}
+	}
+	return m, m.releaseRetiredMarkdownImages(retired)
+}
