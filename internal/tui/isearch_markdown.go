@@ -79,8 +79,8 @@ func (s *isearchState) markdownSearchHighlights(source *markdownSource) map[int]
 func (line *markdownLine) searchDisplayTokens() []markdownSearchToken {
 	var tokens []markdownSearchToken
 	offset := 0
-	for i, token := range line.displayTokens() {
-		value := line.displayTokenText(i)
+	for _, token := range line.displayTokens() {
+		value := token.displayText()
 		rawEnd := token.sourceEnd
 		if rawEnd == 0 {
 			rawEnd = token.end

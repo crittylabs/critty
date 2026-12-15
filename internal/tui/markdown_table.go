@@ -267,27 +267,6 @@ func (m *AppModel) highlightTableCells(source *markdownSource, ref lineRef, cell
 	}
 }
 
-func (line *markdownLine) displayOffset(sourceOffset int) int {
-	offset := 0
-	for i, token := range line.displayTokens() {
-		if token.decoration != noDecoration {
-			if token.start < sourceOffset || token.start == sourceOffset && token.decoration == openingDecoration {
-				offset += len(line.displayTokenText(i))
-			}
-			continue
-		}
-		if token.start >= sourceOffset {
-			break
-		}
-		if token.end <= sourceOffset {
-			offset += len(line.displayTokenText(i))
-		} else if len(token.text) == token.end-token.start {
-			offset += len(displaySourceText(token.text[:sourceOffset-token.start]))
-		}
-	}
-	return offset
-}
-
 // Keep spans in source order even though wrapped cells share display rows.
 func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns [][]tableCellFragment, widths []int, line *markdownLine, target contentMouseTarget, viewport horizontalBlockViewport) {
 	source := ansi.Strip(line.render(nil, diffCommonTextBg, diffAddedTextBg, nil))

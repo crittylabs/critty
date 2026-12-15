@@ -208,8 +208,8 @@ func (line *markdownLine) sourceOffset(offset int, end bool) int {
 		return 0
 	}
 	pos := 0
-	for i, token := range line.displayTokens() {
-		value := line.displayTokenText(i)
+	for _, token := range line.displayTokens() {
+		value := token.displayText()
 		stop := pos + len(value)
 		if offset < stop || end && offset == stop && stop > pos {
 			if token.decoration != noDecoration {
@@ -232,8 +232,31 @@ func (line *markdownLine) sourceOffset(offset int, end bool) int {
 	return len(line.source)
 }
 
-func (line *markdownLine) displayTokenText(i int) string {
-	token := line.displayTokens()[i]
+// displayOffset maps a source byte offset to its byte offset in the rendered
+// line's plain text.
+func (line *markdownLine) displayOffset(sourceOffset int) int {
+	offset := 0
+	for _, token := range line.displayTokens() {
+		if token.decoration != noDecoration {
+			if token.start < sourceOffset || token.start == sourceOffset && token.decoration == openingDecoration {
+				offset += len(token.displayText())
+			}
+			continue
+		}
+		if token.start >= sourceOffset {
+			break
+		}
+		if token.end <= sourceOffset {
+			offset += len(token.displayText())
+		} else if len(token.text) == token.end-token.start {
+			offset += len(displaySourceText(token.text[:sourceOffset-token.start]))
+		}
+	}
+	return offset
+}
+
+// displayText is the token's plain text in the rendered line.
+func (token markdownToken) displayText() string {
 	if token.style&markdownRendered != 0 {
 		return ansi.Strip(token.text)
 	}

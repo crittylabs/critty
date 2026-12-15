@@ -44,11 +44,11 @@ func headingMarkerColor(level int) color.Color {
 
 func (line *markdownLine) headingMarkerColumn() int {
 	column := 0
-	for i, token := range line.displayTokens() {
+	for _, token := range line.displayTokens() {
 		if token.style&markdownHeadingMarker != 0 {
 			return column
 		}
-		column += ansi.StringWidth(line.displayTokenText(i))
+		column += ansi.StringWidth(token.displayText())
 	}
 	return -1
 }

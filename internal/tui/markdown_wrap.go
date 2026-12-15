@@ -67,8 +67,8 @@ func (m *markdownSource) prepareWrapping() {
 		}
 		end := line.displayOffset(line.wrapStart)
 		var plain strings.Builder
-		for token := range line.tokens {
-			plain.WriteString(line.displayTokenText(token))
+		for _, token := range line.tokens {
+			plain.WriteString(token.displayText())
 		}
 		prefix := plain.String()[:min(end, plain.Len())]
 		line.wrapIndent = max(0, ansi.StringWidth(prefix)+line.wrapExtra)
@@ -113,8 +113,8 @@ func (line *markdownLine) inlineCodeSpans() []codeSpan {
 	var spans []codeSpan
 	var offset int
 	inside := false
-	for i, token := range line.displayTokens() {
-		end := offset + len(line.displayTokenText(i))
+	for _, token := range line.displayTokens() {
+		end := offset + len(token.displayText())
 		if offset == end {
 			continue
 		}
