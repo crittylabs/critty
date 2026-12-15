@@ -39,6 +39,7 @@ type markdownFilterFence struct {
 
 type markdownFilterState struct {
 	source      *document.Document
+	split       int
 	fences      []markdownFilterFence
 	projection  *markdownFilterProjection
 	raw         map[int]string
@@ -63,17 +64,31 @@ type markdownFilterTestKey struct {
 // Filter jobs run one at a time, so the viewer can share results across tabs.
 type markdownFilterTests map[markdownFilterTestKey]bool
 
+func (m *AppModel) markdownFilterView() *AppModel {
+	if m.folder.pane != nil {
+		if m.folder.note != nil {
+			return m.folder.pane
+		}
+		return nil
+	}
+	if len(m.tabs) > 0 {
+		return m
+	}
+	return nil
+}
+
 func (m *AppModel) refreshMarkdownFilters() {
-	if len(m.tabs) > 0 && m.tab().markdownFilterState != nil {
-		m.tab().markdownFilterState.refresh = true
+	if view := m.markdownFilterView(); view != nil && view.tab().markdownFilterState != nil {
+		view.tab().markdownFilterState.refresh = true
 	}
 }
 
 func (m *AppModel) scheduleMarkdownFilterWatch() tea.Cmd {
-	if !m.reload.watch || m.markdownFilterTimer || m.markdownFilterPending || len(m.tabs) == 0 {
+	view := m.markdownFilterView()
+	if !m.reload.watch || m.markdownFilterTimer || m.markdownFilterPending || view == nil {
 		return nil
 	}
-	state := m.tab().markdownFilterState
+	state := view.tab().markdownFilterState
 	if state == nil || !state.eligible || state.refresh {
 		return nil
 	}
@@ -82,11 +97,15 @@ func (m *AppModel) scheduleMarkdownFilterWatch() tea.Cmd {
 }
 
 func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
-	if !m.readOnly || len(m.markdownFilters) == 0 || m.markdownFilterPending || len(m.tabs) == 0 ||
-		m.reload.busy || m.reloadBlocked() || m.projectSearchFocused() || m.folder.pane != nil {
+	if !m.readOnly || len(m.markdownFilters) == 0 || m.markdownFilterPending ||
+		m.reload.busy || m.reloadBlocked() || m.projectSearchFocused() {
 		return nil
 	}
-	tab := m.tab()
+	view := m.markdownFilterView()
+	if view == nil || view != m && view.reloadBlocked() {
+		return nil
+	}
+	tab := view.tab()
 	livePrimary := tab.path == m.filePath && tab.attachment == nil && m.documentSnapshot == nil
 	if (!tab.viewDocument && !livePrimary) || !tab.isMarkdown || tab.doc == nil || tab.viewPage != nil {
 		return nil
@@ -94,7 +113,11 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 	if tab.markdownFilterState == nil {
 		tab.ensureMarkdownCache()
 		lines := tab.markdown.after.lines
-		state := &markdownFilterState{source: tab.doc, refresh: true, frontmatter: len(lines) > 0 && lines[0].frontmatter}
+		if tab.markdownBreak > 0 {
+			lines = lines[:tab.markdownBreak]
+		}
+		state := &markdownFilterState{source: tab.doc, split: tab.markdownBreak, refresh: true,
+			frontmatter: len(lines) > 0 && lines[0].frontmatter}
 		for i, line := range lines {
 			if line.filterLanguage != "" && len(line.copyCode) <= maxFilterInput {
 				state.fences = append(state.fences, markdownFilterFence{
@@ -110,6 +133,10 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 	}
 	state.refresh = false
 	doc, fences := state.source, state.fences
+	if view != m {
+		// The rendered document also contains the generated directory index.
+		doc = m.folder.note
+	}
 	ctx, rules, path := m.revisionContext(), m.markdownFilters, tab.path
 	if m.markdownFilterTests == nil {
 		m.markdownFilterTests = make(markdownFilterTests)
@@ -267,7 +294,7 @@ func (m *AppModel) finishMarkdownFilters(msg markdownFiltersLoaded) {
 	}
 	state.raw = msg.output
 	state.projection = state.project()
-	if len(m.tabs) != 0 && m.tab().markdownFilterState == state && !m.tab().markdownSourceView {
-		m.rebuildContent()
+	if view := m.markdownFilterView(); view != nil && view.tab().markdownFilterState == state && !view.tab().markdownSourceView {
+		view.rebuildContent()
 	}
 }

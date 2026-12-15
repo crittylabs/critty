@@ -10,8 +10,62 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v3/internal/config"
 	"github.com/crittylabs/critty/v3/internal/searchhistory"
 )
+
+func TestFolderNoteMarkdownFilters(t *testing.T) {
+	for _, name := range []string{"README.md", "Notes.md"} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "Notes")
+			if err := os.Mkdir(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			const source = "# Note\n\n```base\nquery\n```\n"
+			path := filepath.Join(root, name)
+			if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			result := filepath.Join(root, "result.txt")
+			if err := os.WriteFile(result, []byte("Expanded\n\nRow two\n\nRow three\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(root, root, true, AppConfig{MarkdownFilters: config.MarkdownFilters{
+				root: {{Lang: "base", Filter: []string{"sh", "-c",
+					`test "$1" = "$PWD/$2" && cat result.txt`, "filter", "{file}", name}}},
+			}})
+			app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+			app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+			app, cmd = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+			app, _ = updateApp(app, browserTestMessage[markdownFiltersLoaded](t, cmd))
+			view := ansi.Strip(app.View().Content)
+			if !strings.Contains(view, "Expanded") || !strings.Contains(view, "End of "+name) ||
+				!strings.Contains(view, "Index of Notes/") || strings.Contains(view, "query") {
+				t.Fatalf("expected filtered note above the directory listing:\n%s", view)
+			}
+			p := app.folder.pane
+			lastNote := p.tab().markdownDisplayLineAt(markdownLineOrigin{source: p.tab().markdownBreak})
+			if !app.folder.onNote(lastNote) || app.folder.onNote(lastNote+1) {
+				t.Fatal("expanded note should preserve the boundary with directory entries")
+			}
+			projection := p.tab().markdownProjection
+			app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'r', Mod: tea.ModAlt})
+			app, _ = updateApp(app, browserTestMessage[markdownFiltersLoaded](t, cmd))
+			if p.tab().markdownProjection != projection {
+				t.Fatal("reloading identical output replaced the projection")
+			}
+			if err := os.WriteFile(result, []byte("Refreshed\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			app, _ = updateApp(app, tea.KeyPressMsg{Code: 'W', Text: "W"})
+			app, cmd = updateApp(app, markdownFilterTick{})
+			app, _ = updateApp(app, browserTestMessage[markdownFiltersLoaded](t, cmd))
+			if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Refreshed") || strings.Contains(view, "Expanded") {
+				t.Fatalf("watch should refresh the folder note without a source edit:\n%s", view)
+			}
+		})
+	}
+}
 
 func TestFolderListingPreview(t *testing.T) {
 	root := filepath.Join(newGitRepo(t), "Example.md")

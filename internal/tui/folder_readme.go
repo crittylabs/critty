@@ -93,6 +93,9 @@ func (m *AppModel) finishFolderPage(msg viewPageLoadedMsg) tea.Cmd {
 	tab := p.tab()
 	cmd := p.finishViewPage(msg)
 	if tab.viewPage == nil && m.folder.pendingIndex != "" {
+		if tab.isMarkdown {
+			m.folder.note = tab.doc
+		}
 		appendFolderIndex(tab, m.folder.pendingIndex)
 		m.folder.pendingIndex = ""
 		p.rebuildContent()
@@ -101,7 +104,8 @@ func (m *AppModel) finishFolderPage(msg viewPageLoadedMsg) tea.Cmd {
 }
 
 func (f *folderPreview) onNote(line int) bool {
-	return f.pendingIndex != "" || line <= f.pane.tab().markdownBreak
+	tab := f.pane.tab()
+	return f.pendingIndex != "" || tab.markdownOrigin(line).source <= tab.markdownBreak
 }
 
 func (m *AppModel) openFolderNoteLinks() tea.Cmd {

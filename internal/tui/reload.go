@@ -110,6 +110,10 @@ func (m *AppModel) resumeReload() tea.Cmd {
 }
 
 func (m *AppModel) requestReload(force bool) tea.Cmd {
+	if force && m.readOnly && m.folder.note != nil {
+		m.refreshMarkdownFilters()
+		return nil
+	}
 	if m.browser != nil && len(m.tabs) == 0 {
 		return nil
 	}

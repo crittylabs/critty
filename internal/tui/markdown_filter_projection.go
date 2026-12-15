@@ -62,6 +62,9 @@ func (s *markdownFilterState) project() *markdownFilterProjection {
 		start = fence.closing
 	}
 	appendOriginal(len(source))
+	if s.split > 0 {
+		next.splits = append(next.splits, next.display[s.split]-1)
+	}
 	next.doc = document.FromContent(s.source.Path, []byte(strings.Join(lines, "\n")))
 	next.doc.LineEnding = s.source.LineEnding
 	return next

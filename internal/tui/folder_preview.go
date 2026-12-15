@@ -23,6 +23,7 @@ type folderPreview struct {
 	pane         *AppModel
 	indexTitle   string
 	pendingIndex string
+	note         *document.Document
 	entries      []*treeNode
 }
 
@@ -216,6 +217,9 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		tab.cursorLine, tab.viewPage = 1, msg.page
 		if msg.page == nil {
 			tab.isMarkdown = tab.markdownFile()
+			if tab.isMarkdown {
+				m.folder.note = msg.note
+			}
 			appendFolderIndex(&tab, index)
 		} else {
 			tab.highlighted = false
@@ -493,7 +497,7 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		m.selectFolderTab(index)
 		return true, nil
-	case key.Matches(msg, keys.Quit, keys.Help, keys.FileTree), msg.String() == "alt+p":
+	case key.Matches(msg, keys.Quit, keys.Help, keys.FileTree, keys.Reload, keys.Watch), msg.String() == "alt+p":
 		return false, nil
 	case m.focused == commentPane:
 		return false, nil
