@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/yuin/goldmark/v2/ast"
@@ -108,6 +109,9 @@ const (
 )
 
 func markdownMathSpans(data []byte, mode mathParseMode) []mathSpan {
+	if bytes.IndexByte(data, '$') < 0 {
+		return nil
+	}
 	root := markdownReferenceParser.Parse(data)
 	var spans []mathSpan
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {

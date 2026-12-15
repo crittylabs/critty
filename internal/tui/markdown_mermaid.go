@@ -57,6 +57,9 @@ func (p locatedFenceParser) Continue(node ast.Node, reader text.Reader, pc parse
 }
 
 func markdownMermaidRefs(source string) []markdownImage {
+	if !strings.Contains(source, "mermaid") {
+		return nil
+	}
 	data := []byte(source)
 	context := parser.NewContext()
 	root := markdownMermaidParser.Parse(data, parser.WithContext(context))
