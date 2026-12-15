@@ -160,7 +160,7 @@ func replaceSourceCell(row string, column int, replacement string) string {
 }
 
 // Wrapping limits the text without moving the pane edges or the comment rail.
-func (m AppModel) wrappingViewportWidth() int {
+func (m *AppModel) wrappingViewportWidth() int {
 	width := m.contentViewport.Width()
 	gutter := m.sourceGutterWidth() + 1
 	if m.maxWrapWidth > 0 && m.maxWrapWidth < width-gutter {

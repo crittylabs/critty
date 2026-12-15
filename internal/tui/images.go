@@ -1021,7 +1021,7 @@ type imagePreviewBlock struct {
 
 // Empty slots preserve the position of unavailable images when the line also
 // has a preview. Retained preview geometry counts while its pixels reload.
-func (m AppModel) packImagePreviewBlocks(blocks []imagePreviewBlock, width int) []string {
+func (m *AppModel) packImagePreviewBlocks(blocks []imagePreviewBlock, width int) []string {
 	if !slices.ContainsFunc(blocks, func(block imagePreviewBlock) bool { return block.content != "" }) {
 		return nil
 	}

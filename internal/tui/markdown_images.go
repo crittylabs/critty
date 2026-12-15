@@ -611,14 +611,18 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 	if m.images.hidden || m.tab().markdownSourceAt(line, before) {
 		return ""
 	}
+	// Most lines have no image, so skip their layout arithmetic.
+	shown := func(ref markdownImage) bool {
+		return ref.line == line && ref.before == before && ref.renderBody == ""
+	}
+	if !slices.ContainsFunc(m.tab().markdownImages, shown) {
+		return ""
+	}
 	inset := m.tab().panelInset(line, before)
 	width := max(1, m.wrappingViewportWidth()-m.sourceGutterWidth()-2*inset)
 	var blocks []imagePreviewBlock
 	for _, ref := range m.tab().markdownImages {
-		if ref.line != line || ref.before != before {
-			continue
-		}
-		if ref.renderBody != "" {
+		if !shown(ref) {
 			continue
 		}
 		target := ref.target()
