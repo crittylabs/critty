@@ -15,7 +15,7 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
 
-https://github.com/user-attachments/assets/6f2e3e46-f129-44df-92ed-4033b8848ac9
+https://github.com/user-attachments/assets/dd0cc7d6-ea79-4d1c-b4f9-1a25b1e934a4
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
@@ -59,7 +59,7 @@ Rerun the installer with `--force` after upgrading to refresh the bundled skills
 
 After installing or upgrading the skills, run `critty doctor` from your project to check for missing or outdated integration files.
 
-Use `~/.config/critty/config.toml` for user settings and `.critty.toml` for project settings.  See the [configuration reference](docs/configuration.md).
+Use `~/.config/critty/config.toml` for shared user settings, `~/.config/critty/config.d/*.toml` for machine-specific settings, and `.critty.toml` for project settings.  See the [configuration reference](docs/configuration.md).
 
 ### Terminals and multiplexers
 
@@ -84,11 +84,17 @@ critty sessions resume <id>  # Continue a saved review
 
 Run `critty DIR` to browse and search just that directory.  Use `critty --focus src .` to expand `src` while keeping the rest of the project in view.  Select a folder to read its README or Obsidian folder note alongside a linked index.
 
-Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
+Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
 
 Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.
 
-Read GitHub and Obsidian Markdown in the terminal, including footnotes, Wiki links, note embeds, highlights, and foldable callouts.  See [Read documents, patches, and images](docs/reading-and-navigation.md).
+Read GitHub and Obsidian Markdown in the terminal, including footnotes, Wiki links, note embeds, highlights, foldable callouts, and tab panels.  Enable [Markdown fence filters](docs/configuration.md#markdown-fence-filters) for a trusted vault to see Obsidian Bases and DataviewJS results inline.  See [Read documents, patches, and images](docs/reading-and-navigation.md).
+
+## Discuss a codebase with your agent
+
+Open `critty review --tree DIR` to ask about any file or line in a directory.  If you are already reading it in `critty view`, press `C-x C-q` to start a discussion at the current file and line with your pinned tabs intact.  Give your agent the printed continuation command, or ask it to use the bundled [tree-review skill](internal/cli/skill/critty-tree-review) to guide a walkthrough and follow up in the same threads.
+
+While reviewing a Git diff, use `C-x /` to find related files.  Comment on a reference file to pin it in the review and keep the discussion alongside the changes.
 
 ## Review a GitHub pull request with AI
 

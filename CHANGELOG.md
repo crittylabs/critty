@@ -1,19 +1,29 @@
 # Changelog
 
-## Unreleased
+## 3.3.0
 
-- Click the amber keys in the footer to run the shortcuts available at your current focus.  Sort a table, switch between rendered and source views, open a link, or scroll wide content.  The footer also guides you through marking or pinning files, managing comments, and working with a selection.  Temporary notices give way to the current shortcuts on your next action.
-- In single-line and multiline editors, `M-f` and `M-b` now move across Japanese words using the same boundaries as the reading caret.  Multiline word selection follows those boundaries too.
-- Repeat `--pin FILE` in a file or directory view to open related live files as pinned tabs.
-- Incremental search names the pane it is searching and shows the query in the echo area.  Use `C-x` followed by an arrow key to move focus in that direction.  During incremental search, moving focus with the keyboard or by clicking another pane continues the same search there.  The search buttons sit on the pane border, or on a rule below the draft in comment editors.  Press `C-s C-s` to recall the last search across files, folder previews, and commit comparisons.
-- Dialogs leave more room for their contents with one column of side padding and a title tab and close button in the top border.
-- Caret mode highlights selected text on added and deleted diff lines.  Line selection explains when it cannot start or extend across deleted and current lines in a diff.
-- Switch between bordered panels in Markdown rendered from [Obsidian Tab Panels](https://github.com/GnoxNahte/obsidian-tab-panels#syntax) fences or [R Markdown tabsets](https://pkg.yihui.org/rmarkdown-cookbook/html-tabs).  Click a tab or use the arrow keys on its tab bar.  Searching can find text in any panel.
-- Keep machine-specific settings in `config.d/*.toml` alongside the shared `config.toml`.  Critty reads the drop-ins in filename order before project settings.
-- Render Obsidian Bases and DataviewJS results in `critty view` with [Markdown fence filters](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#markdown-fence-filters).  Select a built-in preset for the official Obsidian CLI or obaq in global configuration for a trusted directory.  Critty can check a filter's availability on first use and tries the next matching filter when a command fails.  Press `M-u` to see the original Markdown, `M-r` to rerun queries, or `W` to refresh results periodically.
-- The Files tree in `critty view` omits directories with no listed files anywhere below them.  In Git worktrees, Files follows Git's ignore rules, keeps tracked files visible, and dims visible untracked filenames.  Outside worktrees, Files and project search both follow ripgrep's ignore rules when ripgrep is installed.
-- Press `C-x /` to search a Git worktree from a review.  Search uses the working tree, index, or commit being reviewed.  Matching files outside the diff appear in Files.  Comment on a reference file to pin it automatically and continue the discussion in the same review, including after reopening it.  Incremental search can also find text in the current reference file and pinned references.  `M-e` opens committed reference files in a temporary checkout.
-- Open a directory with `critty review --tree DIR`, or press `C-x C-q` from its directory view, to ask about any file or line in the live tree.  Use the bundled [`critty-tree-review` skill](https://github.com/crittylabs/critty/tree/main/internal/cli/skill/critty-tree-review) to answer and follow up in the same review session.
+### Discuss a project with your agent
+
+- Start a codebase walkthrough, discuss a refactor, or ask questions while you read with `critty review --tree DIR`.  Open any file in the live directory and comment on the file or specific lines.  The bundled [`critty-tree-review` skill](https://github.com/crittylabs/critty/tree/main/internal/cli/skill/critty-tree-review) can attach a Story that links to source files and continue the conversation in saved threads.  When you start from the terminal, Critty prints a command you can give your agent to pick up the discussion.
+- Press `C-x C-q` in a directory view to start a tree review at the file and line you are reading, with your pinned tabs intact.  Repeat `--pin FILE` when opening a view or starting a tree review to open related live files as tabs.  Tree reviews restore their pins when resumed.
+- During a diff review backed by a Git worktree, press `C-x /` to search the version you are reviewing, whether it is the working tree, index, or a commit.  Matches outside the diff appear in Files.  Comment on a reference file to pin it automatically and keep its source and thread in the review.  Incremental search includes the open reference and pinned references, and `M-e` opens committed references in a temporary checkout.
+
+### Read Markdown and browse files
+
+- Read live Obsidian Bases and DataviewJS results in the terminal with [Markdown fence filters](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#markdown-fence-filters).  Enable presets in your user configuration for trusted directories.  The official Obsidian CLI preset runs Bases queries when the app is running.  obaq can render Bases and DataviewJS with the app closed.  Critty tries the next configured filter if one fails.  Use `M-u` to view the source, `M-r` to rerun queries, or `W` to refresh them periodically.
+- Browse [Obsidian Tab Panels](https://github.com/GnoxNahte/obsidian-tab-panels#syntax) and [R Markdown tabsets](https://pkg.yihui.org/rmarkdown-cookbook/html-tabs) with clickable tabs and keyboard navigation.  Search can find text in any panel.
+- Files in `critty view` omits folders with no listed files anywhere below them.  In Git worktrees, the tree honors Git's ignore rules, including global exclusions, keeps tracked files visible, and dims untracked names.  Outside Git worktrees, Files and project search follow the same ripgrep ignore rules when ripgrep is installed.
+
+### Find and act in the current pane
+
+- Incremental search shows which pane it is searching.  Click another pane or use `C-x` followed by an arrow key to continue the same search there.  The search buttons sit on the pane border, or below the draft in comment editors.  Press `C-s C-s` to recall the last query when switching between files, folder previews, and commit comparisons.
+- Click the amber shortcuts in the footer to act on the current selection, switch to source, sort a table, open a link, or scroll wide content.  Temporary notices give way to the current shortcuts on your next action.
+- Caret mode highlights selections on added and deleted diff lines.  When a line selection would cross between the old and new versions, Critty explains why it cannot extend.
+- Dialogs give more space to their contents by putting the title and close button in the top border.  In text editors, `M-f` and `M-b` use the reading caret's Japanese word boundaries.  Multiline word selection uses the same boundaries.
+
+### Share settings across machines
+
+- Keep common settings in `config.toml` and local paths and overrides in [`config.d/*.toml`](https://github.com/crittylabs/critty/blob/main/docs/configuration.md).  Critty loads the drop-ins in filename order before applying project settings.
 
 ## 3.2.1
 

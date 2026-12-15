@@ -12,11 +12,11 @@ The agent fetches the PR and its commits.  Your checkout stays on its current br
 
 1. Open **PR_OVERVIEW.md** to read the author's description and see what the PR changes.  The frontmatter links to the PR and shows its state, author, base and head branches, change counts, requested reviewers, latest reviews, and a summary of the checks.  Use the description to understand the author's intent before inspecting the diff.
 
-   ![PR_OVERVIEW.md shows the PR link, draft state, branches, change counts, check summary, and description](https://github.com/user-attachments/assets/1f2832a1-c288-4305-b737-e48abbc7354c)
+   ![PR_OVERVIEW.md shows the PR link, draft state, branches, change counts, check summary, and description](https://github.com/user-attachments/assets/f033a81d-de6e-49e9-8a0c-3c77813d8e59)
 
 2. Open **CI_OVERVIEW.md** to see which checks ran on the head commit you are reviewing.  The list shows each check's state, marks required checks, and links to details when GitHub provides a URL.  If a check failed or is still running, follow its link to see what happened.
 
-   ![CI_OVERVIEW.md lists check states, a required check, and links to individual results for the same head commit](https://github.com/user-attachments/assets/287f2edc-5291-4cea-a271-d9aab1c9bb70)
+   ![CI_OVERVIEW.md lists check states, a required check, and links to individual results for the same head commit](https://github.com/user-attachments/assets/8a4e6589-91d7-4be1-9e71-4462976c4a3d)
 
 The screenshots show PR #91 before it was merged.  The overviews show the PR as it was when you opened or reloaded the review.  Match the `head_sha` in the two files to see which commit the results belong to.
 
@@ -24,7 +24,7 @@ The screenshots show PR #91 before it was merged.  The overviews show the PR as 
 
 Open **Story** in the sidebar and select a link to jump to the lines it explains.  In this example, **Choose what to publish** leads to the loop that collects comments for GitHub.  Press `C` to inspect an individual commit.
 
-![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/76dbefda-f5f9-49eb-9870-04a9b21d0bbc)
+![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/767fb172-ad62-47b7-b1a5-9e84b7889953)
 
 ## Ask about a line
 
@@ -34,25 +34,25 @@ Select the line and choose **Ask AI**.  You can also ask from a focused thread o
 
 **Save** queues the question.  Files and file tabs show a purple bubble for the discussion.  Resolving a private Ask AI thread replaces the bubble with a purple check.  A thread containing a GitHub comment or a PR draft keeps its bubble even after you resolve it.  Asking for a draft explicitly gives the agent something to prepare for the PR author.  You can also ask a question just to understand the code.  Comments on attachments, including the Story, go to the agent by default.  See the [file indicator reference](nerd-font-symbols.md#thread-marks-in-the-files-gutter-and-file-tabs) for both font modes.
 
-![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/a138372d-1ad9-4e8a-827b-4c5dde595d7e)
+![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/b80b5b6a-f077-4585-b83a-d9879964b0e7)
 
 ## Send your questions to the agent
 
 You can collect questions on several lines before returning to the agent.  Open **Submit** and choose **Ask AI**, the default action when questions are waiting.  Here **Ask AI (1)** shows one question for the agent, while **Changes to submit** shows no GitHub changes.
 
-![The Submit dialog has Ask AI (1) selected and an empty list of GitHub changes](https://github.com/user-attachments/assets/6715bc6f-b698-470a-a860-5698a828a19d)
+![The Submit dialog has Ask AI (1) selected and an empty list of GitHub changes](https://github.com/user-attachments/assets/06a0aafa-23f2-4408-b4f0-eba397d0ef66)
 
 ## Read the answer and revise the draft
 
 The agent replies and reopens the same review.  In round two, its **Local** reply explains that the submission loop skips the private discussion.  The separate **Pending** comment beneath it is the wording the agent proposes for GitHub.  Read it in context, edit it, or ask the agent to revise it before submitting.
 
-![A Local answer and a separate Pending PR comment appear beneath the same changed line in round two](https://github.com/user-attachments/assets/3cd3c751-8d0d-4112-9d11-733e4eed9ba9)
+![A Local answer and a separate Pending PR comment appear beneath the same changed line in round two](https://github.com/user-attachments/assets/622b8bc9-02cc-447b-b053-984ecbcdb72f)
 
 ## Decide what reaches GitHub
 
 Open **Submit** again and inspect **Changes to submit**.  The preview now lists one comment on `internal/cli/pr_submit.go:246`.  Your question and the agent's answer stay in your local review.  The screenshot ends at this preview.
 
-![The GitHub preview lists just the draft comment on line 246, with Comment selected](https://github.com/user-attachments/assets/749ba656-dfe4-4f9d-8243-3c77348acc02)
+![The GitHub preview lists just the draft comment on line 246, with Comment selected](https://github.com/user-attachments/assets/9ff80a29-a5b2-4fc5-af2d-20a2b0960282)
 
 | What you want to do | What to choose |
 | --- | --- |
