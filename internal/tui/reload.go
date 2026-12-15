@@ -348,7 +348,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	}
 	for _, tab := range m.tabs {
 		if tab.searchFile {
-			if tab.pinned && !slices.ContainsFunc(next.tabs, func(current FileTab) bool {
+			if (tab.pinned || len(tab.state.Comments) != 0) && !slices.ContainsFunc(next.tabs, func(current FileTab) bool {
 				return current.attachment == nil && m.sourcePath(current.path) == tab.path
 			}) {
 				next.tabs = append(next.tabs, tab)
@@ -514,15 +514,31 @@ func (m *AppModel) addHistoryTabs(keepSnapshots bool) {
 	}
 	present := make(map[string]bool, len(m.tabs))
 	for _, tab := range m.tabs {
-		present[tab.path] = true
+		present[review.NormalizePath(tab.path)] = true
 	}
 	for path, file := range m.session.CJ.Files {
 		if present[path] || m.roundAttachmentPaths[path] {
 			continue
 		}
 		snapshot, ok := m.session.CJ.RoundState.Files[path]
-		if len(file.Comments) == 0 && !(keepSnapshots && ok && !snapshot.Partial) {
+		if len(file.Comments) == 0 && !(keepSnapshots && ok && !snapshot.Partial && snapshot.Reference == "") {
 			continue
+		}
+		if snapshot.Reference != "" {
+			if scope := m.reviewSearchScope(); scope != nil {
+				source := reviewSearchScope{root: scope.root}
+				switch snapshot.Reference {
+				case "worktree":
+				case "index":
+					source.index = true
+				default:
+					source.revision = snapshot.Reference
+				}
+				abs := m.sourcePath(path)
+				doc := document.FromContent(abs, []byte(snapshot.Content))
+				m.tabs = append(m.tabs, m.newReviewReference(abs, source, doc))
+				continue
+			}
 		}
 		tab := newFileTab(path, nil)
 		tab.syntax, tab.symbols, tab.outsideChanges = m.syntax, m.icons, true

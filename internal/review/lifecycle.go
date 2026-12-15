@@ -37,6 +37,7 @@ type SnapshotFile struct {
 	Content      string       `json:"content"`
 	Partial      bool         `json:"partial,omitempty"`
 	OutsideScope bool         `json:"outside_scope,omitempty"`
+	Reference    string       `json:"reference,omitempty"` // worktree, index, or commit ID
 }
 
 // RoundState is Critty's saved runtime context, separate from CritJSON comments.

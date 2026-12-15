@@ -11,7 +11,24 @@ func (m *AppModel) restoreRound() error {
 	}
 	m.resumeAIThread = m.session.CJ.RoundState.AIThread
 	files := make(map[string]review.SnapshotFile, len(m.tabs))
-	for _, tab := range m.tabs {
+	for i := range m.tabs {
+		tab := &m.tabs[i]
+		if tab.searchFile {
+			if len(tab.state.Comments) == 0 {
+				continue
+			}
+			fresh := tab.searchScope.read(tab.path)
+			tab.loadErr = fresh.err
+			if fresh.err == nil {
+				if tab.doc == nil || tab.doc.Content != fresh.doc.Content {
+					tab.resetHighlightCache()
+					tab.markdown = nil
+					tab.doc, tab.viewPage = fresh.doc, nil
+				}
+				files[review.NormalizePath(tab.path)] = tab.referenceSnapshot()
+			}
+			continue
+		}
 		if tab.loadErr != nil {
 			return tab.loadErr
 		}

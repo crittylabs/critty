@@ -367,7 +367,7 @@ func (m *AppModel) followReviewFragment(destination string) (tea.Cmd, bool) {
 			return nil, false
 		}
 		index = slices.IndexFunc(m.tabs, func(tab FileTab) bool {
-			return !tab.outsideChanges && m.tabMatchesSourcePath(&tab, path)
+			return (!tab.outsideChanges || tab.searchFile) && m.tabMatchesSourcePath(&tab, path)
 		})
 		if index < 0 {
 			return nil, false

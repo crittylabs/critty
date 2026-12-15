@@ -2489,7 +2489,7 @@ func (m *AppModel) openThreadDelete(id, replyID string) {
 }
 
 func (m *AppModel) openFileComment() {
-	if m.readOnly || m.tab().state == nil || m.tab().searchFile {
+	if m.readOnly || m.tab().state == nil || m.tab().searchFile && m.tab().doc == nil {
 		return
 	}
 	for _, c := range m.tab().state.Comments {
@@ -2520,7 +2520,7 @@ func (m *AppModel) openLineComment() tea.Cmd {
 }
 
 func (m *AppModel) beginLineComment(private bool) tea.Cmd {
-	if m.readOnly || len(m.tabs) > 0 && m.tab().searchFile {
+	if m.readOnly || len(m.tabs) > 0 && m.tab().searchFile && m.tab().doc == nil {
 		return nil
 	}
 	if m.tab().path == overallCommentsPath {
@@ -3108,8 +3108,9 @@ func (m *AppModel) persist() bool {
 	if m.readOnly || m.session == nil {
 		return true
 	}
+	var pinReferences []int
 	for i := range m.tabs {
-		if m.tabs[i].state == nil || m.tabs[i].searchFile {
+		if m.tabs[i].state == nil {
 			continue
 		}
 		if m.tabs[i].path == overallCommentsPath {
@@ -3117,6 +3118,16 @@ func (m *AppModel) persist() bool {
 		} else {
 			tab := &m.tabs[i]
 			comments := tab.state.Comments
+			if tab.searchFile {
+				savedCount := len(m.sessionComments(tab.path))
+				if len(comments) == 0 && savedCount == 0 {
+					continue
+				}
+				if len(comments) > savedCount && !tab.pinned {
+					pinReferences = append(pinReferences, i)
+				}
+				m.saveReferenceSnapshot(tab)
+			}
 			if tab.commitSHA != "" {
 				stored := m.session.FileComments(tab.path)
 				if len(stored) == 0 && len(comments) == 0 {
@@ -3132,6 +3143,10 @@ func (m *AppModel) persist() bool {
 		m.err = err
 		return false
 	}
+	for _, i := range pinReferences {
+		m.tabs[i].pinned = true
+		m.fileTree.syncedTab = -1
+	}
 	m.refreshSavedComments()
 	if parent := m.comparison.review; parent != nil {
 		parent.newFeedback = m.newFeedback
@@ -3144,7 +3159,7 @@ func (m *AppModel) persist() bool {
 func (m *AppModel) refreshSavedComments() {
 	m.ensureOverallCommentsTab()
 	for i := range m.tabs {
-		if m.tabs[i].state != nil && !m.tabs[i].searchFile {
+		if m.tabs[i].state != nil {
 			m.tabs[i].state.Comments = m.sessionComments(m.tabs[i].path)
 		}
 	}
@@ -6367,6 +6382,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 	}
 	if m.canProjectSearch() {
+		if m.browser == nil && !m.readOnly {
+			search.items = append(search.items,
+				helpItem{keys: "Enter · f", desc: "comment on a reference line or file from Contents.  Saving the comment pins the file in this review"})
+		}
 		search.items = append(search.items,
 			helpItem{keys: "P", desc: "pin or unpin a reference file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
 			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},

@@ -246,7 +246,7 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 	path := m.sourcePath(location.path)
 	for i := range m.tabs {
 		t := &m.tabs[i]
-		if !m.tabMatchesSourcePath(t, path) || (t.outsideChanges && location.line > 0) {
+		if !m.tabMatchesSourcePath(t, path) || (t.outsideChanges && !t.searchFile && location.line > 0) {
 			continue
 		}
 		if location.line > 0 && (t.doc == nil || !t.originalMarkdownDocument().HasLine(location.line)) {

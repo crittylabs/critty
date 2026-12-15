@@ -16,6 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/crittylabs/critty/v3/internal/document"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 type reviewSearchScope struct {
@@ -156,7 +157,7 @@ func (r *projectResults) readGitMatches(reader *bufio.Reader, revision string, f
 	}
 }
 
-// A hit outside the diff is a reference file, rather than a new review input.
+// Search results with discussions remain available even if manually unpinned.
 func (m *AppModel) syncReviewSearchFiles(paths []string) tea.Cmd {
 	wanted := make(map[string]bool, len(paths))
 	for _, path := range paths {
@@ -168,7 +169,7 @@ func (m *AppModel) syncReviewSearchFiles(paths []string) tea.Cmd {
 	}
 	var retired []FileTab
 	m.tabs = slices.DeleteFunc(m.tabs, func(tab FileTab) bool {
-		if tab.searchFile && !tab.pinned && !wanted[tab.path] {
+		if tab.searchFile && !tab.pinned && !wanted[tab.path] && len(tab.state.Comments) == 0 {
 			retired = append(retired, tab)
 			return true
 		}
@@ -186,16 +187,50 @@ func (m *AppModel) syncReviewSearchFiles(paths []string) tea.Cmd {
 	}
 	for _, path := range paths {
 		if !existing[path] {
-			tab := m.newViewTab(path, nil)
-			tab.outsideChanges, tab.searchFile = true, true
-			tab.searchScope = *m.search.review
-			m.tabs = append(m.tabs, tab)
+			m.tabs = append(m.tabs, m.newReviewReference(path, *m.search.review, nil))
 		}
 	}
 	m.fileTree.syncedTab = -1
 	m.updateCommentSidebar()
 	m.rebuildContent()
 	return m.releaseRetiredMarkdownImages(retired)
+}
+
+func (m *AppModel) newReviewReference(path string, scope reviewSearchScope, doc *document.Document) FileTab {
+	tab := m.newViewTab(path, doc)
+	tab.outsideChanges, tab.searchFile = true, true
+	tab.searchScope = scope
+	tab.state.Comments = m.sessionComments(path)
+	tab.pinned = len(tab.state.Comments) != 0
+	if m.comparison.active() {
+		tab.commitSHA, tab.commitBase = m.source.Head, m.comparisonBase()
+	}
+	return tab
+}
+
+func (tab *FileTab) referenceSnapshot() review.SnapshotFile {
+	source := tab.searchScope.revision
+	if tab.searchScope.index {
+		source = "index"
+	} else if source == "" {
+		source = "worktree"
+	}
+	return review.SnapshotFile{Content: tab.doc.Content, OutsideScope: true, Reference: source}
+}
+
+func (m *AppModel) saveReferenceSnapshot(tab *FileTab) {
+	if tab.doc == nil || len(tab.state.Comments) == 0 {
+		return
+	}
+	path := review.NormalizePath(tab.path)
+	round := &m.session.CJ.RoundState
+	if previous, ok := round.Files[path]; ok && (!previous.OutsideScope || previous.Reference != "") {
+		return
+	}
+	if round.Files == nil {
+		round.Files = make(map[string]review.SnapshotFile)
+	}
+	round.Files[path] = tab.referenceSnapshot()
 }
 
 func (m *AppModel) closeProjectSearch() tea.Cmd {
@@ -221,17 +256,17 @@ type reviewSearchFileLoaded struct {
 
 func (scope reviewSearchScope) read(path string) reviewSearchFileLoaded {
 	msg := reviewSearchFileLoaded{path: path, scope: scope}
+	relative, err := filepath.Rel(scope.root, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		msg.err = fmt.Errorf("file is outside the review worktree")
+		return msg
+	}
 	if scope.revision == "" && !scope.index {
 		if !regularFile(path) {
 			msg.err = fmt.Errorf("not a regular file: %s", path)
 		} else {
 			msg.doc, msg.err = document.Load(path)
 		}
-		return msg
-	}
-	relative, err := filepath.Rel(scope.root, path)
-	if err != nil || !filepath.IsLocal(relative) {
-		msg.err = fmt.Errorf("file is outside the review worktree")
 		return msg
 	}
 	cmd := exec.Command("git", "show", "--no-textconv", scope.revision+":"+filepath.ToSlash(relative), "--")
@@ -316,7 +351,7 @@ func (m *AppModel) previewReviewSearchHit(p projectPreview, path string) tea.Cmd
 		return nil
 	}
 	tab := &m.tabs[i]
-	if tab.doc != nil && (!tab.searchFile || tab.doc.HasLine(p.hit.line) && tab.doc.LineAt(p.hit.line) == p.hit.text) {
+	if tab.doc != nil && (!tab.searchFile || len(tab.state.Comments) != 0 || tab.doc.HasLine(p.hit.line) && tab.doc.LineAt(p.hit.line) == p.hit.text) {
 		p.doc = tab.doc
 		m.showReviewSearchHit(p)
 		return nil

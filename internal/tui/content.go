@@ -222,7 +222,11 @@ func (m *AppModel) rebuildDocumentContent() {
 	}
 	m.appendRoundNotice(&b, &layout)
 	if t.searchFile {
-		layout.appendBlock(&b, ansi.Wrap("Search result: outside current changes.\n", max(1, contentWidth), ""), contentMouseTarget{})
+		notice := "Reference file: outside current changes.\n"
+		if t.doc != nil && t.loadErr != nil {
+			notice = "Saved reference snapshot: source unavailable.\n"
+		}
+		layout.appendBlock(&b, ansi.Wrap(notice, max(1, contentWidth), ""), contentMouseTarget{})
 	} else if t.outsideChanges && t.doc != nil {
 		layout.appendBlock(&b, ansi.Wrap("Saved snapshot: outside current changes.\n", max(1, contentWidth), ""), contentMouseTarget{})
 	} else if m.documentSnapshot != nil && t.path == m.filePath {

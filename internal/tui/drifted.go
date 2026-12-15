@@ -12,7 +12,8 @@ import (
 
 // commentLocation is a display location only; saved coordinates and scope stay intact.
 func commentLocation(t *FileTab, c review.Comment) lineRef {
-	if !t.matchesCommit(c) || isGeneralCommentScope(c.Scope) || t.doc == nil || t.isBinary {
+	sameSource := t.matchesCommit(c) || t.searchFile && c.CommitSHA != "" && c.CommitSHA == t.searchScope.revision
+	if !sameSource || isGeneralCommentScope(c.Scope) || t.doc == nil || t.isBinary {
 		return lineRef{}
 	}
 	if c.Side == "old" {

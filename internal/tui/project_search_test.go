@@ -11,7 +11,123 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
+
+func TestReviewReferenceDiscussion(t *testing.T) {
+	root := newGitRepo(t)
+	const name = "reference.txt"
+	path := filepath.Join(root, name)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("change.txt", "before\n")
+	write(path, "rule applies here\n")
+	write("other.txt", "rule applies there\n")
+	runGitIn(t, root, "add", ".")
+	runGitIn(t, root, "commit", "-qm", "Base")
+	write("change.txt", "after\n")
+	source := gitpkg.ReviewSource{Scope: "all", Base: "HEAD"}
+	files, err := source.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dataRoot := t.TempDir()
+	session, err := review.NewSession(dataRoot, review.SessionEntry{CWD: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan FinishEvent, 1)
+	open := func(session *review.Session) AppModel {
+		t.Helper()
+		session.Meta.CWD = root
+		app := NewCodeReviewApp(files, source.Base, AppConfig{Source: &source, Session: session, FinishCh: finished})
+		app, _ = updateApp(app, app.loadDocuments()())
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 112, Height: 28})
+		if app.err != nil {
+			t.Fatal(app.err)
+		}
+		return app
+	}
+	reopen := func() *review.Session {
+		t.Helper()
+		saved, err := review.OpenSession(dataRoot, session.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	app := open(session)
+	app, cmd := pressKeyCmd(ctrlKey(app, 'x'), '/')
+	app, _ = updateApp(app, browserTestMessage[projectTypes](t, cmd))
+	app, cmd = pressKeyCmd(typeSearch(app, "rule applies"), tea.KeyEnter)
+	app, _ = updateApp(app, browserTestMessage[projectResults](t, cmd))
+	match := slices.IndexFunc(app.search.hits, func(hit projectHit) bool { return hit.path == name })
+	app, _ = updateApp(app, browserTestMessage[projectPreview](t, app.previewProjectHit(match)))
+	app = pressKey(app, tea.KeyEnter)
+	app = pressKey(app, tea.KeyEnter)
+	if app.modal != commentModal || app.tab().pinned || app.tab().path != path {
+		t.Fatal("opening a line comment should leave the reference unpinned")
+	}
+	app.modalTextarea.SetValue("Does this rule apply to the change?")
+	id := app.modalSubmit()
+	if id == "" || app.err != nil || !app.tab().pinned {
+		t.Fatalf("saving did not pin the reference: %q, %v", id, app.err)
+	}
+	app = pressKey(app, 'f')
+	if app.modal != fileCommentModal {
+		t.Fatal("cannot open a file comment on the reference")
+	}
+	app.modalTextarea.SetValue("Can we document the rule here?")
+	fileID := app.modalSubmit()
+	app.closeProjectSearch()
+	if app.reviewSearchTabIndex(path) < 0 || app.reviewSearchTabIndex(filepath.Join(root, "other.txt")) >= 0 {
+		t.Fatal("closing Search did not keep the discussed reference and remove the other hit")
+	}
+
+	saved := reopen()
+	threads := saved.FileComments(name)
+	snapshot := saved.CJ.RoundState.Files[name]
+	if len(threads) != 2 || threads[0].ID != id || threads[0].Anchor != "rule applies here" ||
+		threads[1].ID != fileID || threads[1].Scope != "file" ||
+		!snapshot.OutsideScope || snapshot.Reference != "worktree" {
+		t.Fatalf("saved reference: threads %+v, snapshot %+v", threads, snapshot)
+	}
+	threads[0].Replies = []review.Reply{{ID: "reply-1", Author: "AI", Body: "Yes."}}
+	saved.SetFileComments(name, "", threads)
+	if err := saved.Save(); err != nil {
+		t.Fatal(err)
+	}
+	write(path, "new header\nrule applies here\n")
+	app = open(reopen())
+	i := app.reviewSearchTabIndex(path)
+	if i < 0 || !app.tabs[i].pinned || !app.tabs[i].outsideChanges {
+		t.Fatal("reopening did not restore the pinned reference outside the diff")
+	}
+	tab := &app.tabs[i]
+	thread := tab.state.Comments[0]
+	if thread.ID != id || thread.StartLine != 2 || thread.Drifted || len(thread.Replies) != 1 {
+		t.Fatalf("reopening lost the reply or failed to move the anchor: %+v", thread)
+	}
+	if !app.focusSource(sourceLocation{path: name, line: 2}) || app.tab().path != path {
+		t.Fatal("cannot navigate to the reference line")
+	}
+	app.submitCheckedReview(review.VerdictComment)
+	if app.err != nil {
+		t.Fatal(app.err)
+	}
+	select {
+	case event := <-finished:
+		if len(event.Files) != 1 || event.Files[0].Path != "change.txt" {
+			t.Fatalf("reference was added to the reviewed diff: %+v", event.Files)
+		}
+	default:
+		t.Fatal("review did not submit")
+	}
+}
 
 func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 	root := newGitRepo(t)
