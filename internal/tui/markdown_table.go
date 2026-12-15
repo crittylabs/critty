@@ -205,6 +205,10 @@ func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableC
 				fragments = layout.rows(styledLine, width)
 			} else {
 				fragments = strings.Split(lipgloss.Wrap(plain, width, ""), "\n")
+				// Breakpoints such as hyphens can leave a row wider than the column.
+				if slices.ContainsFunc(fragments, func(row string) bool { return ansi.StringWidth(row) > width }) {
+					fragments = layout.rows(styledLine, width)
+				}
 			}
 			for _, fragment := range fragments {
 				fragment = ansi.Strip(fragment)

@@ -77,6 +77,24 @@ func TestWrapTableCells(t *testing.T) {
 	}
 }
 
+func TestWrapTableCellAtHyphenKeepsColumnsAligned(t *testing.T) {
+	t.Parallel()
+	const label = "aaaaaaaa - next item"
+	const uri = "https://example.org/path"
+	widths := []int{8, 4}
+	columns := wrapTableCells([]string{linkedText(uri, label), "date"}, widths, nil)
+	for i, fragment := range columns[0] {
+		row := formatTableRow(tableRowCells(columns, i), widths, false)
+		if got := ansi.StringWidth(row); got != 19 {
+			t.Fatalf("row %d width = %d, want 19: %q", i, got, ansi.Strip(row))
+		}
+		plain := ansi.Strip(fragment.text)
+		if label[fragment.offset:fragment.offset+len(plain)] != plain || !strings.Contains(fragment.text, ansi.SetHyperlink(uri)) {
+			t.Fatalf("wrapped fragment lost its source position or link: %+v", fragment)
+		}
+	}
+}
+
 func TestTableCodePaddingWrap(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "| Terminal |\n| --- |\n| `xdg-terminal`, `ghostty-window`, `iterm-window` |")

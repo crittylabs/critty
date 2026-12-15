@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
+
 ## 3.3.0
 
 ### Discuss a project with your agent
