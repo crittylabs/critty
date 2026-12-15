@@ -71,12 +71,14 @@ func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
 		if p.isearch.active {
 			return p.renderISearchPrompt(), nil
 		}
-		if m.focused == contentPane {
-			if guide := p.footerSourceGuide(false); guide != "" {
-				return renderFooterKeys(guide+" · `Esc` close", footerStyle, m.width, top)
+		if m.notice.text == "" {
+			if m.focused == contentPane {
+				if guide := p.footerSourceGuide(false); guide != "" {
+					return renderFooterKeys(guide+" · `Esc` close", footerStyle, m.width, top)
+				}
 			}
+			return renderFooterKeys(" Local folder preview · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
 		}
-		return renderFooterKeys(" Local folder preview · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
 	}
 
 	echo, style, wrap, guide := m.footerEcho()

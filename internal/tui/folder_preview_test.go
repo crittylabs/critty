@@ -9,6 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/searchhistory"
 )
 
 func TestFolderListingPreview(t *testing.T) {
@@ -143,9 +145,12 @@ func TestPinnedFileAndFolderPreview(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# Title\nBody"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	app := NewFileBrowser(path, root, false, AppConfig{})
+	store := &searchhistory.Store{Path: filepath.Join(t.TempDir(), "history.json"), Project: "directory:" + root}
+	app := NewFileBrowser(path, root, false, AppConfig{SearchHistory: store})
 	app, _ = updateApp(app, app.loadDocuments()())
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app = typeSearch(ctrlKey(app, 's'), "Title")
+	app = pressKey(app, tea.KeyEnter)
 	app = pressKey(app, 'P')
 	app.tab().markdownSourceView = true
 	app = pressKey(app, 's')
@@ -155,8 +160,24 @@ func TestPinnedFileAndFolderPreview(t *testing.T) {
 	if len(items) != 2 || !app.tabLabels()[0].preview || !app.tab().pinned || len(app.tabs) != 1 {
 		t.Fatal("expected a preview before the pinned file")
 	}
+	app = pressKey(ctrlKey(app, 'x'), tea.KeyLeft)
+	app = ctrlKey(ctrlKey(app, 's'), 's')
+	if p := app.folder.pane; p == nil || !p.isearch.active || p.isearch.query != "Title" {
+		t.Fatal("the folder preview did not recall the file search")
+	}
+	app = ctrlKey(app, 'g')
+	app = typeSearch(ctrlKey(app, 's'), "guide")
+	app = pressKey(app, tea.KeyEnter)
 	app = clickMouse(app, items[1].left+1, app.headerHeight())
 	if app.folder.pane != nil || !app.tab().pinned || !app.tab().markdownSourceView || len(app.tabBarItems()) != 1 {
 		t.Fatal("clicking the original tab should remove only the preview")
+	}
+	app = ctrlKey(ctrlKey(app, 's'), 's')
+	if !app.isearch.active || app.isearch.query != "guide" {
+		t.Fatal("the file did not recall the folder preview search")
+	}
+	saved, err := store.Load()
+	if err != nil || len(saved) != 2 || saved[1].Query != "guide" {
+		t.Fatalf("persistent folder search history = %v, %v", saved, err)
 	}
 }

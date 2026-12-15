@@ -425,6 +425,11 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	if app.focused != contentPane || app.comparison.commitSpan != singleCommit(2) || app.tab().path != "temporary.txt" {
 		t.Fatal(screen())
 	}
+	app = ctrlKey(ctrlKey(app, 's'), 's')
+	if app.isearch.query != "Remove file" {
+		t.Fatalf("the new comparison recalled %q, want the previous commit search", app.isearch.query)
+	}
+	app = ctrlKey(app, 'g')
 	app = pressKey(app, 'c')
 	app = pressKey(app, tea.KeyEnd)
 	row := app.comparison.cursor
@@ -450,6 +455,11 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	app = pressKey(app, 'o')
 	if app.focused != contentPane {
 		t.Fatal("o did not focus file")
+	}
+	app.leaveCommit()
+	history := app.searchHistory.entries
+	if len(history) != 2 || history[0].Query != "Last detail" || history[1].Query != "Remove file" {
+		t.Fatalf("the review did not retain its commit search: %+v", history)
 	}
 	reverse, err := gitpkg.ResolveRange("HEAD..HEAD~3")
 	if err != nil {

@@ -126,7 +126,7 @@ func TestISearchMovesWithPaneFocus(t *testing.T) {
 	check(searchFileTree, false)
 	app = clickMouse(app, left+2, top+app.fileTree.viewport.Height()+1)
 	check(searchOutline, true)
-	if len(app.searchRing) != 0 {
+	if len(app.searchHistory.entries) != 0 {
 		t.Fatal("cycling panes saved an unfinished search")
 	}
 	app = pressKey(app, tea.KeyEnter)
@@ -895,7 +895,7 @@ func altKey(app AppModel, code rune) AppModel {
 func TestISearchRecallsProjectHistory(t *testing.T) {
 	t.Parallel()
 	app := newISearchApp(t, 1)
-	app.searchRing = []searchhistory.Entry{
+	app.searchHistory.entries = []searchhistory.Entry{
 		{Query: "gamma", Mode: "literal", CaseFold: true},
 		{Query: "alpha", Mode: "word"},
 	}
@@ -929,7 +929,7 @@ func TestISearchSavesAndRestoresProjectHistory(t *testing.T) {
 	t.Parallel()
 	app := newISearchApp(t, 1)
 	store := &searchhistory.Store{Path: filepath.Join(t.TempDir(), "history.json"), Project: "git:/repo/.git"}
-	app.searchHistory = store
+	app.searchHistory = newISearchHistory(AppConfig{SearchHistory: store, Session: app.session})
 	app = ctrlKey(app, 's')
 	app = altKey(app, 's')
 	app = typeSearch(app, "w")
@@ -947,7 +947,7 @@ func TestISearchSavesAndRestoresProjectHistory(t *testing.T) {
 	}
 
 	restarted := setupPrivateAppWithDoc(t, isearchDoc)
-	restarted.searchHistory, restarted.searchRing = store, loadSearchRing(store)
+	restarted.searchHistory = newISearchHistory(AppConfig{SearchHistory: store})
 	restarted, _ = updateApp(restarted, tea.WindowSizeMsg{Width: 100, Height: 30})
 	restarted = ctrlKey(restarted, 's')
 	restarted = ctrlKey(restarted, 's')
@@ -966,15 +966,15 @@ func TestISearchDemoKeepsHistoryInMemory(t *testing.T) {
 	app := newISearchApp(t, 1)
 	app.session = review.NewMemorySession()
 	store := &searchhistory.Store{Path: filepath.Join(t.TempDir(), "history.json"), Project: "git:/repo/.git"}
-	app.searchHistory = store
+	app.searchHistory = newISearchHistory(AppConfig{SearchHistory: store, Session: app.session})
 	app = ctrlKey(app, 's')
 	app = typeSearch(app, "beta")
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if saved, err := store.Load(); err != nil || saved != nil {
 		t.Fatalf("demo saved %+v, %v", saved, err)
 	}
-	if len(app.searchRing) != 1 || app.searchRing[0].Query != "beta" {
-		t.Fatalf("ring = %+v", app.searchRing)
+	if len(app.searchHistory.entries) != 1 || app.searchHistory.entries[0].Query != "beta" {
+		t.Fatalf("ring = %+v", app.searchHistory.entries)
 	}
 }
 
@@ -1038,7 +1038,7 @@ func TestISearchEditorCancelKillRingAndRepeat(t *testing.T) {
 func TestISearchEditorRecallsHistoryAndTracksWideCursor(t *testing.T) {
 	t.Parallel()
 	app := newISearchApp(t, 1)
-	app.searchRing = []searchhistory.Entry{{Query: "gamma", Mode: "literal"}}
+	app.searchHistory.entries = []searchhistory.Entry{{Query: "gamma", Mode: "literal"}}
 	app = ctrlKey(app, 's')
 	app = typeSearch(app, "日本")
 	app = altKey(app, 'e')
@@ -1076,8 +1076,8 @@ func TestISearchExitAppliesPendingEdit(t *testing.T) {
 	if app.isearch.active || app.isearch.editing {
 		t.Fatalf("clicking the content left active %v editing %v", app.isearch.active, app.isearch.editing)
 	}
-	if len(app.searchRing) != 1 || app.searchRing[0].Query != "beta" {
-		t.Fatalf("ring = %+v, want the edited query recorded", app.searchRing)
+	if len(app.searchHistory.entries) != 1 || app.searchHistory.entries[0].Query != "beta" {
+		t.Fatalf("ring = %+v, want the edited query recorded", app.searchHistory.entries)
 	}
 }
 

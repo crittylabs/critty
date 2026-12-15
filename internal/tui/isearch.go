@@ -290,7 +290,7 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		return true, m.focusPane(target)
 	}
 	if viewer != m {
-		viewer.exitISearch(false)
+		return false, viewer.exitISearch(false)
 	}
 	return m.isearchPagePrompt(), nil
 }
@@ -738,7 +738,8 @@ func (m *AppModel) isearchRecall(older bool) {
 // returns the entry there.
 func (m *AppModel) isearchRingStep(older bool) (searchhistory.Entry, bool) {
 	s := &m.isearch
-	n := len(m.searchRing)
+	entries := m.isearchHistory().entries
+	n := len(entries)
 	if n == 0 {
 		return searchhistory.Entry{}, false
 	}
@@ -750,7 +751,7 @@ func (m *AppModel) isearchRingStep(older bool) (searchhistory.Entry, bool) {
 	default:
 		s.ring--
 	}
-	return m.searchRing[n-s.ring], true
+	return entries[n-s.ring], true
 }
 
 func (m *AppModel) refreshISearchLayout() {
@@ -855,33 +856,51 @@ func (m *AppModel) applyISearchEntry(entry searchhistory.Entry) {
 	m.isearchFromOrigin()
 }
 
-// recordISearch adds the finished query to the project's search history and
-// saves it unless the review is a demo.  It returns a notice for a failed save.
+// The main view, commit comparisons, and folder previews share one history.
+type isearchHistory struct {
+	store   *searchhistory.Store
+	entries []searchhistory.Entry // oldest first
+}
+
+type isearchHistorySaveFailedMsg struct{ err error }
+
+func newISearchHistory(cfg AppConfig) *isearchHistory {
+	history := &isearchHistory{}
+	if cfg.Session != nil && cfg.Session.InMemory() {
+		return history
+	}
+	history.store = cfg.SearchHistory
+	if history.store != nil {
+		entries, err := history.store.Load()
+		if err == nil {
+			history.entries = entries
+		}
+	}
+	return history
+}
+
+func (m *AppModel) isearchHistory() *isearchHistory {
+	if m.searchHistory == nil {
+		m.searchHistory = &isearchHistory{}
+	}
+	return m.searchHistory
+}
+
+// recordISearch adds the finished query to the shared history.
 func (m *AppModel) recordISearch() tea.Cmd {
 	s := m.isearch
 	entry := searchhistory.Entry{Query: s.query, Mode: s.mode.String(), CaseFold: s.caseFold}
-	m.searchRing = searchhistory.Push(m.searchRing, entry)
-	if m.searchHistory == nil || (m.session != nil && m.session.InMemory()) {
+	history := m.isearchHistory()
+	history.entries = searchhistory.Push(history.entries, entry)
+	if history.store == nil {
 		return nil
 	}
-	ring, err := m.searchHistory.Add(entry)
+	entries, err := history.store.Add(entry)
 	if err != nil {
-		return m.flashWarning("Search history not saved: " + err.Error())
+		return func() tea.Msg { return isearchHistorySaveFailedMsg{err: err} }
 	}
-	m.searchRing = ring
+	history.entries = entries
 	return nil
-}
-
-// loadSearchRing reads the saved history, starting empty when unavailable.
-func loadSearchRing(store *searchhistory.Store) []searchhistory.Entry {
-	if store == nil {
-		return nil
-	}
-	ring, err := store.Load()
-	if err != nil {
-		return nil
-	}
-	return ring
 }
 
 // toggleISearch applies a toggle key typed after M-s and searches again.
@@ -1098,12 +1117,13 @@ func (m *AppModel) isearchRepeat(forward bool) {
 	s := &m.isearch
 	if s.query == "" {
 		s.forward = forward
-		if len(m.searchRing) == 0 {
+		entries := m.isearchHistory().entries
+		if len(entries) == 0 {
 			return
 		}
 		s.history = append(s.history, s.query)
 		s.ring = 1
-		m.applyISearchEntry(m.searchRing[len(m.searchRing)-1])
+		m.applyISearchEntry(entries[len(entries)-1])
 		return
 	}
 	if s.re == nil {

@@ -227,6 +227,7 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		contentViewport: viewport.New(), hideLineNumbers: true,
 		icons: m.icons, paths: m.paths, maxWrapWidth: m.maxWrapWidth,
 		remoteImages: m.remoteImages, math: m.math, mermaid: m.mermaid, svg: m.svg,
+		searchHistory: m.searchHistory,
 	}
 	m.layoutFolderPreview()
 }

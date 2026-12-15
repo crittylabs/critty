@@ -313,8 +313,7 @@ type AppModel struct {
 	actionInput          bool
 	isearch              isearchState
 	isearchInput         lineEditor // query editor opened with `M-e`
-	searchHistory        *searchhistory.Store
-	searchRing           []searchhistory.Entry // saved queries, oldest first
+	searchHistory        *isearchHistory
 
 	err error
 }
@@ -505,8 +504,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		readOnly:         cfg.ReadOnly,
 		markdownFilters:  cfg.MarkdownFilters,
 		isearch:          isearchState{isearchOptions: isearchOptions{allFiles: true}},
-		searchHistory:    cfg.SearchHistory,
-		searchRing:       loadSearchRing(cfg.SearchHistory),
+		searchHistory:    newISearchHistory(cfg),
 		reload:           reloadState{watch: cfg.Watch, context: cfg.Context},
 		images:           newImageDisplay(),
 		remoteImages:     remoteimage.New(cfg.RemoteImageHosts, cfg.RemoteImageCacheMaxBytes),
@@ -625,8 +623,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		icons:           icons.Set(cfg.NerdFonts),
 		readOnly:        cfg.ReadOnly,
 		isearch:         isearchState{isearchOptions: isearchOptions{allFiles: true}},
-		searchHistory:   cfg.SearchHistory,
-		searchRing:      loadSearchRing(cfg.SearchHistory),
+		searchHistory:   newISearchHistory(cfg),
 		reload:          reloadState{watch: cfg.Watch, context: cfg.Context},
 		images:          newImageDisplay(),
 		remoteImages:    remoteimage.New(cfg.RemoteImageHosts, cfg.RemoteImageCacheMaxBytes),
@@ -1533,15 +1530,18 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.err = msg.err
 		return m, nil
 
+	case isearchHistorySaveFailedMsg:
+		return m, m.flashWarning("Search history not saved: " + msg.err.Error())
+
 	case tea.MouseClickMsg:
 		m.controlXPending = false
 		m.killRing.interrupt()
-		if handled, cmd := m.handleISearchMouse(msg.Mouse()); handled {
+		handled, cmd := m.handleISearchMouse(msg.Mouse())
+		if handled {
 			return m, cmd
 		}
-		var cmd tea.Cmd
 		if m.isearch.active && m.modal == noModal && msg.Mouse().Button == tea.MouseLeft {
-			cmd = m.exitISearch(false)
+			cmd = tea.Batch(cmd, m.exitISearch(false))
 		}
 		model, clickCmd := m.handleMouseClick(msg)
 		return model, tea.Batch(cmd, clickCmd)
