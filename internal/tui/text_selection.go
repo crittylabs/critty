@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 
 	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/icons"
@@ -83,8 +84,26 @@ func (l *renderedContentLayout) addTextSpan(row, left, column int, text string, 
 	l.textSpans = append(l.textSpans, contentTextSpan{
 		row: row, left: left + gutter, column: column, panelInset: target.panelInset,
 		ref:  lineRef{line: target.line, side: target.side},
-		text: ansi.Strip(ansi.Cut(text, gutter, ansi.StringWidth(text))),
+		text: plainAfterColumns(text, gutter),
 	})
+}
+
+// plainAfterColumns returns text without styling and without its first n
+// columns.  Walking the few leading graphemes of the plain text avoids
+// measuring and cutting the whole styled row.
+func plainAfterColumns(text string, n int) string {
+	plain := ansi.Strip(text)
+	columns, rest, state := 0, plain, -1
+	for columns < n && rest != "" {
+		var cluster string
+		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		columns += ansi.StringWidth(cluster)
+	}
+	if columns == max(n, 0) {
+		return rest
+	}
+	// A wide character straddles the boundary, or the text is shorter.
+	return ansi.Strip(ansi.Cut(text, n, ansi.StringWidth(text)))
 }
 
 // Snap a terminal column to a complete grapheme, including wide characters.
@@ -613,7 +632,7 @@ func (m *AppModel) prepareTextSpans() {
 			continue
 		}
 		if span.hanging > 0 {
-			span.text = ansi.Cut(span.text, span.hanging, ansi.StringWidth(span.text))
+			span.text = plainAfterColumns(span.text, span.hanging)
 			span.left += span.hanging
 			span.hanging = 0
 		}
