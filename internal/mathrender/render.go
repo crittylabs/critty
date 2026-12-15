@@ -7,27 +7,23 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"io"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
+	"github.com/crittylabs/critty/v3/internal/renderexec"
 
 	"golang.org/x/image/draw"
 )
-
-const maxBytes = 5 << 20
 
 type command func(context.Context, string, string, string, ...string) error
 
 // Renderer caches a bounded set of results for one viewer session.
 type Renderer struct {
-	mu                   sync.Mutex
 	ratex, latex, dvipng string
 	run                  command
 	cache                rendercache.ImageCache[renderKey]
@@ -66,11 +62,8 @@ func FindRaTeX(setting string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "--help")
-	cmd.WaitDelay = 100 * time.Millisecond
-	var data mathHelpOutput
-	cmd.Stdout = &data
-	if err := cmd.Run(); err != nil {
+	data, err := renderexec.Command{}.Output(ctx, path, "--help")
+	if err != nil {
 		return "", fmt.Errorf("render help: %w", err)
 	}
 	for _, feature := range []string{"Read formulas from", "Write PNGs", "--dpr", "--inline"} {
@@ -81,17 +74,6 @@ func FindRaTeX(setting string) (string, error) {
 	return path, nil
 }
 
-type mathHelpOutput []byte
-
-func (out *mathHelpOutput) Write(data []byte) (int, error) {
-	n := min(len(data), (16<<10)-len(*out))
-	*out = append(*out, data[:n]...)
-	if n < len(data) {
-		return n, io.ErrShortWrite
-	}
-	return n, nil
-}
-
 func (r *Renderer) Available() bool {
 	return r != nil && (r.ratex != "" || r.latex != "" && r.dvipng != "")
 }
@@ -99,8 +81,6 @@ func (r *Renderer) Available() bool {
 // Render preserves physical newlines and uses LaTeX when RaTeX is inapplicable
 // or fails, including when its output is not a valid bounded PNG.
 func (r *Renderer) Render(ctx context.Context, formula string, inline, dark, refresh bool) (rendercache.Image, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	key := renderKey{rendercache.Sum([]byte(formula)), inline, dark}
 	return r.cache.Load(ctx, key, rendercache.DefaultTTL, refresh, func() ([]byte, error) {
 		return r.render(ctx, formula, inline, dark)
@@ -217,37 +197,15 @@ func normalizePNG(data []byte, inline bool) ([]byte, error) {
 }
 
 func readPNG(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxBytes {
-		return nil, fmt.Errorf("math image exceeds 5 MiB")
-	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > (16<<20)/cfg.Height {
-		return nil, fmt.Errorf("math image exceeds 16 megapixels")
-	}
-	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
-		return nil, err
-	}
-	return data, nil
+	return renderexec.ReadPNG(path, "math image", func(width, height int) error {
+		if width <= 0 || height <= 0 || width > (16<<20)/height {
+			return fmt.Errorf("math image exceeds 16 megapixels")
+		}
+		return nil
+	})
 }
 
 func runCommand(ctx context.Context, executable, dir, input string, args ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(input)
-	cmd.Env = append(os.Environ(), "openin_any=p", "openout_any=p", "TEXMFOUTPUT="+dir, "TEXMFVAR="+dir, "MKTEXPK=0", "MKTEXTFM=0")
-	return cmd.Run()
+	env := []string{"openin_any=p", "openout_any=p", "TEXMFOUTPUT=" + dir, "TEXMFVAR=" + dir, "MKTEXPK=0", "MKTEXTFM=0"}
+	return renderexec.Command{Dir: dir, Stdin: strings.NewReader(input), Env: env}.Run(ctx, executable, args...)
 }

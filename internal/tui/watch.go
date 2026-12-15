@@ -341,3 +341,39 @@ func within(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
+
+func (m AppModel) finishWatchStart(msg watchReadyMsg) (tea.Model, tea.Cmd) {
+	if msg.epoch != m.reload.epoch || !m.reload.watch {
+		if msg.watcher != nil {
+			msg.watcher.Close()
+		}
+		return m, nil
+	}
+	if msg.err != nil {
+		m.reload.watch, m.reload.err = false, msg.err
+		return m, nil
+	}
+	m.reload.watcher = msg.watcher
+	m.reload.dirty = true
+	return m, msg.watcher.next(msg.epoch)
+}
+
+func (m AppModel) finishWatchChange(msg watchChangedMsg) (tea.Model, tea.Cmd) {
+	if !m.reload.watch || msg.epoch != m.reload.epoch {
+		return m, nil
+	}
+	if msg.err != nil {
+		m.reload.watch, m.reload.err = false, msg.err
+		m.reload.watcher.Close()
+		return m, nil
+	}
+	if msg.changed {
+		m.reload.dirty = true
+	}
+	if msg.refresh {
+		m.reload.watcher.Close()
+		m.reload.watcher = nil
+		return m, m.startWatch()
+	}
+	return m, m.reload.watcher.next(msg.epoch)
+}

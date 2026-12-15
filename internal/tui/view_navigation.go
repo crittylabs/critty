@@ -219,8 +219,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	m.refreshViewDocument(!msg.reload)
 	if msg.force {
-		m.refreshMarkdownFilters()
-		m.refreshPreviews(true)
+		m.refreshGenerated(true)
 	}
 	if msg.keepTreeFocus && m.sidebarVisible() {
 		m.focused = commentPane

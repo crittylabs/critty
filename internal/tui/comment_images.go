@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -194,10 +193,7 @@ func (m *AppModel) commentImageBlock(target imageTarget, uri string, width int) 
 func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 	return func() tea.Msg {
 		if key.renderBody != "" {
-			ctx := m.reload.context
-			if ctx == nil {
-				ctx = context.Background()
-			}
+			ctx := m.backgroundContext()
 			image, err := m.renderSource(ctx, key.renderKind, key.renderBody, key.inline, key.dark, false)
 			return m.images.encodeGenerated(image, imageLoadedMsg{comment: &key, rendered: true, renderDark: key.dark, renderKind: key.renderKind, renderInline: key.inline && !key.editor, err: err})
 		}

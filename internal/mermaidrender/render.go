@@ -2,22 +2,17 @@
 package mermaidrender
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"image/png"
-	"io"
 	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
-
+	"github.com/crittylabs/critty/v3/internal/renderexec"
 	"github.com/crittylabs/critty/v3/internal/renderfont"
 )
 
@@ -30,7 +25,6 @@ type renderKey struct {
 
 // Renderer keeps subprocesses and a small result cache within one viewer.
 type Renderer struct {
-	mu           sync.Mutex
 	merman, mmdr string
 	fontSelector *renderfont.Selector
 	fonts        []string
@@ -62,8 +56,6 @@ func (r *Renderer) Available() bool {
 
 // Render tries Merman, then mmdr, accepting only a bounded, decodable PNG.
 func (r *Renderer) Render(ctx context.Context, source string, dark, refresh bool) (rendercache.Image, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	key := renderKey{rendercache.Sum([]byte(source)), dark}
 	return r.cache.Load(ctx, key, rendercache.DefaultTTL, refresh, func() ([]byte, error) {
 		return r.render(ctx, source, dark)
@@ -149,51 +141,14 @@ func (r *Renderer) selectFonts(ctx context.Context, source string) []string {
 }
 
 func readPNG(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, (5<<20)+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > 5<<20 {
-		return nil, fmt.Errorf("Mermaid image exceeds 5 MiB")
-	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if !validSize(float64(cfg.Width), float64(cfg.Height)) {
-		return nil, fmt.Errorf("invalid Mermaid dimensions")
-	}
-	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
-		return nil, err
-	}
-	return data, nil
-}
-
-type boundedOutput []byte
-
-func (out *boundedOutput) Write(data []byte) (int, error) {
-	n := min(len(data), (16<<10)-len(*out))
-	*out = append(*out, data[:n]...)
-	if n < len(data) {
-		return n, io.ErrShortWrite
-	}
-	return n, nil
+	return renderexec.ReadPNG(path, "Mermaid image", func(width, height int) error {
+		if !validSize(float64(width), float64(height)) {
+			return fmt.Errorf("invalid Mermaid dimensions")
+		}
+		return nil
+	})
 }
 
 func runCommand(ctx context.Context, executable, dir, input string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(input)
-	cmd.WaitDelay = 100 * time.Millisecond
-	var output boundedOutput
-	cmd.Stdout = &output
-	err := cmd.Run()
-	return output, err
+	return renderexec.Command{Dir: dir, Stdin: strings.NewReader(input)}.Output(ctx, executable, args...)
 }

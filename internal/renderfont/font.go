@@ -3,13 +3,13 @@ package renderfont
 
 import (
 	"context"
-	"io"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/crittylabs/critty/v3/internal/renderexec"
 )
 
 type Selector struct {
@@ -68,24 +68,6 @@ func pattern(source string) string {
 	return ":charset=" + strings.Join(values, " ")
 }
 
-type output []byte
-
-func (out *output) Write(data []byte) (int, error) {
-	n := min(len(data), (16<<10)-len(*out))
-	*out = append(*out, data[:n]...)
-	if n < len(data) {
-		return n, io.ErrShortWrite
-	}
-	return n, nil
-}
-
 func query(ctx context.Context, path, format, pattern string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "--format", format, pattern)
-	cmd.WaitDelay = 100 * time.Millisecond
-	var out output
-	cmd.Stdout = &out
-	err := cmd.Run()
-	return out, err
+	return renderexec.Command{}.Output(ctx, path, "--format", format, pattern)
 }

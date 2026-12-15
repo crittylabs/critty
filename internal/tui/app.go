@@ -12,7 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -944,33 +943,28 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		previousFooterHeight = m.footerHeight()
 	}
 	model, cmd := m.update(msg)
+	// settle runs what follows every update, comparing the updated model with
+	// the state captured above.
+	settle := func(app *AppModel) tea.Cmd {
+		app.dismissFooterNoticeOnInput(msg, noticeBefore)
+		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
+		cmd := tea.Batch(cmd, app.syncFolderPreview())
+		app.updateFinishVerdictOnInput(emptyBefore)
+		draftCmd := app.scheduleEditorDraft()
+		app.refreshCompletion()
+		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
+		app.markVisibleForms()
+		reloadCmd := app.resumeReload()
+		return tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.sourceFlash.schedule(m.sourceFlash))
+	}
 	switch app := model.(type) {
 	case AppModel:
-		app.dismissFooterNoticeOnInput(msg, noticeBefore)
-		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
-		cmd = tea.Batch(cmd, app.syncFolderPreview())
-		app.updateFinishVerdictOnInput(emptyBefore)
-		draftCmd := app.scheduleEditorDraft()
-		app.refreshCompletion()
-		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
-		app.markVisibleForms()
-		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
-			app.sourceFlash.schedule(m.sourceFlash))
+		cmd = settle(&app)
+		return app, cmd
 	case *AppModel:
-		app.dismissFooterNoticeOnInput(msg, noticeBefore)
-		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
-		cmd = tea.Batch(cmd, app.syncFolderPreview())
-		app.updateFinishVerdictOnInput(emptyBefore)
-		draftCmd := app.scheduleEditorDraft()
-		app.refreshCompletion()
-		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
-		app.markVisibleForms()
-		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
-			app.sourceFlash.schedule(m.sourceFlash))
+		return app, settle(app)
 	}
 	return model, cmd
 }
@@ -1176,90 +1170,13 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		c := m.finishMarkdownVideoProbe(msg)
 		return m, c
 	case imageInfoMsg:
-		for i := range m.tabs {
-			if m.tabs[i].path == msg.path {
-				m.storeImageInfo(&m.tabs[i], msg.before, msg.info)
-			}
-		}
-		if len(m.tabs) > 0 && m.tab().state != nil {
-			m.rebuildContent()
-		}
-		return m, nil
+		return m.finishImageInfo(msg)
 	case imageTransmittedMsg:
-		if msg.rendered && msg.renderDark != terminalIsDark {
-			return m, nil
-		}
-		if msg.comment != nil {
-			if side := m.commentImages[*msg.comment]; side != nil {
-				side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height}
-			}
-			return m, nil
-		}
-		var deleted strings.Builder
-		matched := false
-		for i := range m.tabs {
-			if m.tabs[i].matchesImageLoad(msg.imageLoadedMsg) {
-				matched = true
-				side := m.tabs[i].imageSide(msg.before, msg.markdown)
-				if msg.managesPreview() {
-					if img := side.image; img != nil && img.id != 0 {
-						deleted.WriteString(deleteImage(img.id))
-					}
-					side.loading, side.failed = false, false
-				}
-				side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height, digest: msg.digest}
-			}
-		}
-		if !matched && msg.managesPreview() && msg.id != 0 {
-			deleted.WriteString(deleteImage(msg.id))
-		}
-		if deleted.Len() > 0 {
-			return m, tea.Raw(m.images.wrap(deleted.String()))
-		}
-		return m, nil
+		return m.finishImageTransmission(msg)
 	case imageReadyMsg:
-		if msg.comment != nil {
-			if side := m.commentImages[*msg.comment]; side != nil && side.image != nil {
-				side.image.ready = side.image.columns == msg.columns && side.image.rows == msg.rows
-			}
-			m.rebuildContent()
-			m.updateCommentSidebar()
-			return m, nil
-		}
-		for i := range m.tabs {
-			if m.tabs[i].path != msg.path {
-				continue
-			}
-			img := m.tabs[i].preview.side(msg.before).image
-			if img != nil && img.columns == msg.columns && img.rows == msg.rows {
-				img.ready = true
-			}
-		}
-		if len(m.tabs) > 0 && m.tab().state != nil {
-			m.rebuildContent()
-		}
-		return m, nil
+		return m.finishImagePlacement(msg)
 	case markdownImagesMsg:
-		var retired []FileTab
-		for i := range m.tabs {
-			if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {
-				retired = append(retired, m.tabs[i])
-				refs := slices.Clone(msg.images)
-				if m.tabs[i].refreshImages {
-					for j := range refs {
-						refs[j].refresh = refs[j].renderBody != ""
-					}
-					m.tabs[i].refreshImages = false
-				}
-				m.tabs[i].markdownImages = refs
-				if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
-					return ref.target().isVideo()
-				}) {
-					m.rebuildContent()
-				}
-			}
-		}
-		return m, m.releaseRetiredMarkdownImages(retired)
+		return m.finishMarkdownImages(msg)
 	case wikiEmbedsLoadedMsg:
 		m.finishWikiEmbeds(msg)
 		return m, nil
@@ -1297,96 +1214,14 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case linkOpenErrorMsg:
 		return m, m.reportLocationError(string(msg))
 	case watchReadyMsg:
-		if msg.epoch != m.reload.epoch || !m.reload.watch {
-			if msg.watcher != nil {
-				msg.watcher.Close()
-			}
-			return m, nil
-		}
-		if msg.err != nil {
-			m.reload.watch, m.reload.err = false, msg.err
-			return m, nil
-		}
-		m.reload.watcher = msg.watcher
-		m.reload.dirty = true
-		return m, msg.watcher.next(msg.epoch)
+		return m.finishWatchStart(msg)
 	case watchChangedMsg:
-		if !m.reload.watch || msg.epoch != m.reload.epoch {
-			return m, nil
-		}
-		if msg.err != nil {
-			m.reload.watch, m.reload.err = false, msg.err
-			m.reload.watcher.Close()
-			return m, nil
-		}
-		if msg.changed {
-			m.reload.dirty = true
-		}
-		if msg.refresh {
-			m.reload.watcher.Close()
-			m.reload.watcher = nil
-			return m, m.startWatch()
-		}
-		return m, m.reload.watcher.next(msg.epoch)
+		return m.finishWatchChange(msg)
 	case reloadMsg:
 		cmd := m.finishReload(msg)
 		return m, cmd
 	case tea.BackgroundColorMsg:
-		recolor := msg.IsDark() != terminalIsDark
-		var clearMath strings.Builder
-		initAdaptiveStylesWithBackground(msg.IsDark(), msg.Color)
-		m.layoutStory()
-		if recolor {
-			for key, side := range m.commentImages {
-				if key.renderBody == "" {
-					continue
-				}
-				if side.image != nil {
-					clearMath.WriteString(deleteImage(side.image.id))
-				}
-				*side = previewSide{}
-			}
-		}
-		for i := range m.tabs {
-			if recolor {
-				if tab := &m.tabs[i]; mermaidFilePath(tab.path) {
-					for _, before := range tab.previewSides() {
-						side := tab.preview.side(before)
-						if side.image != nil {
-							clearMath.WriteString(deleteImage(side.image.id))
-						}
-						*side = previewSide{}
-					}
-				}
-				for j := range m.tabs[i].markdownImages {
-					ref := &m.tabs[i].markdownImages[j]
-					if ref.renderBody == "" {
-						continue
-					}
-					if ref.image != nil {
-						clearMath.WriteString(deleteImage(ref.image.id))
-					}
-					ref.previewSide = previewSide{}
-				}
-			}
-			if recolor && m.tabs[i].chromaLines != nil {
-				m.tabs[i].resetHighlightCache()
-				m.tabs[i].ensureHighlightCache()
-			}
-		}
-		m.modalTextarea.SetStyles(modalTextareaStyles(msg.IsDark()))
-		if recolor && m.editorImages.active {
-			m.applyEditorImages(m.editorImages.value)
-		}
-		if len(m.tabs) > 0 && m.tab().state != nil {
-			m.rebuildContent()
-			m.updateCommentSidebar()
-		}
-		if clearMath.Len() > 0 {
-			return m, tea.Raw(m.images.wrap(clearMath.String()))
-		}
-		return m, nil
-
+		return m.applyBackgroundColor(msg)
 	case tea.WindowSizeMsg:
 		oldWidth := m.width
 		attention := m.captureDiffAttention()
@@ -1431,66 +1266,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case documentsLoadedMsg:
-		for i := range m.tabs {
-			t := &m.tabs[i]
-			if t.isBinary || t.outsideChanges {
-				continue
-			}
-			if t.isDeleted {
-				t.doc = &document.Document{Path: t.path}
-			} else {
-				t.doc = msg.documents[t.path]
-				t.viewPage = msg.viewPages[t.path]
-			}
-		}
-		if err := m.restoreRound(); err != nil {
-			m.err = err
-			return m, nil
-		}
-		// Load existing review comments for each tab.  Syntax
-		// highlighting dominates startup for large files, so source tabs are
-		// highlighted concurrently; Markdown parsing stays on this goroutine.
-		for i := range m.tabs {
-			t := &m.tabs[i]
-			t.state = &fileReview{Comments: m.sessionComments(t.path)}
-		}
-		var wg sync.WaitGroup
-		for i := range m.tabs {
-			t := &m.tabs[i]
-			if t.isBinary || t.outsideChanges {
-				continue
-			}
-			if t.markdownFile() {
-				t.ensureHighlightCache()
-				continue
-			}
-			wg.Go(t.ensureHighlightCache)
-		}
-		wg.Wait()
-		for i := range m.tabs {
-			t := &m.tabs[i]
-			if t.isBinary || t.outsideChanges {
-				continue
-			}
-			if t.isDeleted || m.patch != nil || m.alternateDiff(t) {
-				if lines := m.visualLines(t); len(lines) > 0 {
-					t.cursorLine, t.cursorSide = lines[0].line, lines[0].side
-				}
-			}
-		}
-
-		m.recalculateLayout()
-		m.rebuildContent()
-		m.updateCommentSidebar()
-		m.focusStartupLocation()
-		if msg.unsupportedView != "" {
-			m.pendingLocation = sourceLocation{path: msg.unsupportedView}
-			m.modal, m.modalFocus = openExternalModal, 1
-		}
-		m.focusNewReply()
-		cmd := m.resumeEditorDraft()
-		return m, cmd
-
+		return m.finishDocumentsLoad(msg)
 	case folderLoaded:
 		m.showFolderPreview(msg)
 		return m, nil
@@ -1524,8 +1300,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case previewRefreshTick:
 		m.previewRefreshTimer = false
 		if m.reload.watch {
-			m.refreshMarkdownFilters()
-			m.refreshPreviews(false)
+			m.refreshGenerated(false)
 		}
 		return m, nil
 	case markdownFiltersLoaded:

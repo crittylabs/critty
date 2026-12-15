@@ -7,10 +7,10 @@ import (
 
 func TestCacheEvictsOldestAndKeepsRecent(t *testing.T) {
 	var cache Cache[int, string]
-	cache.Put(0, "first", maxBytes/2)
-	cache.Put(1, "second", maxBytes/2)
+	cache.Store(0, "first", maxBytes/2, Forever, nil)
+	cache.Store(1, "second", maxBytes/2, Forever, nil)
 	cache.Get(0)
-	cache.Put(2, "third", maxBytes/2)
+	cache.Store(2, "third", maxBytes/2, Forever, nil)
 	if _, ok := cache.Get(1); ok {
 		t.Fatal("oldest preview survived byte pressure")
 	}
@@ -19,8 +19,8 @@ func TestCacheEvictsOldestAndKeepsRecent(t *testing.T) {
 			t.Fatalf("recent preview %d was discarded", key)
 		}
 	}
-	cache.Put(0, "replacement", 1)
-	cache.Put(3, "oversized", maxBytes+1)
+	cache.Store(0, "replacement", 1, Forever, nil)
+	cache.Store(3, "oversized", maxBytes+1, Forever, nil)
 	if value, ok := cache.Get(0); !ok || value != "replacement" {
 		t.Fatal("replacement was lost")
 	}
@@ -32,7 +32,7 @@ func TestCacheEvictsOldestAndKeepsRecent(t *testing.T) {
 func TestCacheBoundsSmallResults(t *testing.T) {
 	var cache Cache[int, string]
 	for i := 0; i <= maxEntries; i++ {
-		cache.Put(i, "error", 0)
+		cache.Store(i, "error", 0, Forever, nil)
 	}
 	if len(cache.items) != maxEntries {
 		t.Fatal("small results exceeded entry limit")
@@ -51,14 +51,22 @@ func TestCacheExpiryAndRenewal(t *testing.T) {
 	if _, ok := cache.Get(1); ok || cache.bytes != 0 {
 		t.Fatal("expired result still occupies the cache")
 	}
-	cache.PutFor(2, "renewed", 10, time.Minute)
+	cache.Store(2, "renewed", 10, time.Minute, nil)
 	item := cache.items[2]
 	before := item.Value.(entry[int, string]).expires
-	cache.Renew(2, time.Hour)
+	store := func(value string) string {
+		return cache.Store(2, value, 10, time.Hour, func(cached string) bool { return cached == value })
+	}
+	if kept := store("renewed"); kept != "renewed" || cache.items[2] != item {
+		t.Fatal("an equivalent result replaced the cached one")
+	}
 	if item.Value.(entry[int, string]).expires.Before(before.Add(58 * time.Minute)) {
 		t.Fatal("reevaluation did not extend the lifetime")
 	}
-	cache.PutFor(2, "disabled", 10, 0)
+	if kept := store("changed"); kept != "changed" || cache.items[2] == item {
+		t.Fatal("a different result did not replace the cached one")
+	}
+	cache.Store(2, "disabled", 10, 0, nil)
 	if _, ok := cache.Get(2); ok {
 		t.Fatal("zero TTL retained a result")
 	}

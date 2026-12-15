@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/xml"
 	"fmt"
-	"image/png"
 	"io"
 	"math"
 	"mime"
@@ -17,12 +16,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
-
-	"github.com/crittylabs/critty/v3/internal/rendercache"
 
 	"github.com/crittylabs/critty/v3/internal/imageinfo"
+	"github.com/crittylabs/critty/v3/internal/rendercache"
+	"github.com/crittylabs/critty/v3/internal/renderexec"
 	"github.com/crittylabs/critty/v3/internal/renderfont"
 )
 
@@ -31,7 +28,6 @@ const maxSide = 2048
 
 type command func(context.Context, string, string, []byte, ...string) error
 type Renderer struct {
-	mu    sync.Mutex
 	tools []string
 	fonts *renderfont.Selector
 	run   command
@@ -53,9 +49,7 @@ func (r *Renderer) Render(ctx context.Context, source []byte) (rendercache.Image
 	if len(source) > maxBytes {
 		return rendercache.Image{}, fmt.Errorf("SVG exceeds 5 MiB")
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.cache.Load(ctx, rendercache.Sum(source), 0, false, func() ([]byte, error) {
+	return r.cache.Load(ctx, rendercache.Sum(source), rendercache.Forever, false, func() ([]byte, error) {
 		return r.render(ctx, source)
 	})
 }
@@ -256,37 +250,14 @@ func length(value string) float64 {
 }
 
 func readPNG(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxBytes {
-		return nil, fmt.Errorf("SVG preview exceeds 5 MiB")
-	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxSide || cfg.Height > maxSide {
-		return nil, fmt.Errorf("SVG preview exceeds 2048 pixels per side")
-	}
-	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
-		return nil, err
-	}
-	return data, nil
+	return renderexec.ReadPNG(path, "SVG preview", func(width, height int) error {
+		if width <= 0 || height <= 0 || width > maxSide || height > maxSide {
+			return fmt.Errorf("SVG preview exceeds 2048 pixels per side")
+		}
+		return nil
+	})
 }
 
 func runCommand(ctx context.Context, executable, dir string, input []byte, args ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Dir = dir
-	cmd.Stdin = bytes.NewReader(input)
-	cmd.WaitDelay = 100 * time.Millisecond
-	return cmd.Run()
+	return renderexec.Command{Dir: dir, Stdin: bytes.NewReader(input)}.Run(ctx, executable, args...)
 }

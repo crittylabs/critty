@@ -2,7 +2,6 @@ package tui
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -97,9 +96,46 @@ type previewSide struct {
 	infoRead  bool
 }
 
+// transmitted reports whether the terminal holds this side's pixels.  An
+// evicted image keeps its geometry with a zero ID.
+func (p *previewSide) transmitted() bool {
+	return p.image != nil && p.image.id != 0
+}
+
 func (p *previewSide) keepImage() {
 	p.loading = false
-	p.attempted = p.image != nil && p.image.id != 0 || p.failed
+	p.attempted = p.transmitted() || p.failed
+}
+
+// beginLoad records that a first load or a requested refresh is in flight.
+func (p *previewSide) beginLoad() {
+	p.refresh, p.loading, p.attempted = false, true, true
+}
+
+// imageDeletions collects the terminal images that state changes released.
+type imageDeletions struct {
+	sequence strings.Builder
+}
+
+func (d *imageDeletions) add(id int) {
+	if id != 0 {
+		d.sequence.WriteString(deleteImage(id))
+	}
+}
+
+// drop releases the side's pixels and forgets its image.
+func (d *imageDeletions) drop(side *previewSide) {
+	if side.image != nil {
+		d.add(side.image.id)
+		side.image = nil
+	}
+}
+
+func (d imageDisplay) delete(deleted *imageDeletions) tea.Cmd {
+	if deleted.sequence.Len() == 0 {
+		return nil
+	}
+	return tea.Raw(d.wrap(deleted.sequence.String()))
 }
 
 type imagePreview struct {
@@ -459,7 +495,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 		side := t.preview.side(before)
 		if mermaidFilePath(t.path) && side.refresh && !side.loading && !m.reload.busy {
 			cmds = append(cmds, m.loadImage(before))
-			side.refresh, side.loading, side.attempted = false, true, true
+			side.beginLoad()
 			continue
 		}
 		if img := side.image; img != nil {
@@ -623,7 +659,7 @@ func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) im
 	if msg.err != nil {
 		return msg
 	}
-	ctx := m.revisionContext()
+	ctx := m.backgroundContext()
 	raster, err := m.renderSource(ctx, renderedMermaid, string(data), false, dark, msg.refresh)
 	msg.err = err
 	return m.images.encodeGenerated(raster, msg)
@@ -705,10 +741,7 @@ func (d imageDisplay) encodeGenerated(image rendercache.Image, msg imageLoadedMs
 }
 
 func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoadedMsg {
-	ctx := m.reload.context
-	if ctx == nil {
-		ctx = context.Background()
-	}
+	ctx := m.backgroundContext()
 	remote, err := m.remoteImages.Fetch(ctx, rawURL)
 	msg.err = err
 	msg = m.encodePreview(remote.Data, remote.SVG, msg)
@@ -720,8 +753,8 @@ func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoad
 
 func imageLoadForTab(msg imageLoadedMsg, tab *FileTab, side *previewSide) imageLoadedMsg {
 	msg.previewDoc, msg.refresh = tab.doc, side.refresh
-	if img := side.image; img != nil && img.id != 0 {
-		msg.previousDigest = img.digest
+	if side.transmitted() {
+		msg.previousDigest = side.image.digest
 	}
 	return msg
 }
@@ -772,7 +805,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.managesPreview() && (msg.unchanged || msg.err != nil) {
 		var changed bool
-		var deleted strings.Builder
+		var deleted imageDeletions
 		for i := range m.tabs {
 			if !m.tabs[i].matchesImageLoad(msg) {
 				continue
@@ -781,19 +814,13 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 			side.loading = false
 			if msg.err != nil && !side.failed {
 				side.failed, changed = true, true
-				if img := side.image; img != nil && img.id != 0 {
-					deleted.WriteString(deleteImage(img.id))
-				}
-				side.image = nil
+				deleted.drop(side)
 			}
 		}
 		if changed && len(m.tabs) > 0 && m.tab().state != nil {
 			m.rebuildContent()
 		}
-		if deleted.Len() != 0 {
-			return m, tea.Raw(m.images.wrap(deleted.String()))
-		}
-		return m, nil
+		return m, m.images.delete(&deleted)
 	}
 	if msg.comment == nil && msg.markdown == 0 {
 		for i := range m.tabs {
@@ -1041,4 +1068,69 @@ func packImageBlocks(blocks []string, width int) []string {
 	}
 	flush()
 	return rows
+}
+
+func (m AppModel) finishImageInfo(msg imageInfoMsg) (tea.Model, tea.Cmd) {
+	for i := range m.tabs {
+		if m.tabs[i].path == msg.path {
+			m.storeImageInfo(&m.tabs[i], msg.before, msg.info)
+		}
+	}
+	if len(m.tabs) > 0 && m.tab().state != nil {
+		m.rebuildContent()
+	}
+	return m, nil
+}
+
+func (m AppModel) finishImageTransmission(msg imageTransmittedMsg) (tea.Model, tea.Cmd) {
+	if msg.rendered && msg.renderDark != terminalIsDark {
+		return m, nil
+	}
+	if msg.comment != nil {
+		if side := m.commentImages[*msg.comment]; side != nil {
+			side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height}
+		}
+		return m, nil
+	}
+	var deleted imageDeletions
+	matched := false
+	for i := range m.tabs {
+		if m.tabs[i].matchesImageLoad(msg.imageLoadedMsg) {
+			matched = true
+			side := m.tabs[i].imageSide(msg.before, msg.markdown)
+			if msg.managesPreview() {
+				deleted.drop(side)
+				side.loading, side.failed = false, false
+			}
+			side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height, digest: msg.digest}
+		}
+	}
+	if !matched && msg.managesPreview() {
+		deleted.add(msg.id)
+	}
+	return m, m.images.delete(&deleted)
+}
+
+func (m AppModel) finishImagePlacement(msg imageReadyMsg) (tea.Model, tea.Cmd) {
+	if msg.comment != nil {
+		if side := m.commentImages[*msg.comment]; side != nil && side.image != nil {
+			side.image.ready = side.image.columns == msg.columns && side.image.rows == msg.rows
+		}
+		m.rebuildContent()
+		m.updateCommentSidebar()
+		return m, nil
+	}
+	for i := range m.tabs {
+		if m.tabs[i].path != msg.path {
+			continue
+		}
+		img := m.tabs[i].preview.side(msg.before).image
+		if img != nil && img.columns == msg.columns && img.rows == msg.rows {
+			img.ready = true
+		}
+	}
+	if len(m.tabs) > 0 && m.tab().state != nil {
+		m.rebuildContent()
+	}
+	return m, nil
 }

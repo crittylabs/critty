@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"image"
 	"net/url"
 	"os"
@@ -339,20 +338,14 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 	source := m.imageSource()
 	return func() tea.Msg {
 		if msg.rendered {
-			ctx := m.reload.context
-			if ctx == nil {
-				ctx = context.Background()
-			}
+			ctx := m.backgroundContext()
 			image, err := m.renderSource(ctx, ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
 			msg.err = err
 			return m.images.encodeGenerated(image, msg)
 		}
 		if ref.url != "" {
 			if !ref.remoteChecked {
-				ctx := m.reload.context
-				if ctx == nil {
-					ctx = context.Background()
-				}
+				ctx := m.backgroundContext()
 				return markdownVideoProbeMsg{msg, m.remoteImages.IsVideo(ctx, ref.url)}
 			}
 			return m.loadRemotePreview(ref.url, msg)
@@ -375,7 +368,7 @@ func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) tea.Cmd {
 	if msg.remoteURL == "" {
 		return nil
 	}
-	var deleted strings.Builder
+	var deleted imageDeletions
 	for i := range m.tabs {
 		tab := &m.tabs[i]
 		if !tab.matchesImageLoad(msg.imageLoadedMsg) {
@@ -388,21 +381,15 @@ func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) tea.Cmd {
 		changed := ref.remoteVideo != msg.video
 		ref.loading, ref.remoteChecked, ref.remoteVideo = false, true, msg.video
 		ref.refresh = !msg.video && (ref.refresh || msg.refresh)
-		ref.attempted = !msg.video && ref.image != nil && ref.image.id != 0
-		if msg.video && ref.image != nil {
-			if ref.image.id != 0 {
-				deleted.WriteString(deleteImage(ref.image.id))
-			}
-			ref.image = nil
+		ref.attempted = !msg.video && ref.transmitted()
+		if msg.video {
+			deleted.drop(&ref.previewSide)
 		}
 		if changed && i == m.activeTab {
 			m.rebuildContent()
 		}
 	}
-	if deleted.Len() > 0 {
-		return tea.Raw(m.images.wrap(deleted.String()))
-	}
-	return nil
+	return m.images.delete(&deleted)
 }
 
 func (m AppModel) markdownImageSize(img *inlineImage) (int, int) {
@@ -433,18 +420,15 @@ func (m *AppModel) releaseRetiredMarkdownImages(tabs []FileTab) tea.Cmd {
 			}
 		}
 	}
-	var sequence strings.Builder
+	var deleted imageDeletions
 	for _, tab := range tabs {
 		for _, ref := range tab.markdownImages {
-			if img := ref.image; img != nil && img.id != 0 && !live[img.id] {
-				sequence.WriteString(deleteImage(img.id))
+			if ref.transmitted() && !live[ref.image.id] {
+				deleted.add(ref.image.id)
 			}
 		}
 	}
-	if sequence.Len() == 0 {
-		return nil
-	}
-	return tea.Raw(m.images.wrap(sequence.String()))
+	return m.images.delete(&deleted)
 }
 
 // Keep recently viewed pixels within a budget.  Visible images stay pinned;
@@ -459,7 +443,7 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 		for j := range m.tabs[i].markdownImages {
 			ref := &m.tabs[i].markdownImages[j]
 			img := ref.image
-			if img == nil || img.id == 0 {
+			if !ref.transmitted() {
 				continue
 			}
 			bytes += img.width * img.height * 4
@@ -475,19 +459,19 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 	for i := range m.tabs {
 		for j := range m.tabs[i].markdownImages {
 			ref := &m.tabs[i].markdownImages[j]
-			if ref.image != nil && ref.image.id != 0 && !(i == m.activeTab && !m.images.hidden && m.markdownImageVisible(*ref)) {
+			if ref.transmitted() && !(i == m.activeTab && !m.images.hidden && m.markdownImageVisible(*ref)) {
 				hidden = append(hidden, ref)
 			}
 		}
 	}
 	sort.SliceStable(hidden, func(i, j int) bool { return hidden[i].image.lastUsed < hidden[j].image.lastUsed })
-	var sequence strings.Builder
+	var deleted imageDeletions
 	for _, ref := range hidden {
 		if bytes <= maxRetainedImageBytes {
 			break
 		}
 		img := ref.image
-		sequence.WriteString(deleteImage(img.id))
+		deleted.add(img.id)
 		bytes -= img.width * img.height * 4
 		if img.columns > 0 && img.rows > 0 {
 			ref.columns, ref.rows = img.columns, img.rows
@@ -495,10 +479,7 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 		img.id, img.ready, ref.attempted = 0, false, false
 		ref.placementFailures = 0
 	}
-	if sequence.Len() == 0 {
-		return nil
-	}
-	return tea.Raw(m.images.wrap(sequence.String()))
+	return m.images.delete(&deleted)
 }
 
 func (m *AppModel) prepareMarkdownImages() tea.Cmd {
@@ -512,7 +493,7 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 	loading := 0
 	for i := range t.markdownImages {
 		ref := &t.markdownImages[i]
-		if ref.loading || (ref.image == nil || ref.image.id == 0) && ref.attempted && !ref.failed {
+		if ref.loading || !ref.transmitted() && ref.attempted && !ref.failed {
 			loading++
 		}
 	}
@@ -527,11 +508,11 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 		}
 		if ref.refresh && !ref.loading && loading < 2 && !m.reload.busy {
 			cmds = append(cmds, m.loadMarkdownImage(i))
-			ref.refresh, ref.loading, ref.attempted = false, true, true
+			ref.beginLoad()
 			loading++
 			continue
 		}
-		if img := ref.image; img != nil && img.id != 0 {
+		if img := ref.image; ref.transmitted() {
 			cols, rows := m.markdownPreviewSize(*ref, img)
 			placement := *img
 			if img.awaitingPlacement() || !placement.resize(cols, rows) {
@@ -546,8 +527,7 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 				ref.columns, ref.rows = m.markdownPreviewSize(*ref, ref.image)
 			}
 			if !ref.attempted && !ref.refresh && loading < 2 && m.canPreviewImage(ref.target()) {
-				ref.attempted = true
-				ref.loading = true
+				ref.beginLoad()
 				loading++
 				cmds = append(cmds, m.loadMarkdownImage(i))
 				layoutChanged = true
@@ -734,4 +714,27 @@ func (m AppModel) imagesButton() string {
 		mark = style.Render(m.icons.Glyph(icons.Unavailable, "⚠︎"))
 	}
 	return m.renderFooterStatus(mark, "Images")
+}
+
+func (m AppModel) finishMarkdownImages(msg markdownImagesMsg) (tea.Model, tea.Cmd) {
+	var retired []FileTab
+	for i := range m.tabs {
+		if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {
+			retired = append(retired, m.tabs[i])
+			refs := slices.Clone(msg.images)
+			if m.tabs[i].refreshImages {
+				for j := range refs {
+					refs[j].refresh = refs[j].renderBody != ""
+				}
+				m.tabs[i].refreshImages = false
+			}
+			m.tabs[i].markdownImages = refs
+			if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
+				return ref.target().isVideo()
+			}) {
+				m.rebuildContent()
+			}
+		}
+	}
+	return m, m.releaseRetiredMarkdownImages(retired)
 }

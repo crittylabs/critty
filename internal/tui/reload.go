@@ -109,6 +109,22 @@ func (m *AppModel) resumeReload() tea.Cmd {
 	return m.requestReload(force)
 }
 
+// backgroundContext bounds work that outlives one update, such as loading
+// files and running converters.  A model configured without a context has none.
+func (m *AppModel) backgroundContext() context.Context {
+	if m.reload.context != nil {
+		return m.reload.context
+	}
+	return context.Background()
+}
+
+// refreshGenerated asks for filter output and generated or embedded previews
+// to be evaluated again.  A manual request also covers what is off screen.
+func (m *AppModel) refreshGenerated(manual bool) {
+	m.refreshMarkdownFilters()
+	m.refreshPreviews(manual)
+}
+
 func (m *AppModel) requestReload(force bool) tea.Cmd {
 	if force && m.readOnly && m.folder.note != nil {
 		m.refreshMarkdownFilters()
@@ -118,8 +134,7 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 		return nil
 	}
 	if force {
-		m.refreshMarkdownFilters()
-		m.refreshPreviews(true)
+		m.refreshGenerated(true)
 	}
 	if (m.readOnly || m.treeReview()) && len(m.tabs) > 0 && m.tab().viewDocument {
 		if m.reloadBlocked() || m.reload.busy {
@@ -434,8 +449,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	m.branch = msg.model.branch
 	m.reload.fingerprint, m.reload.err = msg.fingerprint, nil
 	if !msg.automatic {
-		m.refreshMarkdownFilters()
-		m.refreshPreviews(true)
+		m.refreshGenerated(true)
 	}
 	m.recalculateLayout()
 	m.rebuildContent()

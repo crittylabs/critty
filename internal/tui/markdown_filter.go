@@ -178,7 +178,7 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 		// The rendered document also contains the generated directory index.
 		doc = m.folder.note
 	}
-	ctx, rules, path := m.revisionContext(), m.markdownFilters, tab.path
+	ctx, rules, path := m.backgroundContext(), m.markdownFilters, tab.path
 	if m.markdownFilterTests == nil {
 		m.markdownFilterTests = make(markdownFilterTests)
 	}
@@ -261,7 +261,8 @@ func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config
 	var cached bool
 	if e.cache != nil {
 		previous, cached = e.cache.Get(key)
-		if e.useCache && cached && previous.size <= limit {
+		cached = cached && previous.size <= limit
+		if e.useCache && cached {
 			return previous, true, true
 		}
 	}
@@ -284,16 +285,12 @@ func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config
 			if filter.CacheTTL != nil {
 				ttl = *filter.CacheTTL
 			}
-			if cached && previous.digest == result.digest && previous.size == result.size && ttl > 0 {
-				e.cache.Renew(key, ttl)
-			} else {
-				cost := len(key.root) + len(key.relative) + len(key.hash) + len(result.output)
-				e.cache.PutFor(key, result, cost, ttl)
-			}
+			cost := len(key.root) + len(key.relative) + len(key.hash) + len(result.output)
+			e.cache.Store(key, result, cost, ttl, func(stored markdownFilterResult) bool { return stored == result })
 		}
 		return result, true, true
 	}
-	if e.cache != nil && cached && previous.size <= limit {
+	if cached {
 		e.cache.Delete(key)
 	}
 	return result, false, attempted

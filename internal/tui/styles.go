@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/crittylabs/critty/v3/internal/icons"
@@ -753,4 +754,52 @@ func trailingDisclosureGlyph(symbols icons.Set, collapsed bool) string {
 		return " " + symbols.Glyph(icons.AngleRight, "›")
 	}
 	return " " + symbols.Glyph(icons.AngleDown, "⌄")
+}
+
+func (m AppModel) applyBackgroundColor(msg tea.BackgroundColorMsg) (tea.Model, tea.Cmd) {
+	recolor := msg.IsDark() != terminalIsDark
+	var clearMath imageDeletions
+	initAdaptiveStylesWithBackground(msg.IsDark(), msg.Color)
+	m.layoutStory()
+	if recolor {
+		for key, side := range m.commentImages {
+			if key.renderBody == "" {
+				continue
+			}
+			clearMath.drop(side)
+			*side = previewSide{}
+		}
+	}
+	for i := range m.tabs {
+		if recolor {
+			if tab := &m.tabs[i]; mermaidFilePath(tab.path) {
+				for _, before := range tab.previewSides() {
+					side := tab.preview.side(before)
+					clearMath.drop(side)
+					*side = previewSide{}
+				}
+			}
+			for j := range m.tabs[i].markdownImages {
+				ref := &m.tabs[i].markdownImages[j]
+				if ref.renderBody == "" {
+					continue
+				}
+				clearMath.drop(&ref.previewSide)
+				ref.previewSide = previewSide{}
+			}
+		}
+		if recolor && m.tabs[i].chromaLines != nil {
+			m.tabs[i].resetHighlightCache()
+			m.tabs[i].ensureHighlightCache()
+		}
+	}
+	m.modalTextarea.SetStyles(modalTextareaStyles(msg.IsDark()))
+	if recolor && m.editorImages.active {
+		m.applyEditorImages(m.editorImages.value)
+	}
+	if len(m.tabs) > 0 && m.tab().state != nil {
+		m.rebuildContent()
+		m.updateCommentSidebar()
+	}
+	return m, m.images.delete(&clearMath)
 }

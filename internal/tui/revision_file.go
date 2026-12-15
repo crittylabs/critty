@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"os"
@@ -24,13 +23,6 @@ const (
 
 func contextSide(side string) bool { return side == expandUp || side == expandDown }
 
-func (m *AppModel) revisionContext() context.Context {
-	if m.reload.context != nil {
-		return m.reload.context
-	}
-	return context.Background()
-}
-
 func (m *AppModel) openRevisionFile(t *FileTab) tea.Cmd {
 	path, line := t.path, max(1, t.cursorLine)
 	before := t.cursorSide == "old" || t.isDeleted
@@ -40,7 +32,7 @@ func (m *AppModel) openRevisionFile(t *FileTab) tea.Cmd {
 	if t.textconv.Command != "" || t.isBinary {
 		line = 0
 	}
-	source, ctx := *m.revisionFiles, m.revisionContext()
+	source, ctx := *m.revisionFiles, m.backgroundContext()
 	return func() tea.Msg {
 		file, cleanup, err := source.Checkout(ctx, path, before)
 		if err != nil {
@@ -51,7 +43,7 @@ func (m *AppModel) openRevisionFile(t *FileTab) tea.Cmd {
 }
 
 func (m *AppModel) viewRevisionPath(path string, line int, before bool) tea.Cmd {
-	source, ctx := *m.revisionFiles, m.revisionContext()
+	source, ctx := *m.revisionFiles, m.backgroundContext()
 	return func() tea.Msg {
 		binary, err := os.Executable()
 		if err != nil {
@@ -84,7 +76,7 @@ func (m *AppModel) expandContext(action lineRef) tea.Cmd {
 		m.rebuildContent()
 		return cmd
 	}
-	source, ctx := *m.revisionFiles, m.revisionContext()
+	source, ctx := *m.revisionFiles, m.backgroundContext()
 	path, previous, full := t.path, t.doc, t.revisionDocument
 	return func() tea.Msg {
 		msg := expandedContextMsg{previous: previous, action: action, document: full}
