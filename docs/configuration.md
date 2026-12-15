@@ -228,6 +228,11 @@ To prefer the official CLI for Bases and use obaq as a fallback, put
 
 ## Reading layout
 
+The Files tree in `critty view` follows Git's ignore rules in worktrees.
+It shows tracked files and untracked files that Git does not ignore.
+Untracked filenames use a muted color.
+Files opened directly also remain visible.
+
 Documents use the available pane width by default.  Set `max_wrap_width = 80`
 to cap the text wrapping width at 80 terminal columns, excluding the marker and
 line-number gutter.  The CLI option `--max-wrap-width 80` overrides the setting

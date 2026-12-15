@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v3/internal/icons"
@@ -38,6 +39,92 @@ func browserTestMessage[T any](t *testing.T, cmd tea.Cmd) T {
 		t.Fatalf("no %T scheduled", result)
 	}
 	return result
+}
+
+func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		repository, configured bool
+	}{
+		{name: "configured global ignore", repository: true, configured: true},
+		{name: "default global ignore", repository: true},
+		{name: "folder outside Git"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, global := t.TempDir(), t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", global)
+			t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(global, "gitconfig"))
+			t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+			write := func(path, content string) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ignore := filepath.Join(global, "git", "ignore")
+			if tc.repository {
+				runGitIn(t, root, "init", "-q")
+				if tc.configured {
+					ignore = filepath.Join(global, "shared ignore")
+					runGitIn(t, root, "config", "--global", "core.excludesFile", ignore)
+				}
+				write(filepath.Join(root, ".gitignore"), "!keep.tmp\n")
+				write(filepath.Join(root, ".git", "info", "exclude"), "private.md\n")
+				write(filepath.Join(root, "tracked.tmp"), "")
+				runGitIn(t, root, "add", "-f", "tracked.tmp")
+			}
+			write(ignore, "*.tmp\n/root-only.txt\ncache/\n")
+			for _, path := range []string{"untracked.md", "hide\nme.tmp", ":(icase)hide.tmp", "keep.tmp", "private.md", "root-only.txt", "cache/note.md", "nested/root-only.txt", "nested/hide.tmp"} {
+				write(filepath.Join(root, path), "")
+			}
+			app := NewFileBrowser(root, root, true, AppConfig{})
+			app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+			app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+			visible := make(map[string]bool)
+			for _, row := range app.fileTree.rows {
+				visible[filepath.Base(row.path)] = true
+			}
+			for _, path := range []string{"hide\nme.tmp", ":(icase)hide.tmp", "private.md", "root-only.txt", "cache"} {
+				if visible[path] == tc.repository {
+					t.Errorf("unexpected visibility for %q: %t", path, visible[path])
+				}
+			}
+			if !visible["untracked.md"] || !visible["keep.tmp"] || visible["tracked.tmp"] != tc.repository {
+				t.Errorf("unexpected repository exceptions: %v", visible)
+			}
+			dark, background := terminalIsDark, terminalBackground
+			t.Cleanup(func() { initAdaptiveStylesWithBackground(dark, background) })
+			for i, row := range app.fileTree.rows {
+				if row.name == "tracked.tmp" && row.untracked {
+					t.Fatal("tracked file is marked untracked")
+				}
+				if row.name != "untracked.md" {
+					continue
+				}
+				if row.untracked != tc.repository {
+					t.Fatalf("untracked marker = %t, want %t", row.untracked, tc.repository)
+				}
+				if tc.repository {
+					for _, dark := range []bool{false, true} {
+						initAdaptiveStyles(dark)
+						app.setTreeCursor(i)
+						style := sourceWordStyle(t, app.fileTree.lines[i], row.name)
+						want := lipgloss.LightDark(dark)(lipgloss.Color("#5D6671"), lipgloss.Color("#A0A7B0"))
+						if !sameColor(style.Fg, want) || !sameColor(style.Bg, buttonBackground) {
+							t.Fatalf("selected untracked label in dark=%t: foreground = %v, background = %v", dark, style.Fg, style.Bg)
+						}
+					}
+				}
+			}
+			nested := browserTestMessage[browserDirectoryLoaded](t, app.browser.readDirectory(filepath.Join(root, "nested")))
+			if tc.repository && (nested.err != nil || len(nested.entries) != 1 || nested.entries[0].Name() != "root-only.txt" || !nested.untracked["root-only.txt"]) {
+				t.Fatalf("unexpected nested entries: %v, error: %v", nested.entries, nested.err)
+			}
+		})
+	}
 }
 
 func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {

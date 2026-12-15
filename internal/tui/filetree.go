@@ -39,6 +39,7 @@ type treeRow struct {
 	collapsed bool
 	more      bool
 	up        bool
+	untracked bool
 	tabIndex  int // index into AppModel.tabs for files
 }
 
@@ -306,6 +307,9 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 		} else {
 			icon = m.renderFileTypeIcon(fileIcon(row.name, false), style)
 		}
+	}
+	if row.untracked {
+		style = style.Foreground(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#5D6671"), lipgloss.Color("#A0A7B0")))
 	}
 	text := icon + style.Render(label)
 	if row.isDir && row.path == "" {

@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"path/filepath"
@@ -65,6 +66,52 @@ func IgnoredPath(path string) (bool, error) {
 		return false, nil
 	}
 	return false, err
+}
+
+// IgnoredPathsIn applies Git's ignore rules to paths relative to dir, leaving
+// tracked entries alone. Use a trailing slash for directories.
+func IgnoredPathsIn(ctx context.Context, dir string, paths []string) (map[string]bool, error) {
+	cmd := exec.CommandContext(ctx, "git", "check-ignore", "--stdin", "-z")
+	cmd.Dir = dir
+	var input strings.Builder
+	for _, path := range paths {
+		// Keep leading colons literal instead of parsing Git pathspec magic.
+		input.WriteString("./")
+		input.WriteString(path)
+		input.WriteByte(0)
+	}
+	cmd.Stdin = strings.NewReader(input.String())
+	out, err := cmd.Output()
+	if err != nil {
+		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
+			return nil, nil
+		}
+		return nil, err
+	}
+	ignored := make(map[string]bool)
+	for path := range strings.SplitSeq(string(out), "\x00") {
+		if path != "" {
+			ignored[strings.TrimPrefix(path, "./")] = true
+		}
+	}
+	return ignored, nil
+}
+
+// UntrackedFilesIn lists the nonignored untracked files directly inside dir.
+func UntrackedFilesIn(ctx context.Context, dir string) map[string]bool {
+	cmd := exec.CommandContext(ctx, "git", "ls-files", "--others", "--exclude-standard", "-z", "--", ":(glob)*")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil || len(out) == 0 {
+		return nil
+	}
+	files := make(map[string]bool)
+	for path := range strings.SplitSeq(string(out), "\x00") {
+		if path != "" && !strings.Contains(path, "/") {
+			files[path] = true
+		}
+	}
+	return files
 }
 
 func AbsoluteWatchPath(root, path string) string {

@@ -2,16 +2,20 @@ package tui
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/git"
 )
 
 const fileBrowserPageSize = 128
@@ -34,18 +38,20 @@ type fileBrowser struct {
 }
 
 type browserDirectory struct {
-	node    *treeNode
-	entries []os.DirEntry
-	next    int
-	pinned  *treeNode
-	loading bool
-	loaded  bool
+	node      *treeNode
+	entries   []os.DirEntry
+	untracked map[string]bool
+	next      int
+	pinned    *treeNode
+	loading   bool
+	loaded    bool
 }
 
 type browserDirectoryLoaded struct {
-	path    string
-	entries []os.DirEntry
-	err     error
+	path      string
+	entries   []os.DirEntry
+	untracked map[string]bool
+	err       error
 }
 
 // NewFileBrowser opens a directory or reveals a file in its project tree.
@@ -195,8 +201,13 @@ func (m *AppModel) syncBrowserTree() {
 	tree.rows = visibleTreeRows(tree.root, tree.collapsed)
 	for i := range tree.rows {
 		row := &tree.rows[i]
-		if index, ok := indices[row.path]; ok && row.browserFile() {
-			row.tabIndex = index
+		if row.browserFile() {
+			if index, ok := indices[row.path]; ok {
+				row.tabIndex = index
+			}
+			if dir := browser.directories[filepath.Dir(row.path)]; dir != nil {
+				row.untracked = dir.untracked[filepath.Base(row.path)]
+			}
 		}
 		if row.path == selected.path && row.more == selected.more && row.up == selected.up {
 			tree.cursor = i
@@ -287,7 +298,11 @@ func (browser *fileBrowser) readDirectory(path string) tea.Cmd {
 	dir.loading = true
 	return func() tea.Msg {
 		entries, err := browserDirectoryEntries(path)
-		return browserDirectoryLoaded{path: path, entries: entries, err: err}
+		msg := browserDirectoryLoaded{path: path, entries: entries, err: err}
+		if err == nil {
+			msg.entries, msg.untracked = visibleBrowserEntries(path, entries)
+		}
+		return msg
 	}
 }
 
@@ -297,6 +312,36 @@ func browserDirectoryEntries(path string) ([]os.DirEntry, error) {
 		return compareBrowserEntry(a.Name(), a.IsDir(), b.Name(), b.IsDir())
 	})
 	return entries, err
+}
+
+func visibleBrowserEntries(path string, entries []os.DirEntry) ([]os.DirEntry, map[string]bool) {
+	if len(entries) == 0 {
+		return entries, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
+		if entry.IsDir() {
+			names[i] += "/"
+		}
+	}
+	ignored, err := git.IgnoredPathsIn(ctx, path, names)
+	if err != nil {
+		return entries, nil
+	}
+	untracked := git.UntrackedFilesIn(ctx, path)
+	if len(ignored) == 0 {
+		return entries, untracked
+	}
+	visible := entries[:0]
+	for i, entry := range entries {
+		if !ignored[names[i]] {
+			visible = append(visible, entry)
+		}
+	}
+	return visible, untracked
 }
 
 func compareBrowserEntry(a string, aDir bool, b string, bDir bool) int {
@@ -391,7 +436,7 @@ func (m *AppModel) finishBrowserDirectory(msg browserDirectoryLoaded) tea.Cmd {
 		m.browser.pendingDir = ""
 		return m.reportLocationError("Cannot list directory: " + browserLabel(msg.err.Error()))
 	}
-	dir.entries = msg.entries
+	dir.entries, dir.untracked = msg.entries, msg.untracked
 	m.appendBrowserPage(msg.path, -1)
 	if path := m.browser.pendingDir; path != "" {
 		return m.openBrowserDirectory(path)

@@ -33,12 +33,13 @@ type folderTarget struct {
 }
 
 type folderLoaded struct {
-	target  *folderTarget
-	note    *document.Document
-	page    *viewFilePage
-	failed  bool
-	entries []os.DirEntry
-	info    map[string]os.FileInfo
+	target    *folderTarget
+	note      *document.Document
+	page      *viewFilePage
+	failed    bool
+	entries   []os.DirEntry
+	untracked map[string]bool
+	info      map[string]os.FileInfo
 }
 
 func (m *AppModel) reviewDirectory(node *treeNode) (string, int) {
@@ -101,7 +102,8 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 			return msg
 		}
 		if browser {
-			msg.entries = entries
+			msg.entries, msg.untracked = visibleBrowserEntries(target.dir, entries)
+			entries = msg.entries
 		}
 		if name := folderDocumentName(target.dir, entries); name != "" {
 			msg.note, msg.page, _, _ = readViewDocument(filepath.Join(target.dir, name), 0)
@@ -141,7 +143,7 @@ func (m *AppModel) directoryListing(msg folderLoaded) FileTab {
 	if m.browser != nil {
 		d := m.browser.directories[dir]
 		if !d.loaded {
-			d.loaded, d.loading, d.entries = true, false, msg.entries
+			d.loaded, d.loading, d.entries, d.untracked = true, false, msg.entries, msg.untracked
 			m.appendBrowserPage(dir, -1)
 		}
 		m.folder.entries = slices.Clone(d.node.children)
