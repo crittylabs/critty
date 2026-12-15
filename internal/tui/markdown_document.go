@@ -138,6 +138,7 @@ type markdownLine struct {
 	// plainRender caches the rendering without word-diff segments, and
 	// inlineRender the one for the segments it was last rendered with.
 	plainRender, inlineRender markdownRender
+	wrapped                   markdownWrap
 }
 
 type markdownEdit struct {

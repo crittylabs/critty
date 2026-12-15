@@ -257,7 +257,31 @@ func hasOversizedWord(segment string, width int) bool {
 	return false
 }
 
+// markdownWrap remembers the rows of the last wrapped rendering of a line.
+// Rebuilds repeat the same content and width for every unchanged line.
+type markdownWrap struct {
+	content       string
+	width, prefix int
+	indent        int
+	preview       bool
+	rows          []string
+}
+
 func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []string {
+	if line == nil {
+		return line.computeWrapRows(content, width, initialPrefix)
+	}
+	key := markdownWrap{content: content, width: width, prefix: initialPrefix, indent: line.wrapIndent, preview: line.previewTokens != nil}
+	if cached := &line.wrapped; cached.rows != nil && cached.width == key.width && cached.prefix == key.prefix &&
+		cached.indent == key.indent && cached.preview == key.preview && cached.content == key.content {
+		return slices.Clone(cached.rows)
+	}
+	key.rows = line.computeWrapRows(content, width, initialPrefix)
+	line.wrapped = key
+	return slices.Clone(key.rows)
+}
+
+func (line *markdownLine) computeWrapRows(content string, width, initialPrefix int) []string {
 	if line != nil && line.setextRule != nil {
 		rule := line.setextRule
 		body := ansi.Strip(ansi.Cut(content, initialPrefix, ansi.StringWidth(content)))
