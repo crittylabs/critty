@@ -48,6 +48,7 @@ func (m *AppModel) currentViewVisit() viewVisit {
 	m.saveTabViewport()
 	tab := *m.tab()
 	tab.horizontalOffsets = maps.Clone(tab.horizontalOffsets)
+	tab.tableColumnWidths = maps.Clone(tab.tableColumnWidths)
 	if !m.readOnly {
 		// Review history retains positions, not snapshots of editable data.
 		return viewVisit{tab: FileTab{

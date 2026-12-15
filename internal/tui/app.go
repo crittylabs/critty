@@ -192,6 +192,8 @@ type AppModel struct {
 	paneSizes     paneSizes
 	resizeStart   *paneSizes
 	paneResize    paneResizeDrag
+	tableResize   *tableResize
+	tableClick    tableDividerClick
 	scrollDrag    *scrollbarDrag
 	wheelFrame    *wheelFrame
 	focused       pane
@@ -1021,6 +1023,14 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch input := msg.(type) {
+	case tea.MouseClickMsg:
+		if input.Button != tea.MouseLeft || input.X != m.tableClick.x || input.Y != m.tableClick.y {
+			m.tableClick = tableDividerClick{}
+		}
+	case tea.KeyPressMsg, tea.MouseWheelMsg, tea.WindowSizeMsg, tea.BlurMsg:
+		m.tableClick = tableDividerClick{}
+	}
 	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft &&
 		click.Y >= m.height-2 && !m.isearch.active {
 		if m.modal == noModal || click.X != m.modalOpeningClick.X || click.Y != m.modalOpeningClick.Y ||
@@ -1043,6 +1053,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseMotionMsg, tea.MouseWheelMsg, tea.PasteMsg:
 			return m, nil
 		}
+	}
+	if m.tableResize != nil && m.handleTableResizeInput(msg) {
+		return m, nil
 	}
 	if m.browser != nil {
 		switch msg.(type) {
@@ -4867,6 +4880,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.handleHorizontalScrollClick(mouse) {
 		return m, nil
 	}
+	if m.startTableResizeDrag(mouse) {
+		return m, nil
+	}
 	if m.sidebarView == storyView && m.sidebarVisible() {
 		left, top, right, bottom := m.commentBounds()
 		if mouse.X >= left && mouse.X < right && mouse.Y >= top && mouse.Y < bottom {
@@ -5323,6 +5339,8 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, tea.Quit
 	case m.modal == noModal && msg.String() == "w":
 		return true, m.startKeyboardResize()
+	case m.modal == noModal && msg.String() == "t":
+		return true, m.startKeyboardTableResize()
 	case m.modal == noModal && m.canProjectSearch() && msg.String() == "/":
 		return true, m.openProjectSearch()
 	case (source || editor) && msg.String() == "h":
@@ -6469,7 +6487,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},
-		{keys: "T · M-t", desc: "cycle table order (also click a header) · sort by the next column"},
+		{keys: "T · M-t · C-x t", desc: "sort table · sort next column · resize columns (drag or double-click divider)"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},
 	}, innerWidth}

@@ -37,6 +37,7 @@ type horizontalBlockViewport struct {
 	match              *mouseRect // unscrolled horizontal position and rendered row
 	compactEdges       bool
 	tableWidths        []int
+	tableNaturalWidths []int
 }
 
 func (t horizontalBlockViewport) render(row string) string {
@@ -108,11 +109,15 @@ func (m *AppModel) scrollHorizontalBlock(table horizontalBlockViewport, delta in
 	if offset == table.window.offset {
 		return
 	}
-	if m.tab().horizontalOffsets == nil {
-		m.tab().horizontalOffsets = make(map[int]int)
-	}
-	m.tab().horizontalOffsets[table.startLine] = offset
+	m.tab().setHorizontalOffset(table.startLine, offset)
 	m.rebuildContent()
+}
+
+func (t *FileTab) setHorizontalOffset(line, offset int) {
+	if t.horizontalOffsets == nil {
+		t.horizontalOffsets = make(map[int]int)
+	}
+	t.horizontalOffsets[line] = offset
 }
 
 func (m *AppModel) revealTableMatch() {

@@ -416,6 +416,9 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 		return true, nil
 	}
 	if mouse.Y >= top && mouse.Y < bottom && mouse.X >= left && mouse.X < right {
+		if m.startTableResizeDrag(mouse) {
+			return true, nil
+		}
 		p := m.folder.pane
 		if p.sortTableAt(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()) {
 			m.focusFolderPreview(contentPane)

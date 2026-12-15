@@ -221,7 +221,7 @@ func (m *AppModel) sortTableAt(x, y int) bool {
 		return false
 	}
 	block := m.horizontalBlockAtLine(target.line)
-	if block == nil || target.line != block.startLine || x < block.left || x >= block.left+block.window.width {
+	if !block.sortableTable() || target.line != block.startLine || x < block.left || x >= block.left+block.window.width {
 		return false
 	}
 	pos := x - block.left + block.window.offset
@@ -244,10 +244,14 @@ func (m *AppModel) currentSortableTable() *horizontalBlockViewport {
 		return nil
 	}
 	block := m.horizontalBlockAtLine(t.cursorLine)
-	if block == nil || len(block.tableWidths) == 0 {
+	if !block.sortableTable() {
 		return nil
 	}
 	return block
+}
+
+func (block *horizontalBlockViewport) sortableTable() bool {
+	return block != nil && len(block.tableWidths) > 0 && block.endLine > block.startLine+1
 }
 
 func (m *AppModel) sortTableKey(next bool) bool {

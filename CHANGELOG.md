@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Resize Markdown table columns by dragging a divider or pressing `C-x t` on a table row.  Double-click a divider or press `=` in resize mode to fit the column to its longest cell.
 - Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
 
 ## 3.3.0

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -180,7 +181,14 @@ func (m *AppModel) rebuildDocumentContent() {
 		tb := &tableBlocks[i]
 		inset := t.panelInset(tb.startLine, false)
 		width, left := max(1, textWidth-2*inset), m.sourceGutterWidth()+inset
+		naturalWidths := slices.Clone(tb.colWidths)
 		totalWidth := tb.fitColumns(width, scrollableTableColumnLimit)
+		for col, size := range t.tableColumnWidths[t.tableWidthKey(tb.startLine)] {
+			if col < len(tb.colWidths) && size > 0 {
+				totalWidth += size - tb.colWidths[col]
+				tb.colWidths[col] = size
+			}
+		}
 		if totalWidth > width {
 			width -= 2
 			left++
@@ -188,8 +196,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		tb.viewport = horizontalBlockViewport{startLine: tb.startLine, endLine: tb.endLine, left: left,
 			window: horizontalViewport{width: width, contentWidth: totalWidth}}
 		tb.viewport.window.offset = tb.viewport.window.clamp(t.horizontalOffsets[tb.startLine])
-		if tb.endLine > tb.startLine+1 && !t.markdownSourceAt(tb.startLine, false) {
+		if !t.markdownSourceAt(tb.startLine, false) {
 			tb.viewport.tableWidths = tb.colWidths
+			tb.viewport.tableNaturalWidths = naturalWidths
 		}
 		if t.horizontalOffsets != nil {
 			t.horizontalOffsets[tb.startLine] = tb.viewport.window.offset
@@ -492,7 +501,11 @@ func (m *AppModel) rebuildDocumentContent() {
 
 			firstRow := len(layout.rows)
 			var wrappedLines []string
+			divider := m.tableResizeDivider(t, tb)
 			for _, row := range rows {
+				if divider > 0 {
+					row = replaceSourceCell(row, divider, sourceSelectionDivider())
+				}
 				if isSidebarHighlight {
 					row = inlineBackground(sidebarHighlightBg, row)
 				} else if isChanged && len(inlineChanges) == 0 {

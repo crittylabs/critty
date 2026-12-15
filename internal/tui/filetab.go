@@ -121,6 +121,7 @@ type FileTab struct {
 	codeOutline       *codeOutlineCache
 	outlineTree       *outlineTree
 	horizontalOffsets map[int]int // horizontal offsets keyed by block start line
+	tableColumnWidths map[tableWidthKey][]int
 }
 
 // changeChunk represents a contiguous block of changed lines.

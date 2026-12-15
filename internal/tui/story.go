@@ -80,6 +80,9 @@ func (m *AppModel) layoutStory() {
 		session: m.session, attachments: m.attachments, icons: m.icons,
 		maxWrapWidth: m.maxWrapWidth, remoteImages: m.remoteImages,
 	}
+	if m.tableResize != nil && m.tableResize.area == tableStory {
+		pane.tableResize = m.tableResize
+	}
 	pane.tabs[index] = story.tab
 	pane.contentViewport.SetWidth(width)
 	pane.contentViewport.SetHeight(m.commentViewport.Height())
@@ -411,10 +414,7 @@ func (m *AppModel) scrollStoryTable(line, direction int, atEdge bool, x int) boo
 	}
 	offset := table.window.clamp(table.window.offset + direction*max(1, table.window.width/2))
 	if offset != table.window.offset {
-		if story.tab.horizontalOffsets == nil {
-			story.tab.horizontalOffsets = make(map[int]int)
-		}
-		story.tab.horizontalOffsets[table.startLine] = offset
+		story.tab.setHorizontalOffset(table.startLine, offset)
 		m.layoutStory()
 	}
 	return true

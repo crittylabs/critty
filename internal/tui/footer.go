@@ -57,6 +57,13 @@ func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
 	if m.width <= 0 {
 		return "", nil
 	}
+	if resize := m.tableResize; resize != nil && !resize.dragging {
+		hint := "Column · `←``→` width · `M-t`/`Tab` next · `S-Tab` previous · `=` fit · `0` auto · `RET` apply · `C-g` cancel"
+		if footerGuideWidth(hint) > m.width {
+			hint = "Column · `←``→` width · `M-t` next · `=` fit · `0` auto · `RET` apply · `C-g` cancel"
+		}
+		return renderFooterKeys(hint, footerNoticeStyle, m.width, top)
+	}
 	if m.resizeStart != nil {
 		hint := "Resize · `←``↓``↑``→` / `h``j``k``l` / `C-b`/`C-n`/`C-p`/`C-f` move border · `RET` apply · `C-c`/`C-g` cancel"
 		if footerGuideWidth(hint) > m.width {
@@ -175,6 +182,8 @@ func footerGuideKey(label string) (tea.KeyPressMsg, bool) {
 		key.Mod, label = tea.ModAlt, label[2:]
 	case strings.HasPrefix(label, "C-"):
 		key.Mod, label = tea.ModCtrl, label[2:]
+	case label == "S-Tab":
+		key.Mod, label = tea.ModShift, label[2:]
 	}
 	switch strings.ToUpper(label) {
 	case "RET":
@@ -461,9 +470,9 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	link = links && (link || len(m.documentLinkSpans(line, before)) > 0)
 	var hints []string
 	if table {
-		hint := "`T` cycle sort order · `M-t` next column"
+		hint := "`T`/`M-t` sort"
 		if source || link || scroll {
-			hint = "`T`/`M-t` sort"
+			hint = "`T` sort"
 		}
 		hints = append(hints, hint)
 	}
@@ -483,6 +492,9 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	}
 	if scroll {
 		hints = append(hints, "`(`/`)` scroll")
+	}
+	if t.cursorSide == "" && block != nil && len(block.tableWidths) > 0 && !t.markdownSourceAt(line, false) {
+		hints = append(hints, "C-x t resize columns")
 	}
 	return strings.Join(hints, " · ")
 }

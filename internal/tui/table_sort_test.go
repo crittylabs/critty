@@ -104,7 +104,7 @@ func TestTableSortOrder(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, doc)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
 	app.tab().cursorLine = 1
-	const footerTablePrompt = "T cycle sort order · M-t next column"
+	const footerTablePrompt = "T/M-t sort · C-x t resize columns"
 	if !strings.Contains(ansi.Strip(app.renderFooter()), footerTablePrompt) {
 		t.Fatalf("line %d footer = %q, want table sort guide", app.tab().cursorLine, ansi.Strip(app.renderFooter()))
 	}
