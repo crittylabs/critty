@@ -913,7 +913,7 @@ def transient_views() -> None:
                 assert "child.md" not in screen(), screen()
                 tmux("send-keys", "-t", pane, "Tab")
                 wait_until(lambda: "Final browser file" in screen(), "Tab skips the collapsed folder")
-                tmux("send-keys", "-t", pane, "g", "Down", "Down", "Down", "Enter")
+                tmux("send-keys", "-t", pane, "g", "Down", "Down", "Enter")
                 wait_until(lambda: "child.md" in screen(), "open a directory on demand")
                 tmux("send-keys", "-l", "-t", pane, "\x1b{")
                 wait_until(lambda: "Open in external application?" in screen(), "M-{ reaches the unsupported file")

@@ -68,11 +68,14 @@ func IgnoredPath(path string) (bool, error) {
 	return false, err
 }
 
+var ErrNotWorktree = errors.New("not a Git worktree")
+
 // IgnoredPathsIn applies Git's ignore rules to paths relative to dir, leaving
 // tracked entries alone. Use a trailing slash for directories.
 func IgnoredPathsIn(ctx context.Context, dir string, paths []string) (map[string]bool, error) {
 	cmd := exec.CommandContext(ctx, "git", "check-ignore", "--stdin", "-z")
 	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "LC_ALL=C")
 	var input strings.Builder
 	for _, path := range paths {
 		// Keep leading colons literal instead of parsing Git pathspec magic.
@@ -83,8 +86,15 @@ func IgnoredPathsIn(ctx context.Context, dir string, paths []string) (map[string
 	cmd.Stdin = strings.NewReader(input.String())
 	out, err := cmd.Output()
 	if err != nil {
-		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
-			return nil, nil
+		if exit, ok := err.(*exec.ExitError); ok {
+			if exit.ExitCode() == 1 {
+				return nil, nil
+			}
+			message := string(exit.Stderr)
+			if strings.HasPrefix(message, "fatal: not a git repository") ||
+				strings.HasPrefix(message, "fatal: this operation must be run in a work tree") {
+				return nil, ErrNotWorktree
+			}
 		}
 		return nil, err
 	}

@@ -68,7 +68,12 @@ func (s projectScope) batches(ctx context.Context, rg bool, search func([]string
 	}
 	var err error
 	if s.git {
-		err = s.gitFiles(ctx, add)
+		err = s.gitFiles(ctx, func(path string, info fs.FileInfo) error {
+			if info.Mode().IsRegular() {
+				return add(path)
+			}
+			return nil
+		})
 	} else {
 		err = filepath.WalkDir(s.root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
@@ -103,7 +108,7 @@ func (s projectScope) exclude(name string) bool {
 	return name == ".git" || !s.hidden && strings.HasPrefix(name, ".")
 }
 
-func (s projectScope) gitFiles(ctx context.Context, add func(string) error) error {
+func (s projectScope) gitFiles(ctx context.Context, visit func(string, fs.FileInfo) error) error {
 	cmd := exec.CommandContext(ctx, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--")
 	cmd.Dir = s.root
 	out, err := cmd.Output()
@@ -118,9 +123,10 @@ nextPath:
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if path == "" || strings.HasSuffix(path, "/") {
+		if path == "" {
 			continue
 		}
+		path = strings.TrimSuffix(path, "/")
 		// A tracked directory may have been replaced by a symlink or file.
 		for rest := path; ; {
 			part, tail, more := strings.Cut(rest, "/")
@@ -152,10 +158,8 @@ nextPath:
 		if err != nil {
 			return err
 		}
-		if info.Mode().IsRegular() {
-			if err := add(path); err != nil {
-				return err
-			}
+		if err := visit(path, info); err != nil {
+			return err
 		}
 	}
 	return nil

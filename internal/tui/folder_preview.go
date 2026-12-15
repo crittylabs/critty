@@ -94,6 +94,10 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 	}
 	m.folder.target = target
 	browser := m.browser != nil
+	var rgFiles *browserRGFiles
+	if browser {
+		rgFiles = m.browser.rgFileList(target.dir)
+	}
 	return func() tea.Msg {
 		msg := folderLoaded{target: target}
 		entries, err := browserDirectoryEntries(target.dir)
@@ -102,7 +106,7 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 			return msg
 		}
 		if browser {
-			msg.entries, msg.untracked = visibleBrowserEntries(target.dir, entries)
+			msg.entries, msg.untracked = visibleBrowserEntries(target.dir, entries, rgFiles)
 			entries = msg.entries
 		}
 		if name := folderDocumentName(target.dir, entries); name != "" {

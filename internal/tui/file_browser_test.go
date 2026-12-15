@@ -3,7 +3,9 @@ package tui
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,7 +76,16 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 				write(filepath.Join(root, ".gitignore"), "!keep.tmp\n")
 				write(filepath.Join(root, ".git", "info", "exclude"), "private.md\n")
 				write(filepath.Join(root, "tracked.tmp"), "")
-				runGitIn(t, root, "add", "-f", "tracked.tmp")
+				write(filepath.Join(root, "kept", "sub", "tracked.tmp"), "")
+				write(filepath.Join(root, "removed", "sub", "tracked.md"), "")
+				runGitIn(t, root, "add", "-f", "tracked.tmp", "kept/sub/tracked.tmp", "removed/sub/tracked.md")
+				if err := os.Remove(filepath.Join(root, "removed", "sub", "tracked.md")); err != nil {
+					t.Fatal(err)
+				}
+				write(filepath.Join(root, "ignored-only", "sub", "ignored.tmp"), "")
+			}
+			if err := os.MkdirAll(filepath.Join(root, "empty", "sub"), 0700); err != nil {
+				t.Fatal(err)
 			}
 			write(ignore, "*.tmp\n/root-only.txt\ncache/\n")
 			for _, path := range []string{"untracked.md", "hide\nme.tmp", ":(icase)hide.tmp", "keep.tmp", "private.md", "root-only.txt", "cache/note.md", "nested/root-only.txt", "nested/hide.tmp"} {
@@ -94,6 +105,9 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 			}
 			if !visible["untracked.md"] || !visible["keep.tmp"] || visible["tracked.tmp"] != tc.repository {
 				t.Errorf("unexpected repository exceptions: %v", visible)
+			}
+			if visible["empty"] || visible["ignored-only"] || visible["removed"] || visible["kept"] != tc.repository {
+				t.Errorf("unexpected visibility for nested directories: %v", visible)
 			}
 			dark, background := terminalIsDark, terminalBackground
 			t.Cleanup(func() { initAdaptiveStylesWithBackground(dark, background) })
@@ -127,11 +141,76 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 	}
 }
 
-func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
+func TestViewFilesUseRipgrepOutsideWorktrees(t *testing.T) {
+	rg, err := exec.LookPath("rg")
+	if err != nil {
+		t.Skip(err)
+	}
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "empty", "sub"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	for name, content := range map[string]string{
+		".ignore":            "cache/\nsub/excluded.txt\n",
+		".rgignore":          "other.txt\n",
+		".gitignore":         "generated.txt\n",
+		".settings":          "",
+		"cache/note.md":      "",
+		"generated.txt":      "",
+		"other.txt":          "",
+		"sub/a\nb.txt":       "",
+		"sub/excluded.txt":   "",
+		"deep/child/note.md": "",
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(t *testing.T, want []string) {
+		t.Helper()
+		app := NewFileBrowser(root, root, true, AppConfig{})
+		app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+		app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+		var paths []string
+		for _, row := range app.fileTree.rows {
+			if row.path != root && !row.up {
+				paths = append(paths, filepath.Base(row.path))
+			}
+		}
+		if !slices.Equal(paths, want) {
+			t.Errorf("root entries = %q, want %q", paths, want)
+		}
+	}
+	filtered := []string{"deep", "sub", ".gitignore", ".ignore", ".rgignore", ".settings", "generated.txt"}
+	check(t, filtered)
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	sub := filepath.Join(root, "sub")
+	app.browser.addDirectory(sub, nil)
+	nested := browserTestMessage[browserDirectoryLoaded](t, app.browser.readDirectory(sub))
+	if nested.err != nil || len(nested.entries) != 1 || nested.entries[0].Name() != "a\nb.txt" {
+		t.Fatalf("nested entries = %v, error = %v", nested.entries, nested.err)
+	}
+
+	t.Run("without Git", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Symlink(rg, filepath.Join(dir, "rg")); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		check(t, filtered)
+	})
+	t.Run("without ripgrep", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		check(t, []string{"cache", "deep", "sub", ".gitignore", ".ignore", ".rgignore", ".settings", "generated.txt", "other.txt"})
+	})
+}
+
+func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
+	root := newGitRepo(t)
 	nested := filepath.Join(root, "sub")
 	if err := os.Mkdir(nested, 0o700); err != nil {
 		t.Fatal(err)
@@ -166,14 +245,14 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 	if !found || len(left)-len(right) < -1 || len(left)-len(right) > 1 {
 		t.Fatalf("expected a centered hint on the third row: %q", pane)
 	}
-	if app.browser.directories[nested].loaded || !tree.rows[3].collapsed {
+	if app.browser.directories[nested].loaded || !tree.rows[2].collapsed {
 		t.Fatal("collapsed directory was read before opening")
 	}
 
-	app = pressKey(pressKey(app, 'j'), 'j')
+	app = pressKey(app, 'j')
 	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
 	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
-	if app.fileTree.rows[4].path != child || len(app.tabs) != 0 {
+	if app.fileTree.rows[3].path != child || len(app.tabs) != 0 {
 		t.Fatal("opening a directory did not reveal its child without opening a file")
 	}
 	app = pressKey(app, 'j')
@@ -193,12 +272,12 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 	app.toggleSidebarView()
 	app = pressKey(app, 'G')
 	tree = &app.fileTree
-	if len(tree.rows) != fileBrowserPageSize+7 || tree.rows[len(tree.rows)-1].more || tree.rows[tree.cursor].path != filepath.Join(root, "file-126.txt") {
+	if len(tree.rows) != fileBrowserPageSize+6 || tree.rows[len(tree.rows)-1].more || tree.rows[tree.cursor].path != filepath.Join(root, "file-127.txt") {
 		t.Fatalf("page continuation has %d rows and selected %+v", len(tree.rows), tree.rows[tree.cursor])
 	}
 	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
 	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if len(app.tabs) != 1 || filepath.Base(app.tab().path) != "file-126.txt" {
+	if len(app.tabs) != 1 || filepath.Base(app.tab().path) != "file-127.txt" {
 		t.Fatal("the newly opened file should replace the active tab")
 	}
 	app.stepViewHistory(false)

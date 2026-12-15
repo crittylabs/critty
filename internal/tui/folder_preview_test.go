@@ -12,8 +12,11 @@ import (
 )
 
 func TestFolderListingPreview(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "Example.md")
+	root := filepath.Join(newGitRepo(t), "Example.md")
 	if err := os.MkdirAll(filepath.Join(root, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "sub", "child.txt"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"README.go", "# file.txt", "[a|b](c).md"} {
@@ -57,9 +60,9 @@ func TestFolderListingPreview(t *testing.T) {
 		}
 	}
 	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
-	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Empty directory") || !strings.Contains(view, "Index of Example.md/sub/") ||
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "child.txt") || !strings.Contains(view, "Index of Example.md/sub/") ||
 		app.tabLabels()[0].text != "Example.md/sub/" {
-		t.Fatal("expected the empty folder's project path in both the tab and heading")
+		t.Fatal("expected the folder's project path in both the tab and heading")
 	}
 }
 

@@ -3,11 +3,15 @@ package tui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -26,6 +30,7 @@ type fileBrowser struct {
 	searchRoot    string
 	root          *treeNode
 	directories   map[string]*browserDirectory
+	rgFiles       *browserRGFiles
 	activePath    string
 	reveal        string
 	pendingDir    string
@@ -296,11 +301,12 @@ func (browser *fileBrowser) readDirectory(path string) tea.Cmd {
 		return nil
 	}
 	dir.loading = true
+	rgFiles := browser.rgFileList(path)
 	return func() tea.Msg {
 		entries, err := browserDirectoryEntries(path)
 		msg := browserDirectoryLoaded{path: path, entries: entries, err: err}
 		if err == nil {
-			msg.entries, msg.untracked = visibleBrowserEntries(path, entries)
+			msg.entries, msg.untracked = visibleBrowserEntries(path, entries, rgFiles)
 		}
 		return msg
 	}
@@ -314,7 +320,7 @@ func browserDirectoryEntries(path string) ([]os.DirEntry, error) {
 	return entries, err
 }
 
-func visibleBrowserEntries(path string, entries []os.DirEntry) ([]os.DirEntry, map[string]bool) {
+func visibleBrowserEntries(path string, entries []os.DirEntry, rgFiles *browserRGFiles) ([]os.DirEntry, map[string]bool) {
 	if len(entries) == 0 {
 		return entries, nil
 	}
@@ -329,19 +335,139 @@ func visibleBrowserEntries(path string, entries []os.DirEntry) ([]os.DirEntry, m
 	}
 	ignored, err := git.IgnoredPathsIn(ctx, path, names)
 	if err != nil {
-		return entries, nil
+		if rgFiles != nil && (errors.Is(err, git.ErrNotWorktree) || errors.Is(err, exec.ErrNotFound)) {
+			if visible, ok := rgFiles.visibleEntries(path, entries); ok {
+				return visible, nil
+			}
+		}
+		return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return entry.IsDir() && !browserDirectoryHasFiles(ctx, filepath.Join(path, entry.Name()))
+		}), nil
 	}
 	untracked := git.UntrackedFilesIn(ctx, path)
-	if len(ignored) == 0 {
-		return entries, untracked
-	}
 	visible := entries[:0]
 	for i, entry := range entries {
 		if !ignored[names[i]] {
 			visible = append(visible, entry)
 		}
 	}
-	return visible, untracked
+	return pruneGitBrowserDirectories(ctx, path, visible), untracked
+}
+
+func browserDirectoryHasFiles(ctx context.Context, path string) bool {
+	found := false
+	err := filepath.WalkDir(path, func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !entry.IsDir() {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	// A failed scan does not establish that the directory is empty.
+	return found || err != nil
+}
+
+func pruneGitBrowserDirectories(ctx context.Context, dir string, entries []os.DirEntry) []os.DirEntry {
+	if !slices.ContainsFunc(entries, os.DirEntry.IsDir) {
+		return entries
+	}
+	scope := projectScope{root: dir, hidden: true}
+	populated := make(map[string]bool)
+	err := scope.gitFiles(ctx, func(path string, info fs.FileInfo) error {
+		name, _, nested := strings.Cut(path, "/")
+		if (nested || info.IsDir()) && !populated[name] && gitBrowserEntryHasFiles(ctx, filepath.Join(dir, path), info) {
+			populated[name] = true
+		}
+		return nil
+	})
+	if err != nil {
+		return entries
+	}
+	return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+		return entry.IsDir() && !populated[entry.Name()]
+	})
+}
+
+func gitBrowserEntryHasFiles(ctx context.Context, path string, info fs.FileInfo) bool {
+	if !info.IsDir() {
+		return true
+	}
+	if isGit, _ := browserProject(path); !isGit {
+		return false
+	}
+	scope := projectScope{root: path, hidden: true}
+	err := scope.gitFiles(ctx, func(name string, info fs.FileInfo) error {
+		if gitBrowserEntryHasFiles(ctx, filepath.Join(path, name), info) {
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return err != nil
+}
+
+// Share one recursive listing across the Files tree and its folder previews.
+type browserRGFiles struct {
+	root     string
+	load     sync.Once
+	children map[string]map[string]bool
+}
+
+func (browser *fileBrowser) rgFileList(path string) *browserRGFiles {
+	if !within(browser.searchRoot, path) {
+		return nil
+	}
+	if browser.rgFiles == nil || browser.rgFiles.root != browser.searchRoot {
+		browser.rgFiles = &browserRGFiles{root: browser.searchRoot}
+	}
+	return browser.rgFiles
+}
+
+func (files *browserRGFiles) visibleEntries(dir string, entries []os.DirEntry) ([]os.DirEntry, bool) {
+	files.load.Do(files.read)
+	if files.children == nil {
+		return entries, false
+	}
+	names := files.children[dir]
+	return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+		return !names[entry.Name()]
+	}), true
+}
+
+func (files *browserRGFiles) read() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	args := append([]string{"--no-config", "--files", "--null"}, rgVisibilityArgs(true)...)
+	cmd := exec.CommandContext(ctx, "rg", append(args, "--", ".")...)
+	cmd.Dir = files.root
+	out, err := cmd.Output()
+	if err != nil && (cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1) {
+		return
+	}
+	files.children = make(map[string]map[string]bool)
+	for path := range strings.SplitSeq(string(out), "\x00") {
+		if !filepath.IsLocal(path) {
+			continue
+		}
+		for child := filepath.Join(files.root, path); child != files.root; {
+			dir, name := filepath.Dir(child), filepath.Base(child)
+			names := files.children[dir]
+			if names == nil {
+				names = make(map[string]bool)
+				files.children[dir] = names
+			}
+			if names[name] {
+				break
+			}
+			names[name] = true
+			child = dir
+		}
+	}
 }
 
 func compareBrowserEntry(a string, aDir bool, b string, bDir bool) int {

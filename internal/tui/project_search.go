@@ -447,7 +447,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 	if _, err := exec.LookPath("rg"); err != nil {
 		return s.grep(ctx, cancel, query, scope)
 	}
-	args := []string{"--no-config", "--no-ignore", "--json", "--sort", "path"}
+	args := []string{"--no-config", "--json", "--sort", "path"}
 	if !s.caseSensitive(query) {
 		args = append(args, "-i")
 	}
@@ -457,19 +457,15 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 	if s.mode != isearchRegexp {
 		args = append(args, "-F")
 	}
-	if !scope.git {
+	if scope.git {
+		args = append(args, "--no-ignore")
+	} else {
 		for _, name := range s.labels {
 			args = append(args, "-t", name)
 		}
-		// Positive globs override type and hidden filters in ripgrep.
-		if glob != "" && len(s.labels) == 0 && !strings.HasPrefix(glob, "!") {
-			args = append(args, "-g", glob)
-		}
-		if scope.hidden {
-			args = append(args, "--hidden", "-g", "!.git")
-		} else {
-			args = append(args, "-g", "!.*")
-		}
+		// rgBatch checks the query glob. Passing it as a positive -g here
+		// would override ripgrep's ignore rules.
+		args = append(args, rgVisibilityArgs(scope.hidden)...)
 	}
 	args = append(args, "-e", query, "--")
 	return func() tea.Msg {
@@ -485,6 +481,13 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		}
 		return result
 	}
+}
+
+func rgVisibilityArgs(hidden bool) []string {
+	if hidden {
+		return []string{"--hidden", "-g", "!.git"}
+	}
+	return []string{"-g", "!.*"}
 }
 
 func (r *projectResults) setSearchError(err error) {

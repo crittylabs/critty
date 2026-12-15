@@ -51,6 +51,9 @@ func TestBrowserDirectoryLink(t *testing.T) {
 	if err := os.MkdirAll(target, 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(target, "note.md"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("[Nested](a%20b/nested/)"), 0600); err != nil {
 		t.Fatal(err)
 	}

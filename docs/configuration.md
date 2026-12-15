@@ -231,7 +231,13 @@ To prefer the official CLI for Bases and use obaq as a fallback, put
 The Files tree in `critty view` follows Git's ignore rules in worktrees.
 It shows tracked files and untracked files that Git does not ignore.
 Untracked filenames use a muted color.
+The tree omits directories with no listed files anywhere below them.
 Files opened directly also remain visible.
+
+Outside Git worktrees, the Files tree lists files with ripgrep when available.
+Files shows hidden paths and uses the same ignore rules as ripgrep-backed
+project search, including `.ignore` and `.rgignore`.  Search has its own Hidden
+toggle.  Without ripgrep, Files lists entries from the filesystem.
 
 Documents use the available pane width by default.  Set `max_wrap_width = 80`
 to cap the text wrapping width at 80 terminal columns, excluding the marker and

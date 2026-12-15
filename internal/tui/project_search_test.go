@@ -534,11 +534,14 @@ func TestProjectPanelControls(t *testing.T) {
 func TestProjectSearchBackends(t *testing.T) {
 	root := t.TempDir()
 	for path, text := range map[string]string{
-		".gitignore":         "generated.txt\n",
-		".git/HEAD":          "visible in Files\n",
+		".config/.git/HEAD":  "visible in Files\n",
 		".settings":          "visible in Files\n",
 		".config/nested.txt": "visible in Files\n",
 		"generated.txt":      "visible in Files\n",
+		".ignore":            "excluded.txt\n",
+		".rgignore":          "also-excluded.txt\n",
+		"excluded.txt":       "ignored match\n",
+		"also-excluded.txt":  "ignored match\n",
 	} {
 		full := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
@@ -606,6 +609,13 @@ func TestProjectSearchBackends(t *testing.T) {
 			run("", 3)
 			run("*.txt", 2)
 			run(".config/*.txt", 1)
+			s.inputs[0].SetValue("ignored match")
+			want := 0
+			if bin == "grep" {
+				want = 2
+			}
+			run("", want)
+			run("*excluded.txt", want)
 		})
 	}
 }
