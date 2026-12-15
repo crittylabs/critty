@@ -60,9 +60,12 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	if err := resolveFocus(mode); err != nil {
 		return err
 	}
+	pins, err := viewPins(mode)
+	if err != nil {
+		return err
+	}
 	// A pipe supplying a diff does not prevent using the controlling terminal.
 	var tty *os.File
-	var err error
 	if tui.InteractiveTerminal() {
 		tty, err = openReviewTerminal()
 	}
@@ -82,7 +85,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	defer cancel()
 	var browserPath, browserRoot, branch, gitProject string
 	projectRoot := cfg.ProjectRoot
-	if !mode.code() && !reviewDemo && (mode.docDirectory || len(mode.documents) == 0) {
+	if !mode.code() && !reviewDemo && (mode.docDirectory || len(mode.documents) == 0 || len(viewPinPaths) != 0) {
 		var err error
 		browserPath, err = filepath.Abs(mode.docPath)
 		if err != nil {
@@ -123,7 +126,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		HideBranch:       headerFlagSpecified("topic") && reviewTopic == "",
 		Context:          ctx,
 		Watch:            reviewWatch,
-		Documents:        mode.documents,
+		Documents:        slices.Concat(mode.documents, pins),
 		Project:          project,
 		GitProject:       gitProject,
 		Topic:            reviewTopic,
@@ -184,6 +187,7 @@ func init() {
 	viewCmd.Flags().BoolVar(&reviewUnstaged, "unstaged", false, "view unstaged and untracked changes")
 	addDiffFlag(viewCmd)
 	addFocusFlag(viewCmd)
+	addViewPinFlag(viewCmd)
 	addWatchFlag(viewCmd)
 	addHeaderFlags(viewCmd)
 	addDocumentInputFlags(viewCmd)

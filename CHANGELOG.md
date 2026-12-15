@@ -4,6 +4,7 @@
 
 - Click the amber keys in the footer to run the shortcuts available at your current focus.  Sort a table, switch between rendered and source views, open a link, or scroll wide content.  The footer also guides you through marking or pinning files, managing comments, and working with a selection.  Temporary notices give way to the current shortcuts on your next action.
 - In single-line and multiline editors, `M-f` and `M-b` now move across Japanese words using the same boundaries as the reading caret.  Multiline word selection follows those boundaries too.
+- Repeat `--pin FILE` in a file or directory view to open related live files as pinned tabs.
 - Incremental search names the pane it is searching and shows the query in the echo area.  Use `C-x` followed by an arrow key to move focus in that direction.  During incremental search, moving focus with the keyboard or by clicking another pane continues the same search there.  The search buttons sit on the pane border, or on a rule below the draft in comment editors.  Press `C-s C-s` to recall the last search across files, folder previews, and commit comparisons.
 - Dialogs leave more room for their contents with one column of side padding and a title tab and close button in the top border.
 - Caret mode highlights selected text on added and deleted diff lines.  Line selection explains when it cannot start or extend across deleted and current lines in a diff.

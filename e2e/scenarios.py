@@ -775,6 +775,10 @@ def transient_views() -> None:
             "browse-focus-pin",
             ["view", "--focus", "guide.md:3", "--attachment", "guide.md", "browser"],
         ),
+        (
+            "browse-cli-pins",
+            ["view", "--pin", "nested/child.md", "--pin", "last.md", "browser"],
+        ),
         ("view-patch", ["view", "--diff=input.diff"]),
         ("demo-forms", ["review", "--demo", "--null", "--attachment=form.md"]),
     ]:
@@ -965,6 +969,10 @@ def transient_views() -> None:
                     lambda: "Destination content." in screen() and "last.md" in screen(),
                     "focus an external attachment without changing the tree root",
                 )
+            elif name == "browse-cli-pins":
+                wait_until(lambda: "Directory browser sample" in screen(), "open the first CLI pin")
+                tmux("send-keys", "-t", pane, "Tab")
+                wait_until(lambda: "Final browser file" in screen(), "cycle to the second CLI pin")
             elif name == "implicit-view-doc":
                 wait_until(lambda: "guide.md" in screen(), "file viewer lists siblings")
                 assert "view-branch" in screen().splitlines()[1], screen()

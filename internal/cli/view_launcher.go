@@ -68,6 +68,9 @@ func writeViewScript(dir string, mode *reviewMode, args []string) error {
 	for _, path := range attachmentPaths {
 		flags = append(flags, "--attachment="+path)
 	}
+	for _, path := range viewPinPaths {
+		flags = append(flags, "--pin="+path)
+	}
 	if storyPath != "" {
 		flags = append(flags, "--story="+storyPath)
 	}

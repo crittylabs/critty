@@ -35,6 +35,9 @@ var rootCmd = &cobra.Command{
 	ValidArgsFunction: completeRootFiles,
 	SilenceUsage:      true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if len(viewPinPaths) != 0 && !defaultFileView(args) {
+			return fmt.Errorf("--pin requires a file or directory browser")
+		}
 		if rootSession != "" {
 			if reviewStaged || reviewUnstaged || reviewScope != "" {
 				return fmt.Errorf("--session cannot be combined with --staged, --unstaged, or --scope")
@@ -168,6 +171,7 @@ func init() {
 	rootCmd.Flags().BoolVar(&reviewUnstaged, "unstaged", false, "review unstaged and untracked changes (alias for --scope=unstaged)")
 	addDiffFlag(rootCmd)
 	addFocusFlag(rootCmd)
+	addViewPinFlag(rootCmd)
 	addWatchFlag(rootCmd)
 	addHeaderFlags(rootCmd)
 	addAttachmentFlags(rootCmd)
