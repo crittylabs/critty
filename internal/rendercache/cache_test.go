@@ -1,6 +1,9 @@
 package rendercache
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestCacheEvictsOldestAndKeepsRecent(t *testing.T) {
 	var cache Cache[int, string]
@@ -39,5 +42,54 @@ func TestCacheBoundsSmallResults(t *testing.T) {
 	}
 	if _, ok := cache.Get(maxEntries); !ok {
 		t.Fatal("newest small result was discarded")
+	}
+}
+
+func TestCacheExpiryAndRenewal(t *testing.T) {
+	var cache Cache[int, string]
+	cache.put(1, "expired", 10, time.Now().Add(-time.Second))
+	if _, ok := cache.Get(1); ok || cache.bytes != 0 {
+		t.Fatal("expired result still occupies the cache")
+	}
+	cache.PutFor(2, "renewed", 10, time.Minute)
+	item := cache.items[2]
+	before := item.Value.(entry[int, string]).expires
+	cache.Renew(2, time.Hour)
+	if item.Value.(entry[int, string]).expires.Before(before.Add(58 * time.Minute)) {
+		t.Fatal("reevaluation did not extend the lifetime")
+	}
+	cache.PutFor(2, "disabled", 10, 0)
+	if _, ok := cache.Get(2); ok {
+		t.Fatal("zero TTL retained a result")
+	}
+}
+
+func TestImageCacheRefreshesContentDigest(t *testing.T) {
+	var cache ImageCache[int]
+	data := []byte("first")
+	calls := 0
+	render := func() ([]byte, error) {
+		calls++
+		return data, nil
+	}
+	load := func(refresh bool) Image {
+		t.Helper()
+		image, err := cache.Load(t.Context(), 1, DefaultTTL, refresh, render)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return image
+	}
+	first := load(false)
+	if cached := load(false); calls != 1 || cached.Digest != Sum(data) {
+		t.Fatal("cache did not retain the evaluated image and its digest")
+	}
+	if unchanged := load(true); calls != 2 || unchanged.Digest != first.Digest {
+		t.Fatal("a fresh evaluation of the same bytes changed their digest")
+	}
+	data = []byte("second")
+	second := load(true)
+	if cached := load(false); calls != 3 || second.Digest == first.Digest || cached.Digest != second.Digest {
+		t.Fatal("a different image did not replace the cached result and its digest")
 	}
 }

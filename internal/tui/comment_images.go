@@ -198,8 +198,8 @@ func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			data, err := m.renderSource(ctx, key.renderKind, key.renderBody, key.inline, key.dark)
-			return m.images.encode(data, imageLoadedMsg{comment: &key, rendered: true, renderDark: key.dark, renderKind: key.renderKind, renderInline: key.inline && !key.editor, err: err})
+			image, err := m.renderSource(ctx, key.renderKind, key.renderBody, key.inline, key.dark, false)
+			return m.images.encodeGenerated(image, imageLoadedMsg{comment: &key, rendered: true, renderDark: key.dark, renderKind: key.renderKind, renderInline: key.inline && !key.editor, err: err})
 		}
 		msg := imageLoadedMsg{comment: &key}
 		if key.target.url != "" {

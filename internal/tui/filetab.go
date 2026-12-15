@@ -33,6 +33,7 @@ type FileTab struct {
 	preview               imagePreview
 	markdownImages        []markdownImage
 	markdownImagesPending bool
+	refreshImages         bool
 	attachment            *review.AttachedDocument
 	path                  string
 	languagePath          string // absolute path for inputs relative to the working directory
@@ -40,6 +41,7 @@ type FileTab struct {
 	viewDocument          bool // local document reached by browsing in view mode
 	viewPage              *viewFilePage
 	markdownFilterState   *markdownFilterState
+	refreshFilters        bool
 	markdownProjection    *markdownFilterProjection
 	markdownBreak         int // Number of lines before an independent Markdown section.
 	markdownSourceView    bool

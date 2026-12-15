@@ -30,12 +30,12 @@ type Renderer struct {
 	mu                   sync.Mutex
 	ratex, latex, dvipng string
 	run                  command
-	cache                rendercache.Cache[string, result]
+	cache                rendercache.ImageCache[renderKey]
 }
 
-type result struct {
-	data []byte
-	err  error
+type renderKey struct {
+	formula      rendercache.Digest
+	inline, dark bool
 }
 
 // New detects optional renderers on PATH unless RaTeX is disabled or overridden.
@@ -98,18 +98,13 @@ func (r *Renderer) Available() bool {
 
 // Render preserves physical newlines and uses LaTeX when RaTeX is inapplicable
 // or fails, including when its output is not a valid bounded PNG.
-func (r *Renderer) Render(ctx context.Context, formula string, inline, dark bool) ([]byte, error) {
+func (r *Renderer) Render(ctx context.Context, formula string, inline, dark, refresh bool) (rendercache.Image, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := fmt.Sprintf("%t:%t:%s", inline, dark, formula)
-	if v, ok := r.cache.Get(key); ok {
-		return v.data, v.err
-	}
-	data, err := r.render(ctx, formula, inline, dark)
-	if ctx.Err() == nil {
-		r.cache.Put(key, result{data, err}, len(data))
-	}
-	return data, err
+	key := renderKey{rendercache.Sum([]byte(formula)), inline, dark}
+	return r.cache.Load(ctx, key, rendercache.DefaultTTL, refresh, func() ([]byte, error) {
+		return r.render(ctx, formula, inline, dark)
+	})
 }
 
 func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool) ([]byte, error) {

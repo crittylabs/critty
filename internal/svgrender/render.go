@@ -4,7 +4,6 @@ package svgrender
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/xml"
 	"fmt"
@@ -31,17 +30,12 @@ const maxBytes = 5 << 20
 const maxSide = 2048
 
 type command func(context.Context, string, string, []byte, ...string) error
-type result struct {
-	data []byte
-	err  error
-}
-
 type Renderer struct {
 	mu    sync.Mutex
 	tools []string
 	fonts *renderfont.Selector
 	run   command
-	cache rendercache.Cache[[32]byte, result]
+	cache rendercache.ImageCache[rendercache.Digest]
 }
 
 // New discovers converters in priority order. No executable is installed.
@@ -55,21 +49,15 @@ func New() *Renderer {
 	return r
 }
 
-func (r *Renderer) Render(ctx context.Context, source []byte) ([]byte, error) {
+func (r *Renderer) Render(ctx context.Context, source []byte) (rendercache.Image, error) {
 	if len(source) > maxBytes {
-		return nil, fmt.Errorf("SVG exceeds 5 MiB")
+		return rendercache.Image{}, fmt.Errorf("SVG exceeds 5 MiB")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := sha256.Sum256(source)
-	if cached, ok := r.cache.Get(key); ok {
-		return cached.data, cached.err
-	}
-	data, err := r.render(ctx, source)
-	if ctx.Err() == nil {
-		r.cache.Put(key, result{data, err}, len(data))
-	}
-	return data, err
+	return r.cache.Load(ctx, rendercache.Sum(source), 0, false, func() ([]byte, error) {
+		return r.render(ctx, source)
+	})
 }
 
 func (r *Renderer) render(ctx context.Context, source []byte) ([]byte, error) {

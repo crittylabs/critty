@@ -7,10 +7,11 @@ import (
 	"strings"
 
 	"github.com/crittylabs/critty/v3/internal/imageinfo"
+	"github.com/crittylabs/critty/v3/internal/rendercache"
 )
 
 type svgRenderer interface {
-	Render(context.Context, []byte) ([]byte, error)
+	Render(context.Context, []byte) (rendercache.Image, error)
 }
 
 func (m AppModel) encodeImage(data []byte, path string, msg imageLoadedMsg) imageLoadedMsg {
@@ -24,8 +25,9 @@ func (m AppModel) encodePreview(data []byte, svg bool, msg imageLoadedMsg) image
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		data, msg.err = m.svg.Render(ctx, data)
-		msg = m.images.encode(data, msg)
+		image, err := m.svg.Render(ctx, data)
+		msg.err = err
+		msg = m.images.encodeGenerated(image, msg)
 		msg.info.Bytes = size
 		if msg.err == nil {
 			msg.info.Format = "SVG"

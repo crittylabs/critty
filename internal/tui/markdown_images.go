@@ -48,14 +48,28 @@ type markdownImage struct {
 func markdownImageLayout(images []markdownImage) []markdownImage {
 	refs := slices.Clone(images)
 	for i := range refs {
-		if img := refs[i].image; img != nil && img.rows > 0 {
-			refs[i].columns, refs[i].rows = img.columns, img.rows
-		}
-		refs[i].previewSide = previewSide{}
-		refs[i].remoteChecked, refs[i].remoteVideo = false, false
-		refs[i].placementFailures = 0
+		refs[i].resetImage()
 	}
 	return refs
+}
+
+// Retain displayed pixels across a reload of the same source. Pending
+// transmissions still belong to the previous document.
+func reloadMarkdownImages(images []markdownImage) []markdownImage {
+	refs := slices.Clone(images)
+	for i := range refs {
+		refs[i].previewSide.keepImage()
+	}
+	return refs
+}
+
+func (ref *markdownImage) resetImage() {
+	if img := ref.image; img != nil && img.rows > 0 {
+		ref.columns, ref.rows = img.columns, img.rows
+	}
+	ref.previewSide = previewSide{}
+	ref.remoteChecked, ref.remoteVideo = false, false
+	ref.placementFailures = 0
 }
 
 func (ref markdownImage) target() imageTarget {
@@ -314,20 +328,25 @@ func repositoryImagePath(root, path string) bool {
 }
 
 func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
-	ref := m.tab().markdownImages[index]
-	path := m.tab().path
+	tab := m.tab()
+	ref := tab.markdownImages[index]
+	path := tab.path
+	msg := imageLoadForTab(imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, remoteURL: ref.url}, tab, &ref.previewSide)
+	if ref.renderBody != "" {
+		msg.rendered, msg.renderDark = true, terminalIsDark
+		msg.renderKind, msg.renderInline = ref.renderKind, ref.renderInline
+	}
 	source := m.imageSource()
-	dark := terminalIsDark
 	return func() tea.Msg {
-		if ref.renderBody != "" {
+		if msg.rendered {
 			ctx := m.reload.context
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			data, err := m.renderSource(ctx, ref.renderKind, ref.renderBody, ref.renderInline, dark)
-			return m.images.encode(data, imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, rendered: true, renderDark: dark, renderKind: ref.renderKind, renderInline: ref.renderInline, err: err})
+			image, err := m.renderSource(ctx, ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
+			msg.err = err
+			return m.images.encodeGenerated(image, msg)
 		}
-		msg := imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, remoteURL: ref.url}
 		if ref.url != "" {
 			if !ref.remoteChecked {
 				ctx := m.reload.context
@@ -352,10 +371,11 @@ type markdownVideoProbeMsg struct {
 	video bool
 }
 
-func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) {
+func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) tea.Cmd {
 	if msg.remoteURL == "" {
-		return
+		return nil
 	}
+	var deleted strings.Builder
 	for i := range m.tabs {
 		tab := &m.tabs[i]
 		if !tab.matchesImageLoad(msg.imageLoadedMsg) {
@@ -365,11 +385,24 @@ func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) {
 		if ref.remoteChecked {
 			continue
 		}
-		ref.attempted, ref.remoteChecked, ref.remoteVideo = false, true, msg.video
-		if msg.video && i == m.activeTab {
+		changed := ref.remoteVideo != msg.video
+		ref.loading, ref.remoteChecked, ref.remoteVideo = false, true, msg.video
+		ref.refresh = !msg.video && (ref.refresh || msg.refresh)
+		ref.attempted = !msg.video && ref.image != nil && ref.image.id != 0
+		if msg.video && ref.image != nil {
+			if ref.image.id != 0 {
+				deleted.WriteString(deleteImage(ref.image.id))
+			}
+			ref.image = nil
+		}
+		if changed && i == m.activeTab {
 			m.rebuildContent()
 		}
 	}
+	if deleted.Len() > 0 {
+		return tea.Raw(m.images.wrap(deleted.String()))
+	}
+	return nil
 }
 
 func (m AppModel) markdownImageSize(img *inlineImage) (int, int) {
@@ -475,10 +508,11 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 		return m.findMarkdownImages()
 	}
 	var cmds []tea.Cmd
+	layoutChanged := false
 	loading := 0
 	for i := range t.markdownImages {
 		ref := &t.markdownImages[i]
-		if (ref.image == nil || ref.image.id == 0) && ref.attempted && !ref.failed {
+		if ref.loading || (ref.image == nil || ref.image.id == 0) && ref.attempted && !ref.failed {
 			loading++
 		}
 	}
@@ -491,6 +525,12 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 		if !m.images.enabled && (ref.url == "" || ref.remoteChecked) {
 			continue
 		}
+		if ref.refresh && !ref.loading && loading < 2 && !m.reload.busy {
+			cmds = append(cmds, m.loadMarkdownImage(i))
+			ref.refresh, ref.loading, ref.attempted = false, true, true
+			loading++
+			continue
+		}
 		if img := ref.image; img != nil && img.id != 0 {
 			cols, rows := m.markdownPreviewSize(*ref, img)
 			placement := *img
@@ -500,18 +540,21 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 			ref.columns, ref.rows = cols, rows
 			ref.image = &placement
 			cmds = append(cmds, m.images.placeMarkdownImage(&placement))
+			layoutChanged = true
 		} else {
 			if ref.image != nil {
 				ref.columns, ref.rows = m.markdownPreviewSize(*ref, ref.image)
 			}
-			if !ref.attempted && loading < 2 && m.canPreviewImage(ref.target()) {
+			if !ref.attempted && !ref.refresh && loading < 2 && m.canPreviewImage(ref.target()) {
 				ref.attempted = true
+				ref.loading = true
 				loading++
 				cmds = append(cmds, m.loadMarkdownImage(i))
+				layoutChanged = true
 			}
 		}
 	}
-	if len(cmds) > 0 {
+	if layoutChanged {
 		m.rebuildContent()
 	}
 	return tea.Batch(cmds...)

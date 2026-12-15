@@ -15,12 +15,16 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/crittylabs/critty/v3/internal/document"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/rendercache"
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 type svgStub func(context.Context, []byte) ([]byte, error)
 
-func (f svgStub) Render(ctx context.Context, source []byte) ([]byte, error) { return f(ctx, source) }
+func (f svgStub) Render(ctx context.Context, source []byte) (rendercache.Image, error) {
+	data, err := f(ctx, source)
+	return rendercache.Image{Data: data, Digest: rendercache.Sum(data)}, err
+}
 
 func TestSVGPreviewSurfaces(t *testing.T) {
 	source := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/></svg>`)

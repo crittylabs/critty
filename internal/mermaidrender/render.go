@@ -23,9 +23,9 @@ import (
 
 type command func(context.Context, string, string, string, ...string) ([]byte, error)
 
-type result struct {
-	data []byte
-	err  error
+type renderKey struct {
+	source rendercache.Digest
+	dark   bool
 }
 
 // Renderer keeps subprocesses and a small result cache within one viewer.
@@ -35,7 +35,7 @@ type Renderer struct {
 	fontSelector *renderfont.Selector
 	fonts        []string
 	run          command
-	cache        rendercache.Cache[string, result]
+	cache        rendercache.ImageCache[renderKey]
 }
 
 // Find resolves a global command override, auto discovery, or explicit off.
@@ -61,18 +61,13 @@ func (r *Renderer) Available() bool {
 }
 
 // Render tries Merman, then mmdr, accepting only a bounded, decodable PNG.
-func (r *Renderer) Render(ctx context.Context, source string, dark bool) ([]byte, error) {
+func (r *Renderer) Render(ctx context.Context, source string, dark, refresh bool) (rendercache.Image, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := fmt.Sprintf("%t:%s", dark, source)
-	if cached, ok := r.cache.Get(key); ok {
-		return cached.data, cached.err
-	}
-	data, err := r.render(ctx, source, dark)
-	if ctx.Err() == nil {
-		r.cache.Put(key, result{data, err}, len(data))
-	}
-	return data, err
+	key := renderKey{rendercache.Sum([]byte(source)), dark}
+	return r.cache.Load(ctx, key, rendercache.DefaultTTL, refresh, func() ([]byte, error) {
+		return r.render(ctx, source, dark)
+	})
 }
 
 func (r *Renderer) render(ctx context.Context, source string, dark bool) ([]byte, error) {

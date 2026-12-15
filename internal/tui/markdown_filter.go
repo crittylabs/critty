@@ -3,9 +3,9 @@ package tui
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,13 +19,14 @@ import (
 
 	"github.com/crittylabs/critty/v3/internal/config"
 	"github.com/crittylabs/critty/v3/internal/document"
+	"github.com/crittylabs/critty/v3/internal/rendercache"
 )
 
 const (
 	maxFilterFences        = 32
 	maxFilterInput         = 64 << 10
 	maxFilterOutput        = 256 << 10
-	markdownFilterInterval = 5 * time.Second
+	previewRefreshInterval = 5 * time.Second
 )
 
 var markdownFilterInput = regexp.MustCompile(`\{input(\.[A-Za-z0-9_-]+)?\}`)
@@ -43,18 +44,46 @@ type markdownFilterState struct {
 	fences      []markdownFilterFence
 	projection  *markdownFilterProjection
 	raw         map[int]string
+	digest      rendercache.Digest
 	frontmatter bool
 	eligible    bool
 	refresh     bool
 }
 
 type markdownFiltersLoaded struct {
-	state    *markdownFilterState
-	output   map[int]string
-	eligible bool
+	state   *markdownFilterState
+	changed bool
+	markdownFilterOutputs
 }
 
-type markdownFilterTick struct{}
+type markdownFilterOutputs struct {
+	output   map[int]string
+	eligible bool
+	digest   rendercache.Digest
+}
+
+type markdownFilterCacheKey struct {
+	root, relative, hash string
+	line                 int
+}
+
+type markdownFilterResult struct {
+	output string
+	size   int
+	digest rendercache.Digest
+}
+
+// Filter jobs run one at a time, so the viewer can share results across tabs.
+type markdownFilterCache = rendercache.Cache[markdownFilterCacheKey, markdownFilterResult]
+
+type markdownFilterEvaluation struct {
+	root, relative, hash string
+	cache                *markdownFilterCache
+	tests                markdownFilterTests
+	useCache             bool
+}
+
+type previewRefreshTick struct{}
 
 type markdownFilterTestKey struct {
 	root string
@@ -78,22 +107,31 @@ func (m *AppModel) markdownFilterView() *AppModel {
 }
 
 func (m *AppModel) refreshMarkdownFilters() {
-	if view := m.markdownFilterView(); view != nil && view.tab().markdownFilterState != nil {
-		view.tab().markdownFilterState.refresh = true
+	if view := m.markdownFilterView(); view != nil {
+		tab := view.tab()
+		if tab.markdownFilterState != nil {
+			tab.markdownFilterState.refresh = true
+		} else {
+			tab.refreshFilters = true
+		}
 	}
 }
 
-func (m *AppModel) scheduleMarkdownFilterWatch() tea.Cmd {
+func (m *AppModel) schedulePreviewRefresh() tea.Cmd {
 	view := m.markdownFilterView()
-	if !m.reload.watch || m.markdownFilterTimer || m.markdownFilterPending || view == nil {
+	if !m.reload.watch || m.previewRefreshTimer {
 		return nil
 	}
-	state := view.tab().markdownFilterState
-	if state == nil || !state.eligible || state.refresh {
+	filter := false
+	if view != nil && !m.markdownFilterPending {
+		state := view.tab().markdownFilterState
+		filter = state != nil && state.eligible && !state.refresh
+	}
+	if !filter && !m.watchPreviews() {
 		return nil
 	}
-	m.markdownFilterTimer = true
-	return tea.Tick(markdownFilterInterval, func(time.Time) tea.Msg { return markdownFilterTick{} })
+	m.previewRefreshTimer = true
+	return tea.Tick(previewRefreshInterval, func(time.Time) tea.Msg { return previewRefreshTick{} })
 }
 
 func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
@@ -110,7 +148,8 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 	if (!tab.viewDocument && !livePrimary) || !tab.isMarkdown || tab.doc == nil || tab.viewPage != nil {
 		return nil
 	}
-	if tab.markdownFilterState == nil {
+	first := tab.markdownFilterState == nil
+	if first {
 		tab.ensureMarkdownCache()
 		lines := tab.markdown.after.lines
 		if tab.markdownBreak > 0 {
@@ -132,6 +171,8 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 		return nil
 	}
 	state.refresh = false
+	useCache := first && !tab.refreshFilters
+	tab.refreshFilters = false
 	doc, fences := state.source, state.fences
 	if view != m {
 		// The rendered document also contains the generated directory index.
@@ -141,14 +182,20 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 	if m.markdownFilterTests == nil {
 		m.markdownFilterTests = make(markdownFilterTests)
 	}
-	tests := m.markdownFilterTests
+	if m.markdownFilterCache == nil {
+		m.markdownFilterCache = &markdownFilterCache{}
+	}
+	evaluation := markdownFilterEvaluation{hash: doc.Hash, cache: m.markdownFilterCache, tests: m.markdownFilterTests, useCache: useCache}
+	previous := state.digest
 	m.markdownFilterPending = true
 	return func() tea.Msg {
 		root, relative, filters := rules.ForFile(path)
 		result := markdownFiltersLoaded{state: state}
 		if len(filters) > 0 && filterDocumentMatches(root, relative, doc.Content) {
-			result.output, result.eligible = runMarkdownFilters(ctx, root, relative, filters, fences, tests)
+			evaluation.root, evaluation.relative = root, relative
+			result.markdownFilterOutputs = evaluation.run(ctx, filters, fences)
 		}
+		result.changed = result.digest != previous
 		return result
 	}
 }
@@ -175,36 +222,81 @@ func filterDocumentMatches(root, relative, content string) bool {
 	return err == nil && string(data) == content
 }
 
-func runMarkdownFilters(ctx context.Context, root, relative string, filters map[string][]config.MarkdownFilter, fences []markdownFilterFence, tests markdownFilterTests) (map[int]string, bool) {
+func (e markdownFilterEvaluation) run(ctx context.Context, filters map[string][]config.MarkdownFilter, fences []markdownFilterFence) markdownFilterOutputs {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	output := make(map[int]string)
+	results := markdownFilterOutputs{output: make(map[int]string)}
+	var digests []byte
 	remaining, count := maxFilterOutput, 0
 	for _, fence := range fences {
 		if count == maxFilterFences || remaining == 0 || ctx.Err() != nil {
 			break
 		}
-		attempted := false
-		for _, filter := range filters[fence.language] {
-			if ctx.Err() != nil {
-				break
-			}
-			if !tests.enabled(ctx, root, filter) {
-				continue
-			}
-			attempted = true
-			result, size, ok := runMarkdownFilter(ctx, root, relative, filter.Filter, fence.body, remaining)
-			if ok {
-				output[fence.line] = strings.TrimRight(result, "\r\n")
-				remaining -= size
-				break
-			}
+		result, ok, attempted := e.evaluate(ctx, filters[fence.language], fence, remaining)
+		if ok {
+			results.output[fence.line] = result.output
+			// Include the source position so identical text in a different
+			// fence still invalidates the projection.
+			digests = binary.BigEndian.AppendUint64(digests, uint64(fence.line))
+			digests = append(digests, result.digest[:]...)
+			remaining -= result.size
 		}
 		if attempted {
 			count++
 		}
 	}
-	return output, count > 0
+	results.eligible = count > 0
+	if len(digests) > 0 {
+		results.digest = rendercache.Sum(digests)
+	}
+	return results
+}
+
+func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config.MarkdownFilter, fence markdownFilterFence, limit int) (result markdownFilterResult, ok, attempted bool) {
+	if len(filters) == 0 {
+		return result, false, false
+	}
+	key := markdownFilterCacheKey{e.root, e.relative, e.hash, fence.line}
+	var previous markdownFilterResult
+	var cached bool
+	if e.cache != nil {
+		previous, cached = e.cache.Get(key)
+		if e.useCache && cached && previous.size <= limit {
+			return previous, true, true
+		}
+	}
+	for _, filter := range filters {
+		if ctx.Err() != nil {
+			break
+		}
+		if !e.tests.enabled(ctx, e.root, filter) {
+			continue
+		}
+		attempted = true
+		output, size, ok := runMarkdownFilter(ctx, e.root, e.relative, filter.Filter, fence.body, limit)
+		if !ok {
+			continue
+		}
+		output = strings.TrimRight(output, "\r\n")
+		result = markdownFilterResult{output, size, rendercache.Sum([]byte(output))}
+		if e.cache != nil && ctx.Err() == nil {
+			ttl := rendercache.DefaultTTL
+			if filter.CacheTTL != nil {
+				ttl = *filter.CacheTTL
+			}
+			if cached && previous.digest == result.digest && previous.size == result.size && ttl > 0 {
+				e.cache.Renew(key, ttl)
+			} else {
+				cost := len(key.root) + len(key.relative) + len(key.hash) + len(result.output)
+				e.cache.PutFor(key, result, cost, ttl)
+			}
+		}
+		return result, true, true
+	}
+	if e.cache != nil && cached && previous.size <= limit {
+		e.cache.Delete(key)
+	}
+	return result, false, attempted
 }
 
 func (tests markdownFilterTests) enabled(ctx context.Context, root string, filter config.MarkdownFilter) bool {
@@ -289,10 +381,11 @@ func (m *AppModel) finishMarkdownFilters(msg markdownFiltersLoaded) {
 	m.markdownFilterPending = false
 	state := msg.state
 	state.eligible = msg.eligible
-	if maps.Equal(state.raw, msg.output) {
+	if !msg.changed {
 		return
 	}
 	state.raw = msg.output
+	state.digest = msg.digest
 	state.projection = state.project()
 	if view := m.markdownFilterView(); view != nil && view.tab().markdownFilterState == state && !view.tab().markdownSourceView {
 		view.rebuildContent()

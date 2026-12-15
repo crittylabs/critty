@@ -71,9 +71,9 @@ func TestRenderFallbackAndCache(t *testing.T) {
 				return nil, nil
 			}
 			for range 2 {
-				data, err := r.Render(context.Background(), "flowchart LR\n A-->B\n", true)
+				image, err := r.Render(context.Background(), "flowchart LR\n A-->B\n", true, false)
 				if (err != nil) != tc.wantError {
-					t.Fatalf("data=%d err=%v", len(data), err)
+					t.Fatalf("data=%d err=%v", len(image.Data), err)
 				}
 			}
 			if !slices.Equal(calls, tc.calls) {
@@ -103,7 +103,7 @@ func TestFontsAndDiscovery(t *testing.T) {
 
 func TestInputAndDimensionLimits(t *testing.T) {
 	r := &Renderer{}
-	if _, err := r.Render(context.Background(), strings.Repeat("x", (64<<10)+1), false); err == nil {
+	if _, err := r.Render(context.Background(), strings.Repeat("x", (64<<10)+1), false, false); err == nil {
 		t.Fatal("oversized source accepted")
 	}
 	for _, size := range [][2]float64{{0, 1}, {1, 0}, {4097, 1}, {1, 4097}} {

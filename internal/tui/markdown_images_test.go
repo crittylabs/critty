@@ -145,6 +145,46 @@ func TestRemoteImagePreviewsRespectAllowlist(t *testing.T) {
 	}
 }
 
+func TestEmbeddedImageRefreshKeptUntilContentChanges(t *testing.T) {
+	app := newViewNavigationApp(t, "![Photo](photo.png)\n")
+	path := filepath.Join(filepath.Dir(app.filePath), "photo.png")
+	write := func(width int) {
+		t.Helper()
+		if err := os.WriteFile(path, previewPNG(t, width, 10), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(20)
+	app.images.enabled = true
+	deliver := func(msg tea.Msg) tea.Cmd {
+		model, cmd := app.updateMessage(msg)
+		app = model.(AppModel)
+		return cmd
+	}
+	deliver(app.findMarkdownImages()())
+	initial := browserTestMessage[imageLoadedMsg](t, app.prepareVisibleImage())
+	if initial.err != nil || initial.width != 20 {
+		t.Fatalf("initial image: width=%d, err=%v", initial.width, initial.err)
+	}
+	deliver(imageTransmittedMsg{initial})
+	image := app.tab().markdownImages[0].image
+	deliver(app.requestReload(true)())
+	same := browserTestMessage[imageLoadedMsg](t, app.prepareVisibleImage())
+	if !same.unchanged || same.sequence != "" || deliver(same) != nil || app.tab().markdownImages[0].image != image {
+		t.Fatal("manual reload retransmitted an unchanged embedded image")
+	}
+	write(40)
+	app.reload.watch = true
+	if app.schedulePreviewRefresh() == nil {
+		t.Fatal("watch did not schedule the displayed local image")
+	}
+	deliver(previewRefreshTick{})
+	updated := browserTestMessage[imageLoadedMsg](t, app.prepareVisibleImage())
+	if updated.err != nil || updated.unchanged || updated.sequence == "" || updated.width != 40 {
+		t.Fatalf("watch missed the image change: width=%d, err=%v", updated.width, updated.err)
+	}
+}
+
 func TestInlineImagePreviewSlotsFollowSourceOrder(t *testing.T) {
 	const remote = "https://images.example.org/a.png"
 	const body = "![A](" + remote + ") ![B](b.png) ![C](c.png)\n![D](d.png)"

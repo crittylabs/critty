@@ -60,6 +60,7 @@ func (m *AppModel) currentViewVisit() viewVisit {
 	}
 	tab.preview.before.image, tab.preview.after.image = nil, nil
 	tab.preview.before.attempted, tab.preview.after.attempted = false, false
+	tab.preview.before.loading, tab.preview.after.loading = false, false
 	tab.markdownImages = markdownImageLayout(tab.markdownImages)
 	tab.markdownImagesPending = false
 	return viewVisit{tab: tab}
@@ -157,8 +158,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			return nil
 		}
 		tab := m.tab()
-		filtered := tab.markdownFilterState != nil && tab.markdownFilterState.eligible
-		if (!msg.force || filtered) && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash &&
+		if (!msg.force || tab.hasLivePreviews()) && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash &&
 			msg.page == nil && tab.viewPage == nil {
 			return nil
 		}
@@ -218,6 +218,10 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.tabs[m.activeTab] = tab
 	}
 	m.refreshViewDocument(!msg.reload)
+	if msg.force {
+		m.refreshMarkdownFilters()
+		m.refreshPreviews(true)
+	}
 	if msg.keepTreeFocus && m.sidebarVisible() {
 		m.focused = commentPane
 		m.renderFileTree()

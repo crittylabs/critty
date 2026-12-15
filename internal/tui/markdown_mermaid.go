@@ -10,6 +10,8 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
 	"github.com/yuin/goldmark/v2/util"
+
+	"github.com/crittylabs/critty/v3/internal/rendercache"
 )
 
 type renderedKind uint8
@@ -119,9 +121,9 @@ func (m AppModel) renderedRefs(source string, suggestionLexer chroma.Lexer) []ma
 	return refs[:min(64, len(refs))]
 }
 
-func (m AppModel) renderSource(ctx context.Context, kind renderedKind, body string, inline, dark bool) ([]byte, error) {
+func (m AppModel) renderSource(ctx context.Context, kind renderedKind, body string, inline, dark, refresh bool) (rendercache.Image, error) {
 	if kind == renderedMermaid {
-		return m.mermaid.Render(ctx, body, dark)
+		return m.mermaid.Render(ctx, body, dark, refresh)
 	}
-	return m.math.Render(ctx, body, inline, dark)
+	return m.math.Render(ctx, body, inline, dark, refresh)
 }

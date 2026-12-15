@@ -97,6 +97,7 @@ fences under a trusted directory.
 [filters.sort]
 lang = ["sort"]
 command = ["sort"]
+cache_ttl = "10m"
 
 [projects."~/Documents/Notes"]
 fence_filters = ["sort"]
@@ -165,10 +166,18 @@ Critty filters up to 32 closed fences per fully loaded document, each with up
 to 64 KiB of input.  Tests and filter commands share a five-second deadline,
 with up to three seconds per invocation.  Filter output has a 256 KiB budget.
 
-Press `M-r` to refresh the results.  Use `W` or `--watch` to refresh them
-periodically, with five seconds between runs.  Both rerun the queries with an
-unchanged Markdown file.  If the results are unchanged, the display stays in
-place.
+When you return to a file with unchanged contents, Critty reuses each
+successful result for 30 minutes by default.  Use `cache_ttl` in
+`[filters.NAME]` to override this interval, including for built-in presets.
+The duration accepts units such as `s`, `m` and `h`.  Set `cache_ttl = "0s"`
+to evaluate that filter again when reopening a file.  The session cache holds
+up to 256 results and 16 MiB.
+
+Press `M-r` to refresh the results.  Use `W` or `--watch` to reevaluate filters
+and refresh visible local images, math, and Mermaid previews every five
+seconds.  Both work with unchanged source files.  A successful reevaluation
+renews the cache lifetime and leaves the display in place if the result is
+unchanged.
 
 Only user-level configuration can enable filters.  Commands run with your
 OS permissions, so enable filters in directories whose contents you trust.
@@ -326,13 +335,18 @@ keep their terminal images across file switches.  Hidden images are evicted
 in order of last use when decoded pixels exceed 64 MiB; visible images remain
 available even when they exceed that budget.  Known image dimensions and
 display rows remain with every loaded document after eviction, keeping the
-layout stable while pixels reload.  Failed rendering shows the source as
-usual.  Resizing recomputes
-the dimensions for the new pane size; reloading changed content invalidates them.
+layout stable while pixels reload.  On refresh, Critty compares image
+content by its SHA-256 digest in the background and keeps the displayed
+preview when the content is unchanged.  Use `M-r` to refresh remote embeds.
+If rendering fails, the source stays visible.  Resizing recomputes the
+dimensions for the new pane size, and reloading changed content invalidates
+them.
 
 Math, Mermaid, and SVG renderers each retain up to 16 MiB of generated PNGs,
-with at most 256 results.  These caches last for the viewer session and keep
-recently used entries when older results are evicted.
+with at most 256 results per renderer.  Math and Mermaid results expire after
+30 minutes without reevaluation.  SVG results last for the viewer session,
+subject to eviction.  Revisiting an entry keeps it recent for eviction, and
+reevaluating it renews its lifetime.
 
 ## Remote image previews
 

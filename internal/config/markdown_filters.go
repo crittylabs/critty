@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/pelletier/go-toml/v2"
@@ -15,17 +16,19 @@ import (
 type MarkdownFilters map[string][]MarkdownFilter
 
 type MarkdownFilter struct {
-	Name    string   `toml:"-"`
-	Lang    string   `toml:"lang"`
-	Filter  []string `toml:"filter"`
-	Test    []string `toml:"-"`
-	Exclude []string `toml:"exclude"`
+	Name     string         `toml:"-"`
+	Lang     string         `toml:"lang"`
+	Filter   []string       `toml:"filter"`
+	Test     []string       `toml:"-"`
+	CacheTTL *time.Duration `toml:"-"`
+	Exclude  []string       `toml:"exclude"`
 }
 
 type fenceFilterDefinition struct {
 	Languages []string `toml:"lang"`
 	Command   any      `toml:"command"`
 	Test      any      `toml:"test"`
+	CacheTTL  *string  `toml:"cache_ttl"`
 }
 
 type fenceFilterProject struct {
@@ -68,6 +71,9 @@ func (c *markdownFilterConfig) merge(file *fileConfig) error {
 		}
 		if next.Test != nil {
 			current.Test = next.Test
+		}
+		if next.CacheTTL != nil {
+			current.CacheTTL = next.CacheTTL
 		}
 		c.definitions[name] = current
 	}
@@ -162,7 +168,15 @@ func (c *markdownFilterConfig) resolve() (MarkdownFilters, error) {
 		if err != nil {
 			return nil, fmt.Errorf("filter %q test: %w", name, err)
 		}
-		filters[name] = MarkdownFilter{Name: name, Filter: command, Test: test}
+		filter := MarkdownFilter{Name: name, Filter: command, Test: test}
+		if definition.CacheTTL != nil {
+			ttl, err := time.ParseDuration(*definition.CacheTTL)
+			if err != nil || ttl < 0 {
+				return nil, fmt.Errorf("filter %q: cache_ttl must be a nonnegative duration, for example %q", name, "30m")
+			}
+			filter.CacheTTL = &ttl
+		}
+		filters[name] = filter
 	}
 	rules := make(MarkdownFilters)
 	for root, project := range c.projects {

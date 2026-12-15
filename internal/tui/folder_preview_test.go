@@ -58,7 +58,7 @@ func TestFolderNoteMarkdownFilters(t *testing.T) {
 				t.Fatal(err)
 			}
 			app, _ = updateApp(app, tea.KeyPressMsg{Code: 'W', Text: "W"})
-			app, cmd = updateApp(app, markdownFilterTick{})
+			app, cmd = updateApp(app, previewRefreshTick{})
 			app, _ = updateApp(app, browserTestMessage[markdownFiltersLoaded](t, cmd))
 			if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Refreshed") || strings.Contains(view, "Expanded") {
 				t.Fatalf("watch should refresh the folder note without a source edit:\n%s", view)

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -101,10 +102,10 @@ cat result.md
 
 	writeResult(strings.ReplaceAll(initial, "Zulu", "Refreshed"))
 	app.reload.watch = true
-	if app.scheduleMarkdownFilterWatch() == nil {
+	if app.schedulePreviewRefresh() == nil {
 		t.Fatal("watch did not schedule an eligible filter")
 	}
-	deliver(markdownFilterTick{})
+	deliver(previewRefreshTick{})
 	runFilters()
 	if !strings.Contains(view(), "Refreshed") || app.tab().originalMarkdownDocument().Content != source {
 		t.Fatal("watch should update the filtered output without a source edit")
@@ -189,6 +190,62 @@ cat result.md
 
 }
 
+func TestMarkdownFilterCacheOnFileRevisit(t *testing.T) {
+	root := t.TempDir()
+	note, other := filepath.Join(root, "note.md"), filepath.Join(root, "other.md")
+	source := "```base\nquery\n```\n\n```live\nquery\n```\n"
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(note, source)
+	write(other, "# Other\n")
+	write(filepath.Join(root, "result"), "First")
+	filter := []string{"/bin/cat", "result"}
+	var noCache time.Duration
+	app := NewFileBrowser(note, root, false, AppConfig{MarkdownFilters: config.MarkdownFilters{
+		root: {{Lang: "base", Filter: filter}, {Lang: "live", Filter: filter, CacheTTL: &noCache}},
+	}})
+	deliver := func(msg tea.Msg) {
+		model, _ := app.updateMessage(msg)
+		app = model.(AppModel)
+	}
+	open := func(path string) {
+		t.Helper()
+		deliver(app.loadViewLink(viewLinkLoadedMsg{path: path, fromBrowser: true})())
+	}
+	check := func(cached, live string) {
+		t.Helper()
+		cmd := app.prepareMarkdownFilters()
+		if cmd == nil {
+			t.Fatal("expected filtered output")
+		}
+		result := cmd().(markdownFiltersLoaded)
+		if result.output[1] != cached || result.output[5] != live {
+			t.Fatalf("outputs = %v, want %q and %q", result.output, cached, live)
+		}
+		deliver(result)
+	}
+	deliver(app.loadDocuments()())
+	check("First", "First")
+	write(filepath.Join(root, "result"), "Second")
+	open(other)
+	open(note)
+	check("First", "Second")
+	deliver(app.requestReload(true)())
+	check("Second", "Second")
+	write(filepath.Join(root, "result"), "Third")
+	open(other)
+	open(note)
+	check("Second", "Third")
+	write(note, strings.ReplaceAll(source, "query", "edited query"))
+	open(other)
+	open(note)
+	check("Third", "Third")
+}
+
 func TestMarkdownFilterFallsBackAfterCommandFailure(t *testing.T) {
 	root := t.TempDir()
 	failure := config.MarkdownFilter{Filter: []string{"sh", "-c", "printf 'partial output'; exit 7"}}
@@ -204,7 +261,7 @@ func TestMarkdownFilterFallsBackAfterCommandFailure(t *testing.T) {
 		{line: 4, language: "passed", body: "complete output"},
 		{line: 7, language: "empty"},
 	}
-	output, _ := runMarkdownFilters(t.Context(), root, "note.md", filters, fences, nil)
+	output := (markdownFilterEvaluation{root: root, relative: "note.md"}).run(t.Context(), filters, fences).output
 	if _, ok := output[1]; ok {
 		t.Fatal("a nonzero exit supplied replacement Markdown")
 	}
@@ -234,7 +291,7 @@ cat "$path"
 		{line: 1, language: "base", body: "views: []\n"},
 		{line: 4, language: "failed", body: "output to discard\n"},
 	}
-	output, _ := runMarkdownFilters(t.Context(), root, "note.md", filters, fences, nil)
+	output := (markdownFilterEvaluation{root: root, relative: "note.md"}).run(t.Context(), filters, fences).output
 	if len(output) != 1 || output[1] != "views: []" {
 		t.Fatalf("filter output = %v", output)
 	}
@@ -273,7 +330,8 @@ if read -r input; then exit 1; fi
 	tests := make(markdownFilterTests)
 	root := t.TempDir()
 	for _, file := range []string{"note.md", "note.md", "other.md"} {
-		output, eligible := runMarkdownFilters(t.Context(), root, file, filters, fences, tests)
+		result := (markdownFilterEvaluation{root: root, relative: file, tests: tests}).run(t.Context(), filters, fences)
+		output, eligible := result.output, result.eligible
 		if !eligible || len(output) != 2 || output[1] != "first" || output[4] != "second" {
 			t.Fatalf("output = %v, eligible = %t", output, eligible)
 		}

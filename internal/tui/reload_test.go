@@ -198,9 +198,9 @@ func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
 			if got := app.contentViewport.YOffset(); got != offset || app.contentLayout.rows[got] != top {
 				t.Fatalf("reload moved from row %d of source line %d to row %d of source line %d", offset, top.line, got, app.contentLayout.rows[got].line)
 			}
-			for _, ref := range app.tab().markdownImages {
-				if ref.image != nil || ref.attempted {
-					t.Fatal("reload retained stale preview pixels")
+			for i, ref := range app.tab().markdownImages {
+				if ref.image == nil || ref.image.id != i+1 || !ref.refresh {
+					t.Fatal("reload did not keep the displayed image while requesting a refresh")
 				}
 			}
 		})

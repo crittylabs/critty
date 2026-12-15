@@ -25,6 +25,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/document"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/imageinfo"
+	"github.com/crittylabs/critty/v3/internal/rendercache"
 	_ "golang.org/x/image/webp"
 )
 
@@ -69,6 +70,7 @@ type imageDisplay struct {
 }
 
 type inlineImage struct {
+	digest            rendercache.Digest
 	lastUsed          uint64
 	id, width, height int
 	columns, rows     int
@@ -86,11 +88,18 @@ func (img inlineImage) placementID() int {
 }
 
 type previewSide struct {
+	refresh   bool
+	loading   bool
 	image     *inlineImage
 	attempted bool
 	failed    bool
 	info      imageinfo.Info
 	infoRead  bool
+}
+
+func (p *previewSide) keepImage() {
+	p.loading = false
+	p.attempted = p.image != nil && p.image.id != 0 || p.failed
 }
 
 type imagePreview struct {
@@ -116,7 +125,9 @@ func (t *FileTab) previewSides() []bool {
 }
 
 type imageLoadedMsg struct {
-	diagramDoc                         *document.Document
+	previewDoc                         *document.Document
+	digest, previousDigest             rendercache.Digest
+	refresh, unchanged                 bool
 	rendered, renderDark, renderInline bool
 	renderKind                         renderedKind
 	path                               string
@@ -352,6 +363,48 @@ func decodePreview(data []byte) (image.Image, error) {
 	return img, nil
 }
 
+func (m *AppModel) refreshPreviews(manual bool) {
+	if len(m.tabs) == 0 || m.folder.pane != nil || !manual && (!m.images.enabled || m.images.hidden) {
+		return
+	}
+	tab := m.tab()
+	if tab.isMarkdown {
+		tab.refreshImages = manual && (!tab.markdownImagesPending || len(tab.markdownImages) == 0)
+		for i := range tab.markdownImages {
+			ref := &tab.markdownImages[i]
+			if ref.url == "" && (manual || m.markdownImageVisible(*ref)) {
+				ref.refresh = !ref.target().isVideo()
+			} else if manual && m.remoteImages.Allows(ref.url) {
+				ref.refresh, ref.remoteChecked = true, false
+			}
+		}
+	}
+	if mermaidFilePath(tab.path) {
+		tab.preview.before.refresh, tab.preview.after.refresh = true, true
+	}
+}
+
+func (m *AppModel) watchPreviews() bool {
+	if len(m.tabs) == 0 || m.folder.pane != nil || m.images.hidden || !m.images.enabled {
+		return false
+	}
+	tab := m.tab()
+	if mermaidFilePath(tab.path) {
+		return m.mermaid.Available() && (tab.preview.before.attempted || tab.preview.after.attempted)
+	}
+	for _, ref := range tab.markdownImages {
+		if tab.markdownImagesPending && ref.url == "" && ref.attempted && m.markdownImageVisible(ref) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *FileTab) hasLivePreviews() bool {
+	return len(t.markdownImages) > 0 || mermaidFilePath(t.path) ||
+		t.markdownFilterState != nil && t.markdownFilterState.eligible
+}
+
 func (m *AppModel) prepareImage() tea.Cmd {
 	return tea.Batch(m.releaseHiddenMarkdownImages(), m.prepareVisibleImage())
 }
@@ -401,8 +454,14 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 	}
 	width, height, _ := m.imagePreviewLayout()
 	var cmds []tea.Cmd
+	layoutChanged := false
 	for _, before := range t.previewSides() {
 		side := t.preview.side(before)
+		if mermaidFilePath(t.path) && side.refresh && !side.loading && !m.reload.busy {
+			cmds = append(cmds, m.loadImage(before))
+			side.refresh, side.loading, side.attempted = false, true, true
+			continue
+		}
 		if img := side.image; img != nil {
 			cols, rows := img.size(width, height, m.images.cell)
 			if !img.resize(cols, rows) {
@@ -410,12 +469,15 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 			}
 			msg := imageReadyMsg{path: t.path, before: before, columns: cols, rows: rows}
 			cmds = append(cmds, m.images.place(*img, msg))
-		} else if !side.attempted {
+			layoutChanged = true
+		} else if !side.attempted && !side.refresh {
 			side.attempted = true
+			side.loading = mermaidFilePath(t.path)
 			cmds = append(cmds, m.loadImage(before))
+			layoutChanged = true
 		}
 	}
-	if len(cmds) > 0 {
+	if layoutChanged {
 		m.rebuildContent()
 	}
 	return tea.Batch(cmds...)
@@ -538,7 +600,7 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 	dark := terminalIsDark
 	msg := imageLoadedMsg{path: path, before: before}
 	if mermaidFilePath(sourcePath) {
-		msg.diagramDoc = t.doc
+		msg = imageLoadForTab(msg, t, t.preview.side(before))
 	}
 	return func() tea.Msg {
 		return m.loadFilePreview(sourcePath, dark, msg)
@@ -558,14 +620,13 @@ func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) im
 	if msg.err == nil && !m.mermaid.Available() {
 		msg.err = fmt.Errorf("Mermaid renderer unavailable")
 	}
-	if msg.err == nil {
-		ctx := m.reload.context
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		data, msg.err = m.renderSource(ctx, renderedMermaid, string(data), false, dark)
+	if msg.err != nil {
+		return msg
 	}
-	return m.images.encode(data, msg)
+	ctx := m.revisionContext()
+	raster, err := m.renderSource(ctx, renderedMermaid, string(data), false, dark, msg.refresh)
+	msg.err = err
+	return m.images.encodeGenerated(raster, msg)
 }
 
 func (m AppModel) imageContent(path string, before bool) ([]byte, error) {
@@ -612,6 +673,15 @@ func (d imageDisplay) encode(data []byte, msg imageLoadedMsg) imageLoadedMsg {
 	if msg.err != nil {
 		return msg
 	}
+	if msg.managesPreview() {
+		if msg.digest == (rendercache.Digest{}) {
+			msg.digest = rendercache.Sum(data)
+		}
+		if msg.refresh && msg.digest == msg.previousDigest {
+			msg.unchanged = true
+			return msg
+		}
+	}
 	msg.info, _ = imageinfo.Read(data)
 	img, err := decodePreview(data)
 	msg.err = err
@@ -629,6 +699,11 @@ func (d imageDisplay) encode(data []byte, msg imageLoadedMsg) imageLoadedMsg {
 	return msg
 }
 
+func (d imageDisplay) encodeGenerated(image rendercache.Image, msg imageLoadedMsg) imageLoadedMsg {
+	msg.digest = image.Digest
+	return d.encode(image.Data, msg)
+}
+
 func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoadedMsg {
 	ctx := m.reload.context
 	if ctx == nil {
@@ -643,19 +718,31 @@ func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoad
 	return msg
 }
 
-// matchesImageLoad rejects stale remote references and diagram revisions.
+func imageLoadForTab(msg imageLoadedMsg, tab *FileTab, side *previewSide) imageLoadedMsg {
+	msg.previewDoc, msg.refresh = tab.doc, side.refresh
+	if img := side.image; img != nil && img.id != 0 {
+		msg.previousDigest = img.digest
+	}
+	return msg
+}
+
+func (msg imageLoadedMsg) managesPreview() bool {
+	return msg.comment == nil && (msg.markdown > 0 || msg.rendered)
+}
+
+// matchesImageLoad rejects stale references and document revisions.
 func (t *FileTab) matchesImageLoad(msg imageLoadedMsg) bool {
-	if t.path != msg.path || msg.diagramDoc != nil && t.doc != msg.diagramDoc {
+	if t.path != msg.path || msg.previewDoc != nil && t.doc != msg.previewDoc {
 		return false
 	}
-	if msg.remoteURL == "" {
+	if msg.markdown == 0 {
 		return true
 	}
-	if msg.markdown <= 0 || msg.markdown > len(t.markdownImages) {
+	if msg.markdown > len(t.markdownImages) {
 		return false
 	}
 	ref := t.markdownImages[msg.markdown-1]
-	return ref.url == msg.remoteURL && ref.before == msg.before && ref.attempted
+	return ref.url == msg.remoteURL && ref.before == msg.before && (msg.remoteURL == "" || ref.attempted)
 }
 
 func (m *AppModel) storeImageInfo(t *FileTab, before bool, info imageinfo.Info) {
@@ -671,7 +758,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	if msg.rendered && msg.renderDark != terminalIsDark {
 		return m, nil
 	}
-	if msg.remoteURL != "" || msg.diagramDoc != nil {
+	if msg.remoteURL != "" || msg.previewDoc != nil {
 		matched := false
 		for i := range m.tabs {
 			if m.tabs[i].matchesImageLoad(msg) {
@@ -682,6 +769,31 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 		if !matched {
 			return m, nil
 		}
+	}
+	if msg.managesPreview() && (msg.unchanged || msg.err != nil) {
+		var changed bool
+		var deleted strings.Builder
+		for i := range m.tabs {
+			if !m.tabs[i].matchesImageLoad(msg) {
+				continue
+			}
+			side := m.tabs[i].imageSide(msg.before, msg.markdown)
+			side.loading = false
+			if msg.err != nil && !side.failed {
+				side.failed, changed = true, true
+				if img := side.image; img != nil && img.id != 0 {
+					deleted.WriteString(deleteImage(img.id))
+				}
+				side.image = nil
+			}
+		}
+		if changed && len(m.tabs) > 0 && m.tab().state != nil {
+			m.rebuildContent()
+		}
+		if deleted.Len() != 0 {
+			return m, tea.Raw(m.images.wrap(deleted.String()))
+		}
+		return m, nil
 	}
 	if msg.comment == nil && msg.markdown == 0 {
 		for i := range m.tabs {

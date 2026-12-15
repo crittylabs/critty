@@ -110,6 +110,7 @@ embed_filters = ["other"]
 	writeConfig(t, filepath.Join(filepath.Dir(GlobalPath()), "config.d", "90-local.toml"), `
 [filters.obaq]
 command = ["local"]
+cache_ttl = "10m"
 
 [filters.later]
 lang = ["example"]
@@ -127,6 +128,10 @@ fence_filters = []
 	cfg, err := Load(project)
 	if err != nil {
 		t.Fatal(err)
+	}
+	_, _, configured := cfg.MarkdownFilters.ForFile(filepath.Join(home, "vault/note.md"))
+	if ttl := configured["base"][0].CacheTTL; ttl == nil || ttl.String() != "10m0s" {
+		t.Fatalf("cache_ttl override = %v, want 10m", ttl)
 	}
 	for _, tc := range []struct {
 		file string

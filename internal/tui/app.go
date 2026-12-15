@@ -145,8 +145,9 @@ const displayTabWidth = 4
 type AppModel struct {
 	markdownFilters       config.MarkdownFilters
 	markdownFilterTests   markdownFilterTests
+	markdownFilterCache   *markdownFilterCache
 	markdownFilterPending bool
-	markdownFilterTimer   bool
+	previewRefreshTimer   bool
 
 	prCheck         prCheckState
 	hideLineNumbers bool
@@ -955,7 +956,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.scheduleMarkdownFilterWatch(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
 		app.dismissFooterNoticeOnInput(msg, noticeBefore)
@@ -968,7 +969,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.scheduleMarkdownFilterWatch(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
 	return model, cmd
@@ -1172,8 +1173,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case imageLoadedMsg:
 		return m.finishImageLoad(msg)
 	case markdownVideoProbeMsg:
-		m.finishMarkdownVideoProbe(msg)
-		return m, nil
+		c := m.finishMarkdownVideoProbe(msg)
+		return m, c
 	case imageInfoMsg:
 		for i := range m.tabs {
 			if m.tabs[i].path == msg.path {
@@ -1194,10 +1195,26 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		var deleted strings.Builder
+		matched := false
 		for i := range m.tabs {
 			if m.tabs[i].matchesImageLoad(msg.imageLoadedMsg) {
-				m.tabs[i].imageSide(msg.before, msg.markdown).image = &inlineImage{id: msg.id, width: msg.width, height: msg.height}
+				matched = true
+				side := m.tabs[i].imageSide(msg.before, msg.markdown)
+				if msg.managesPreview() {
+					if img := side.image; img != nil && img.id != 0 {
+						deleted.WriteString(deleteImage(img.id))
+					}
+					side.loading, side.failed = false, false
+				}
+				side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height, digest: msg.digest}
 			}
+		}
+		if !matched && msg.managesPreview() && msg.id != 0 {
+			deleted.WriteString(deleteImage(msg.id))
+		}
+		if deleted.Len() > 0 {
+			return m, tea.Raw(m.images.wrap(deleted.String()))
 		}
 		return m, nil
 	case imageReadyMsg:
@@ -1227,7 +1244,14 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for i := range m.tabs {
 			if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {
 				retired = append(retired, m.tabs[i])
-				m.tabs[i].markdownImages = msg.images
+				refs := slices.Clone(msg.images)
+				if m.tabs[i].refreshImages {
+					for j := range refs {
+						refs[j].refresh = refs[j].renderBody != ""
+					}
+					m.tabs[i].refreshImages = false
+				}
+				m.tabs[i].markdownImages = refs
 				if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
 					return ref.target().isVideo()
 				}) {
@@ -1497,10 +1521,11 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case browserSearchResult:
 		m.finishBrowserSearch(msg)
 		return m, nil
-	case markdownFilterTick:
-		m.markdownFilterTimer = false
+	case previewRefreshTick:
+		m.previewRefreshTimer = false
 		if m.reload.watch {
 			m.refreshMarkdownFilters()
+			m.refreshPreviews(false)
 		}
 		return m, nil
 	case markdownFiltersLoaded:
@@ -6472,9 +6497,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 
 	watchHelp, reloadHelp := "toggle watching for updates", "reload sources or review the updated PR diff"
-	if m.readOnly && len(m.markdownFilters) > 0 {
-		watchHelp = "watch source changes and refresh Markdown filters periodically"
-		reloadHelp = "reload sources and rerun Markdown filters"
+	if m.readOnly {
+		watchHelp = "watch source changes and refresh filters and local previews periodically"
+		reloadHelp = "reload sources and refresh filters and previews"
 	}
 	view := helpGroup{"View", []helpItem{
 		{keys: keys.ResizePane.Help().Key, desc: "resize the focused pane with arrows, hjkl or C-b/n/p/f.  RET applies, C-c/C-g cancels"},

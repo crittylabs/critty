@@ -136,14 +136,14 @@ func TestRendererFallback(t *testing.T) {
 				}
 				return os.WriteFile(filepath.Join(dir, "formula.png"), imageData.Bytes(), 0o600)
 			}
-			for range 2 {
-				data, err := r.Render(context.Background(), tc.formula, false, false)
+			for _, refresh := range []bool{false, false, true, false} {
+				image, err := r.Render(t.Context(), tc.formula, false, false, refresh)
 				if (err != nil) != tc.noLatex {
-					t.Fatalf("data=%d err=%v", len(data), err)
+					t.Fatalf("data=%d err=%v", len(image.Data), err)
 				}
 			}
-			if !slices.Equal(calls, tc.want) {
-				t.Fatalf("calls %v, want %v (including cache hit)", calls, tc.want)
+			if want := slices.Concat(tc.want, tc.want); !slices.Equal(calls, want) {
+				t.Fatalf("calls %v, want %v (initial render and explicit refresh)", calls, want)
 			}
 		})
 	}

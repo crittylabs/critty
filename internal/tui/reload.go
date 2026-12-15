@@ -119,6 +119,7 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 	}
 	if force {
 		m.refreshMarkdownFilters()
+		m.refreshPreviews(true)
 	}
 	if (m.readOnly || m.treeReview()) && len(m.tabs) > 0 && m.tab().viewDocument {
 		if m.reloadBlocked() || m.reload.busy {
@@ -305,6 +306,11 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	if !msg.automatic {
 		m.remoteImages.Refresh()
 	}
+	if m.readOnly && len(m.tabs) == 1 && len(msg.model.tabs) == 1 &&
+		m.tab().hasLivePreviews() && !tabContentChanged(*m.tab(), msg.model.tabs[0]) {
+		m.reload.fingerprint, m.reload.err = msg.fingerprint, nil
+		return nil
+	}
 	m.persist()
 	if m.err != nil {
 		return nil
@@ -337,9 +343,14 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 			tab.unread = previous.unread || changed
 			if !changed {
 				tab.markdownFilterState = previous.markdownFilterState
+				if mermaidFilePath(tab.path) {
+					tab.preview = previous.preview
+					tab.preview.before.keepImage()
+					tab.preview.after.keepImage()
+				}
 			}
 			if !changed && (tab.attachment != nil || !m.multiFile) && previous.markdownImages != nil {
-				tab.markdownImages = markdownImageLayout(previous.markdownImages)
+				tab.markdownImages = reloadMarkdownImages(previous.markdownImages)
 				tab.markdownImagesPending = true
 			}
 			tab.cursorLine, tab.cursorSide = previous.markdownOrigin(previous.cursorLine).source, previous.cursorSide
@@ -422,6 +433,10 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	m.fileTree.syncedTab = -1
 	m.branch = msg.model.branch
 	m.reload.fingerprint, m.reload.err = msg.fingerprint, nil
+	if !msg.automatic {
+		m.refreshMarkdownFilters()
+		m.refreshPreviews(true)
+	}
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.updateCommentSidebar()

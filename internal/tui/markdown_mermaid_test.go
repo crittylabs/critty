@@ -2,13 +2,16 @@ package tui
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/mermaidrender"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func enableMermaid(t *testing.T, app *AppModel) {
@@ -18,6 +21,85 @@ func enableMermaid(t *testing.T, app *AppModel) {
 		t.Fatal(err)
 	}
 	app.mermaid = mermaidrender.New(exe, "off", nil)
+}
+
+func TestGeneratedPreviewRefreshKeepsIdenticalPixels(t *testing.T) {
+	for _, name := range []string{"diagram.md", "diagram.mmd", "attachment.md"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, name)
+			const diagram = "flowchart LR\n A-->B\n"
+			source := diagram
+			if filepath.Ext(name) == ".md" {
+				source = "```mermaid\n" + diagram + "```\n"
+			}
+			write := func(path string, data []byte, mode os.FileMode) {
+				t.Helper()
+				if err := os.WriteFile(path, data, mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(path, []byte(source), 0600)
+			script := filepath.Join(root, "merman")
+			write(script, []byte("#!/bin/sh\nprintf x >> \"$RENDER_CALLS\"\ncp \"$RENDER_PNG\" \"$6\"\n"), 0700)
+			pngPath, calls := filepath.Join(root, "result.png"), filepath.Join(root, "calls")
+			t.Setenv("RENDER_PNG", pngPath)
+			t.Setenv("RENDER_CALLS", calls)
+			write(pngPath, previewPNG(t, 40, 20), 0600)
+			cfg := AppConfig{ReadOnly: true, MermaidMerman: script, MermaidMmdr: "off"}
+			app := NewFileBrowser(path, root, false, cfg)
+			if name == "attachment.md" {
+				docs, err := review.ReadAttachedDocuments([]string{path})
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.ReadOnly, cfg.Patch, cfg.Documents = false, &gitpkg.Patch{}, docs
+				app = NewCodeReviewApp(nil, "", cfg)
+			}
+			deliver := func(msg tea.Msg) tea.Cmd {
+				model, cmd := app.updateMessage(msg)
+				app = model.(AppModel)
+				return cmd
+			}
+			deliver(tea.WindowSizeMsg{Width: 100, Height: 30})
+			app.images.enabled = true
+			deliver(app.loadDocuments()())
+			if app.tab().isMarkdown {
+				deliver(app.prepareVisibleImage()())
+			}
+			initial := browserTestMessage[imageLoadedMsg](t, app.prepareVisibleImage())
+			if initial.err != nil || initial.id == 0 {
+				t.Fatalf("initial preview failed: %v", initial.err)
+			}
+			deliver(imageTransmittedMsg{initial})
+
+			side := app.tab().imageSide(false, initial.markdown)
+			before := side.image
+			deliver(app.requestReload(true)())
+			if app.tab().imageSide(false, initial.markdown).image != before {
+				t.Fatal("reload discarded the displayed preview before reevaluation")
+			}
+			same := browserTestMessage[imageLoadedMsg](t, app.prepareVisibleImage())
+			if !same.unchanged || deliver(same) != nil || app.tab().imageSide(false, initial.markdown).image != before {
+				t.Fatal("manual refresh replaced an unchanged preview")
+			}
+
+			write(pngPath, previewPNG(t, 60, 20), 0600)
+			app.reload.watch = true
+			if app.schedulePreviewRefresh() == nil {
+				t.Fatal("watch did not schedule an active preview")
+			}
+			deliver(previewRefreshTick{})
+			changed := browserTestMessage[imageLoadedMsg](t, app.prepareVisibleImage())
+			if changed.err != nil || changed.unchanged || changed.width != 60 || changed.id == 0 {
+				t.Fatalf("watch did not replace the preview: width=%d, err=%v", changed.width, changed.err)
+			}
+			deliver(imageTransmittedMsg{changed})
+			if data, err := os.ReadFile(calls); err != nil || string(data) != "xxx" {
+				t.Fatalf("renderer calls = %q, %v", data, err)
+			}
+		})
+	}
 }
 
 func TestMermaidFilePreviewKeepsPatchSource(t *testing.T) {
