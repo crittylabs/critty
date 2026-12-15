@@ -9,7 +9,6 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
-	"github.com/yuin/goldmark/v2/util"
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
 )
@@ -60,11 +59,7 @@ func (p locatedFenceParser) Continue(node ast.Node, reader text.Reader, pc parse
 func markdownMermaidRefs(source string) []markdownImage {
 	data := []byte(source)
 	context := parser.NewContext()
-	fenceParser := locatedFenceParser{parser.NewFencedCodeBlockParser()}
-	root := parser.New(parser.WithBlockParsers(
-		util.Prioritized[parser.BlockParser](fenceParser, 699),
-		util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898),
-	)).Parse(data, parser.WithContext(context))
+	root := markdownMermaidParser.Parse(data, parser.WithContext(context))
 	fences, _ := context.Get(markdownFenceBounds).(map[ast.Node]fenceBounds)
 	var refs []markdownImage
 	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {

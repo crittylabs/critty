@@ -6,20 +6,9 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
-	"github.com/yuin/goldmark/v2/util"
 )
 
-var (
-	mathKind = ast.NewNodeKind("Math")
-	// Image discovery uses the same parser to keep math contents literal.
-	markdownReferenceParser = parser.New(
-		parser.WithBlockParsers(util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898)),
-		parser.WithInlineParsers(
-			util.Prioritized[parser.InlineParser](mathParser{}, 50),
-			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
-			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)),
-	)
-)
+var mathKind = ast.NewNodeKind("Math")
 
 type mathNode struct {
 	ast.BaseInline
