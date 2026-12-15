@@ -1195,28 +1195,23 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		var deleted strings.Builder
+		var deleted imageDeletions
 		matched := false
 		for i := range m.tabs {
 			if m.tabs[i].matchesImageLoad(msg.imageLoadedMsg) {
 				matched = true
 				side := m.tabs[i].imageSide(msg.before, msg.markdown)
 				if msg.managesPreview() {
-					if img := side.image; img != nil && img.id != 0 {
-						deleted.WriteString(deleteImage(img.id))
-					}
+					deleted.drop(side)
 					side.loading, side.failed = false, false
 				}
 				side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height, digest: msg.digest}
 			}
 		}
-		if !matched && msg.managesPreview() && msg.id != 0 {
-			deleted.WriteString(deleteImage(msg.id))
+		if !matched && msg.managesPreview() {
+			deleted.add(msg.id)
 		}
-		if deleted.Len() > 0 {
-			return m, tea.Raw(m.images.wrap(deleted.String()))
-		}
-		return m, nil
+		return m, m.images.delete(&deleted)
 	case imageReadyMsg:
 		if msg.comment != nil {
 			if side := m.commentImages[*msg.comment]; side != nil && side.image != nil {
@@ -1333,7 +1328,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case tea.BackgroundColorMsg:
 		recolor := msg.IsDark() != terminalIsDark
-		var clearMath strings.Builder
+		var clearMath imageDeletions
 		initAdaptiveStylesWithBackground(msg.IsDark(), msg.Color)
 		m.layoutStory()
 		if recolor {
@@ -1341,9 +1336,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if key.renderBody == "" {
 					continue
 				}
-				if side.image != nil {
-					clearMath.WriteString(deleteImage(side.image.id))
-				}
+				clearMath.drop(side)
 				*side = previewSide{}
 			}
 		}
@@ -1352,9 +1345,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if tab := &m.tabs[i]; mermaidFilePath(tab.path) {
 					for _, before := range tab.previewSides() {
 						side := tab.preview.side(before)
-						if side.image != nil {
-							clearMath.WriteString(deleteImage(side.image.id))
-						}
+						clearMath.drop(side)
 						*side = previewSide{}
 					}
 				}
@@ -1363,9 +1354,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if ref.renderBody == "" {
 						continue
 					}
-					if ref.image != nil {
-						clearMath.WriteString(deleteImage(ref.image.id))
-					}
+					clearMath.drop(&ref.previewSide)
 					ref.previewSide = previewSide{}
 				}
 			}
@@ -1382,10 +1371,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rebuildContent()
 			m.updateCommentSidebar()
 		}
-		if clearMath.Len() > 0 {
-			return m, tea.Raw(m.images.wrap(clearMath.String()))
-		}
-		return m, nil
+		return m, m.images.delete(&clearMath)
 
 	case tea.WindowSizeMsg:
 		oldWidth := m.width
