@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
@@ -27,7 +26,6 @@ type command func(context.Context, string, string, string, ...string) error
 
 // Renderer caches a bounded set of results for one viewer session.
 type Renderer struct {
-	mu                   sync.Mutex
 	ratex, latex, dvipng string
 	run                  command
 	cache                rendercache.ImageCache[renderKey]
@@ -99,8 +97,6 @@ func (r *Renderer) Available() bool {
 // Render preserves physical newlines and uses LaTeX when RaTeX is inapplicable
 // or fails, including when its output is not a valid bounded PNG.
 func (r *Renderer) Render(ctx context.Context, formula string, inline, dark, refresh bool) (rendercache.Image, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	key := renderKey{rendercache.Sum([]byte(formula)), inline, dark}
 	return r.cache.Load(ctx, key, rendercache.DefaultTTL, refresh, func() ([]byte, error) {
 		return r.render(ctx, formula, inline, dark)

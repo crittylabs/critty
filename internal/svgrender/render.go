@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
@@ -31,7 +30,6 @@ const maxSide = 2048
 
 type command func(context.Context, string, string, []byte, ...string) error
 type Renderer struct {
-	mu    sync.Mutex
 	tools []string
 	fonts *renderfont.Selector
 	run   command
@@ -53,9 +51,7 @@ func (r *Renderer) Render(ctx context.Context, source []byte) (rendercache.Image
 	if len(source) > maxBytes {
 		return rendercache.Image{}, fmt.Errorf("SVG exceeds 5 MiB")
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.cache.Load(ctx, rendercache.Sum(source), 0, false, func() ([]byte, error) {
+	return r.cache.Load(ctx, rendercache.Sum(source), rendercache.Forever, false, func() ([]byte, error) {
 		return r.render(ctx, source)
 	})
 }

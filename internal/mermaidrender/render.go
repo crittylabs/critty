@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
@@ -30,7 +29,6 @@ type renderKey struct {
 
 // Renderer keeps subprocesses and a small result cache within one viewer.
 type Renderer struct {
-	mu           sync.Mutex
 	merman, mmdr string
 	fontSelector *renderfont.Selector
 	fonts        []string
@@ -62,8 +60,6 @@ func (r *Renderer) Available() bool {
 
 // Render tries Merman, then mmdr, accepting only a bounded, decodable PNG.
 func (r *Renderer) Render(ctx context.Context, source string, dark, refresh bool) (rendercache.Image, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	key := renderKey{rendercache.Sum([]byte(source)), dark}
 	return r.cache.Load(ctx, key, rendercache.DefaultTTL, refresh, func() ([]byte, error) {
 		return r.render(ctx, source, dark)

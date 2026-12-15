@@ -3,6 +3,7 @@ package rendercache
 
 import (
 	"container/list"
+	"math"
 	"time"
 )
 
@@ -11,6 +12,10 @@ const maxEntries = 256
 
 // DefaultTTL bounds how long a generated preview can be reused on navigation.
 const DefaultTTL = 30 * time.Minute
+
+// Forever keeps a result until eviction or session end. Lifetimes of zero or
+// less store nothing.
+const Forever time.Duration = math.MaxInt64
 
 // Cache is ready to use at its zero value. Callers serialize access and must
 // not copy it after use.
@@ -42,31 +47,33 @@ func (c *Cache[K, V]) Get(key K) (V, bool) {
 	return zero, false
 }
 
-func (c *Cache[K, V]) Put(key K, value V, bytes int) {
-	c.put(key, value, bytes, time.Time{})
-}
-
-func (c *Cache[K, V]) PutFor(key K, value V, bytes int, ttl time.Duration) {
+// Store records a fresh evaluation and returns the value the cache retains for
+// it. When same reports that the cached value is equivalent, that value stays
+// and only its lifetime is renewed, so callers can tell that nothing changed.
+func (c *Cache[K, V]) Store(key K, value V, bytes int, ttl time.Duration, same func(cached V) bool) V {
 	if ttl <= 0 {
 		c.Delete(key)
-		return
+		return value
 	}
-	c.put(key, value, bytes, time.Now().Add(ttl))
+	var expires time.Time
+	if ttl != Forever {
+		expires = time.Now().Add(ttl)
+	}
+	if e := c.items[key]; e != nil && same != nil {
+		if v := e.Value.(entry[K, V]); same(v.value) {
+			v.expires = expires
+			e.Value = v
+			c.order.MoveToFront(e)
+			return v.value
+		}
+	}
+	c.put(key, value, bytes, expires)
+	return value
 }
 
 func (c *Cache[K, V]) Delete(key K) {
 	if e := c.items[key]; e != nil {
 		c.remove(e)
-	}
-}
-
-// Renew extends the lifetime of an unchanged, freshly evaluated result.
-func (c *Cache[K, V]) Renew(key K, ttl time.Duration) {
-	if e := c.items[key]; e != nil {
-		v := e.Value.(entry[K, V])
-		v.expires = time.Now().Add(ttl)
-		e.Value = v
-		c.order.MoveToFront(e)
 	}
 }
 
