@@ -1648,11 +1648,6 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.projectHover = nil
 	m.checkboxFollowup = nil
-	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
-		if handled, cmd := p.handleISearchKey(msg); handled {
-			return m, cmd
-		}
-	}
 	if m.err != nil {
 		if m.finishSaveFailed && (msg.String() == "enter" || msg.String() == "y") {
 			return m.doFinish()
@@ -1665,11 +1660,16 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if m.isearchPagePrompt() {
-		return m, m.answerISearchPageKey(msg)
-	}
 	if handled, cmd := m.handleControlX(msg); handled {
 		return m, cmd
+	}
+	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
+		if handled, cmd := p.handleISearchKey(msg); handled {
+			return m, cmd
+		}
+	}
+	if m.isearchPagePrompt() {
+		return m, m.answerISearchPageKey(msg)
 	}
 	if key.Matches(msg, keys.ResizePane) && m.modal == noModal && !m.isearch.active && m.focusedLineEditor() == nil {
 		return m, m.startKeyboardResize()
@@ -5240,6 +5240,21 @@ func (m *AppModel) dragTextarea(mouse tea.Mouse) {
 func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	pending := m.controlXPending
 	m.controlXPending = false
+	key := msg.String()
+	searching := m.activePaneSearch() != nil
+	if m.modal == noModal {
+		switch {
+		case pending && (key == "up" || key == "down" || key == "left" || key == "right"):
+			return true, m.movePaneFocus(key)
+		case key == "ctrl+x" && !pending:
+			m.controlXPending = true
+			return true, nil
+		case key == "ctrl+g" && pending:
+			return true, nil
+		case searching:
+			return pending, nil
+		}
+	}
 	editor := m.isTextModal() && m.modalTextarea.Focused()
 	source := m.modal == noModal && m.folder.pane == nil && m.focused == contentPane && len(m.tabs) > 0 &&
 		m.tab().doc != nil && !m.tab().isBinary
@@ -6209,6 +6224,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	}
 
 	navigation := helpGroup{"Navigation", nil, innerWidth}
+	navigation.items = append(navigation.items,
+		helpItem{keys: "C-x ↑/↓/←/→", desc: "focus the pane in that direction"},
+		helpItem{keys: "C-x arrows · click a pane", desc: "switch panes during incremental search and keep the query"},
+	)
 	if !m.readOnly {
 		navigation.items = append(navigation.items,
 			helpItem{keys: "n/N", desc: "⇵ all hunks & items"},

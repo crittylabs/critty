@@ -99,7 +99,7 @@ func TestFileBrowserISearchOffersTheNextPage(t *testing.T) {
 	if !app.isearchPagePrompt() || app.tab().doc.Content != first || app.isearch.browser.scan != nil {
 		t.Fatal("exhausting the first page should offer a choice without loading or scanning")
 	}
-	if question, _ := app.isearchPrompt(); ansi.Strip(question) != "Read next page?" {
+	if question, _ := app.isearchPrompt(); ansi.Strip(question) != "Read next page in Contents?" {
 		t.Fatalf("expected a standalone question, got %q", ansi.Strip(question))
 	}
 	app = pressKey(app, 'x')

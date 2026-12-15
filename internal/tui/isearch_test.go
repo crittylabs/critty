@@ -84,6 +84,55 @@ func TestISearchEditsSearchAgainFromOrigin(t *testing.T) {
 	}
 }
 
+func TestISearchMovesWithPaneFocus(t *testing.T) {
+	app := outlineTestApp(t, "# First\n\n## needle\n\nsecond needle\n")
+	app.tab().cursorLine = 1
+	app = ctrlKey(app, 'x')
+	app = pressKey(app, tea.KeyRight)
+	if !app.fileTreeFocused() {
+		t.Fatal("C-x Right did not move from Contents to Files")
+	}
+	app = ctrlKey(app, 's')
+	app = typeSearch(app, "NEEDLE")
+	app = typeSearch(pressAltKey(app, 's'), "i")
+	check := func(target isearchTarget, found bool) {
+		t.Helper()
+		s := app.isearch
+		if !s.active || s.target != target || s.query != "NEEDLE" || !s.caseFold || s.found != found {
+			t.Fatalf("search for %s: active %t, target %s, query %q, case fold %t, found %t",
+				target.paneLabel(), s.active, s.target.paneLabel(), s.query, s.caseFold, s.found)
+		}
+		if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, " in "+target.paneLabel()+": ") {
+			t.Fatalf("search prompt = %q", prompt)
+		}
+	}
+	check(searchFileTree, false)
+	label := app.isearchPromptLabel(12)
+	if ansi.Strip(label) != "Files: " {
+		t.Fatalf("narrow search prompt = %q", ansi.Strip(label))
+	}
+	if style := sourceWordStyle(t, label, "Files"); !sameColor(style.Fg, footerGuideKeyStyle().GetForeground()) {
+		t.Fatalf("search target foreground = %v", style.Fg)
+	}
+
+	app = pressKey(ctrlKey(app, 'x'), tea.KeyDown)
+	check(searchOutline, true)
+	assertCursor(t, app, 1)
+	app = pressKey(ctrlKey(app, 'x'), tea.KeyLeft)
+	check(searchFiles, true)
+	assertCursor(t, app, 3)
+	left, top, _, _ := app.commentBounds()
+	app = clickMouse(app, left+2, top)
+	check(searchFileTree, false)
+	app = clickMouse(app, left+2, top+app.fileTree.viewport.Height()+1)
+	check(searchOutline, true)
+	if len(app.searchRing) != 0 {
+		t.Fatal("cycling panes saved an unfinished search")
+	}
+	app = pressKey(app, tea.KeyEnter)
+	assertCursor(t, app, 3)
+}
+
 func TestISearchStepsFailsAndWraps(t *testing.T) {
 	t.Parallel()
 	app := newISearchApp(t, 2)
@@ -94,12 +143,12 @@ func TestISearchStepsFailsAndWraps(t *testing.T) {
 	assertCursor(t, app, 5)
 	app = ctrlKey(app, 's')
 	assertCursor(t, app, 5)
-	if !app.isearch.failing || !strings.Contains(ansi.Strip(app.renderFooter()), "Failing regexp I-search: alpha") {
+	if !app.isearch.failing || !strings.Contains(ansi.Strip(app.renderFooter()), "Failing regexp I-search in Contents: alpha") {
 		t.Fatalf("stepping past the last match did not fail: %q", ansi.Strip(app.renderFooter()))
 	}
 	app = ctrlKey(app, 's')
 	assertCursor(t, app, 1)
-	if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, "Wrapped regexp I-search: alpha") || !strings.Contains(prompt, "(1/3)") {
+	if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, "Wrapped regexp I-search in Contents: alpha") || !strings.Contains(prompt, "(1/3)") {
 		t.Fatalf("wrapped prompt = %q", ansi.Strip(app.renderFooter()))
 	}
 	app = ctrlKey(app, 'r')
@@ -121,7 +170,7 @@ func TestISearchBackwardIncludesOriginLine(t *testing.T) {
 	assertCursor(t, app, 4) // "gamma" on the origin line
 	app = typeSearch(app, "lp")
 	assertCursor(t, app, 3)
-	if !strings.Contains(ansi.Strip(app.renderFooter()), "Regexp I-search backward: alp") {
+	if !strings.Contains(ansi.Strip(app.renderFooter()), "Regexp I-search backward in Contents: alp") {
 		t.Fatalf("prompt = %q", ansi.Strip(app.renderFooter()))
 	}
 }
@@ -398,7 +447,7 @@ func TestISearchToggles(t *testing.T) {
 		t.Fatalf("M-s did not show its menu: %q", prompt())
 	}
 	app = typeSearch(app, "r")
-	if app.isearch.mode != isearchLiteral || app.isearch.query != "" || !strings.HasPrefix(prompt(), "I-search: ") {
+	if app.isearch.mode != isearchLiteral || app.isearch.query != "" || !strings.HasPrefix(prompt(), "I-search in Contents: ") {
 		t.Fatalf("M-s r did not turn off regexp mode: %q", prompt())
 	}
 	app = typeSearch(app, "a.p")
@@ -408,22 +457,22 @@ func TestISearchToggles(t *testing.T) {
 
 	app = pressAltKey(app, 's')
 	app = typeSearch(app, "w")
-	if app.isearch.mode != isearchWord || !strings.HasPrefix(prompt(), "Failing word I-search: a.p") {
+	if app.isearch.mode != isearchWord || !strings.HasPrefix(prompt(), "Failing word I-search in Contents: a.p") {
 		t.Fatalf("M-s w did not turn on word mode: %q", prompt())
 	}
 	app = pressAltKey(app, 's')
 	app = typeSearch(app, "r")
-	if app.isearch.mode != isearchRegexp || !app.isearch.found || !strings.HasPrefix(prompt(), "Regexp I-search: a.p") {
+	if app.isearch.mode != isearchRegexp || !app.isearch.found || !strings.HasPrefix(prompt(), "Regexp I-search in Contents: a.p") {
 		t.Fatalf("M-s r did not switch word mode to regexp mode: %q", prompt())
 	}
 
 	app = typeSearch(app, "H")
-	if !strings.HasPrefix(prompt(), "Failing case-sensitive regexp I-search: a.pH") {
+	if !strings.HasPrefix(prompt(), "Failing case-sensitive regexp I-search in Contents: a.pH") {
 		t.Fatalf("an uppercase letter did not make the search case sensitive: %q", prompt())
 	}
 	app = pressAltKey(app, 's')
 	app = typeSearch(app, "c")
-	if !app.isearch.found || !strings.HasPrefix(prompt(), "Case-insensitive regexp I-search: a.pH") {
+	if !app.isearch.found || !strings.HasPrefix(prompt(), "Case-insensitive regexp I-search in Contents: a.pH") {
 		t.Fatalf("M-s c did not fold case: %q", prompt())
 	}
 
@@ -664,7 +713,7 @@ func TestISearchAcrossFiles(t *testing.T) {
 	app = ctrlKey(app, 's')
 	app = typeSearch(app, "three")
 	assertTabCursor(t, app, 0, 3)
-	if p := prompt(); !strings.HasPrefix(p, "Regexp multi-file I-search: three") || !strings.Contains(p, "(1/3, file 1/3)") {
+	if p := prompt(); !strings.HasPrefix(p, "Regexp multi-file I-search in Contents: three") || !strings.Contains(p, "(1/3, file 1/3)") {
 		t.Fatalf("prompt = %q", p)
 	}
 	app = ctrlKey(app, 's')
@@ -692,7 +741,7 @@ func TestISearchAcrossFiles(t *testing.T) {
 	app = pressAltKey(app, 's')
 	app = typeSearch(app, "m")
 	assertTabCursor(t, app, 0, 1)
-	if p := prompt(); !strings.HasPrefix(p, "Failing regexp I-search backward: three") || !strings.Contains(p, "(0/1)") {
+	if p := prompt(); !strings.HasPrefix(p, "Failing regexp I-search backward in Contents: three") || !strings.Contains(p, "(0/1)") {
 		t.Fatalf("prompt = %q", p)
 	}
 	app = ctrlKey(app, 's')
@@ -939,7 +988,7 @@ func TestISearchEditorResumesWithEditedQuery(t *testing.T) {
 	if !app.isearch.editing || app.isearchInput.Value() != "bet" {
 		t.Fatalf("M-e did not open the editor with the query: editing %v, value %q", app.isearch.editing, app.isearchInput.Value())
 	}
-	if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, "Edit regexp I-search: bet") || strings.Contains(prompt, "\n") {
+	if prompt := ansi.Strip(app.renderFooter()); !strings.Contains(prompt, "Edit regexp I-search in Contents: bet") || strings.Contains(prompt, "\n") {
 		t.Fatalf("editor footer = %q", prompt)
 	}
 	app = ctrlKey(app, 'a')

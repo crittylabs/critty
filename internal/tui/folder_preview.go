@@ -59,8 +59,11 @@ func (m *AppModel) reviewDirectory(node *treeNode) (string, int) {
 }
 
 func (m *AppModel) syncFolderPreview() tea.Cmd {
+	if m.isearch.active {
+		return nil
+	}
 	tree := &m.fileTree
-	if m.sidebarView != filesView || !m.sidebarVisible() || m.outline.focused || m.isearch.active ||
+	if m.sidebarView != filesView || !m.sidebarVisible() || m.outline.focused ||
 		tree.cursor >= len(tree.rows) || !tree.rows[tree.cursor].isDir {
 		m.folder = folderPreview{}
 		return nil

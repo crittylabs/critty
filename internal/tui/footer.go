@@ -247,13 +247,13 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true, false
 	case m.controlXPending:
 		if m.browser != nil && m.modal == noModal {
-			return "C-x · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
+			return "C-x · `↑``↓``←``→` focus · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
 		}
 		if m.modal == noModal {
 			if m.focused == contentPane && len(m.tabs) > 0 && m.tab().doc != nil && !m.tab().isBinary {
-				return "C-x · `w` resize · `h` select all · `C-g` cancel", footerStyle, false, true
+				return "C-x · `↑``↓``←``→` focus · `w` resize · `h` select all · `C-g` cancel", footerStyle, false, true
 			}
-			return "C-x · `w` resize · `C-g` cancel", footerStyle, false, true
+			return "C-x · `↑``↓``←``→` focus · `w` resize · `C-g` cancel", footerStyle, false, true
 		}
 		return "C-x · `h` select all · `C-g` cancel", footerStyle, false, true
 	case m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.prefix:

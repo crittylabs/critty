@@ -228,7 +228,7 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 // Put the controls inside the existing frame, keeping the query in the echo area.
 func (m AppModel) renderISearchFrame(screen string, footerTop int, layout *renderedScreenLayout) string {
 	viewer := m
-	if p := m.folder.pane; p != nil {
+	if p := m.folder.pane; p != nil && p.isearch.active {
 		viewer = *p
 	}
 	if !viewer.isearch.active || m.modal != noModal {
@@ -272,13 +272,8 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 	if m.modal != noModal || mouse.Button != tea.MouseLeft {
 		return false, nil
 	}
-	viewer := m
-	if p := m.folder.pane; p != nil {
-		if !p.isearch.active {
-			return false, nil
-		}
-		viewer = p
-	} else if len(m.tabs) == 0 && m.focused != commitPane && m.isearch.browser == nil {
+	viewer := m.activePaneSearch()
+	if viewer == nil {
 		return false, nil
 	}
 	screen, layout := m.renderReviewScreen()
@@ -290,6 +285,9 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 			m.flashActionRegions(screen, []mouseRect{region.rect})
 		}
 		return true, viewer.applyISearchMouse(region.action, mouse.X)
+	}
+	if target, ok := m.paneFocusAt(mouse); ok && target != m.currentPaneFocus() && m.canFocusPane(target, true) {
+		return true, m.focusPane(target)
 	}
 	if viewer != m {
 		viewer.exitISearch(false)
@@ -835,19 +833,18 @@ func (m *AppModel) finishISearchEdit(repeat bool) {
 	}
 }
 
-// isearchEditLayout returns the rendered prefix and the width left for the
-// edited query.
-func (m AppModel) isearchEditLayout(label string) (prefix string, available int) {
+// isearchPromptLayout leaves room for the end of the query and the cursor.
+func (m AppModel) isearchPromptLayout(query string) (prefix string, available int) {
 	widthLimit := m.isearchWidth()
-	inputWidth := min(ansi.StringWidth(m.isearchInput.Value()), max(2, widthLimit/2))
-	prefix = ansi.Truncate(label, max(0, widthLimit-inputWidth-1), "…")
+	inputWidth := min(ansi.StringWidth(query), max(2, widthLimit/2))
+	prefix = m.isearchPromptLabel(max(0, widthLimit-inputWidth-1))
 	return prefix, max(0, widthLimit-ansi.StringWidth(prefix)-1)
 }
 
 // isearchEditColumns returns the footer column where the edited query
 // starts and its width, for mouse selection.
 func (m AppModel) isearchEditColumns() (left, width int) {
-	prefix, available := m.isearchEditLayout(m.isearchPromptLabel())
+	prefix, available := m.isearchPromptLayout(m.isearchInput.Value())
 	return ansi.StringWidth(prefix), available
 }
 
@@ -1279,12 +1276,16 @@ func (m *AppModel) restoreISearchOrigin() {
 // exitISearch leaves search mode, keeping the cursor at the match or, when
 // cancelled, restoring it to the origin.
 func (m *AppModel) exitISearch(cancel bool) tea.Cmd {
+	return m.endISearch(cancel, true)
+}
+
+func (m *AppModel) endISearch(cancel, record bool) tea.Cmd {
 	s := &m.isearch
 	if s.editing {
 		m.finishISearchEdit(false)
 	}
 	var cmd tea.Cmd
-	if s.query != "" {
+	if record && s.query != "" {
 		cmd = m.recordISearch()
 	}
 	s.active, s.re = false, nil
@@ -1514,14 +1515,43 @@ func (m AppModel) isearchLabel() (string, bool) {
 	return strings.ToUpper(label[:1]) + label[1:], failing
 }
 
+func (t isearchTarget) paneLabel() string {
+	switch t {
+	case searchFiles:
+		return "Contents"
+	case searchFileTree:
+		return "Files"
+	case searchOutline:
+		return "Outline"
+	case searchComments:
+		return "Comments"
+	case searchCommitLog:
+		return "Commit"
+	default:
+		return ""
+	}
+}
+
 // isearchPromptLabel renders the styled label that precedes the query.
-func (m AppModel) isearchPromptLabel() string {
+func (m AppModel) isearchPromptLabel(width int) string {
 	label, failing := m.isearchLabel()
 	style := isearchPromptStyle
 	if failing {
 		style = isearchFailingStyle
 	}
-	return style.Render(label+":") + " "
+	target := m.isearch.target.paneLabel()
+	if target == "" {
+		return ansi.Truncate(style.Render(label+": "), width, "…")
+	}
+	accent := style.Foreground(footerGuideKeyStyle().GetForeground())
+	suffix := accent.Render(target) + style.Render(":") + " "
+	if len(label)+len(" in ")+ansi.StringWidth(suffix) > width {
+		label = "I-search"
+	}
+	if len(label)+len(" in ")+ansi.StringWidth(suffix) > width {
+		return ansi.Truncate(suffix, width, "…")
+	}
+	return style.Render(label+" in ") + suffix
 }
 
 func (m AppModel) isearchPrompt() (string, int) {
@@ -1534,11 +1564,12 @@ func (m AppModel) isearchPrompt() (string, int) {
 		if m.locationError != "" {
 			return ansi.Truncate(footerErrorStyle.Render(m.locationError), widthLimit, "…"), 0
 		}
-		return ansi.Truncate(isearchPromptStyle.Render("Read next page?"), widthLimit, "…"), 0
+		return ansi.Truncate(isearchPromptStyle.Render("Read next page in ")+
+			isearchPromptStyle.Foreground(footerGuideKeyStyle().GetForeground()).Render("Contents")+
+			isearchPromptStyle.Render("?"), widthLimit, "…"), 0
 	}
-	rendered := m.isearchPromptLabel()
 	if s.editing {
-		prefix, available := m.isearchEditLayout(rendered)
+		prefix, available := m.isearchPromptLayout(m.isearchInput.Value())
 		text, cursorX := m.isearchInput.view(available, "")
 		return prefix + text, ansi.StringWidth(prefix) + cursorX
 	}
@@ -1567,9 +1598,7 @@ func (m AppModel) isearchPrompt() (string, int) {
 	}
 	// Keep the input end visible and reserve a cell for the real terminal cursor.
 	queryWidth := ansi.StringWidth(s.query)
-	inputWidth := min(queryWidth, max(2, widthLimit/2))
-	prefix := ansi.Truncate(rendered, max(0, widthLimit-inputWidth-1), "…")
-	available := max(0, widthLimit-ansi.StringWidth(prefix)-1)
+	prefix, available := m.isearchPromptLayout(s.query)
 	query := s.query
 	for queryWidth > available && query != "" {
 		cluster, width := ansi.FirstGraphemeCluster(query, ansi.GraphemeWidth)

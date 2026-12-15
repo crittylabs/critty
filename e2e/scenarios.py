@@ -389,8 +389,18 @@ def commit_range_comments() -> None:
         review.keys("Home", "/")
         review.text("Introduce note")
         wait_until(
-            lambda: re.search(r"I-search: Introduce note +\(1/1\)", review.screen()),
+            lambda: re.search(r"I-search in Commit: Introduce note +\(1/1\)", review.screen()),
             "commit log search match",
+        )
+        review.keys("C-x", "Down")
+        wait_until(
+            lambda: re.search(r"I-search in Contents: Introduce note", review.screen()),
+            "moving down carries the commit search into the contents",
+        )
+        review.keys("C-x", "Up")
+        wait_until(
+            lambda: re.search(r"I-search in Commit: Introduce note +\(1/1\)", review.screen()),
+            "moving up searches the commit log again",
         )
         review.keys("Enter")
         wait_until(lambda: "I-search:" not in review.screen(), "commit log search closed")

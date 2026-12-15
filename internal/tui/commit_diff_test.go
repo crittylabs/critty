@@ -335,6 +335,9 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	if !app.isearch.found || app.comparison.cursor < log.starts[2] || !strings.Contains(screen(), "I-search") {
 		t.Fatal(screen())
 	}
+	if !strings.Contains(screen(), "I-search in Commit:") {
+		t.Fatal("commit search did not identify its pane")
+	}
 	app = pressKey(app, tea.KeyEnter)
 	app = pressKey(app, 'v')
 	app = pressKey(app, 'Y')
