@@ -69,10 +69,13 @@ type projectSearch struct {
 	automatic               bool
 	cancel                  context.CancelFunc
 	root                    string
+	review                  *reviewSearchScope
+	reviewOpen              bool
+	reviewFilesDirty        bool
 }
 
 func (m AppModel) projectSearchFocused() bool {
-	return m.browser != nil && m.sidebarView == projectSearchView && m.sidebarVisible() && m.focused == commentPane && m.modal == noModal && !m.isearch.active
+	return m.search != nil && m.sidebarView == projectSearchView && m.sidebarVisible() && m.focused == commentPane && m.modal == noModal && !m.isearch.active
 }
 func (s *projectSearch) editor() *lineEditor {
 	switch s.field {
@@ -99,20 +102,39 @@ func (s *projectSearch) focus(field int) {
 	}
 }
 func (m *AppModel) openProjectSearch() tea.Cmd {
-	s := &m.browser.search
-	if s.root != m.browser.searchRoot {
+	if m.search == nil {
+		m.search = &projectSearch{}
+	}
+	s := m.search
+	root := ""
+	var scope *reviewSearchScope
+	if m.browser != nil {
+		root = m.browser.searchRoot
+	} else {
+		scope = m.reviewSearchScope()
+		if scope == nil {
+			return nil
+		}
+		root = scope.root
+	}
+	if s.root != root || !sameReviewSearchScope(s.review, scope) {
 		if s.cancel != nil {
 			s.cancel()
 		}
-		*s = projectSearch{root: m.browser.searchRoot, request: s.request + 1, preview: s.preview + 1}
+		*s = projectSearch{root: root, review: scope, request: s.request + 1, preview: s.preview + 1}
 		s.git, _ = browserProject(s.root)
 		s.hidden = s.git
 		for i := range s.inputs {
 			s.inputs[i] = newLineEditor("", 1024)
 		}
 	}
-	m.browser.openPath, m.browser.step = "", 0
-	m.browsing.request++
+	if m.browser != nil {
+		m.browser.openPath, m.browser.step = "", 0
+		m.browsing.request++
+	} else {
+		s.reviewOpen = true
+		m.folder = folderPreview{}
+	}
 	m.focused, m.sidebarView, m.viewMode = commentPane, projectSearchView, false
 	m.outline.focused = false
 	s.prefix = false
@@ -123,6 +145,9 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
+		if scope != nil {
+			return grepTypes()
+		}
 		data, err := exec.Command("rg", "--no-config", "--type-list").Output()
 		if err != nil {
 			return grepTypes()
@@ -239,7 +264,7 @@ func (s *projectSearch) typeKey(key string) (bool, tea.Cmd) {
 }
 
 func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
-	s := &m.browser.search
+	s := m.search
 	if s.field != hitsField {
 		switch msg.String() {
 		case "ctrl+n":
@@ -268,11 +293,7 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch key {
 	case "esc", "ctrl+g", "ctrl+c":
-		s.stop()
-		m.sidebarView = filesView
-		m.updateCommentSidebar()
-		m.rebuildContent()
-		return nil
+		return m.closeProjectSearch()
 	case "tab", "shift+tab":
 		if key == "tab" && s.field == typeField && s.inputs[2].Value() != "" {
 			return s.acceptType()
@@ -329,8 +350,16 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *AppModel) projectResultKey(msg tea.KeyPressMsg) tea.Cmd {
-	s := &m.browser.search
+	s := m.search
 	switch msg.String() {
+	case "alt+e":
+		if s.review != nil && len(s.hits) > 0 {
+			hit := s.hits[s.selected]
+			path := filepath.Join(s.root, hit.path)
+			tab := FileTab{path: path, cursorLine: hit.line, searchFile: true, searchScope: *s.review}
+			return m.openFocusedSourceEditor(&tab)
+		}
+		return nil
 	case "u":
 		return m.toggleMarkdownLine()
 	case "A", "shift+a", "shift+A":
@@ -398,6 +427,7 @@ func (s *projectSearch) edited() tea.Cmd {
 
 func (s *projectSearch) schedule() tea.Cmd {
 	s.stop()
+	s.reviewFilesDirty = s.reviewFilesDirty || s.reviewOpen && len(s.paths) > 0
 	s.hits, s.entries, s.paths, s.status, s.selected = nil, nil, nil, "", 0
 	if utf8.RuneCountInString(s.inputs[0].Value()) < 3 {
 		return nil
@@ -444,6 +474,9 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		return nil
 	}
 	scope := projectScope{root: root, glob: glob, hidden: s.hidden, git: s.git, labels: slices.Clone(s.labels)}
+	if s.review != nil {
+		return s.gitReviewSearch(ctx, cancel, query, scope)
+	}
 	if _, err := exec.LookPath("rg"); err != nil {
 		return s.grep(ctx, cancel, query, scope)
 	}
@@ -561,32 +594,45 @@ func projectGlobMatches(glob, path string) bool {
 	return doublestar.MatchUnvalidated(glob, filepath.ToSlash(path))
 }
 func (m *AppModel) receiveProjectResults(result projectResults) tea.Cmd {
-	s := &m.browser.search
-	if result.id != s.request {
+	s := m.search
+	if s == nil || result.id != s.request {
 		return nil
 	}
 	s.cancel = nil
 	s.buildTree(result.hits)
+	var cleanup tea.Cmd
+	if s.reviewOpen {
+		s.reviewFilesDirty = m.isearch.active
+		if !s.reviewFilesDirty {
+			cleanup = m.syncReviewSearchFiles(s.paths)
+		}
+	}
 	s.status = result.status
 	if len(s.hits) == 0 {
 		if s.status == "" {
 			s.status = "No matches"
 		}
-		return nil
+		return cleanup
 	}
 	if !s.automatic && m.projectSearchFocused() {
 		s.focus(hitsField)
-		return m.previewProjectHit(0)
+		return tea.Batch(cleanup, m.previewProjectHit(0))
 	}
-	return nil
+	return cleanup
 }
 func (m *AppModel) previewProjectHit(index int) tea.Cmd {
-	s := &m.browser.search
+	s := m.search
+	if len(s.hits) == 0 {
+		return nil
+	}
 	s.selected = max(0, min(index, len(s.hits)-1))
 	hit := s.hits[s.selected]
 	s.preview++
 	p := projectPreview{id: s.preview, hit: hit}
 	path := filepath.Join(s.root, hit.path)
+	if s.review != nil {
+		return m.previewReviewSearchHit(p, path)
+	}
 	if len(m.tabs) > 0 && m.tab().path == path && m.tab().doc.HasLine(hit.line) {
 		p.doc, p.page = m.tab().doc, m.tab().viewPage
 		m.showProjectPreview(p)
@@ -602,13 +648,17 @@ func (m *AppModel) previewProjectHit(index int) tea.Cmd {
 	}
 }
 func (m *AppModel) showProjectPreview(p projectPreview) {
-	s := &m.browser.search
-	if p.id != s.preview || m.sidebarView != projectSearchView || m.modal != noModal || m.isearch.active {
+	s := m.search
+	if s == nil || p.id != s.preview || m.sidebarView != projectSearchView || m.modal != noModal || m.isearch.active {
 		return
 	}
 	h := p.hit
 	if p.err != nil {
 		s.status = p.err.Error()
+		return
+	}
+	if s.review != nil {
+		m.showReviewSearchHit(p)
 		return
 	}
 	if !p.doc.HasLine(h.line) {
@@ -682,14 +732,14 @@ func projectSelectionStyle() lipgloss.Style {
 
 func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
 	layoutKey, pinKey := "M-L", "M-A"
-	if m.projectSearchFocused() && m.browser.search.field == hitsField {
+	if m.projectSearchFocused() && m.search.field == hitsField {
 		layoutKey, pinKey = "L", "A"
 	}
 	p.switchKeyWidth = len(layoutKey)
 	// Reserve the two pill edges, the space before the shortcut and the shortcut.
 	labelsWidth := width - 3 - p.switchKeyWidth
 	var pin string
-	if len(m.browser.search.paths) > 0 && labelsWidth >= len("TL")+6 {
+	if len(m.projectPinnablePaths()) > 0 && labelsWidth >= len("TL")+6 {
 		mark := m.pinMark(m.projectResultsPinned(), terminalIsDark)
 		style := inactiveTabStyle.Padding(0).Foreground(pinColor(terminalIsDark))
 		p.pinEnd = width
@@ -715,7 +765,7 @@ func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
 	normal := inactiveTabStyle.Padding(0)
 	selected := projectSelectionStyle()
 	left, right := selected, normal
-	if m.browser.search.layout == 1 {
+	if m.search.layout == 1 {
 		left, right = right, left
 	}
 	p.halfWidth = ansi.StringWidth(tree) + 1
@@ -846,7 +896,7 @@ func (m AppModel) treePage(width, height int, add func(int, string)) {
 	if height < 1 {
 		return
 	}
-	s := &m.browser.search
+	s := m.search
 	pins := m.projectPinMarks()
 	type line struct {
 		field int
@@ -926,7 +976,7 @@ func (m AppModel) treePage(width, height int, add func(int, string)) {
 }
 
 func (m AppModel) listPage(width, height int, add func(int, string)) {
-	s := &m.browser.search
+	s := m.search
 	pins := m.projectPinMarks()
 	if height < 1 || len(s.hits) == 0 {
 		return
@@ -1038,7 +1088,7 @@ type projectLabel struct {
 // Keep whole labels around the selected type, or the most recent ones
 // beside the cursor while typing.  Reserve at least one cell for input.
 func (m AppModel) projectLabels(p *projectPanel, left, width int, focused bool) string {
-	s := &m.browser.search
+	s := m.search
 	if len(s.labels) == 0 || width < 5 {
 		return ""
 	}
@@ -1103,7 +1153,10 @@ func (m AppModel) projectHoverLine(entry resultEntry, text string, width int) st
 	if entry.isDir || width < 4 {
 		return text
 	}
-	s := &m.browser.search
+	s := m.search
+	if s.review != nil && !m.canPinReviewSearchFile(filepath.Join(s.root, s.hits[entry.first].path)) {
+		return text
+	}
 	i := m.browserTabIndex(filepath.Join(s.root, s.hits[entry.first].path))
 	if i >= 0 && m.tabs[i].pinned {
 		return text
@@ -1113,7 +1166,7 @@ func (m AppModel) projectHoverLine(entry resultEntry, text string, width int) st
 }
 
 func (m AppModel) projectLayout() projectPanel {
-	s := &m.browser.search
+	s := m.search
 	left, top, _, _ := m.commentBounds()
 	left += paneHorizontalPadding
 	w, h := max(1, m.commentPanelWidth()-4), m.commentViewport.Height()
@@ -1269,11 +1322,11 @@ func (m AppModel) projectLayout() projectPanel {
 	return p
 }
 func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
-	if m.browser == nil || m.modal != noModal || m.isearch.active || !m.sidebarVisible() {
+	if !m.canProjectSearch() || m.modal != noModal || m.isearch.active || !m.sidebarVisible() {
 		return false, nil
 	}
 	left, top, right, bottom := m.commentBounds()
-	s := &m.browser.search
+	s := m.search
 	if mouse.Button == tea.MouseLeft && m.projectSearchFocused() && s.field == typeField &&
 		(mouse.X < left || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom) {
 		s.discardUnknownType()
@@ -1286,14 +1339,16 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 			if view == projectSearchView {
 				return true, m.openProjectSearch()
 			}
-			s.stop()
-			m.sidebarView, m.focused = filesView, commentPane
+			if m.browser != nil {
+				s.stop()
+			}
+			m.sidebarView, m.focused = view, commentPane
 			m.updateCommentSidebar()
 			m.rebuildContent()
 			return true, nil
 		}
 	}
-	if m.sidebarView != projectSearchView || mouse.Y < top || mouse.Y >= bottom {
+	if s == nil || m.sidebarView != projectSearchView || mouse.Y < top || mouse.Y >= bottom {
 		return false, nil
 	}
 	panel := m.projectLayout()
@@ -1331,7 +1386,7 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 			entry := &s.entries[fileHeading-field]
 			if !entry.isDir && mouse.X == right-1 {
 				m.flashActionRect(mouseRect{left: mouse.X, right: right, top: mouse.Y, bottom: mouse.Y + 1})
-				return true, m.toggleBrowserPin(filepath.Join(s.root, s.hits[entry.first].path))
+				return true, m.toggleProjectFilePin(filepath.Join(s.root, s.hits[entry.first].path))
 			}
 			m.focused = commentPane
 			s.focus(hitsField)

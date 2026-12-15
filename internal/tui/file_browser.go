@@ -25,7 +25,6 @@ import (
 const fileBrowserPageSize = 128
 
 type fileBrowser struct {
-	search        projectSearch
 	projectRoot   string
 	searchRoot    string
 	root          *treeNode
@@ -120,6 +119,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 		browser.root = browser.addDirectory(dir, browser.root)
 	}
 	m.browser = browser
+	m.search = &projectSearch{}
 	return m
 }
 

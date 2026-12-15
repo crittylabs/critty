@@ -10,7 +10,185 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 )
+
+func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
+	root := newGitRepo(t)
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, path), []byte(text+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("change.txt", "before")
+	write("keep.txt", "needle reference")
+	write("discard.txt", "needle other bridge")
+	runGitIn(t, root, "add", ".")
+	runGitIn(t, root, "commit", "-qm", "Base")
+	write("change.txt", "needle committed")
+	runGitIn(t, root, "commit", "-qam", "Change a file")
+	write("change.txt", "needle indexed")
+	runGitIn(t, root, "add", "change.txt")
+	write("change.txt", "needle worktree bridge")
+	write("untracked.txt", "needle untracked")
+	commit, err := gitpkg.ResolveCommit("HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, text string
+		source     gitpkg.ReviewSource
+		hits       int
+	}{
+		{"worktree", "needle worktree bridge", gitpkg.ReviewSource{Scope: "all", Base: "HEAD"}, 4},
+		{"index", "needle indexed", gitpkg.ReviewSource{Scope: "staged", Base: "HEAD"}, 3},
+		{"commit", "needle committed", commit, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name != "worktree" {
+				write("keep.txt", "needle worktree reference")
+			}
+			files, err := tc.source.Files()
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := NewCodeReviewApp(files, tc.source.Base, AppConfig{Source: &tc.source})
+			app, _ = updateApp(app, app.loadDocuments()())
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 112, Height: 28})
+			patchOnly := app
+			patchOnly.patch = &gitpkg.Patch{}
+			if patchOnly.canProjectSearch() || slices.Contains(patchOnly.sidebarViews(), projectSearchView) {
+				t.Fatal("a supplied diff should not search the surrounding checkout")
+			}
+			app = ctrlKey(app, 'x')
+			app, cmd := pressKeyCmd(app, '/')
+			app, _ = updateApp(app, browserTestMessage[projectTypes](t, cmd))
+			if !app.projectSearchFocused() {
+				t.Fatal("C-x / did not open review Search")
+			}
+			app = typeSearch(app, "needle")
+			app, cmd = pressKeyCmd(app, tea.KeyEnter)
+			result := browserTestMessage[projectResults](t, cmd)
+			if result.status != "" || len(result.hits) != tc.hits {
+				t.Fatalf("results = %+v, want %d hits", result, tc.hits)
+			}
+			app, _ = updateApp(app, result)
+			if !slices.ContainsFunc(app.search.hits, func(h projectHit) bool {
+				return h.path == "change.txt" && h.text == tc.text && slices.Equal(h.matches, []projectMatch{{0, 6}})
+			}) {
+				t.Fatalf("search did not find %q in the review revision: %+v", tc.text, result)
+			}
+			keep, discard := filepath.Join(root, "keep.txt"), filepath.Join(root, "discard.txt")
+			if tc.name == "worktree" {
+				find := func(path string) int {
+					return slices.IndexFunc(app.search.hits, func(h projectHit) bool { return h.path == path })
+				}
+				app, _ = updateApp(app, browserTestMessage[projectPreview](t, app.previewProjectHit(find("discard.txt"))))
+				app = pressKey(app, tea.KeyEnter)
+				app = typeSearch(ctrlKey(app, 's'), "needle other")
+				if !app.isearch.found || app.tab().path != discard {
+					t.Fatal("isearch missed the displayed unpinned reference")
+				}
+				app = ctrlKey(app, 'g')
+				app = typeSearch(ctrlKey(app, 'r'), "bridge")
+				app = ctrlKey(app, 'r')
+				if !app.isearch.found || app.tab().path != "change.txt" {
+					t.Fatal("backward isearch did not reach the reviewed file")
+				}
+				app = ctrlKey(app, 's')
+				if !app.isearch.found || app.tab().path != discard {
+					t.Fatal("forward isearch did not return to the unpinned reference")
+				}
+				app = ctrlKey(app, 'r')
+				app = ctrlKey(app, 'g')
+				if app.tab().path != discard {
+					t.Fatal("cancelling isearch did not restore the unpinned origin")
+				}
+				app = typeSearch(ctrlKey(app, 'r'), "bridge")
+				app = ctrlKey(app, 'r')
+				app = pressKey(app, tea.KeyEnter)
+				if app.isearch.active || app.tab().path != "change.txt" || app.reviewSearchTabIndex(discard) < 0 {
+					t.Fatal("accepting a match in another file lost the unpinned reference")
+				}
+				for range len(app.tabs) {
+					if app.tab().path == discard {
+						break
+					}
+					app = pressKey(app, tea.KeyTab)
+				}
+				if app.tab().path != discard || app.tab().pinned {
+					t.Fatal("Tab did not return to the unpinned reference")
+				}
+				app = typeSearch(ctrlKey(app, 'r'), "bridge")
+				app = ctrlKey(app, 'r')
+				app = pressKey(app, tea.KeyTab)
+				if app.isearch.active || app.tab().path == "change.txt" || app.reviewSearchTabIndex(discard) < 0 {
+					t.Fatal("Tab from an isearch match lost the unpinned reference or failed to move")
+				}
+				app = pressKey(ctrlKey(app, 'x'), tea.KeyRight)
+				app.previewProjectHit(find("change.txt"))
+				app = pressKey(app, tea.KeyEnter)
+				app = typeSearch(ctrlKey(app, 's'), "needle other")
+				if app.isearch.found {
+					t.Fatal("isearch searched an inactive unpinned reference")
+				}
+				app = ctrlKey(app, 'g')
+				app.toggleProjectFilePin(keep)
+				if app.tabs[app.reviewSearchTabIndex(keep)].doc != nil {
+					t.Fatal("pinning eagerly loaded an unopened reference")
+				}
+				app = ctrlKey(app, 's')
+				app, cmd = updateApp(app, tea.PasteMsg{Content: "needle reference"})
+				app, _ = updateApp(app, browserTestMessage[reviewSearchFileLoaded](t, cmd))
+				if !app.isearch.found || app.tab().path != keep {
+					t.Fatal("isearch missed an unopened pinned reference")
+				}
+				app = ctrlKey(app, 'g')
+				app = pressKey(ctrlKey(app, 'x'), tea.KeyRight)
+			}
+			index := slices.IndexFunc(app.search.hits, func(h projectHit) bool { return h.path == "keep.txt" })
+			if cmd := app.previewProjectHit(index); cmd != nil {
+				app, _ = updateApp(app, browserTestMessage[projectPreview](t, cmd))
+			}
+			if app.tab().path != keep || !app.tab().searchFile || app.tab().cursorLine != 1 {
+				t.Fatalf("preview did not open reference file at the match: %q", app.tab().path)
+			}
+			if tc.name != "worktree" {
+				if got := app.tab().doc.LineAt(1); got != "needle reference" {
+					t.Fatalf("preview loaded the wrong Git input: %q", got)
+				}
+				t.Setenv("EDITOR", "true")
+				_, cmd := updateApp(app, tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
+				ready := browserTestMessage[sourceEditorReadyMsg](t, cmd)
+				if ready.err != nil || ready.cleanup == nil {
+					t.Fatalf("editor did not prepare a temporary source: %v", ready.err)
+				}
+				editorPath := ready.cmd.Args[len(ready.cmd.Args)-1]
+				content, err := os.ReadFile(editorPath)
+				ready.cleanup()
+				if err != nil || string(content) != "needle reference\n" || within(root, editorPath) {
+					t.Fatalf("editor opened %s with %q, error %v", editorPath, content, err)
+				}
+				if _, err := os.Stat(editorPath); !os.IsNotExist(err) {
+					t.Fatalf("temporary editor file survived cleanup: %v", err)
+				}
+			}
+			if !app.tab().pinned {
+				app = pressKey(app, 'P')
+			}
+			app = clickMouse(app, app.contentPaneWidth()+2, app.headerHeight())
+			if app.sidebarView != filesView || app.reviewSearchTabIndex(discard) < 0 {
+				t.Fatal("switching to Files lost an unpinned search result")
+			}
+			app = pressKey(app, tea.KeyEsc)
+			if app.reviewSearchTabIndex(discard) >= 0 || app.reviewSearchTabIndex(keep) < 0 ||
+				app.reviewSearchTabIndex(filepath.Join(root, "change.txt")) < 0 {
+				t.Fatal("closing Search did not retain exactly the pinned reference and reviewed files")
+			}
+		})
+	}
+}
 
 func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 	if _, err := exec.LookPath("rg"); err != nil {
@@ -44,7 +222,7 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 		paste(name)
 		key(tea.KeyTab)
 	}
-	s := &app.browser.search
+	s := app.search
 	if strings.Join(s.labels, ",") != "go,md" {
 		t.Fatal(s.labels)
 	}
@@ -154,7 +332,7 @@ func TestProjectMarkdownPreview(t *testing.T) {
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 25})
 	app.openProjectSearch()
-	s := &app.browser.search
+	s := app.search
 	start := strings.Index(link, "example")
 	s.buildTree([]projectHit{
 		{path: "a.md", line: 2, text: link, matches: []projectMatch{{start, start + len("example")}}},
@@ -193,7 +371,7 @@ func TestProjectSearchShortcuts(t *testing.T) {
 	send := func(code rune, mod tea.KeyMod) {
 		app, _ = updateApp(app, tea.KeyPressMsg{Code: code, Mod: mod})
 	}
-	s := &app.browser.search
+	s := app.search
 	send('3', tea.ModAlt|tea.ModShift)
 	if !app.projectSearchFocused() || s.field != queryField {
 		t.Fatal("M-S-3 did not open Search")
@@ -241,7 +419,7 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 	if !strings.Contains(ansi.Strip(app.View().Content), "") {
 		t.Fatal("missing Search icon")
 	}
-	s := &app.browser.search
+	s := app.search
 	panel := app.projectLayout()
 	row := slices.Index(panel.rows, layoutButton)
 	line := strings.Split(panel.body, "\n")[row]
@@ -298,7 +476,7 @@ func TestProjectTypeLabelsAndMenu(t *testing.T) {
 	send(projectTypes{"go", "py", "r", "ruby", "rust"})
 	key(tea.KeyTab)
 	key(tea.KeyTab)
-	s := &app.browser.search
+	s := app.search
 	empty := app.projectLayout()
 	echo := ansi.Strip(app.renderFooter())
 	if !strings.Contains(echo, "Prefix + Tab") || strings.Contains(empty.body, "Prefix") {
@@ -389,7 +567,7 @@ func TestProjectUnknownType(t *testing.T) {
 	send(tea.WindowSizeMsg{Width: 100, Height: 22})
 	send(tea.KeyPressMsg{Code: tea.KeyF3})
 	send(projectTypes{"go", "py"})
-	s := &app.browser.search
+	s := app.search
 	s.focus(typeField)
 	send(tea.PasteMsg{Content: "go"})
 	send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
@@ -418,7 +596,7 @@ func TestProjectSearchNavigation(t *testing.T) {
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 26})
 	app.openProjectSearch()
-	s := &app.browser.search
+	s := app.search
 	s.inputs[0].SetValue("target")
 	var hits []projectHit
 	for i := range 60 {
@@ -489,7 +667,7 @@ func TestProjectPanelControls(t *testing.T) {
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 72, Height: 22})
 	app.openProjectSearch()
-	s := &app.browser.search
+	s := app.search
 	var hits []projectHit
 	for i := 1; i <= 50; i++ {
 		hits = append(hits, projectHit{path: "a.txt", line: i, text: "match"})
@@ -660,7 +838,7 @@ func TestProjectGitSearch(t *testing.T) {
 			t.Setenv("PATH", dir)
 			app := NewFileBrowser(root, root, true, AppConfig{})
 			app.openProjectSearch()
-			s := &app.browser.search
+			s := app.search
 			s.inputs[0].SetValue("target")
 			check := func(want ...string) {
 				t.Helper()
@@ -705,8 +883,8 @@ func TestProjectHitExcerpt(t *testing.T) {
 }
 
 func TestProjectPinGutter(t *testing.T) {
-	app := AppModel{browser: &fileBrowser{}}
-	s := &app.browser.search
+	app := AppModel{browser: &fileBrowser{}, search: &projectSearch{}}
+	s := app.search
 	s.root = t.TempDir()
 	s.buildTree([]projectHit{{path: "src/long_filename.go", line: 1}, {path: "src/b.go", line: 2}})
 	app.tabs = []FileTab{{path: filepath.Join(s.root, "src/long_filename.go"), pinned: true}}
@@ -738,8 +916,8 @@ func TestProjectPinGutter(t *testing.T) {
 }
 
 func TestProjectListPinSpacing(t *testing.T) {
-	app := AppModel{browser: &fileBrowser{}}
-	s := &app.browser.search
+	app := AppModel{browser: &fileBrowser{}, search: &projectSearch{}}
+	s := app.search
 	s.root = t.TempDir()
 	s.buildTree([]projectHit{{path: "path/to/file.go"}})
 	for _, tc := range []struct {
@@ -762,8 +940,8 @@ func TestProjectListPinSpacing(t *testing.T) {
 }
 
 func TestProjectListPage(t *testing.T) {
-	app := AppModel{browser: &fileBrowser{}}
-	s := &app.browser.search
+	app := AppModel{browser: &fileBrowser{}, search: &projectSearch{}}
+	s := app.search
 	s.root = "project"
 	s.buildTree([]projectHit{
 		{path: "src/a.go", line: 2, text: "one"},
@@ -794,8 +972,8 @@ func TestProjectListPage(t *testing.T) {
 }
 
 func TestProjectTreePage(t *testing.T) {
-	app := AppModel{browser: &fileBrowser{}}
-	s := &app.browser.search
+	app := AppModel{browser: &fileBrowser{}, search: &projectSearch{}}
+	s := app.search
 	s.root = "root"
 	for i := range 10 {
 		s.hits = append(s.hits, projectHit{path: "dir/long_filename.go", line: i + 1, text: "target"})
@@ -822,8 +1000,8 @@ func TestProjectTreePage(t *testing.T) {
 }
 
 func TestProjectDirectoryWidth(t *testing.T) {
-	app := AppModel{browser: &fileBrowser{}}
-	s := &app.browser.search
+	app := AppModel{browser: &fileBrowser{}, search: &projectSearch{}}
+	s := app.search
 	s.root = "project"
 	s.buildTree([]projectHit{{path: "a.go"}, {path: "pkg/sub/deep/b.go"}, {path: "pkg/sub/test/c.go"}})
 	if s.hits[0].path != "pkg/sub/deep/b.go" {

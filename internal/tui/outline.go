@@ -520,9 +520,12 @@ func (m *AppModel) handleFilesSidebarClick(column, row int) tea.Cmd {
 		return nil
 	}
 	o.focused = false
-	if m.browser != nil && column >= m.fileTree.viewport.Width()-2 && column < m.fileTree.viewport.Width() &&
+	if column >= m.fileTree.viewport.Width()-2 && column < m.fileTree.viewport.Width() &&
 		index >= 0 && index < len(m.fileTree.rows) && m.fileTree.rows[index].browserFile() {
-		return m.toggleBrowserPin(m.fileTree.rows[index].path)
+		path := m.fileTree.rows[index].path
+		if m.browser != nil || m.canPinReviewSearchFile(path) {
+			return m.toggleProjectFilePin(path)
+		}
 	}
 	if column == 0 && index >= 0 && index < len(m.fileTree.rows) {
 		selected := m.fileTree.rows[index]

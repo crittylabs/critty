@@ -243,7 +243,7 @@ func (m *AppModel) finishLineEditorPaste(msg lineEditorPasteMsg) tea.Cmd {
 	}
 	editor.paste(msg.text)
 	if m.projectSearchFocused() {
-		return m.browser.search.edited()
+		return m.search.edited()
 	}
 	if m.modal == fileSelectModal {
 		m.refreshFileSelect()

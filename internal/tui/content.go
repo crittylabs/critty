@@ -221,7 +221,9 @@ func (m *AppModel) rebuildDocumentContent() {
 		}
 	}
 	m.appendRoundNotice(&b, &layout)
-	if t.outsideChanges && t.doc != nil {
+	if t.searchFile {
+		layout.appendBlock(&b, ansi.Wrap("Search result: outside current changes.\n", max(1, contentWidth), ""), contentMouseTarget{})
+	} else if t.outsideChanges && t.doc != nil {
 		layout.appendBlock(&b, ansi.Wrap("Saved snapshot: outside current changes.\n", max(1, contentWidth), ""), contentMouseTarget{})
 	} else if m.documentSnapshot != nil && t.path == m.filePath {
 		layout.appendBlock(&b, ansi.Wrap("Saved snapshot: source file unavailable in this workspace.\n", max(1, contentWidth), ""), contentMouseTarget{})
@@ -253,6 +255,12 @@ func (m *AppModel) rebuildDocumentContent() {
 	if t.isBinary || t.doc == nil {
 		if t.isBinary {
 			m.appendBinaryPreview(&b, &layout)
+		} else if t.searchFile {
+			message := "Loading search result…"
+			if t.loadErr != nil {
+				message = t.loadErr.Error()
+			}
+			layout.appendBlock(&b, ansi.Wrap(message, max(1, contentWidth), ""), contentMouseTarget{})
 		} else if t.outsideChanges {
 			layout.appendBlock(&b, "\n  Added file removed — no longer part of the changes.", contentMouseTarget{})
 		}

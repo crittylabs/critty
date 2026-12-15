@@ -96,6 +96,9 @@ type FileTab struct {
 	// outsideChanges marks a tab kept only for its comments after the
 	// file left the change set in a later round.
 	outsideChanges bool
+	searchFile     bool
+	searchLoading  bool
+	searchScope    reviewSearchScope
 
 	// Cached rendering data (computed once per tab switch, not per keystroke)
 	highlighted       bool // language detection and highlight caches are current

@@ -511,7 +511,7 @@ func (m *AppModel) copyModalSelection() tea.Cmd {
 // focusedLineEditor returns the single-line input receiving keys, if any.
 func (m *AppModel) focusedLineEditor() *lineEditor {
 	if m.projectSearchFocused() {
-		return m.browser.search.editor()
+		return m.search.editor()
 	}
 	switch {
 	case m.modal == gotoLineModal:

@@ -248,7 +248,7 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 	case m.finishPromptWarning != "" && m.modal == noModal:
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true, false
 	case m.controlXPending:
-		if m.browser != nil && m.modal == noModal {
+		if m.canProjectSearch() && m.modal == noModal {
 			return "C-x · `↑``↓``←``→` focus · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
 		}
 		if m.modal == noModal {
@@ -258,7 +258,7 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 			return "C-x · `↑``↓``←``→` focus · `w` resize · `C-g` cancel", footerStyle, false, true
 		}
 		return "C-x · `h` select all · `C-g` cancel", footerStyle, false, true
-	case m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.prefix:
+	case m.search != nil && m.sidebarView == projectSearchView && m.search.prefix:
 		return "M-s · `i` case · `w` word · `r` regexp · `h` hidden", footerStyle, false, true
 	case m.notice.text != "":
 		if m.notice.warning {
@@ -273,9 +273,9 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		return "", footerStyle, false, true
 	case m.projectSearchFocused():
 		hint := "`Tab` fields · `M-s` mode · `RET` search · `Esc` Files"
-		switch m.browser.search.field {
+		switch m.search.field {
 		case typeField:
-			s := &m.browser.search
+			s := m.search
 			switch {
 			case s.labelFocus != 0:
 				hint = "`←`/`→` move · `Backspace`/`Del`/`C-d` remove type"
@@ -331,7 +331,7 @@ func (m AppModel) footerFocusGuide() string {
 		return "`M-w` copy · `@` ref · `RET` comment · `ESC` cancel"
 	}
 	if m.focused == contentPane && m.viewedFocused {
-		if m.browser != nil {
+		if m.browser != nil || t.searchFile {
 			if t.pinned {
 				return "`SPC` unpin this file"
 			}

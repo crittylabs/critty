@@ -113,6 +113,33 @@ func (m *AppModel) openFocusedSourceEditor(tab *FileTab) tea.Cmd {
 	if tab.path == overallCommentsPath {
 		return nil
 	}
+	if tab.searchFile {
+		scope, path, line := tab.searchScope, tab.path, max(1, tab.cursorLine)
+		if scope.revision != "" {
+			relative, err := filepath.Rel(scope.root, path)
+			if err != nil || !filepath.IsLocal(relative) {
+				return m.reportLocationError("File is outside the review worktree.")
+			}
+			source, ctx := gitpkg.RevisionFiles{Directory: scope.root, Head: scope.revision}, m.revisionContext()
+			return func() tea.Msg {
+				file, cleanup, err := source.Checkout(ctx, relative, false)
+				if err != nil {
+					return sourceEditorReadyMsg{err: err}
+				}
+				return prepareSourceEditor(file, line, cleanup)
+			}
+		}
+		if scope.index {
+			return func() tea.Msg {
+				msg := scope.read(path)
+				if msg.err != nil {
+					return sourceEditorReadyMsg{err: msg.err}
+				}
+				return prepareSnapshotEditor(path, line, msg.doc.Content)
+			}
+		}
+		return m.openDiskSourceEditor(sourceLocation{path: path, line: line})
+	}
 	if m.revisionFiles != nil && tab.attachment == nil && !tab.outsideChanges {
 		return m.openRevisionFile(tab)
 	}

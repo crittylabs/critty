@@ -379,7 +379,7 @@ func (m *AppModel) treeRowLayout(i int, indicators []fileIndicators) (prefix str
 		gutter = indicators[row.tabIndex].fit(width)
 		room = max(0, room-ansi.StringWidth(gutter))
 	}
-	if m.browser != nil && row.browserFile() && gutter == "" && width >= 2 &&
+	if (m.browser != nil || row.tabIndex >= 0 && m.tabs[row.tabIndex].searchFile) && row.browserFile() && gutter == "" && width >= 2 &&
 		(row.path == m.fileTree.hoverPath || i == m.fileTree.cursor && m.focused == commentPane) {
 		gutter = m.pinMark(false, terminalIsDark)
 		room = max(0, width-2)

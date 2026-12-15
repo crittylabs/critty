@@ -655,7 +655,7 @@ func TestBrowserPinAll(t *testing.T) {
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
 	app.openProjectSearch()
-	s := &app.browser.search
+	s := app.search
 	s.buildTree([]projectHit{{path: "a.txt", line: 1}, {path: "a.txt", line: 2}, {path: "b.txt", line: 1}})
 	left, top, _, _ := app.commentBounds()
 	panel := app.projectLayout()

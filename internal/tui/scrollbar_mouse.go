@@ -41,11 +41,11 @@ func (m *AppModel) scrollbarAt(mouse tea.Mouse) *scrollbarDrag {
 	if m.modal != noModal {
 		return m.dialogScrollbarAt(mouse, hit)
 	}
-	if m.projectSearchFocused() && m.browser.search.menu.active() {
+	if m.projectSearchFocused() && m.search.menu.active() {
 		panel := m.projectLayout()
 		if r := panel.menuRect; r.contains(mouse) {
 			if mouse.X == r.right-1 {
-				return hit(scrollTypeMenu, newScrollThumb(r.top+1, len(m.browser.search.menu.items), r.bottom-r.top-2, panel.menuOffset))
+				return hit(scrollTypeMenu, newScrollThumb(r.top+1, len(m.search.menu.items), r.bottom-r.top-2, panel.menuOffset))
 			}
 			return nil
 		}
@@ -195,7 +195,7 @@ func (m *AppModel) dragScrollbar(mouse tea.Mouse, release bool) tea.Cmd {
 	case scrollCommit:
 		m.scrollMessage(offset - m.comparison.offset)
 	case scrollResults:
-		s := &m.browser.search
+		s := m.search
 		if len(s.hits) > 0 {
 			index := (offset*(len(s.hits)-1) + d.thumb.limit/2) / d.thumb.limit
 			if index != s.selected {
@@ -207,7 +207,7 @@ func (m *AppModel) dragScrollbar(mouse tea.Mouse, release bool) tea.Cmd {
 	case scrollCompletion:
 		m.completion.scrollTo(offset, d.thumb.page)
 	case scrollTypeMenu:
-		m.browser.search.menu.scrollTo(offset, d.thumb.page)
+		m.search.menu.scrollTo(offset, d.thumb.page)
 	case scrollThreadBody:
 		if scroll, ok := m.threadScrolls[d.thread]; ok {
 			scroll.offset, scroll.manual = offset, true

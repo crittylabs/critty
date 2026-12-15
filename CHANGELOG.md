@@ -11,6 +11,7 @@
 - Keep machine-specific settings in `config.d/*.toml` alongside the shared `config.toml`.  Critty reads the drop-ins in filename order before project settings.
 - Render Obsidian Bases and DataviewJS results in `critty view` with [Markdown fence filters](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#markdown-fence-filters).  Select a built-in preset for the official Obsidian CLI or obaq in global configuration for a trusted directory.  Critty can check a filter's availability on first use and tries the next matching filter when a command fails.  Press `M-u` to see the original Markdown, `M-r` to rerun queries, or `W` to refresh results periodically.
 - The Files tree in `critty view` omits directories with no listed files anywhere below them.  In Git worktrees, Files follows Git's ignore rules, keeps tracked files visible, and dims visible untracked filenames.  Outside worktrees, Files and project search both follow ripgrep's ignore rules when ripgrep is installed.
+- Press `C-x /` to search a Git worktree from a review.  Search uses the working tree, index, or commit being reviewed.  Matching files outside the diff appear in Files, and pinned files stay when Search closes.  Incremental search can also find text in the current reference file and pinned references.  `M-e` opens committed reference files in a temporary checkout.
 
 ## 3.2.1
 

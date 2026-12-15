@@ -161,6 +161,7 @@ type AppModel struct {
 	readOnly        bool
 	browsing        viewNavigation
 	browser         *fileBrowser
+	search          *projectSearch
 	reload          reloadState
 	images          imageDisplay
 	remoteImages    *remoteimage.Client
@@ -946,7 +947,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
 			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.scheduleMarkdownFilterWatch(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	case *AppModel:
@@ -959,7 +960,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareImage(),
+		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
 			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.scheduleMarkdownFilterWatch(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
@@ -1454,8 +1455,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case browserDirectoryLoaded:
 		return m, m.finishBrowserDirectory(msg)
 	case projectSearchDue:
-		if m.browser != nil && m.sidebarView == projectSearchView && m.browser.search.request == int(msg) {
-			cmd := m.browser.search.run(true)
+		if m.search != nil && (m.sidebarView == projectSearchView || m.search.reviewOpen) && m.search.request == int(msg) {
+			cmd := m.search.run(true)
 			return m, cmd
 		}
 		return m, nil
@@ -1463,11 +1464,17 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.receiveProjectResults(msg)
 		return m, cmd
 	case projectTypes:
-		m.browser.search.types = msg
-		m.browser.search.refreshTypes()
+		if m.search == nil {
+			return m, nil
+		}
+		m.search.types = msg
+		m.search.refreshTypes()
 		return m, nil
 	case projectPreview:
 		m.showProjectPreview(msg)
+		return m, nil
+	case reviewSearchFileLoaded:
+		m.finishReviewSearchFile(msg)
 		return m, nil
 	case browserSearchResult:
 		m.finishBrowserSearch(msg)
@@ -1592,7 +1599,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.projectSearchFocused() {
 			if editor := m.focusedLineEditor(); editor != nil {
 				editor.paste(msg.Content)
-				return m, m.browser.search.edited()
+				return m, m.search.edited()
 			}
 			return m, nil
 		}
@@ -1674,14 +1681,14 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if key.Matches(msg, keys.ResizePane) && m.modal == noModal && !m.isearch.active && m.focusedLineEditor() == nil {
 		return m, m.startKeyboardResize()
 	}
-	if m.browser != nil && m.modal == noModal && !m.isearch.active {
+	if m.modal == noModal && !m.isearch.active && m.canProjectSearch() {
 		switch msg.String() {
 		case "f3", "alt+#", "alt+shift+3", "alt+shift+#":
 			cmd := m.openProjectSearch()
 			return m, cmd
 		}
 		if m.sidebarView == projectSearchView && m.sidebarVisible() {
-			s := &m.browser.search
+			s := m.search
 			if s.prefix {
 				s.prefix = false
 				return m, s.toggleMode(msg.String())
@@ -1698,19 +1705,22 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		editing := m.projectSearchFocused() && m.browser.search.field != hitsField
+		editing := m.projectSearchFocused() && m.search.field != hitsField
 		if !editing && (len(m.tabs) == 0 || !m.tab().selecting) {
-			if isPinKey(msg) && m.folder.pane == nil {
+			if isPinKey(msg) && m.folder.pane == nil && (m.browser != nil || m.projectSearchFocused() || m.focusedReviewSearchFile()) {
 				cmd := m.toggleFocusedPin()
 				return m, cmd
 			}
-			if m.cyclePinnedTab(msg) {
+			if m.browser != nil && m.cyclePinnedTab(msg) {
 				return m, nil
 			}
 		}
 		if m.projectSearchFocused() {
 			cmd := m.projectKey(msg)
 			return m, cmd
+		}
+		if m.search != nil && m.search.reviewOpen && msg.String() == "esc" && !m.rangeSelecting() {
+			return m, m.closeProjectSearch()
 		}
 	}
 	if m.folder.pane != nil && m.modal == noModal && !m.isearch.active {
@@ -1821,7 +1831,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					step = -1
 				}
 				if m.focused == contentPane && m.sidebarView == projectSearchView {
-					s := &m.browser.search
+					s := m.search
 					if len(s.hits) > 0 {
 						cmd := m.previewProjectHit(s.movedHit(step))
 						return m, cmd
@@ -1953,7 +1963,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "ctrl+s", "/", "ctrl+r", "?":
-		if t.doc != nil || m.sidebarSearchTarget().sidebar() {
+		if t.doc != nil || t.searchFile || m.sidebarSearchTarget().sidebar() {
 			m.startISearch(msg.String() == "ctrl+s" || msg.String() == "/")
 			return m, nil
 		}
@@ -2479,7 +2489,7 @@ func (m *AppModel) openThreadDelete(id, replyID string) {
 }
 
 func (m *AppModel) openFileComment() {
-	if m.readOnly || m.tab().state == nil {
+	if m.readOnly || m.tab().state == nil || m.tab().searchFile {
 		return
 	}
 	for _, c := range m.tab().state.Comments {
@@ -2510,7 +2520,7 @@ func (m *AppModel) openLineComment() tea.Cmd {
 }
 
 func (m *AppModel) beginLineComment(private bool) tea.Cmd {
-	if m.readOnly {
+	if m.readOnly || len(m.tabs) > 0 && m.tab().searchFile {
 		return nil
 	}
 	if m.tab().path == overallCommentsPath {
@@ -3099,7 +3109,7 @@ func (m *AppModel) persist() bool {
 		return true
 	}
 	for i := range m.tabs {
-		if m.tabs[i].state == nil {
+		if m.tabs[i].state == nil || m.tabs[i].searchFile {
 			continue
 		}
 		if m.tabs[i].path == overallCommentsPath {
@@ -3134,7 +3144,7 @@ func (m *AppModel) persist() bool {
 func (m *AppModel) refreshSavedComments() {
 	m.ensureOverallCommentsTab()
 	for i := range m.tabs {
-		if m.tabs[i].state != nil {
+		if m.tabs[i].state != nil && !m.tabs[i].searchFile {
 			m.tabs[i].state.Comments = m.sessionComments(m.tabs[i].path)
 		}
 	}
@@ -3531,7 +3541,7 @@ func (m *AppModel) mainPaneHeight() int {
 	headerHeight := m.headerHeight()
 	tabBarHeight := m.tabBarHeight()
 	footerHeight := 0
-	if m.browser != nil || len(m.tabs) > 0 && m.tab().state != nil {
+	if m.browser != nil || m.sidebarView == projectSearchView || len(m.tabs) > 0 && m.tab().state != nil {
 		footerHeight = m.footerHeight()
 	}
 	// The tab bar serves as the top border of the content pane; one row
@@ -4403,7 +4413,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		return m.renderDocumentPane(p.contentViewport.View(), viewportScrollThumb(0, p.contentViewport))
 	}
 	if len(m.tabs) == 0 {
-		if m.browser != nil {
+		if m.browser != nil || m.sidebarView == projectSearchView {
 			return m.renderEmptyBrowser()
 		}
 		return m.renderEmptyReview()
@@ -5258,7 +5268,6 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	editor := m.isTextModal() && m.modalTextarea.Focused()
 	source := m.modal == noModal && m.folder.pane == nil && m.focused == contentPane && len(m.tabs) > 0 &&
 		m.tab().doc != nil && !m.tab().isBinary
-	browser := m.browser != nil && m.modal == noModal
 	if m.isearch.active || !editor && m.modal != noModal {
 		return false, nil
 	}
@@ -5269,7 +5278,7 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	switch {
 	case m.modal == noModal && msg.String() == "w":
 		return true, m.startKeyboardResize()
-	case browser && msg.String() == "/":
+	case m.modal == noModal && m.canProjectSearch() && msg.String() == "/":
 		return true, m.openProjectSearch()
 	case (source || editor) && msg.String() == "h":
 		m.locationError, m.clipboardStatus = "", ""
@@ -5755,7 +5764,13 @@ func (m AppModel) sidebarViews() []sidebarView {
 		return []sidebarView{filesView}
 	}
 	if m.story.document != nil {
+		if m.canProjectSearch() {
+			return []sidebarView{storyView, filesView, projectSearchView, commentsView}
+		}
 		return []sidebarView{storyView, filesView, commentsView}
+	}
+	if m.canProjectSearch() {
+		return []sidebarView{filesView, projectSearchView, commentsView}
 	}
 	return []sidebarView{filesView, commentsView}
 }
@@ -5785,10 +5800,18 @@ func (m AppModel) sidebarTabs() []string {
 		}
 		labels = []string{m.icons.Label(icons.Outline, "Outline")}
 	}
+	views := m.sidebarViews()
+	labelWidth := 2
+	for _, view := range views {
+		labelWidth += 2 + ansi.StringWidth(labels[view])
+	}
 	if m.story.document != nil && m.commentPanelWidth() < 44 {
 		labels[filesView], labels[commentsView] = "Files", "Comments"
 	}
-	views := m.sidebarViews()
+	if m.browser == nil && m.canProjectSearch() && labelWidth > m.commentPanelWidth() {
+		labels[filesView], labels[commentsView] = "Files", "Comments"
+		labels[projectSearchView], labels[storyView] = "Search", "Story"
+	}
 	tabs := make([]string, len(views))
 	for i, view := range views {
 		style := inactiveTabStyle
@@ -6342,8 +6365,10 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		} else {
 			search.items[0].desc = "search the current file; use M-s m to search in tree order"
 		}
+	}
+	if m.canProjectSearch() {
 		search.items = append(search.items,
-			helpItem{keys: "P", desc: "pin or unpin a file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
+			helpItem{keys: "P", desc: "pin or unpin a reference file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
 			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},
 			helpItem{keys: "Esc", desc: "return from Search to Files"},
 			helpItem{keys: "M-A", desc: "pin all files in Search, or unpin them if all are pinned.  A also works in results"},
@@ -6355,12 +6380,16 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "M-s w/r", desc: "toggle word or regexp (default) in Search.  Toggle again for fixed text"},
 			helpItem{keys: "M-s h", desc: "include hidden files and directories in Search.  On by default in Git, where Search includes tracked and non-ignored untracked files"},
 			helpItem{keys: "Enter", desc: "search now, or type 3 characters for live search.  A slash in Glob matches the project-relative path"},
-			helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane when no tabs are pinned"},
 			helpItem{keys: "h/←/C-b · l/→/C-f", desc: "fold the current folder or expand all in Search.  Click a folder to toggle it"},
 			helpItem{keys: "↑/k/C-p · ↓/j/C-n", desc: "preview a match.  Move up from the first match to edit the pattern"},
 			helpItem{keys: "< / > · Home/End", desc: "jump to the first or last Search result"},
 			helpItem{keys: "M-v/C-u · C-v/C-d", desc: "move up or down half a screen in Search, as in Files"},
 			helpItem{keys: "Enter", desc: "focus the file from the search results"})
+		if m.browser != nil {
+			search.items = append(search.items, helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane when no tabs are pinned"})
+		} else {
+			search.items = append(search.items, helpItem{keys: "Files", desc: "show matching reference files alongside the diff; pinned references stay after Search closes"})
+		}
 	}
 
 	watchHelp, reloadHelp := "toggle watching for updates", "reload sources or review the updated PR diff"

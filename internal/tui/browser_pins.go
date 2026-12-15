@@ -33,21 +33,21 @@ func isPinKey(msg tea.KeyPressMsg) bool {
 
 func (m *AppModel) toggleFocusedPin() tea.Cmd {
 	if m.projectSearchFocused() {
-		s := &m.browser.search
+		s := m.search
 		if s.field == hitsField && len(s.hits) > 0 {
-			return m.toggleBrowserPin(filepath.Join(s.root, s.hits[s.selected].path))
+			return m.toggleProjectFilePin(filepath.Join(s.root, s.hits[s.selected].path))
 		}
 		return nil
 	}
 	if m.focused == commentPane && m.sidebarView == filesView && !m.outline.focused {
 		tree := &m.fileTree
 		if tree.cursor < len(tree.rows) && tree.rows[tree.cursor].browserFile() {
-			return m.toggleBrowserPin(tree.rows[tree.cursor].path)
+			return m.toggleProjectFilePin(tree.rows[tree.cursor].path)
 		}
 		return nil
 	}
 	if len(m.tabs) > 0 {
-		return m.toggleBrowserPin(m.tab().path)
+		return m.toggleProjectFilePin(m.tab().path)
 	}
 	return nil
 }
@@ -127,7 +127,7 @@ func (m *AppModel) selectBrowserTab(index int) {
 		return
 	}
 	m.folder.pane = nil
-	m.browser.search.preview++
+	m.search.preview++
 	m.browsing.request++
 	m.browser.step, m.browser.stepPath = 0, m.tabs[index].path
 	m.browser.openPath, m.browser.focusFile = m.tabs[index].path, true
@@ -166,7 +166,7 @@ func (m *AppModel) unpinBrowserFiles(paths []string) tea.Cmd {
 }
 
 func (m *AppModel) projectResultsPinned() bool {
-	paths := m.browser.search.paths
+	paths := m.projectPinnablePaths()
 	if len(paths) == 0 || len(paths) > len(m.tabs) {
 		return false
 	}
@@ -180,11 +180,62 @@ func (m *AppModel) projectResultsPinned() bool {
 }
 
 func (m *AppModel) toggleProjectPins() tea.Cmd {
-	paths := m.browser.search.paths
+	paths := m.projectPinnablePaths()
+	if m.browser == nil {
+		pin := !m.projectResultsPinned()
+		for _, path := range paths {
+			m.tabs[m.browserTabIndex(path)].pinned = pin
+		}
+		m.renderFileTree()
+		return nil
+	}
 	if m.projectResultsPinned() {
 		return m.unpinBrowserFiles(paths)
 	}
 	return m.pinBrowserFiles(paths)
+}
+
+func (m *AppModel) projectPinnablePaths() []string {
+	if m.browser != nil {
+		return m.search.paths
+	}
+	indices := m.browserTabIndices()
+	var paths []string
+	for _, path := range m.search.paths {
+		if i, ok := indices[path]; ok && m.tabs[i].searchFile {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+func (m *AppModel) canPinReviewSearchFile(path string) bool {
+	i := m.browserTabIndex(path)
+	return i >= 0 && m.tabs[i].searchFile
+}
+
+func (m *AppModel) focusedReviewSearchFile() bool {
+	if m.focused == commentPane && m.sidebarView == filesView && !m.outline.focused {
+		tree := &m.fileTree
+		return tree.cursor < len(tree.rows) && m.canPinReviewSearchFile(tree.rows[tree.cursor].path)
+	}
+	return m.focused == contentPane && len(m.tabs) > 0 && m.tab().searchFile
+}
+
+func (m *AppModel) toggleProjectFilePin(path string) tea.Cmd {
+	if m.browser != nil {
+		return m.toggleBrowserPin(path)
+	}
+	i := m.browserTabIndex(path)
+	if i < 0 || !m.tabs[i].searchFile {
+		return nil
+	}
+	m.tabs[i].pinned = !m.tabs[i].pinned
+	if !m.tabs[i].pinned && (m.search == nil || !m.search.reviewOpen) {
+		return m.syncReviewSearchFiles(nil)
+	}
+	m.renderFileTree()
+	return nil
 }
 
 func (m *AppModel) pinBrowserFiles(paths []string) tea.Cmd {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -75,7 +76,8 @@ func (m AppModel) canWatchSources() bool {
 }
 
 func (m AppModel) reloadBlocked() bool {
-	return m.modal != noModal || m.isearch.active || m.textSelection.dragging || m.hasTextSelection() ||
+	return m.modal != noModal || m.isearch.active || m.search != nil && m.search.reviewOpen ||
+		m.textSelection.dragging || m.hasTextSelection() ||
 		len(m.tabs) > 0 && (m.tab().state == nil || m.tab().selecting)
 }
 
@@ -345,6 +347,14 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		}
 	}
 	for _, tab := range m.tabs {
+		if tab.searchFile {
+			if tab.pinned && !slices.ContainsFunc(next.tabs, func(current FileTab) bool {
+				return current.attachment == nil && m.sourcePath(current.path) == tab.path
+			}) {
+				next.tabs = append(next.tabs, tab)
+			}
+			continue
+		}
 		keepSnapshot := !hasCurrentChanges && tab.outsideChanges && tab.doc != nil
 		if _, ok := old[tab.path]; ok && tab.state != nil && (len(tab.state.Comments) > 0 || keepSnapshot) {
 			tab.unread = tab.unread || !tab.outsideChanges

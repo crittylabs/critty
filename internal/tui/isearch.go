@@ -513,7 +513,8 @@ func (m *AppModel) isearchAllFiles() bool {
 	if s.browser != nil {
 		return s.allFiles && !s.browser.hasSelection()
 	}
-	return s.target == searchFiles && s.allFiles && len(m.tabs) > 1 && !m.tabs[s.originTab].selecting
+	return s.target == searchFiles && s.allFiles && len(m.tabs) > 1 &&
+		s.originTab >= 0 && s.originTab < len(m.tabs) && !m.tabs[s.originTab].selecting
 }
 
 // isearchMatches lists every match in display order: in the origin tab, or
@@ -559,7 +560,10 @@ func (m *AppModel) isearchMatches() []isearchMatch {
 	}
 	var matches []isearchMatch
 	for _, tab := range tabs {
-		matches = append(matches, m.isearchTabMatches(&m.tabs[tab], tab)...)
+		t := &m.tabs[tab]
+		if !t.searchFile || t.pinned || tab == m.isearch.originTab {
+			matches = append(matches, m.isearchTabMatches(t, tab)...)
+		}
 	}
 	if m.isearch.re.timedOut.Load() {
 		return nil
@@ -1075,6 +1079,11 @@ func (m *AppModel) isearchFromOrigin() {
 		return
 	}
 	s.re = re
+	if m.pendingReviewISearchFile() >= 0 {
+		s.count, s.position, s.files, s.file = 0, 0, 0, 0
+		m.refreshISearchContent()
+		return
+	}
 	match, ok := m.firstFromOrigin(m.isearchMatches(), s.forward)
 	if !ok && m.offerISearchPage() {
 		return
@@ -1126,7 +1135,7 @@ func (m *AppModel) isearchRepeat(forward bool) {
 		m.applyISearchEntry(entries[len(entries)-1])
 		return
 	}
-	if s.re == nil {
+	if s.re == nil || m.pendingReviewISearchFile() >= 0 {
 		s.forward = forward
 		return
 	}
@@ -1600,6 +1609,8 @@ func (m AppModel) isearchPrompt() (string, int) {
 		status = " [incomplete input]"
 	case s.re != nil && s.re.timedOut.Load():
 		status = " [match timed out]"
+	case m.pendingReviewISearchFile() >= 0:
+		status = " [loading reference files]"
 	case s.browser != nil && m.browsing.pendingPage != nil && len(m.tabs) > 0 && m.browsing.pendingPage == m.tab().viewPage:
 		status = " [loading next page]"
 	case s.browser != nil && s.browser.scan != nil:

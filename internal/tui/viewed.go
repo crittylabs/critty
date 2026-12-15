@@ -162,8 +162,8 @@ func (m *AppModel) toggleViewed(tab *FileTab) tea.Cmd {
 }
 
 func (m *AppModel) toggleFileButton() tea.Cmd {
-	if m.browser != nil {
-		cmd := m.toggleBrowserPin(m.tab().path)
+	if m.browser != nil || m.tab().searchFile {
+		cmd := m.toggleProjectFilePin(m.tab().path)
 		m.rebuildContent()
 		return cmd
 	}
@@ -209,7 +209,7 @@ func (m *AppModel) viewedMark(path string, checked color.Color) string {
 }
 
 func (m *AppModel) viewedButton() (mouseRect, string) {
-	if m.tab().selecting || m.browser == nil && !m.canMarkViewed(m.tab()) {
+	if m.tab().selecting || m.browser == nil && !m.tab().searchFile && !m.canMarkViewed(m.tab()) {
 		return mouseRect{}, ""
 	}
 	left, _, right, bottom := m.contentBounds()
@@ -218,7 +218,7 @@ func (m *AppModel) viewedButton() (mouseRect, string) {
 		style = style.Background(textPrimary).Foreground(buttonBackground).Bold(true)
 	}
 	var label string
-	if m.browser != nil {
+	if m.browser != nil || m.tab().searchFile {
 		if m.viewedFocused && !m.tab().pinned {
 			style = style.Background(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#454545"), lipgloss.Color("#bbbbbb")))
 		}
@@ -264,7 +264,7 @@ func (m *AppModel) renderViewedButton(content string) string {
 }
 
 func (m *AppModel) handleViewedFocusKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	if m.focused != contentPane || m.browser == nil && !m.canMarkViewed(m.tab()) {
+	if m.focused != contentPane || m.browser == nil && !m.tab().searchFile && !m.canMarkViewed(m.tab()) {
 		m.viewedFocused = false
 		return nil, false
 	}
