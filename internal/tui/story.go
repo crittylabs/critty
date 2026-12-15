@@ -247,6 +247,9 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 		if m.focusSource(location) {
 			return nil
 		}
+		if cmd, ok := m.openTreeReviewLocation(location); ok {
+			return cmd
+		}
 		return m.reportLocationError("Story reference is outside the current review.")
 	}
 	if u, err := url.Parse(uri); err == nil && u.Scheme == "" && u.Host == "" && u.Opaque == "" {

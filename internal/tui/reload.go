@@ -116,7 +116,7 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 	if force {
 		m.refreshMarkdownFilters()
 	}
-	if m.readOnly && len(m.tabs) > 0 && m.tab().viewDocument {
+	if (m.readOnly || m.treeReview()) && len(m.tabs) > 0 && m.tab().viewDocument {
 		if m.reloadBlocked() || m.reload.busy {
 			m.reload.pending = m.reload.pending || force
 			return nil

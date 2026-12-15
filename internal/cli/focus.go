@@ -142,7 +142,7 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 			return fmt.Errorf("focus line %d is not in the review: %s", line, path)
 		}
 		mode.focusPath, mode.focusLine, mode.focusColumn = doc.Path(), line, column
-		if mode.docDirectory {
+		if mode.docDirectory && !mode.tree {
 			mode.focusPath = doc.Source
 		}
 		return nil

@@ -32,6 +32,8 @@ var reviewUnstaged bool
 var reviewDiff string
 var reviewNull bool
 var reviewScope string
+var reviewTree bool
+var reviewPins []string
 
 // The following function variables allow tests to replace shell interactions
 // without actually shelling out.
@@ -61,7 +63,7 @@ func addWatchFlag(cmd *cobra.Command) {
 
 var reviewCmd = &cobra.Command{
 	Use:   "review [file[:LINE[:COLUMN]]]",
-	Short: "Review git changes (default) or a single document",
+	Short: "Review Git changes, a document, or a directory tree",
 	Long: `Open a review and block until the human finishes it.
 
 With no file argument, reviews the current git changes (multi-file mode).
@@ -72,6 +74,7 @@ With a file argument, reviews that document.  ` + documentPositionHelp + `
 With --diff[=FILE], reads a Git unified diff from a file or stdin (-), without
 requiring a repository.  A file argument after --diff is also accepted.
 With --null, reviews only attachments without requiring a repository.
+Use --tree DIR to browse the live files in a directory and discuss them with AI.
 Use critty view for a read-only view without saving.
 
 Inside a supported multiplexer the TUI opens in a dedicated pane or tab.
@@ -94,6 +97,8 @@ type reviewMode struct {
 	documentsPrepared bool
 	docPath           string // non-empty for a document, browser, or plan
 	docDirectory      bool
+	tree              bool
+	treePins          []string
 	documentSnapshot  *review.SnapshotFile // fallback when the live document is unavailable
 	historyFiles      map[string]review.SnapshotFile
 	expectedBranch    string
@@ -130,6 +135,8 @@ func (m *reviewMode) promptMode() string {
 
 func (m *reviewMode) internalMode() string {
 	switch {
+	case m.tree:
+		return "tree"
 	case m.patch != nil:
 		return "diff"
 	case m.plan():
@@ -171,6 +178,40 @@ func runReview(args []string) error {
 }
 
 func runReviewInput(args []string, viewOnly bool) error {
+	if reviewTree {
+		if len(args) != 1 {
+			return fmt.Errorf("--tree requires one directory")
+		}
+		if reviewDiff != "" || reviewScope != "" || reviewCode || reviewStaged || reviewUnstaged || reviewNull || reviewDemo {
+			return fmt.Errorf("--tree requires a live directory and cannot be combined with a diff, scope, or demo")
+		}
+		mode := &reviewMode{tree: true, docDirectory: true, docPath: args[0]}
+		for _, pin := range reviewPins {
+			path, err := resolveBrowserPin(mode.docPath, pin)
+			if err != nil {
+				return err
+			}
+			if !slices.Contains(mode.treePins, path) {
+				mode.treePins = append(mode.treePins, path)
+			}
+		}
+		if err := prepareDocuments(mode); err != nil {
+			return err
+		}
+		if err := resolveFocus(mode); err != nil {
+			return err
+		}
+		oldFocus := reviewFocus
+		reviewFocus = ""
+		defer func() { reviewFocus = oldFocus }()
+		return withReviewDirectory(args[0], nil, func([]string) error {
+			mode.docPath = "."
+			return runTreeReview(mode)
+		})
+	}
+	if len(reviewPins) != 0 {
+		return fmt.Errorf("--pin requires --tree")
+	}
 	cfg, err := config.LoadCurrent()
 	if err != nil {
 		return err
@@ -205,6 +246,28 @@ func runReviewInput(args []string, viewOnly bool) error {
 		return err
 	}
 
+	return runReviewFlow(cfg, sess, mode)
+}
+
+func runTreeReview(mode *reviewMode) error {
+	info, err := os.Stat(mode.docPath)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("--tree requires a directory")
+	}
+	cfg, err := config.LoadCurrent()
+	if err != nil {
+		return err
+	}
+	if err := prepareDocuments(mode); err != nil {
+		return err
+	}
+	sess, err := openReviewSession(cfg, mode)
+	if err != nil {
+		return err
+	}
 	return runReviewFlow(cfg, sess, mode)
 }
 
@@ -359,7 +422,7 @@ func runOneReview(cfg *config.Config, sess *review.Session, mode *reviewMode) (r
 		return runReviewCycle(cfg, sess, sock, mode)
 	}
 
-	if tui.InteractiveTerminal() && (term.IsTerminal(int(os.Stdin.Fd())) || mode.patch != nil) {
+	if tui.InteractiveTerminal() && (term.IsTerminal(int(os.Stdin.Fd())) || mode.patch != nil || mode.tree) {
 		fmt.Fprintln(os.Stderr, "launcher: foreground")
 		mode.launch.Launcher = "foreground"
 		payload, err := runTUISession(cfg, sess, mode, false)
@@ -377,6 +440,9 @@ func runOneReview(cfg *config.Config, sess *review.Session, mode *reviewMode) (r
 }
 
 func reviewArgSuffix(mode *reviewMode) string {
+	if mode.tree {
+		return " review --tree " + shellEscape(mode.docPath)
+	}
 	if mode.source != nil {
 		args := mode.persistedCLIArgs()
 		return " " + args[0] + " " + shellEscape(args[1])
@@ -505,6 +571,12 @@ func saveReviewMode(sess *review.Session, mode *reviewMode) error {
 		}
 	}
 	return sess.Update(func(s *review.Session) error {
+		if len(mode.treePins) != 0 {
+			s.CJ.RoundState.TreePins = nil
+			for _, path := range mode.treePins {
+				s.CJ.RoundState.TreePins = append(s.CJ.RoundState.TreePins, review.NormalizePath(path))
+			}
+		}
 		if mode.source != nil && (mode.workspaceChanged && mode.source.Scope != "range" || s.CJ.BaseRef != "" && mode.ref != s.CJ.BaseRef) {
 			for path, file := range s.CJ.Files {
 				for i := range file.Comments {
@@ -585,13 +657,25 @@ func finishReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode
 			return fmt.Errorf("GitHub submission failed; local review saved. Retry with `critty pr submit %s`: %w", sess.Key, err)
 		}
 	}
+	if mode.tree {
+		if err := validateSummaryPath(mode, sess); err != nil {
+			return err
+		}
+		if err := validateResultPath(mode, sess); err != nil {
+			return err
+		}
+	}
 	if err := printFinish(payload, sess, mode.launch); err != nil {
 		return err
 	}
-	if payload.Approved {
+	if payload.Approved && !mode.tree {
 		cleanupOnApprove(cfg, sess)
 	}
 	return nil
+}
+
+func treeContinuation(key string) string {
+	return "Prompt your AI with this to continue: /critty-tree-review " + key
 }
 
 // The launching process still holds the session's run lock while publishing.
@@ -708,6 +792,8 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		if mode.focusColumn > 0 {
 			command += " --focus-column " + strconv.Itoa(mode.focusColumn)
 		}
+	} else if mode.tree && mode.focusDir != "" {
+		command += " --focus-file " + shellEscape(mode.focusDir)
 	}
 	return command, nil
 }
@@ -731,6 +817,8 @@ func init() {
 	reviewCmd.Flags().StringVar(&reviewScope, "scope", "", "review scope: all (default), staged, unstaged, COMMIT, A..B, or A...B (omitted B means HEAD; COMMIT compares with its first parent)")
 	rootCmd.AddCommand(reviewCmd)
 	reviewCmd.Flags().BoolVar(&reviewCode, "code", false, "review code changes (default when no file argument is given)")
+	reviewCmd.Flags().BoolVar(&reviewTree, "tree", false, "discuss files in a directory using its live tree")
+	reviewCmd.Flags().StringArrayVar(&reviewPins, "pin", nil, "pin a live file in a tree review (repeatable)")
 	addDiffFlag(reviewCmd)
 	addFocusFlag(reviewCmd)
 	addWatchFlag(reviewCmd)

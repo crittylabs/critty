@@ -10,6 +10,7 @@
 | Single commit | `critty review --scope=COMMIT` accepts a full or abbreviated SHA, tag, branch, or revision such as `HEAD~1`.  It compares the commit with its first parent (including merges), or the empty tree for a root commit.  Working-tree and index changes are excluded. |
 | Committed comparison | `critty review --scope=A..B` compares snapshots; `A...B` compares the merge base with B.  An omitted endpoint means HEAD. |
 | Document | `critty review <file>` reads one current file. |
+| Tree discussion | `critty review --tree DIR` opens live files under DIR, including files unchanged in Git.  Finish output gives the session ID to `/critty-tree-review` so the agent can reply in the same threads.  Resume restores the selected directory.  Diff and scope flags do not apply. |
 | Versioned plan | `critty plan <file>` saves numbered versions.  `critty plan --session <id> <file>` supplies a revision; reusing a name alone starts another review. |
 | GitHub pull request | `critty pr [NUMBER or URL]` loads the PR overview, diff, line and file comment threads, and Viewed marks using your authenticated `gh` account.  A github.com URL works outside a checkout. |
 | Supplied diff | `critty review --diff=changes.diff` or `critty review --diff changes.diff`; bare `--diff` or `--diff=-` reads stdin.  Works outside Git. |

@@ -249,6 +249,9 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		return headerLabel(m.finishPromptWarning), footerErrorStyle, true, false
 	case m.controlXPending:
 		if m.canProjectSearch() && m.modal == noModal {
+			if m.canStartTreeReview() {
+				return "C-x · `↑``↓``←``→` focus · `w` resize · `/` search · `C-q` tree review · `C-g` cancel", footerStyle, false, true
+			}
 			return "C-x · `↑``↓``←``→` focus · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
 		}
 		if m.modal == noModal {

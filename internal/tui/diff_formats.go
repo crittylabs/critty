@@ -173,7 +173,7 @@ func (m *AppModel) alternateDiff(t *FileTab) bool {
 }
 
 func (m AppModel) supportsSplit() bool {
-	return m.multiFile || len(m.tabs) > 0 && (m.tab().roundDiff != nil || m.documentPatch(m.tab()) != nil)
+	return !m.treeReview() && (m.multiFile || len(m.tabs) > 0 && (m.tab().roundDiff != nil || m.documentPatch(m.tab()) != nil))
 }
 
 func (m AppModel) splitButton() string {
@@ -201,6 +201,9 @@ func (c diffHeaderControls) text() string {
 }
 
 func (m AppModel) diffControls() diffHeaderControls {
+	if m.treeReview() {
+		return diffHeaderControls{}
+	}
 	c := diffHeaderControls{split: m.splitButton(), whitespace: m.whitespaceButton() != ""}
 	c.scope = m.scopeButton()
 	c.commit = m.commitButton()

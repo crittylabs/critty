@@ -64,6 +64,8 @@ uses your current checkout, even if the original worktree has been removed.`,
 				target := item.Branch
 				if item.Mode == "files" && len(item.Args) > 0 {
 					target = item.Args[0]
+				} else if item.Mode == "tree" {
+					target = item.WorkingDirectory()
 				} else if item.PlanSlug != "" {
 					target = item.PlanSlug
 				}

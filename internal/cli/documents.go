@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -136,6 +137,17 @@ func validateExportPath(target, flag string, mode *reviewMode, sess *review.Sess
 	rel, err := filepath.Rel(dir, path)
 	if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("%s must be outside the review session directory", flag)
+	}
+	if mode.tree {
+		root, err := exportPath(sess.Meta.WorkingDirectory())
+		if err != nil {
+			return err
+		}
+		if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				return fmt.Errorf("%s would overwrite a path in the review tree: %s", flag, target)
+			}
+		}
 	}
 	paths = append(paths, mode.docPath)
 	for _, file := range mode.files {

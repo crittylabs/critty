@@ -24,7 +24,7 @@ var reviewDemo bool
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  When opening a file directly, Files starts at the nearest Git or Obsidian root, the home directory, or the filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  Review editing is disabled, and nothing is saved.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When opening a file directly, Files starts at the nearest Git or Obsidian root, the home directory, or the filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -173,11 +173,26 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		return fmt.Errorf("--watch requires a live document, Git scope, or file-backed attachment")
 	}
 	options := append([]tea.ProgramOption{tea.WithInput(tty), tea.WithOutput(tty)}, tmuxColorOptions(tty)...)
-	_, err = tea.NewProgram(model, options...).Run()
+	final, err := tea.NewProgram(model, options...).Run()
 	if reviewDemo {
 		_, _ = io.WriteString(tty, tui.ProgramStatusClear())
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if app, ok := final.(interface{ TreeReviewRequest() tui.TreeReviewStart }); ok {
+		if start := app.TreeReviewRequest(); start.Root != "" {
+			cancel()
+			return withReviewDirectory(start.Root, nil, func([]string) error {
+				oldFocus := reviewFocus
+				reviewFocus = ""
+				defer func() { reviewFocus = oldFocus }()
+				return runTreeReview(&reviewMode{tree: true, docDirectory: true, docPath: ".",
+					treePins: start.Pins, focusPath: start.Path, focusLine: start.Line, launch: &launchSummary{Launcher: "foreground"}})
+			})
+		}
+	}
+	return nil
 }
 
 func init() {

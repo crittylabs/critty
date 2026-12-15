@@ -72,6 +72,8 @@ func loadReviewSession(key string) (*review.Session, *reviewMode, error) {
 		}
 	}
 	switch kind {
+	case "tree":
+		mode.tree, mode.docDirectory, mode.docPath = true, true, workspace
 	case "diff":
 		patch, err := git.LoadPatch(sess.DiffPath())
 		if err != nil {

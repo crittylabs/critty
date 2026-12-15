@@ -12,7 +12,7 @@ import (
 )
 
 func (m AppModel) canCompareRound(t *FileTab) bool {
-	if m.session == nil || m.session.CJ.RoundState.PreviousFiles == nil || t.doc == nil || t.isBinary || t.doc.Known != nil ||
+	if m.treeReview() || m.session == nil || m.session.CJ.RoundState.PreviousFiles == nil || t.doc == nil || t.isBinary || t.doc.Known != nil ||
 		t.attachment != nil || t.path == overallCommentsPath || t.outsideChanges {
 		return false
 	}

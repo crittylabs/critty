@@ -18,7 +18,7 @@ import (
 )
 
 func (m *AppModel) canMarkViewed(tab *FileTab) bool {
-	if m.session == nil || m.readOnly || m.comparison.active() || tab.outsideChanges || tab.path == overallCommentsPath {
+	if m.session == nil || m.readOnly || m.treeReview() || m.comparison.active() || tab.outsideChanges || tab.path == overallCommentsPath {
 		return false
 	}
 	if tab.attachment != nil {

@@ -281,6 +281,203 @@ def report(message: str) -> None:
     print(f"PASS {message}", flush=True)
 
 
+def tree_review() -> None:
+    project = WORK / "tree-project"
+    root = project / "docs"
+    root.mkdir(parents=True)
+    source = root / "policy.txt"
+    source.write_text("Policy in the index.\n")
+    run(["git", "init", "-q"], cwd=project)
+    run(["git", "add", "docs/policy.txt"], cwd=project)
+    source.write_text("Policy in the working tree.\n")
+    (root / "chapter.txt").write_text("Search this chapter.\n")
+    (root / "lookup.txt").write_text("Look up this note.\n")
+    (root / "first-pin.txt").write_text("First pinned file.\n")
+    (root / "second-pin.txt").write_text("Second pinned file.\n")
+    story = WORK / "tree-story.md"
+    story.write_text("# Review map\n\n- @chapter.txt#L1\n")
+    for flag in ("--scope=all", "--diff=-"):
+        rejected = cli("review", "--tree", str(root), flag, check=False)
+        assert rejected.returncode != 0 and "--tree" in rejected.stderr, rejected
+    rejected = cli("review", "--tree", str(root), "--summary", str(source), check=False)
+    assert rejected.returncode != 0 and "would overwrite" in rejected.stderr, rejected
+    assert source.read_text() == "Policy in the working tree.\n"
+
+    round = Round(
+        "tree-review",
+        [
+            "review",
+            "--tree",
+            "tree-project/docs",
+            "--focus",
+            "tree-project/docs/policy.txt",
+            "--story",
+            str(story),
+            "--pin",
+            "first-pin.txt",
+            "--pin",
+            "second-pin.txt",
+        ],
+    )
+    round.wait_screen("Policy in the working tree.", "tree review uses live source")
+    round.wait_screen("Review map", "tree review displays the attached Story")
+    round.keys("Enter")
+    round.text("Why does this policy apply?")
+    round.keys("C-s")
+    thread = wait_until(
+        lambda: next(
+            (c for c in round.comments() if c["body"] == "Why does this policy apply?"),
+            None,
+        ),
+        "tree review saved the line question",
+    )
+    assert thread["path"] == "policy.txt" and thread["start_line"] == 1, thread
+    assert thread["anchor"] == "Policy in the working tree." and thread["ask_ai"], (
+        thread
+    )
+    round.keys("s", "n", "Enter")
+    round.wait_screen("Search this chapter.", "Story opens an unvisited tree file")
+    round.keys("C-x", "/")
+    round.text("Look up this note")
+    round.keys("Enter")
+    round.wait_screen("lookup.txt", "tree review project search hit")
+    round.keys("Down", "Down", "Down")
+    round.wait_screen("1 Look up this note.", "tree review previews the search hit")
+    round.keys("Enter")
+    round.comment("Who maintains this note?")
+    round.finish(False)
+    assert (
+        f"Prompt your AI with this to continue: /critty-tree-review {round.session}"
+        in round.out.read_text()
+    )
+
+    cli(
+        "comment",
+        "--session",
+        round.session,
+        "--reply-to",
+        thread["id"],
+        "--author",
+        "AI",
+        "Policy explanation.",
+    )
+    source.write_text("New heading.\nPolicy in the working tree.\n")
+    resumed = Round(
+        "tree-review-resume", ["sessions", "resume", round.session], cwd=project
+    )
+    resumed.wait_screen("Policy explanation.", "tree review displays the agent reply")
+    entries = json.loads(cli("sessions", "--all", "--json").stdout)
+    saved = next(e for e in entries if e["key"] == resumed.session)
+    review_json = json.loads(Path(saved["review_path"]).read_text())
+    assert {"first-pin.txt", "second-pin.txt"}.issubset(
+        review_json["critty_state"]["tree_pins"]
+    )
+    thread = next(c for c in resumed.comments() if c["id"] == thread["id"])
+    assert thread["start_line"] == 2 and not thread.get("drifted"), thread
+    resumed.keys("q", "a", "Up")
+    resumed.text("That answered my question. Done.")
+    resumed.keys("C-s", "Enter")
+    resumed.wait_screen("Resolve all & approve?", "tree review keeps the selected Approve verdict")
+    resumed.keys("y")
+    resumed.completed(True)
+    assert any(c["body"] == "That answered my question. Done." for c in resumed.comments())
+    report(
+        "tree review reads the worktree and resumes discussions with remapped lines and agent replies"
+    )
+
+
+def directory_view_to_tree_review() -> None:
+    root = WORK / "directory-view"
+    root.mkdir()
+    initial = root / "intro.txt"
+    initial.write_text("Initial document.\n")
+    source = root / "guide.txt"
+    source.write_text("Target document.\nSecond line.\nQuestion belongs here.\n")
+    name = "directory-view"
+    job = ROOT / f"{name}.job.json"
+    job.write_text(
+        json.dumps(
+            {
+                "name": name,
+                "args": ["view", str(root), "--focus", str(initial)],
+                "root": str(ROOT),
+                "binary": str(BINARY),
+                "tmux": str(TMUX),
+            }
+        )
+    )
+    pane = tmux(
+        "new-window",
+        "-d",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        "-t",
+        "scenario",
+        "-n",
+        name,
+        shlex.join(
+            [sys.executable, str(Path(__file__).resolve()), "--child", str(job)]
+        ),
+    )
+
+    def screen() -> str:
+        return tmux("capture-pane", "-p", "-t", pane)
+
+    def focused_third_line(visible: str) -> bool:
+        return bool(re.search(r"\b3:\d+\b", visible.splitlines()[1]))
+
+    wait_until(lambda: "Initial document." in screen(), "directory view opens the file")
+    assert "Tree review" not in screen()
+    tmux("send-keys", "-t", pane, "P", "C-x", "/")
+    wait_until(lambda: "Find" in screen(), "directory view opens Search")
+    tmux("send-keys", "-l", "-t", pane, "Target document")
+    tmux("send-keys", "-t", pane, "Enter")
+    wait_until(lambda: "L1" in screen(), "Search finds the second file")
+    tmux("send-keys", "-t", pane, "Down", "Down", "Down")
+    wait_until(
+        lambda: any(
+            "Target document." in row.split("│")[1]
+            for row in screen().splitlines()
+            if row.startswith("│")
+        ),
+        "Search previews the second file",
+    )
+    tmux("send-keys", "-t", pane, "Enter", "M-g")
+    wait_until(lambda: "Go to line" in screen(), "go to line opens in the second file")
+    tmux("send-keys", "-t", pane, "3", "Enter")
+    wait_until(lambda: focused_third_line(screen()), "viewer focuses the third line")
+    tmux("send-keys", "-t", pane, "C-x", "C-q")
+    wait_until(
+        lambda: "Tree review" in (visible := screen())
+        and focused_third_line(visible)
+        and "intro.txt" in visible.splitlines()[2],
+        "same pane enters tree review at the cursor with the viewer pin",
+    )
+    tmux("send-keys", "-t", pane, "Enter")
+    tmux("send-keys", "-l", "-t", pane, "What is this line for?")
+    tmux("send-keys", "-t", pane, "C-s")
+    wait_until(
+        lambda: "What is this line for?" in screen(),
+        "tree review shows the line comment",
+    )
+    tmux("send-keys", "-t", pane, "q", "Enter")
+    result = ROOT / f"{name}.exit.json"
+    wait_until(result.exists, "switched review exits")
+    out = (ROOT / f"{name}.stdout").read_text()
+    match = re.search(
+        r"Prompt your AI with this to continue: /critty-tree-review ([0-9a-f]{12})", out
+    )
+    assert json.loads(result.read_text())["code"] == 0 and match, out
+    comments = json.loads(
+        cli("comments", "--session", match[1], "--json", "--all").stdout
+    )
+    assert [(c["path"], c["start_line"], c["anchor"]) for c in comments] == [
+        ("guide.txt", 3, "Question belongs here."),
+    ], comments
+    report("a non-Git directory view switches in place and preserves the focused file and source line")
+
+
 def finish_prompt_errors() -> None:
     project = WORK / "finish-prompts"
     project.mkdir()
@@ -1108,6 +1305,8 @@ def scenarios() -> None:
     )
     try:
         transient_views()
+        tree_review()
+        directory_view_to_tree_review()
         finish_prompt_errors()
         interrupted_reply()
         project_sessions()

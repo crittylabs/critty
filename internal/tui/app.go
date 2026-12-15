@@ -159,6 +159,7 @@ type AppModel struct {
 	linkChoices     referenceMenu
 	sourceBacklinks sourceBacklinks
 	readOnly        bool
+	startTreeReview bool
 	browsing        viewNavigation
 	browser         *fileBrowser
 	search          *projectSearch
@@ -715,7 +716,7 @@ func (m AppModel) Init() tea.Cmd {
 		bell = tea.Raw("\a")
 	}
 	var documents tea.Cmd
-	if m.browser == nil || len(m.tabs) > 0 {
+	if m.browser == nil || len(m.tabs) > 0 || m.treeReview() {
 		documents = m.loadDocuments()
 	}
 	return tea.Batch(documents, tea.RequestBackgroundColor, m.reportProgramStatus(), tick, bell)
@@ -725,11 +726,14 @@ func (m AppModel) loadDocuments() tea.Cmd {
 	return func() tea.Msg {
 		loaded := documentsLoadedMsg{documents: make(map[string]*document.Document, len(m.tabs))}
 		var files []gitpkg.FileChange
-		for _, tab := range m.tabs {
+		for i, tab := range m.tabs {
 			if tab.loadErr != nil {
 				return errMsg{tab.loadErr}
 			}
 			if tab.isBinary || tab.isDeleted || tab.outsideChanges {
+				continue
+			}
+			if m.treeReview() && tab.viewDocument && i != m.activeTab && len(m.session.FileComments(tab.path)) == 0 {
 				continue
 			}
 			if tab.viewDocument {
@@ -737,6 +741,7 @@ func (m AppModel) loadDocuments() tea.Cmd {
 				if m.initialFocus != nil && m.sourcePath(m.initialFocus.path) == m.sourcePath(tab.path) {
 					focusLine = m.initialFocus.line
 				}
+				focusLine = max(focusLine, m.treeReviewLastLine(tab.path))
 				doc, page, unsupported, err := readViewDocument(tab.path, focusLine)
 				if err != nil {
 					return errMsg{err}
@@ -2037,7 +2042,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.focused == commentPane && m.sidebarView == filesView && !t.selecting {
-		if m.session != nil && !m.readOnly && !m.outline.focused && len(m.fileTree.rows) > 0 &&
+		if m.browser == nil && m.session != nil && !m.readOnly && !m.outline.focused && len(m.fileTree.rows) > 0 &&
 			(msg.String() == "space" || msg.String() == " ") {
 			row := m.fileTree.rows[m.fileTree.cursor]
 			if !row.isDir {
@@ -2489,7 +2494,7 @@ func (m *AppModel) openThreadDelete(id, replyID string) {
 }
 
 func (m *AppModel) openFileComment() {
-	if m.readOnly || m.tab().state == nil || m.tab().searchFile && m.tab().doc == nil {
+	if m.readOnly || m.tab().state == nil || m.tab().searchFile && m.tab().doc == nil || !m.canCommentOnTreeFile(m.tab()) {
 		return
 	}
 	for _, c := range m.tab().state.Comments {
@@ -2520,7 +2525,7 @@ func (m *AppModel) openLineComment() tea.Cmd {
 }
 
 func (m *AppModel) beginLineComment(private bool) tea.Cmd {
-	if m.readOnly || len(m.tabs) > 0 && m.tab().searchFile && m.tab().doc == nil {
+	if m.readOnly || len(m.tabs) == 0 || m.tab().searchFile && m.tab().doc == nil || !m.canCommentOnTreeFile(m.tab()) {
 		return nil
 	}
 	if m.tab().path == overallCommentsPath {
@@ -2675,7 +2680,7 @@ func (m *AppModel) applyTextComment(body string) (savedID string, addedLineComme
 			}
 			c.Replies = append(c.Replies, review.Reply{
 				ID:          m.newEditorItemID(replyModal),
-				AskAI:       attachmentQuestion || m.isPRReview() && c.AIOnly,
+				AskAI:       m.treeReview() || attachmentQuestion || m.isPRReview() && c.AIOnly,
 				Body:        body,
 				Author:      m.author,
 				CreatedAt:   now,
@@ -2723,7 +2728,7 @@ func (m *AppModel) applyTextComment(body string) (savedID string, addedLineComme
 		if m.editorDraft != nil {
 			c.ContextID = m.editorDraft.ContextID
 		}
-		c.AIOnly, c.AskAI = attachmentQuestion, attachmentQuestion
+		c.AIOnly, c.AskAI = attachmentQuestion, m.treeReview() || attachmentQuestion
 		t.state.Comments = append(t.state.Comments, c)
 		m.noteFinishFeedback(t.path, c.ID)
 	case fileCommentModal:
@@ -2750,7 +2755,7 @@ func (m *AppModel) applyTextComment(body string) (savedID string, addedLineComme
 		if m.editorDraft != nil {
 			c.ContextID = m.editorDraft.ContextID
 		}
-		c.AIOnly, c.AskAI = attachmentQuestion, attachmentQuestion
+		c.AIOnly, c.AskAI = attachmentQuestion, m.treeReview() || attachmentQuestion
 		t.state.Comments = append(t.state.Comments, c)
 		m.noteFinishFeedback(t.path, c.ID)
 	}
@@ -3118,7 +3123,7 @@ func (m *AppModel) persist() bool {
 		} else {
 			tab := &m.tabs[i]
 			comments := tab.state.Comments
-			if tab.searchFile {
+			if tab.searchFile || m.treeReview() && tab.attachment == nil {
 				savedCount := len(m.sessionComments(tab.path))
 				if len(comments) == 0 && savedCount == 0 {
 					continue
@@ -3126,7 +3131,15 @@ func (m *AppModel) persist() bool {
 				if len(comments) > savedCount && !tab.pinned {
 					pinReferences = append(pinReferences, i)
 				}
-				m.saveReferenceSnapshot(tab)
+				if tab.searchFile {
+					m.saveReferenceSnapshot(tab)
+				} else if len(comments) > 0 && !tab.outsideChanges {
+					round := &m.session.CJ.RoundState
+					if round.Files == nil {
+						round.Files = make(map[string]review.SnapshotFile)
+					}
+					round.Files[review.NormalizePath(tab.path)] = tab.treeReviewSnapshot()
+				}
 			}
 			if tab.commitSHA != "" {
 				stored := m.session.FileComments(tab.path)
@@ -3139,6 +3152,15 @@ func (m *AppModel) persist() bool {
 		}
 	}
 	m.session.CJ.RoundState.NewFeedback = m.newFeedback
+	if m.treeReview() {
+		var pins []string
+		for i, tab := range m.tabs {
+			if tab.viewDocument && (tab.pinned || slices.Contains(pinReferences, i)) {
+				pins = append(pins, review.NormalizePath(tab.path))
+			}
+		}
+		m.session.CJ.RoundState.TreePins = pins
+	}
 	if err := m.session.Save(); err != nil {
 		m.err = err
 		return false
@@ -3306,7 +3328,7 @@ func (m *AppModel) submitCheckedReview(verdict review.Verdict) (tea.Model, tea.C
 	if m.finishCh != nil {
 		files := make([]gitpkg.FileChange, 0, len(m.tabs))
 		for _, tab := range m.tabs {
-			if tab.attachment == nil && tab.path != overallCommentsPath && !tab.outsideChanges {
+			if !m.treeReview() && tab.attachment == nil && tab.path != overallCommentsPath && !tab.outsideChanges {
 				files = append(files, gitpkg.FileChange{Path: tab.path})
 			}
 		}
@@ -4228,6 +4250,8 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 			kind, symbol = icons.Staged, "▣"
 		case "unstaged":
 			kind, symbol = icons.Unstaged, "▢"
+		case "Tree review":
+			kind, symbol = icons.FolderOpen, "▱"
 		}
 		label := m.icons.Join(m.icons.Glyph(kind, symbol), scope)
 		if m.icons {
@@ -4293,6 +4317,9 @@ func (m AppModel) submitButton() string {
 
 // reviewScopeLabel describes the changes even when an attachment tab is active.
 func (m AppModel) reviewScopeLabel() string {
+	if m.treeReview() {
+		return "Tree review"
+	}
 	if m.source != nil {
 		switch m.source.Scope {
 		case "staged", "unstaged":
@@ -5291,6 +5318,9 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return m.controlXPending, nil
 	}
 	switch {
+	case m.modal == noModal && msg.String() == "ctrl+q" && m.canStartTreeReview():
+		m.startTreeReview = true
+		return true, tea.Quit
 	case m.modal == noModal && msg.String() == "w":
 		return true, m.startKeyboardResize()
 	case m.modal == noModal && m.canProjectSearch() && msg.String() == "/":
@@ -5709,10 +5739,13 @@ func (m AppModel) commentPanelWidth() int {
 }
 
 func (m AppModel) sidebarMinimumWidth() int {
-	if m.browser != nil {
+	if m.browser != nil && !m.treeReview() {
 		return min(18, m.width/3)
 	}
 	if m.story.document != nil {
+		if m.treeReview() {
+			return 35
+		}
 		return 33 // room for the compact Story, Files, and Comments tabs
 	}
 	minimum := 26 // room for the Comments and Files tabs
@@ -5773,6 +5806,12 @@ func (m AppModel) sidebarBorderColor() color.Color {
 
 func (m AppModel) sidebarViews() []sidebarView {
 	if m.browser != nil {
+		if m.treeReview() {
+			if m.story.document != nil {
+				return []sidebarView{storyView, filesView, projectSearchView, commentsView}
+			}
+			return []sidebarView{filesView, projectSearchView, commentsView}
+		}
 		return []sidebarView{filesView, projectSearchView}
 	}
 	if m.singleFileView() {
@@ -5823,7 +5862,7 @@ func (m AppModel) sidebarTabs() []string {
 	if m.story.document != nil && m.commentPanelWidth() < 44 {
 		labels[filesView], labels[commentsView] = "Files", "Comments"
 	}
-	if m.browser == nil && m.canProjectSearch() && labelWidth > m.commentPanelWidth() {
+	if (m.browser == nil || m.treeReview()) && m.canProjectSearch() && labelWidth > m.commentPanelWidth() {
 		labels[filesView], labels[commentsView] = "Files", "Comments"
 		labels[projectSearchView], labels[storyView] = "Search", "Story"
 	}
@@ -6382,6 +6421,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 	}
 	if m.canProjectSearch() {
+		if m.canStartTreeReview() {
+			search.items = append(search.items, helpItem{keys: "C-x C-q", desc: "switch this directory to a saved tree review at the current file and line"})
+		}
 		if m.browser == nil && !m.readOnly {
 			search.items = append(search.items,
 				helpItem{keys: "Enter · f", desc: "comment on a reference line or file from Contents.  Saving the comment pins the file in this review"})

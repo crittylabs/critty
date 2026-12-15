@@ -213,7 +213,7 @@ func (m *AppModel) beginForms(files map[string]review.SnapshotFile, rawDiff stri
 	input := review.ReviewInput{Scope: "document", Files: map[string]review.ReviewedFile{}, Diff: rawDiff}
 	if m.patch != nil {
 		input.Scope = "diff"
-	} else if m.filePath == "" {
+	} else if m.filePath == "" && !m.treeReview() {
 		source := gitpkg.ReviewSource{Scope: "all", Base: m.baseRef}
 		if m.source != nil {
 			source = *m.source
@@ -227,7 +227,7 @@ func (m *AppModel) beginForms(files map[string]review.SnapshotFile, rawDiff stri
 		input.Scope, input.Source, input.Diff = resolved.Scope, &resolved, diff
 	}
 	for _, tab := range m.tabs {
-		if tab.outsideChanges || tab.attachment != nil || tab.path == overallCommentsPath {
+		if m.treeReview() || tab.outsideChanges || tab.attachment != nil || tab.path == overallCommentsPath {
 			continue
 		}
 		file := review.ReviewedFile{SnapshotFile: files[tab.path], Status: tab.status, Binary: tab.isBinary, Diff: tab.diff}

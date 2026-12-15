@@ -20,6 +20,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 const fileBrowserPageSize = 128
@@ -27,6 +28,7 @@ const fileBrowserPageSize = 128
 type fileBrowser struct {
 	projectRoot   string
 	searchRoot    string
+	directory     bool
 	root          *treeNode
 	directories   map[string]*browserDirectory
 	rgFiles       *browserRGFiles
@@ -60,24 +62,34 @@ type browserDirectoryLoaded struct {
 
 // NewFileBrowser opens a directory or reveals a file in its project tree.
 func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
-	cfg.ReadOnly = true
+	treeReview := cfg.Session != nil && cfg.Session.Meta.Mode == "tree"
+	cfg.ReadOnly = !treeReview
 	// Browser pins use live source paths, including for attachments outside
 	// the tree.  Only a file inside the tree can expand its ancestors.
 	pins := cfg.Documents
-	cfg.Documents = nil
+	if treeReview {
+		pins = nil
+	} else {
+		cfg.Documents = nil
+	}
 	file := path
 	if directory {
 		file = cfg.FocusPath
-		if file == "" && len(pins) > 0 {
+		if treeReview && slices.ContainsFunc(cfg.Documents, func(doc review.AttachedDocument) bool { return doc.Path() == file }) {
+			file = ""
+		}
+		if !treeReview && file == "" && len(pins) > 0 {
 			file = pins[0].Source
 		}
 	}
 	m := NewApp(file, cfg)
 	m.isearch.allFiles = directory
 	if file == "" {
-		m.tabs = nil
+		m.tabs = slices.DeleteFunc(m.tabs, func(tab FileTab) bool { return tab.path == "" })
+		m.activeTab = 0
 		m.focused = commentPane
 	} else {
+		m.activeTab = m.browserTabIndex(file)
 		m.tab().viewDocument = true
 		m.browsing.watchPath = file
 	}
@@ -99,7 +111,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	} else if file != "" && within(root, file) {
 		start, reveal = filepath.Dir(file), file
 	}
-	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: reveal}
+	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: reveal, directory: directory}
 	browser.projectRoot, browser.searchRoot = root, root
 	// Files can start at home or / for navigation.  Do not automatically
 	// search that entire tree when the caller opened a smaller directory.
@@ -120,6 +132,14 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	}
 	m.browser = browser
 	m.search = &projectSearch{}
+	if treeReview {
+		for i := range m.tabs {
+			if m.tabs[i].attachment != nil {
+				m.tabs[i].pinned = true
+			}
+		}
+		m.addTreeReviewTabs()
+	}
 	return m
 }
 
@@ -172,7 +192,7 @@ func (m *AppModel) syncBrowserTree() {
 	browser, tree := m.browser, &m.fileTree
 	root := browser.root
 	tree.root = &treeNode{isDir: true, children: []*treeNode{root}}
-	if parent := filepath.Dir(root.path); parent != root.path {
+	if parent := filepath.Dir(root.path); parent != root.path && !m.treeReview() {
 		tree.root.children = []*treeNode{{name: "..", path: parent, up: true, tabIndex: -1}, root}
 	}
 	oldCursor, offset := tree.cursor, tree.viewport.YOffset()
@@ -574,6 +594,9 @@ func (m *AppModel) finishBrowserDirectory(msg browserDirectoryLoaded) tea.Cmd {
 func (m *AppModel) openBrowserDirectory(path string) tea.Cmd {
 	b := m.browser
 	b.pendingDir = ""
+	if m.treeReview() && !within(b.root.path, path) {
+		return m.reportLocationError("Directory is outside the review tree.")
+	}
 	for !within(b.root.path, path) {
 		parent := filepath.Dir(b.root.path)
 		if parent == b.root.path {

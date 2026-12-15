@@ -20,7 +20,7 @@ import (
 //go:embed skill/critty-cli/references/*.md skill/critty-ai-review/references/requester.md skill/critty-ai-review/references/reviewer.md
 //go:embed skill/critty-history/SKILL.md
 //go:embed skill/critty-grill/SKILL.md
-//go:embed skill/critty-story/SKILL.md skill/critty-pr/SKILL.md
+//go:embed skill/critty-story/SKILL.md skill/critty-pr/SKILL.md skill/critty-tree-review/SKILL.md
 //go:embed skill/critty-grill/references/*.md
 //go:embed skill/critty-approval/references/*.md skill/critty/references/*.md
 var skillContent embed.FS
@@ -67,8 +67,8 @@ var skillVariants = map[string]skillVariant{
 	"opencode": {
 		author: "OpenCode",
 		skillRef: func(name string) string {
-			if name == "critty" {
-				return "/critty" // installed as a command
+			if name == "critty" || name == "critty-tree-review" {
+				return "/" + name
 			}
 			return name
 		},
@@ -89,7 +89,7 @@ var skillVariants = map[string]skillVariant{
 	},
 }
 
-var skillNames = []string{"critty", "critty-cli", "critty-approval", "critty-ai-review", "critty-ai-cowork", "critty-history", "critty-grill", "critty-story", "critty-pr"}
+var skillNames = []string{"critty", "critty-cli", "critty-approval", "critty-ai-review", "critty-ai-cowork", "critty-history", "critty-grill", "critty-story", "critty-pr", "critty-tree-review"}
 
 // renderSkill returns the embedded skill rewritten for the named agent.
 func renderSkill(name, agent string) ([]byte, error) {
@@ -199,24 +199,26 @@ func integrations() map[string][]integrationFile {
 	openCodeCLI.globalDest = filepath.Join(openCodeGlobal, "skills", "critty-cli", "SKILL.md")
 	openCodeApproval := skillFile("critty-approval", "opencode", ".opencode")
 	openCodeApproval.globalDest = filepath.Join(openCodeGlobal, "skills", "critty-approval", "SKILL.md")
-	m["opencode"] = []integrationFile{
-		{
+	openCodeCommand := func(skill string) integrationFile {
+		return integrationFile{
 			content: func() ([]byte, error) {
-				data, err := renderSkill("critty", "opencode")
+				data, err := renderSkill(skill, "opencode")
 				if err != nil {
 					return nil, err
 				}
-				// This command lives in commands/, not skills/critty/.  Rebase
-				// the embedded skill's known inline link prefixes accordingly.
-				data = bytes.ReplaceAll(data, []byte("](references/"), []byte("](../skills/critty/references/"))
+				data = bytes.ReplaceAll(data, []byte("](references/"), []byte("](../skills/"+skill+"/references/"))
 				for _, name := range skillNames {
 					data = bytes.ReplaceAll(data, []byte("](../"+name+"/"), []byte("](../skills/"+name+"/"))
 				}
 				return dropFrontmatterKeys(data, []string{"name"}), nil // commands are named by their file
 			},
-			dest:       filepath.Join(".opencode", "commands", "critty.md"),
-			globalDest: filepath.Join(openCodeGlobal, "commands", "critty.md"), // absolute
-		},
+			dest:       filepath.Join(".opencode", "commands", skill+".md"),
+			globalDest: filepath.Join(openCodeGlobal, "commands", skill+".md"),
+		}
+	}
+	m["opencode"] = []integrationFile{
+		openCodeCommand("critty"),
+		openCodeCommand("critty-tree-review"),
 		openCodeCLI,
 		openCodeApproval,
 	}
@@ -262,6 +264,9 @@ func integrations() map[string][]integrationFile {
 			skillResource("critty-approval", "references/requests.md", dir),
 			skillResource("critty-approval", "references/feedback-authorization.md", dir),
 			skillResource("critty", "references/temporary-tree.md", dir),
+		}
+		if agent != "opencode" {
+			files = append(files, skillFile("critty-tree-review", agent, dir))
 		}
 		if agent == "opencode" {
 			for i := range files {
@@ -341,7 +346,7 @@ Targets:
   prompts      Stock finish prompt templates (customize after copying)
   all          claude-code + codex + opencode + antigravity
 
-Agent targets include critty-cli, critty-approval, critty-history, critty-grill, critty-story, critty-pr, critty-ai-review,
+Agent targets include critty-cli, critty-approval, critty-history, critty-grill, critty-story, critty-pr, critty-tree-review, critty-ai-review,
 and critty-ai-cowork, with their reference files and review gate. The interactive
 critty workflow is a skill except in OpenCode, where it is a command.
 

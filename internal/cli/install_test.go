@@ -41,8 +41,8 @@ func TestIntegrationLayouts(t *testing.T) {
 			files := integrations()[target]
 			for _, name := range skillNames {
 				dest := filepath.Join(dir, "skills", name, "SKILL.md")
-				if target == "opencode" && name == "critty" {
-					dest = filepath.Join(dir, "commands", "critty.md")
+				if target == "opencode" && (name == "critty" || name == "critty-tree-review") {
+					dest = filepath.Join(dir, "commands", name+".md")
 				}
 				integrationContent(t, target, dest)
 			}

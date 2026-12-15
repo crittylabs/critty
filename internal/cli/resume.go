@@ -16,7 +16,7 @@ import (
 var resumeCmd = &cobra.Command{
 	Use:   "resume <id>",
 	Short: "Resume a saved review session",
-	Long: `Resume a saved Git, document, diff, or plan review by ID.
+	Long: `Resume a saved Git, document, tree, diff, or plan review by ID.
 Within the same Git project, Critty uses your current working directory,
 even when the original worktree has been removed.  Otherwise it restores the
 last workspace.  Comments, replies, attachments, and form answers are retained.
@@ -62,11 +62,19 @@ func withSessionDirectory(key string, args []string, run func([]string) error) (
 		return err
 	}
 	directory := entry.WorkingDirectory()
-	if sameSessionDirectory(cwd, directory) || sameSessionProject(*entry, cwd) {
+	if sameSessionDirectory(cwd, directory) || entry.Mode != "tree" && sameSessionProject(*entry, cwd) {
 		return run(args)
 	}
 	if _, err := os.Stat(directory); os.IsNotExist(err) && entry.Workdir != "" {
 		directory = entry.CWD
+	}
+	return withReviewDirectory(directory, args, run)
+}
+
+func withReviewDirectory(directory string, args []string, run func([]string) error) (err error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
 	}
 	oldDiff, oldResult, oldSummary, oldStory, oldAttachments := reviewDiff, resultPath, summaryPath, storyPath, attachmentPaths
 	oldLaunchers := reviewLauncherNames
@@ -108,7 +116,7 @@ func withSessionDirectory(key string, args []string, run func([]string) error) (
 		}
 	}
 	if err := os.Chdir(directory); err != nil {
-		return fmt.Errorf("opening saved review directory: %w; resume from another checkout of the same Git project", err)
+		return fmt.Errorf("opening review directory: %w", err)
 	}
 	defer func() {
 		if restoreErr := os.Chdir(cwd); restoreErr != nil {

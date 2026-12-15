@@ -62,7 +62,7 @@ func (m AppModel) lastVerdictFocus() int {
 }
 
 func (m *AppModel) defaultFinishVerdict() review.Verdict {
-	if m.isPRReview() {
+	if m.isPRReview() || m.treeReview() {
 		return review.VerdictComment
 	}
 	if m.answerMode || len(m.missingForms()) > 0 {
@@ -932,7 +932,7 @@ func (m *AppModel) scrollFinishReference(delta int) {
 }
 
 func (m *AppModel) updateFinishVerdictOnInput(emptyBefore bool) {
-	if emptyBefore && m.modal == finishModal && m.modalTextarea.Value() != "" && m.finishVerdict == review.VerdictApprove {
+	if !m.treeReview() && emptyBefore && m.modal == finishModal && m.modalTextarea.Value() != "" && m.finishVerdict == review.VerdictApprove {
 		m.finishVerdict = review.VerdictComment
 	}
 }

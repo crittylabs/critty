@@ -31,6 +31,7 @@ type viewLinkLoadedMsg struct {
 	request       uint64
 	path          string
 	fragment      string
+	location      *sourceLocation
 	doc           *document.Document
 	page          *viewFilePage
 	unsupported   bool
@@ -128,6 +129,10 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if msg.reload && msg.force && m.tab().doc != nil {
 		focusLine = min(m.tab().markdownOrigin(m.tab().cursorLine).source, m.tab().originalMarkdownDocument().SourceLineCount())
 	}
+	focusLine = max(focusLine, m.treeReviewLastLine(msg.path))
+	if msg.location != nil {
+		focusLine = max(focusLine, msg.location.line)
+	}
 	return func() tea.Msg {
 		if msg.fromBrowser && !regularFile(msg.path) {
 			msg.err = fmt.Errorf("not a regular file")
@@ -139,7 +144,7 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 }
 
 func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
-	if !m.readOnly || msg.request != m.browsing.request {
+	if (!m.readOnly && !m.treeReview()) || msg.request != m.browsing.request {
 		return nil
 	}
 	if msg.reload {
@@ -171,6 +176,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.pendingLocation = sourceLocation{path: msg.path}
 		m.modal, m.modalFocus = openExternalModal, 1
 		return nil
+	}
+	if msg.location != nil && msg.location.line > 0 && (msg.doc == nil || !msg.doc.HasLine(msg.location.line)) {
+		return m.reportLocationError("Line is outside the current file.")
 	}
 	tab := m.newViewTab(msg.path, msg.doc)
 	tab.viewPage = msg.page
@@ -215,6 +223,17 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	if msg.fragment != "" {
 		m.scrollToCursor()
+	}
+	if msg.location != nil && msg.location.line > 0 {
+		tab := m.tab()
+		location := *msg.location
+		location.line = tab.markdownDisplayLineAt(markdownLineOrigin{source: location.line})
+		tab.cursorLine = max(1, location.line)
+		if tab.doc.HasLine(location.line) {
+			m.setSourceJump(tab, location)
+		}
+		m.rebuildContent()
+		m.positionSourceJump()
 	}
 	release := m.releaseRetiredMarkdownImages(old)
 	if msg.reload {
@@ -332,7 +351,7 @@ func (m *AppModel) syncViewWatch() tea.Cmd {
 	if m.isearch.active && m.isearch.browser != nil {
 		return nil
 	}
-	if m.readOnly && len(m.tabs) > 0 && m.browsing.watchPath != "" && m.tab().path != m.browsing.watchPath {
+	if (m.readOnly || m.treeReview()) && len(m.tabs) > 0 && m.tab().viewDocument && m.browsing.watchPath != "" && m.tab().path != m.browsing.watchPath {
 		return m.restartViewWatch()
 	}
 	return nil

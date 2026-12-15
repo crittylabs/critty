@@ -332,7 +332,7 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 func (m *AppModel) treeRowPrefix(i int) string {
 	row := m.fileTree.rows[i]
 	indent := row.depth * treeIndent
-	if !row.isDir && m.session != nil && !m.readOnly {
+	if !row.isDir && row.tabIndex >= 0 && m.browser == nil && m.session != nil && !m.readOnly {
 		indent = max(2, indent)
 		if m.canMarkViewed(&m.tabs[row.tabIndex]) && (i == m.fileTree.cursor || row.path == m.fileTree.hoverPath || m.isViewed(row.path)) {
 			checked := lipgloss.LightDark(terminalIsDark)(viewedColor(), lipgloss.Color("#78AFFF"))

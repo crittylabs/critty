@@ -35,6 +35,12 @@ func (m *AppModel) restoreRound() error {
 		if tab.outsideChanges || tab.path == overallCommentsPath {
 			continue
 		}
+		if m.treeReview() && tab.attachment == nil {
+			if len(m.session.FileComments(tab.path)) != 0 {
+				files[review.NormalizePath(tab.path)] = tab.treeReviewSnapshot()
+			}
+			continue
+		}
 		if tab.isBinary {
 			files[tab.path] = review.SnapshotFile{Partial: true}
 			continue

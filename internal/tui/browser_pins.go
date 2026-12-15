@@ -78,10 +78,13 @@ func (m *AppModel) browserTabIndex(path string) int {
 func (m *AppModel) installBrowserTab(tab FileTab) []FileTab {
 	m.saveTabViewport()
 	m.viewedFocused = false
+	if m.treeReview() && tab.attachment == nil && tab.path != overallCommentsPath {
+		m.restoreTreeReviewTab(&tab)
+	}
 	index := m.browserTabIndex(tab.path)
 	tab.pinned = index >= 0 && m.tabs[index].pinned
 	if index < 0 {
-		index = slices.IndexFunc(m.tabs, func(t FileTab) bool { return !t.pinned })
+		index = slices.IndexFunc(m.tabs, func(t FileTab) bool { return !t.pinned && !m.treeTabHasDiscussion(t) })
 	}
 	if index < 0 {
 		m.activeTab = len(m.tabs)
@@ -149,9 +152,14 @@ func (m *AppModel) unpinBrowserFiles(paths []string) tea.Cmd {
 	// The active file becomes the preview if its pin is removed.
 	active := m.tab().path
 	var retired []FileTab
+	for i := range m.tabs {
+		if remove[m.tabs[i].path] && m.treeTabHasDiscussion(m.tabs[i]) {
+			m.tabs[i].pinned = false
+		}
+	}
 	m.tabs = slices.DeleteFunc(m.tabs, func(tab FileTab) bool {
 		replacePreview := remove[active] && !tab.pinned
-		if tab.path == active || !(remove[tab.path] || replacePreview) {
+		if tab.path == active || m.treeTabHasDiscussion(tab) || !(remove[tab.path] || replacePreview) {
 			return false
 		}
 		retired = append(retired, tab)
@@ -160,6 +168,9 @@ func (m *AppModel) unpinBrowserFiles(paths []string) tea.Cmd {
 	m.activeTab = m.browserTabIndex(active)
 	if remove[active] {
 		m.tab().pinned = false
+	}
+	if m.treeReview() {
+		m.persist()
 	}
 	m.syncBrowserTree()
 	return m.releaseRetiredMarkdownImages(retired)
@@ -258,6 +269,13 @@ func (m *AppModel) pinBrowserFiles(paths []string) tea.Cmd {
 		}
 		m.tabs[i].pinned = true
 	}
+	if m.treeReview() {
+		m.persist()
+	}
 	m.syncBrowserTree()
 	return nil
+}
+
+func (m AppModel) treeTabHasDiscussion(tab FileTab) bool {
+	return m.treeReview() && tab.state != nil && len(tab.state.Comments) != 0
 }

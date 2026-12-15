@@ -56,11 +56,13 @@ func (m *AppModel) focusStartupLocation() {
 		}
 		changed := m.activateTab(i)
 		m.focused = contentPane
-		lineAvailable := t.doc != nil && t.doc.HasLine(location.line)
+		lineAvailable := t.doc != nil && t.originalMarkdownDocument().HasLine(location.line)
 		if lineAvailable {
-			t.cursorLine, t.cursorSide = location.line, ""
+			display := location
+			display.line = t.markdownDisplayLineAt(markdownLineOrigin{source: location.line})
+			t.cursorLine, t.cursorSide = display.line, ""
 			t.cursorOnAnnotation, t.cursorOnForm = false, false
-			m.setSourceJump(t, location)
+			m.setSourceJump(t, display)
 		} else if location.line > 0 {
 			m.locationError = fmt.Sprintf("Line %d is not in the review.", location.line)
 		}
@@ -233,6 +235,9 @@ func (m *AppModel) navigateSource(location sourceLocation) tea.Cmd {
 	if m.revisionFiles != nil && filepath.IsLocal(location.path) {
 		return m.viewRevisionPath(location.path, location.line, false)
 	}
+	if cmd, ok := m.openTreeReviewLocation(location); ok {
+		return cmd
+	}
 	if regularFile(m.sourcePath(location.path)) {
 		m.pendingLocation = location
 		m.modal, m.modalFocus = openSourceModal, 1
@@ -240,6 +245,17 @@ func (m *AppModel) navigateSource(location sourceLocation) tea.Cmd {
 		return nil
 	}
 	return m.reportLocationError("File does not exist on disk.")
+}
+
+func (m *AppModel) openTreeReviewLocation(location sourceLocation) (tea.Cmd, bool) {
+	if !m.treeReview() {
+		return nil, false
+	}
+	path := m.sourcePath(location.path)
+	if !m.treeReviewContains(path) || !regularFile(path) {
+		return nil, false
+	}
+	return m.loadViewLink(viewLinkLoadedMsg{path: path, location: &location}), true
 }
 
 func (m *AppModel) focusSource(location sourceLocation) bool {

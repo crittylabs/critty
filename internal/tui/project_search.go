@@ -123,6 +123,9 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 		}
 		*s = projectSearch{root: root, review: scope, request: s.request + 1, preview: s.preview + 1}
 		s.git, _ = browserProject(s.root)
+		if m.treeReview() {
+			s.git = m.paths.repositoryRoot(s.root) != ""
+		}
 		s.hidden = s.git
 		for i := range s.inputs {
 			s.inputs[i] = newLineEditor("", 1024)

@@ -45,6 +45,7 @@ type RoundState struct {
 	PreviousFiles      map[string]SnapshotFile    `json:"previous_files"`
 	Files              map[string]SnapshotFile    `json:"files,omitempty"`
 	Viewed             map[string]string          `json:"viewed,omitempty"`
+	TreePins           []string                   `json:"tree_pins,omitempty"`
 	Diff               string                     `json:"diff,omitempty"`
 	Finished           bool                       `json:"finished,omitempty"`
 	AIThread           string                     `json:"ai_thread,omitempty"`
@@ -104,7 +105,7 @@ func (s *Session) BeginRound(files map[string]SnapshotFile, rawDiff string) erro
 				files[path] = prev
 			}
 		}
-		state := RoundState{PreviousFiles: previous.PreviousFiles, Files: files, Viewed: previous.Viewed, Diff: rawDiff, NewFeedback: previous.NewFeedback}
+		state := RoundState{PreviousFiles: previous.PreviousFiles, Files: files, Viewed: previous.Viewed, TreePins: previous.TreePins, Diff: rawDiff, NewFeedback: previous.NewFeedback}
 		if !previous.Finished {
 			state.Verdict = previous.Verdict
 			state.ReviewCommentID = previous.ReviewCommentID
