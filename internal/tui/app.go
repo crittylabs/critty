@@ -1510,8 +1510,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case previewRefreshTick:
 		m.previewRefreshTimer = false
 		if m.reload.watch {
-			m.refreshMarkdownFilters()
-			m.refreshPreviews(false)
+			m.refreshGenerated(false)
 		}
 		return m, nil
 	case markdownFiltersLoaded:

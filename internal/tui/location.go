@@ -122,7 +122,7 @@ func (m *AppModel) openFocusedSourceEditor(tab *FileTab) tea.Cmd {
 			if err != nil || !filepath.IsLocal(relative) {
 				return m.reportLocationError("File is outside the review worktree.")
 			}
-			source, ctx := gitpkg.RevisionFiles{Directory: scope.root, Head: scope.revision}, m.revisionContext()
+			source, ctx := gitpkg.RevisionFiles{Directory: scope.root, Head: scope.revision}, m.backgroundContext()
 			return func() tea.Msg {
 				file, cleanup, err := source.Checkout(ctx, relative, false)
 				if err != nil {

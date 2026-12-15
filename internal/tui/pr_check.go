@@ -42,10 +42,7 @@ func (m *AppModel) beginPRCheck(action prCheckAction, verdict review.Verdict) (t
 	if m.prCheck.cancel != nil {
 		return m, nil
 	}
-	ctx := m.reload.context
-	if ctx == nil {
-		ctx = context.Background()
-	}
+	ctx := m.backgroundContext()
 	ctx, cancel := context.WithCancel(ctx)
 	m.prCheck.cancel = cancel
 	load := action == prCheckReload && m.prCheck.changed

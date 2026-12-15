@@ -21,10 +21,7 @@ func (m AppModel) encodeImage(data []byte, path string, msg imageLoadedMsg) imag
 func (m AppModel) encodePreview(data []byte, svg bool, msg imageLoadedMsg) imageLoadedMsg {
 	if msg.err == nil && svg {
 		size := int64(len(data))
-		ctx := m.reload.context
-		if ctx == nil {
-			ctx = context.Background()
-		}
+		ctx := m.backgroundContext()
 		image, err := m.svg.Render(ctx, data)
 		msg.err = err
 		msg = m.images.encodeGenerated(image, msg)

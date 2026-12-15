@@ -2,7 +2,6 @@ package tui
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -660,7 +659,7 @@ func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) im
 	if msg.err != nil {
 		return msg
 	}
-	ctx := m.revisionContext()
+	ctx := m.backgroundContext()
 	raster, err := m.renderSource(ctx, renderedMermaid, string(data), false, dark, msg.refresh)
 	msg.err = err
 	return m.images.encodeGenerated(raster, msg)
@@ -742,10 +741,7 @@ func (d imageDisplay) encodeGenerated(image rendercache.Image, msg imageLoadedMs
 }
 
 func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoadedMsg {
-	ctx := m.reload.context
-	if ctx == nil {
-		ctx = context.Background()
-	}
+	ctx := m.backgroundContext()
 	remote, err := m.remoteImages.Fetch(ctx, rawURL)
 	msg.err = err
 	msg = m.encodePreview(remote.Data, remote.SVG, msg)

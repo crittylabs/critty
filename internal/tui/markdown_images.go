@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"image"
 	"net/url"
 	"os"
@@ -339,20 +338,14 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 	source := m.imageSource()
 	return func() tea.Msg {
 		if msg.rendered {
-			ctx := m.reload.context
-			if ctx == nil {
-				ctx = context.Background()
-			}
+			ctx := m.backgroundContext()
 			image, err := m.renderSource(ctx, ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
 			msg.err = err
 			return m.images.encodeGenerated(image, msg)
 		}
 		if ref.url != "" {
 			if !ref.remoteChecked {
-				ctx := m.reload.context
-				if ctx == nil {
-					ctx = context.Background()
-				}
+				ctx := m.backgroundContext()
 				return markdownVideoProbeMsg{msg, m.remoteImages.IsVideo(ctx, ref.url)}
 			}
 			return m.loadRemotePreview(ref.url, msg)

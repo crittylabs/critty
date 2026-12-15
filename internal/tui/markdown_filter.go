@@ -178,7 +178,7 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 		// The rendered document also contains the generated directory index.
 		doc = m.folder.note
 	}
-	ctx, rules, path := m.revisionContext(), m.markdownFilters, tab.path
+	ctx, rules, path := m.backgroundContext(), m.markdownFilters, tab.path
 	if m.markdownFilterTests == nil {
 		m.markdownFilterTests = make(markdownFilterTests)
 	}
