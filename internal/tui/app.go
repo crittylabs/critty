@@ -944,33 +944,28 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		previousFooterHeight = m.footerHeight()
 	}
 	model, cmd := m.update(msg)
+	// settle runs what follows every update, comparing the updated model with
+	// the state captured above.
+	settle := func(app *AppModel) tea.Cmd {
+		app.dismissFooterNoticeOnInput(msg, noticeBefore)
+		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
+		cmd := tea.Batch(cmd, app.syncFolderPreview())
+		app.updateFinishVerdictOnInput(emptyBefore)
+		draftCmd := app.scheduleEditorDraft()
+		app.refreshCompletion()
+		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
+		app.markVisibleForms()
+		reloadCmd := app.resumeReload()
+		return tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.sourceFlash.schedule(m.sourceFlash))
+	}
 	switch app := model.(type) {
 	case AppModel:
-		app.dismissFooterNoticeOnInput(msg, noticeBefore)
-		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
-		cmd = tea.Batch(cmd, app.syncFolderPreview())
-		app.updateFinishVerdictOnInput(emptyBefore)
-		draftCmd := app.scheduleEditorDraft()
-		app.refreshCompletion()
-		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
-		app.markVisibleForms()
-		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
-			app.sourceFlash.schedule(m.sourceFlash))
+		cmd = settle(&app)
+		return app, cmd
 	case *AppModel:
-		app.dismissFooterNoticeOnInput(msg, noticeBefore)
-		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
-		cmd = tea.Batch(cmd, app.syncFolderPreview())
-		app.updateFinishVerdictOnInput(emptyBefore)
-		draftCmd := app.scheduleEditorDraft()
-		app.refreshCompletion()
-		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
-		app.markVisibleForms()
-		reloadCmd := app.resumeReload()
-		return app, tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
-			app.sourceFlash.schedule(m.sourceFlash))
+		return app, settle(app)
 	}
 	return model, cmd
 }
