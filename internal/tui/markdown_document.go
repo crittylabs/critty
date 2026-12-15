@@ -139,6 +139,7 @@ type markdownLine struct {
 	// inlineRender the one for the segments it was last rendered with.
 	plainRender, inlineRender markdownRender
 	wrapped                   markdownWrap
+	shade                     headingShade
 }
 
 type markdownEdit struct {
