@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"image/color"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -980,47 +979,11 @@ func renderCommentHeader(label string, resolved, deletable, focused bool, width 
 	return header, region
 }
 
-var (
-	reNumList    = regexp.MustCompile(`^(\s*\d+\.\s)(.*)$`)
-	reBlockquote = regexp.MustCompile(`^(\s*>\s?)(.*)$`)
-	reTableRow   = regexp.MustCompile(`^\s*\|.*\|\s*$`)
-	reTableSep   = regexp.MustCompile(`^\s*\|[\s:]*[-]+[\s:|-]*\|\s*$`)
-)
-
 func markdownHeadingStyle(level int) lipgloss.Style {
 	if level >= 1 && level <= len(mdHeadingStyles) {
 		return mdHeadingStyles[level-1]
 	}
 	return lipgloss.NewStyle()
-}
-
-func highlightMarkdownBlock(line string) string {
-	trimmed := strings.TrimSpace(line)
-
-	level := len(trimmed) - len(strings.TrimLeft(trimmed, "#"))
-	if level >= 1 && level <= len(mdHeadingStyles) && level < len(trimmed) && (trimmed[level] == ' ' || trimmed[level] == '\t') {
-		return markdownHeadingStyle(level).Render(line)
-	}
-
-	if reTableSep.MatchString(line) {
-		return mdTableSepStyle.Render(line)
-	}
-	if reTableRow.MatchString(line) {
-		return strings.ReplaceAll(line, "|", mdTablePipe.Render("|"))
-	}
-
-	if loc := reBlockquote.FindStringSubmatchIndex(line); loc != nil {
-		rest := line[loc[4]:loc[5]]
-		return mdBlockquoteBar.Render("▎") + " " + mdBlockquoteStyle.Render(rest)
-	}
-
-	if loc := reNumList.FindStringSubmatchIndex(line); loc != nil {
-		marker := line[loc[2]:loc[3]]
-		rest := line[loc[4]:loc[5]]
-		return mdListMarkerStyle.Render(marker) + rest
-	}
-
-	return line
 }
 
 // gutterMarkers holds the one-column gutter markers rendered once per rebuild.

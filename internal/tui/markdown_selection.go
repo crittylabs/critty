@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
@@ -238,41 +237,7 @@ func (line *markdownLine) displayTokenText(i int) string {
 	if token.style&markdownRendered != 0 {
 		return ansi.Strip(token.text)
 	}
-	value := displaySourceText(token.text)
-	if !line.literal && i == 0 && token.style == 0 && line.blockquoteRewriteCandidate() {
-		var rest strings.Builder
-		for _, remaining := range line.displayTokens()[1:] {
-			rest.WriteString(displaySourceText(remaining.text))
-		}
-		rendered := line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
-		actual := ""
-		if cached := &line.plainRender; cached.set && cached.text == rendered {
-			actual = cached.plain
-		} else {
-			actual = ansi.Strip(rendered)
-		}
-		if suffix := rest.String(); strings.HasSuffix(actual, suffix) {
-			value = actual[:len(actual)-len(suffix)]
-		}
-	}
-	return value
-}
-
-// highlightMarkdownBlock replaces an untokenized quote marker after the line
-// is rendered, which is the only way rendering changes the leading text.  It
-// can match only if the text starts with optional whitespace and ">"; styling
-// before the marker prevents the match but never enables it.
-func (line *markdownLine) blockquoteRewriteCandidate() bool {
-	for _, token := range line.displayTokens() {
-		text := token.text
-		if token.style&markdownRendered != 0 {
-			text = ansi.Strip(text)
-		}
-		if trimmed := strings.TrimLeft(displaySourceText(text), " \t\n\f\r"); trimmed != "" {
-			return trimmed[0] == '>'
-		}
-	}
-	return false
+	return displaySourceText(token.text)
 }
 
 func (m *markdownSource) copySourceRange(a, b int) string {

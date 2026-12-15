@@ -472,7 +472,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		}
 		if currentItem != nil {
 			m.fillListMarkGaps(currentItem)
-			m.markUnorderedListMarker(n, start, offsets, edits, lineAt(n.Pos()))
+			m.markListMarker(n, start, offsets, edits, lineAt(n.Pos()))
 		}
 	}
 	visit(root, nil)
@@ -523,9 +523,10 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	}
 }
 
-func (m *markdownSource) markUnorderedListMarker(n ast.Node, base int, offsets []int, edits [][]markdownEdit, row int) {
+// Bullets become a glyph; ordered markers keep their text.
+func (m *markdownSource) markListMarker(n ast.Node, base int, offsets []int, edits [][]markdownEdit, row int) {
 	list, ok := n.Parent().(*ast.List)
-	if !ok || list.IsOrdered() {
+	if !ok {
 		return
 	}
 	column := n.Pos() - offsets[row]
@@ -533,17 +534,25 @@ func (m *markdownSource) markUnorderedListMarker(n ast.Node, base int, offsets [
 	if column < 0 || column >= len(line.source) {
 		return
 	}
+	end := column + 1
+	token := markdownToken{start: column, text: line.source[column:end], style: markdownListMarker | markdownAtomic}
+	if list.IsOrdered() {
+		digits := len(line.source[column:]) - len(strings.TrimLeft(line.source[column:], "0123456789"))
+		if digits == 0 || column+digits == len(line.source) {
+			return
+		}
+		end = column + digits + 1
+		token.text, token.style = line.source[column:end], markdownListMarker
+	} else if token.text == "-" || token.text == "*" {
+		token.text = "·"
+	}
+	token.end = end
 	for _, edit := range edits[row] {
-		if edit.start <= column && edit.end > column {
+		if edit.start < end && edit.end > column {
 			return
 		}
 	}
-	glyph := line.source[column : column+1]
-	if glyph == "-" || glyph == "*" {
-		glyph = "·"
-	}
-	token := markdownToken{start: column, end: column + 1, text: glyph, style: markdownListMarker | markdownAtomic}
-	edits[row] = append(edits[row], markdownEdit{column, column + 1, []markdownToken{token}})
+	edits[row] = append(edits[row], markdownEdit{column, end, []markdownToken{token}})
 }
 
 // Heading anchors retain Unicode text and use numbered suffixes for duplicates.
