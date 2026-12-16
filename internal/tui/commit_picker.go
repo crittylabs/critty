@@ -410,9 +410,7 @@ func (m AppModel) renderPicker(background string) string {
 	menu := strings.Join(rows, "\n")
 	bounds := image.Rect(r.left, r.top, r.right, r.bottom)
 	if m.pickerFrame() != 0 {
-		border := lipgloss.RoundedBorder()
-		top := borderStyle.Render(border.TopLeft + strings.Repeat(border.Top, width) + border.TopRight)
-		menu = renderPane(top, menu, border, borderStyle, thumb)
+		menu = renderBox(menu, width, lipgloss.RoundedBorder(), borderStyle, thumb)
 		bounds = bounds.Inset(-1)
 	}
 	background = maskBackgroundImages(background, m.icons, bounds)

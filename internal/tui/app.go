@@ -4250,7 +4250,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		Width(paneWidth).
 		Height(m.contentViewport.Height()).
 		Render(content)
-	contentPane := renderPane(m.renderTabBar(), contentBox, m.paneBorder(contentPane), m.filePaneBorderStyle(),
+	contentPane := renderPane(m.renderTabBar(), contentBox, m.paneBorder(contentPane), m.paneRail(contentPane),
 		viewportScrollThumb(0, m.contentViewport))
 
 	mainRow := contentPane
@@ -5532,12 +5532,24 @@ func renderPaneWithFooter(tabRow, body, footer string, border lipgloss.Border, s
 	return b.String()
 }
 
-// sidebarBorderColor is the sidebar pane's border color for its focus state.
-func (m AppModel) sidebarBorderColor() color.Color {
-	if m.focused == commentPane {
-		return commentFocusedBorderColor
+// renderBox frames body, whose rows are inner cells wide, on all four sides.
+func renderBox(body string, inner int, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
+	return renderPane(fillTabRow("", inner+2, 0, border, style), body, border, style, thumbs...)
+}
+
+// paneRail is the style of a pane's border.  Focus brightens it: the file
+// pane takes the accent color, and the sidebar and commit panes the color of
+// focused comment boxes.
+func (m AppModel) paneRail(target pane) lipgloss.Style {
+	rail := lipgloss.NewStyle().Foreground(commentBorderColor)
+	switch {
+	case m.focused != target:
+	case target == contentPane:
+		rail = rail.Foreground(accent)
+	default:
+		rail = rail.Foreground(commentFocusedBorderColor)
 	}
-	return commentBorderColor
+	return rail
 }
 
 func (m AppModel) sidebarViews() []sidebarView {
@@ -5635,7 +5647,7 @@ func (m AppModel) sidebarTabAt(x int) (sidebarView, bool) {
 func (m AppModel) renderSidebarPane() string {
 	width := m.commentPanelWidth()
 	border := m.paneBorder(commentPane)
-	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
+	line := m.paneRail(commentPane)
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), ""), width, 0, border, line)
 	var view string
 	var footer string
@@ -5947,13 +5959,6 @@ func (m *AppModel) handleTextModalWheel(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m AppModel) filePaneBorderStyle() lipgloss.Style {
-	if m.focused == contentPane {
-		return lipgloss.NewStyle().Foreground(accent)
-	}
-	return lipgloss.NewStyle().Foreground(commentBorderColor)
-}
-
 // renderTabBar renders the tab bar for multi-file mode.
 func (m *AppModel) renderTabBar() string {
 	items := m.tabBarItems()
@@ -5961,7 +5966,7 @@ func (m *AppModel) renderTabBar() string {
 	for i, item := range items {
 		parts[i] = item.text
 	}
-	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
+	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.paneRail(contentPane))
 }
 
 // locateBarButtons records the review bar's controls other than view history.

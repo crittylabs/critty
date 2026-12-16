@@ -99,13 +99,12 @@ func renderModalBoxAt(content string, width, maxHeight, offset, initialOffset in
 
 	borderStyle := lipgloss.NewStyle().Foreground(subtle)
 	border := lipgloss.RoundedBorder()
-	top := borderStyle.Render(border.TopLeft + strings.Repeat(border.Top, contentWidth) + border.TopRight)
 	bodyStyle := lipgloss.NewStyle().Width(contentWidth)
 	for i, line := range lines {
 		lines[i] = bodyStyle.Render(ansi.Truncate(line, contentWidth, ""))
 	}
 
-	return renderPane(top, strings.Join(lines, "\n"), border, borderStyle, thumb), offset, maxOffset
+	return renderBox(strings.Join(lines, "\n"), contentWidth, border, borderStyle, thumb), offset, maxOffset
 }
 
 func (m AppModel) modalCloseButton() string {

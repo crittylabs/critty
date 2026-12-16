@@ -776,7 +776,7 @@ func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
 		left.Render(tree) + right.Render(list) +
 		m.edge(icons.PillRight, right.GetBackground(), lipgloss.NewStyle()) +
 		" " + modalBtnNormalKey.Render(layoutKey)
-	rule := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
+	rule := m.paneRail(commentPane)
 	space := width - ansi.StringWidth(control)
 	if space >= 2 {
 		p.switchStart = 2

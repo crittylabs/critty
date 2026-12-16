@@ -240,7 +240,7 @@ func (m AppModel) renderISearchFrame(screen string, footerTop int, layout *rende
 		left, width, row, pane = 1, m.width-2, m.headerHeight()-1, commitPane
 	}
 	if width > 0 && row >= 0 && row < m.height {
-		rail := m.filePaneBorderStyle()
+		rail := m.paneRail(contentPane)
 		if pane != contentPane {
 			rail = lipgloss.NewStyle().Foreground(commentFocusedBorderColor)
 		}
