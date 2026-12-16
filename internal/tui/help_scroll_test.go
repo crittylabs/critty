@@ -258,3 +258,30 @@ func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
 		t.Fatal("Help resize retained the old wheel frame or scrollbar")
 	}
 }
+
+// The search prompt is the dialog's echo, so it sits on the last row inside
+// the frame and the dialog keeps its place.
+func TestHelpSearchPromptOnLastRow(t *testing.T) {
+	app := newISearchApp(t, 1)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app = pressAltKey(app, '?')
+	frame := func() (top, bottom int, last string) {
+		rows := strings.Split(ansi.Strip(renderDialog(app)), "\n")
+		for i, row := range rows {
+			switch {
+			case strings.Contains(row, "╭"):
+				top = i
+			case strings.Contains(row, "╰"):
+				bottom, last = i, rows[i-1]
+			}
+		}
+		return top, bottom, last
+	}
+	top, bottom, _ := frame()
+	app = ctrlKey(app, 's')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "move"})
+	searchTop, searchBottom, last := frame()
+	if searchTop != top || searchBottom != bottom || !strings.Contains(last, "I-search: move") {
+		t.Fatalf("frame rows %d-%d became %d-%d; last row %q", top, bottom, searchTop, searchBottom, last)
+	}
+}

@@ -6702,6 +6702,11 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		frameStyle = frameStyle.BorderForeground(commentFocusedBorderColor).PaddingBottom(0)
 	case formTextModal:
 		frameStyle = frameStyle.BorderForeground(commentFocusedBorderColor)
+	case helpModal:
+		// A search prompt is the dialog's echo and takes its last row.
+		if m.isearch.target == searchHelp {
+			frameStyle = frameStyle.PaddingBottom(0)
+		}
 	}
 	var modalContent string
 	var modalNoticeHeight int
