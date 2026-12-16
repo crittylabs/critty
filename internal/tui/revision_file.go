@@ -221,7 +221,7 @@ func gapColorScheme(dark bool) gapColors {
 func formatGap(width int, symbols icons.Set, label, focus string, down, up bool, colors gapColors) (string, []contextButton) {
 	style := func(value string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(value)) }
 	downIcon, upIcon := symbols.Glyph(icons.ExpandDown, "↧"), symbols.Glyph(icons.ExpandUp, "↥")
-	// The arrow and its two half-block caps each occupy one terminal cell.
+	// The arrow and its two caps each occupy one terminal cell.
 	const slot = 3
 	middle := ""
 	if room := width - 2*slot; room >= 2 {
@@ -239,7 +239,7 @@ func formatGap(width int, symbols icons.Set, label, focus string, down, up bool,
 		}
 		arrowStyle := style(fg).Background(lipgloss.Color(bg))
 		buttons = append(buttons, contextButton{mouseRect: mouseRect{left: start, right: min(width, start+slot)}, action: lineRef{side: side}})
-		return renderPill(icons.Plain, lipgloss.Color(bg), lipgloss.NewStyle(), arrowStyle.Render(icon))
+		return renderPill(symbols, lipgloss.Color(bg), lipgloss.NewStyle(), arrowStyle.Render(icon))
 	}
 	l := button(downIcon, expandDown, down, left)
 	r := button(upIcon, expandUp, up, left+slot+ansi.StringWidth(middle))

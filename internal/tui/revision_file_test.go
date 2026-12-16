@@ -85,7 +85,8 @@ func TestRevisionContextActivation(t *testing.T) {
 			action, first, last = expandUp, 71, 90
 		}
 		view := ansi.Strip(m.contentViewport.GetContent())
-		if !strings.Contains(view, "49 unchanged lines") || !strings.Contains(view, "▐"+up+"▌") || !strings.Contains(view, "▐"+down+"▌") {
+		left, right := m.icons.Edge(icons.PillLeft), m.icons.Edge(icons.PillRight)
+		if !strings.Contains(view, "49 unchanged lines") || !strings.Contains(view, left+up+right) || !strings.Contains(view, left+down+right) {
 			t.Fatalf("missing context controls %q and %q", up, down)
 		}
 		actions := m.contextActions(m.tab(), 42)

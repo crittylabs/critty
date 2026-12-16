@@ -12,6 +12,7 @@
 - Leave one blank row above the content in every dialog, and none below a final row of buttons.  Go to line, Open file, Answers, the image viewer, and the open, discard, and delete confirmations had two rows above, and most dialogs had one below their buttons.
 - Show the range of line numbers next to the Go to line input, in the same faint text as the current line shown while the input is empty.  Pressing `RET` on an empty input now closes the dialog and stays on that line instead of reporting an error, and a number past the end goes to the end of the file, as in Emacs, instead of offering to open an editor.
 - In multiline text inputs, move to the end of the text when you press Down on the last row, as Emacs does.  The cursor used to stay where it was.
+- With Nerd Fonts, give the buttons that show more lines between diff hunks rounded ends, like other buttons.  They used half blocks even then.
 - Open long Markdown documents sooner and redraw them faster as you move through them.
 - Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
 
