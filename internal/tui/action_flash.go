@@ -6,10 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi/kitty"
-
-	"github.com/crittylabs/critty/v3/internal/icons"
 )
 
 const actionFlashDuration = 50 * time.Millisecond
@@ -59,26 +56,12 @@ func (m *AppModel) flashActionRegions(screen string, rects []mouseRect) {
 				if cell.Width == 0 {
 					continue
 				}
-				if isInlineCodeEdge(cell.Content, cell.Style) {
-					cell.Style.Fg, cell.Style.Bg = fill, nil
-					painted = true
-					continue
-				}
-				if cell.Style.Attrs&uv.AttrReverse != 0 {
-					cell.Style.Fg, cell.Style.Bg = cell.Style.Bg, cell.Style.Fg
-					cell.Style.Attrs &^= uv.AttrReverse
-				}
-				// The cap's ink is the button fill. Its background belongs to
-				// the surrounding surface.
-				if icons.IsTabEdge(cell.Content) {
-					cell.Style.Fg = fill
-				} else {
+				if fillCell(cell, fill, false) {
 					fg := cell.Style.Fg
 					if fg == nil {
 						fg = textPrimary
 					}
 					cell.Style.Fg = readableDiffForeground(fg, fill)
-					cell.Style.Bg = fill
 				}
 				painted = true
 			}

@@ -7,6 +7,7 @@
 - Render configured Markdown fence filters in folder previews, including Bases queries in a README or a note named after the folder.
 - Reuse Markdown fence filter results when returning to an unchanged file.  Override the 30-minute lifetime for individual filters with `cache_ttl`.  Manual reload and Watch refresh filters, local embedded images, math, and Mermaid previews and keep the display in place when results stay the same.
 - Show the brief highlight on the Submit, Watch, and diff controls when you press them on a review with no remaining changes, as on other screens.
+- In the highlight shown on a line after a jump, keep color swatches in their own color and blend in the rounded ends of a code block's copy button.  Swatches used to turn black, and the button ends appeared as black marks.
 - Open long Markdown documents sooner and redraw them faster as you move through them.
 - Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
 
