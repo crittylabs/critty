@@ -6,6 +6,7 @@
 - Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
 - Render configured Markdown fence filters in folder previews, including Bases queries in a README or a note named after the folder.
 - Reuse Markdown fence filter results when returning to an unchanged file.  Override the 30-minute lifetime for individual filters with `cache_ttl`.  Manual reload and Watch refresh filters, local embedded images, math, and Mermaid previews and keep the display in place when results stay the same.
+- Open long Markdown documents sooner and redraw them faster as you move through them.
 - Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
 
 ## 3.3.0
