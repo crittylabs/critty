@@ -172,12 +172,10 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 
 	background := inlineCommentHeaderBackground()
 	style := commentNavButtonStyle.Background(background)
-	edge := rail.Foreground(background)
-	left, right := edge.Render(m.icons.Edge(icons.PillLeft)), edge.Render(m.icons.Edge(icons.PillRight))
 	var labels []string
 	total := 0
 	for _, b := range buttons {
-		label := left + style.Render(b.label) + right
+		label := renderPill(m.icons, background, rail, style.Render(b.label))
 		labels = append(labels, label)
 		total += ansi.StringWidth(label)
 	}

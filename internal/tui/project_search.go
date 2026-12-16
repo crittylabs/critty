@@ -772,9 +772,9 @@ func (m AppModel) projectLayoutSwitch(p *projectPanel, width int) string {
 		left, right = right, left
 	}
 	p.halfWidth = ansi.StringWidth(tree) + 1
-	control := lipgloss.NewStyle().Foreground(left.GetBackground()).Render(m.icons.Edge(icons.PillLeft)) +
+	control := m.edge(icons.PillLeft, left.GetBackground(), lipgloss.NewStyle()) +
 		left.Render(tree) + right.Render(list) +
-		lipgloss.NewStyle().Foreground(right.GetBackground()).Render(m.icons.Edge(icons.PillRight)) +
+		m.edge(icons.PillRight, right.GetBackground(), lipgloss.NewStyle()) +
 		" " + modalBtnNormalKey.Render(layoutKey)
 	rule := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
 	space := width - ansi.StringWidth(control)

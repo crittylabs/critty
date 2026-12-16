@@ -104,9 +104,9 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 	border := lipgloss.RoundedBorder()
 	ld := lipgloss.LightDark(terminalIsDark)
 	rail := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#EEF2F7"), lipgloss.Color("#202B3D")))
-	edge := lipgloss.NewStyle().Foreground(threadHeaderStyle.GetBackground())
-	left := edge.Render(icons.Plain.Edge(icons.PillLeft))
-	right := edge.Render(m.icons.Edge(icons.TabRight))
+	headerFill := threadHeaderStyle.GetBackground()
+	left := renderEdge(icons.Plain, icons.PillLeft, headerFill, lipgloss.NewStyle())
+	right := m.edge(icons.TabRight, headerFill, lipgloss.NewStyle())
 	headerGap := " "
 	if m.icons == icons.Nerd {
 		headerGap = ""
@@ -158,14 +158,11 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 					if local {
 						style = aiThreadStyle()
 					}
-					fill := style.GetBackground()
 					glyph := m.icons.Trash()
 					if editablePending {
 						glyph = m.icons.Glyph(icons.Edit, "✏️")
 					}
-					button := m.headerEdge(icons.PillLeft, fill, lipgloss.NewStyle()) +
-						style.Render(" "+glyph+" ") +
-						m.headerEdge(icons.PillRight, fill, lipgloss.NewStyle())
+					button := m.pillLabel(style, " "+glyph+" ")
 					if buttonWidth := lipgloss.Width(button); headerWidth > buttonWidth {
 						actionButton = button
 						headerWidth -= buttonWidth

@@ -237,10 +237,9 @@ func formatGap(width int, symbols icons.Set, label, focus string, down, up bool,
 		if focus == side {
 			fg, bg = colors.focusFG, colors.focusBG
 		}
-		capStyle := style(bg)
 		arrowStyle := style(fg).Background(lipgloss.Color(bg))
 		buttons = append(buttons, contextButton{mouseRect: mouseRect{left: start, right: min(width, start+slot)}, action: lineRef{side: side}})
-		return capStyle.Render(icons.Plain.Edge(icons.PillLeft)) + arrowStyle.Render(icon) + capStyle.Render(icons.Plain.Edge(icons.PillRight))
+		return renderPill(icons.Plain, lipgloss.Color(bg), lipgloss.NewStyle(), arrowStyle.Render(icon))
 	}
 	l := button(downIcon, expandDown, down, left)
 	r := button(upIcon, expandUp, up, left+slot+ansi.StringWidth(middle))

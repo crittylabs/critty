@@ -277,9 +277,7 @@ func (m AppModel) diffModeRow(x, y int) (string, mouseRect, mouseRect) {
 		return base.Render(glyph)
 	}
 	button := func(key, symbols string) string {
-		return m.headerEdge(icons.PillLeft, base.GetBackground(), lipgloss.NewStyle()) +
-			modalBtnNormalKey.Render(key) + base.Render(":") + symbols +
-			m.headerEdge(icons.PillRight, base.GetBackground(), lipgloss.NewStyle())
+		return m.pill(base.GetBackground(), modalBtnNormalKey.Render(key)+base.Render(":")+symbols)
 	}
 	space := " "
 	row := space + button(keys.Split.Help().Key, icon(m.icons.Glyph(icons.SplitDiff, "◨ "), m.split)+

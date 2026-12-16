@@ -221,7 +221,7 @@ func (m AppModel) commitPanel() string {
 	}
 	label, id := commitLabelStyle, commitIDStyle
 	title := id.Background(lipgloss.Color("#B9E2DF"))
-	tab := m.headerEdge(icons.TabLeft, label.GetBackground(), line) +
+	tab := m.edge(icons.TabLeft, label.GetBackground(), line) +
 		label.Render(m.icons.Label(icons.Commit, "Commit")) + m.headerRightDivider(label, id) +
 		id.Render(" "+c.idLabel()+" ") + m.headerRightDivider(id, title)
 	width := max(1, m.width-2)
