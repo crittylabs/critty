@@ -322,17 +322,17 @@ func (m AppModel) pickerBounds() (mouseRect, int) {
 	m.layoutDiffControls(m.renderReviewBar(), &layout)
 	h := m.pickerPageSize()
 	first := max(0, min(m.pickerCursor-h/2, m.pickerCount()-h))
-	anchor, w := layout.scopeButton, 10
+	anchor, w := layout.rect(buttonScope), 10
 	if m.hasDiffModes() {
 		row, _, _ := m.diffModeRow(0, 0)
 		w = max(w, lipgloss.Width(row))
 		h += 2
 		if anchor.left == anchor.right {
-			anchor = layout.whitespaceButton
+			anchor = layout.rect(buttonWhitespace)
 		}
 	}
 	if m.modal == commitPickerModal {
-		anchor = layout.commitButton
+		anchor = layout.rect(buttonCommit)
 		cancel, save, pad := m.pickerButtons(m.width)
 		w = lipgloss.Width(cancel) + 2 + lipgloss.Width(save) + 2*len(pad)
 		for i := first; i < first+h; i++ {

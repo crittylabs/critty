@@ -1139,7 +1139,7 @@ func TestFooterButtonsFitHeightBudget(t *testing.T) {
 				t.Fatalf("rendered %d rows, want %d", len(rows), height)
 			}
 			_, layout := app.renderReviewScreen()
-			rect, shown := layout.lineNumbersButton, layout.hasLineNumbersButton
+			rect, shown := layout.rect(buttonLineNumbers), layout.has(buttonLineNumbers)
 			if shown != (height > 21) {
 				t.Fatalf("height %d: footer visible = %t", height, shown)
 			}

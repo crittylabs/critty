@@ -154,22 +154,13 @@ func (m *AppModel) flashClickedButton(mouse tea.Mouse) {
 			}
 		}
 		// The modal selection Copy button is in the footer.
-		if !layout.copyTextButton.contains(mouse) {
+		if !layout.hit(buttonCopyText, mouse) {
 			return
 		}
 	}
-	buttons := []mouseRect{
-		layout.copyTextButton, layout.askAIButton, layout.quoteCommentButton, layout.reloadPRButton,
-		layout.finishButton, layout.backButton, layout.forwardButton, layout.watchIndicator,
-		layout.scopeButton, layout.commitButton, layout.whitespaceButton, layout.whitespaceMarker,
-		layout.splitButton, layout.imagesButton, layout.caretButton, layout.lineNumbersButton,
-		layout.markdownViewButton,
-	}
-	for _, rect := range buttons {
-		if rect.contains(mouse) {
-			m.flashActionRegions(screen, []mouseRect{rect})
-			return
-		}
+	if id, ok := layout.at(mouse); ok {
+		m.flashActionRegions(screen, []mouseRect{layout.rect(id)})
+		return
 	}
 	for _, region := range layout.progressRegions {
 		if region.rect.contains(mouse) {
@@ -243,33 +234,15 @@ func (m *AppModel) flashReviewKeyButton(msg tea.KeyPressMsg) {
 	if !m.actionInput || m.width <= 0 || m.height <= 0 || m.modal != noModal || m.isearch.active {
 		return
 	}
-	var target func(renderedScreenLayout) mouseRect
-	switch {
-	case key.Matches(msg, keys.CommitPicker):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.commitButton }
-	case key.Matches(msg, keys.RoundScope):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.scopeButton }
-	case key.Matches(msg, keys.Reload):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.reloadPRButton }
-	case key.Matches(msg, keys.Watch):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.watchIndicator }
-	case key.Matches(msg, keys.Quit):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.finishButton }
-	case key.Matches(msg, keys.Copy):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.copyTextButton }
-	case key.Matches(msg, keys.CaretMode):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.caretButton }
-	case key.Matches(msg, keys.MarkdownSource):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.markdownViewButton }
-	case msg.String() == "#":
-		target = func(layout renderedScreenLayout) mouseRect { return layout.lineNumbersButton }
-	case key.Matches(msg, keys.Images):
-		target = func(layout renderedScreenLayout) mouseRect { return layout.imagesButton }
-	default:
-		return
+	for _, pair := range screenButtonKeys() {
+		if key.Matches(msg, pair.binding) {
+			screen, layout := m.renderReviewScreen()
+			if layout.has(pair.button) {
+				m.flashActionRegions(screen, []mouseRect{layout.rect(pair.button)})
+			}
+			return
+		}
 	}
-	screen, layout := m.renderReviewScreen()
-	m.flashActionRegions(screen, []mouseRect{target(layout)})
 }
 
 func (m *AppModel) flashModalKeyButton(msg tea.KeyPressMsg) {

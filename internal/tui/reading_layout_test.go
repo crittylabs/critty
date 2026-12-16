@@ -112,10 +112,10 @@ func TestLineNumbersMouseAndReadingPosition(t *testing.T) {
 	}
 	before -= app.contentViewport.YOffset()
 	_, layout := app.renderReviewScreen()
-	if !layout.hasLineNumbersButton {
+	if !layout.has(buttonLineNumbers) {
 		t.Fatal("line number button unavailable")
 	}
-	app = clickMouse(app, layout.lineNumbersButton.left, layout.lineNumbersButton.top)
+	app = clickMouse(app, layout.rect(buttonLineNumbers).left, layout.rect(buttonLineNumbers).top)
 	after, _ := app.diffAnchorRow(target)
 	if app.hideLineNumbers || app.tab().cursorLine != 20 || after-app.contentViewport.YOffset() != before {
 		t.Fatal("toggle moved reading position")

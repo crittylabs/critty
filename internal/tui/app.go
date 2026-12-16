@@ -388,46 +388,16 @@ func (r *commentHeaderRegion) translate(x, y int) {
 }
 
 type renderedHeaderLayout struct {
-	progressRegions    []progressRegion
-	markdownViewButton mouseRect
-	hasMarkdownView    bool
+	screenButtons
+	progressRegions []progressRegion
 }
 
 type renderedScreenLayout struct {
 	renderedHeaderLayout
-	watchIndicator        mouseRect
-	hasWatchIndicator     bool
-	copyTextButton        mouseRect
-	hasCopyTextButton     bool
-	reloadPRButton        mouseRect
-	hasReloadPRButton     bool
-	askAIButton           mouseRect
-	hasAskAIButton        bool
-	quoteCommentButton    mouseRect
-	hasQuoteCommentButton bool
-	whitespaceButton      mouseRect
-	whitespaceMarker      mouseRect
-	hasWhitespaceButton   bool
-	scopeButton           mouseRect
-	commitButton          mouseRect
-	splitButton           mouseRect
-	hasSplitButton        bool
-	finishButton          mouseRect
-	hasFinishButton       bool
-	backButton            mouseRect
-	hasBackButton         bool
-	forwardButton         mouseRect
-	hasForwardButton      bool
-	imagesButton          mouseRect
-	hasImagesButton       bool
-	caretButton           mouseRect
-	hasCaretButton        bool
-	lineNumbersButton     mouseRect
-	hasLineNumbersButton  bool
-	modalRegions          []modalMouseRegion
-	isearchCursor         *tea.Cursor
-	isearchRegions        []isearchMouseRegion
-	footerKeys            []footerKeyRegion
+	modalRegions   []modalMouseRegion
+	isearchCursor  *tea.Cursor
+	isearchRegions []isearchMouseRegion
+	footerKeys     []footerKeyRegion
 }
 
 func newRenderedContentLayout() renderedContentLayout {
@@ -3826,8 +3796,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	}
 	layout := renderedHeaderLayout{progressRegions: regions}
 	if syntax != "" && t.isMarkdown {
-		layout.markdownViewButton = mouseRect{left: syntaxLeft, right: syntaxLeft + ansi.StringWidth(syntax), top: fileHeaderTop, bottom: fileHeaderTop + 1}
-		layout.hasMarkdownView = true
+		layout.place(buttonMarkdownView, mouseRect{left: syntaxLeft, right: syntaxLeft + ansi.StringWidth(syntax), top: fileHeaderTop, bottom: fileHeaderTop + 1}, true)
 	}
 	return bar + "\n" + inlineBackground(gapStyle, headerStyle.Background(gapStyle.GetBackground()).Width(m.width).Render(headerContent)), layout
 }
@@ -4296,32 +4265,22 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		sections = append(sections, footer)
 	}
 	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout, footerKeys: footerKeys}
-	if button := m.watchIndicator(); button != "" {
-		layout.watchIndicator, layout.hasWatchIndicator = m.reviewBarButtonRect(header, button)
-	}
-	m.layoutDiffControls(header, &layout)
-	if !t.selecting {
-		layout.finishButton, layout.hasFinishButton = m.reviewBarButtonRect(header, m.submitButton())
-	}
-	if button := m.viewHistoryButton(false); button != "" {
-		layout.backButton, layout.hasBackButton = m.reviewBarButtonRect(header, button)
-	}
-	if button := m.viewHistoryButton(true); button != "" {
-		layout.forwardButton, layout.hasForwardButton = m.reviewBarButtonRect(header, button)
-	}
-	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
+	m.locateBarButtons(&layout, header, !t.selecting)
+	m.locateBarButton(&layout.screenButtons, buttonBack, header, m.viewHistoryButton(false))
+	m.locateBarButton(&layout.screenButtons, buttonForward, header, m.viewHistoryButton(true))
+	layout.locate(buttonCopyText, footer, footerTop, m.copyTextButton())
 	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
-		layout.quoteCommentButton, layout.hasQuoteCommentButton = buttonRect(footer, footerTop, m.quoteCommentButton())
+		layout.locate(buttonQuoteComment, footer, footerTop, m.quoteCommentButton())
 	}
 	if m.modal == noModal && m.canAskAI() {
-		layout.askAIButton, layout.hasAskAIButton = buttonRect(footer, footerTop, renderFooterAction("Ask AI"))
+		layout.locate(buttonAskAI, footer, footerTop, renderFooterAction("Ask AI"))
 	}
 	if m.showPRReload() {
-		layout.reloadPRButton, layout.hasReloadPRButton = buttonRect(footer, footerTop, renderFooterAction("Reload PR"))
+		layout.locate(buttonReloadPR, footer, footerTop, renderFooterAction("Reload PR"))
 	}
-	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
-	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
-	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
+	layout.locate(buttonImages, footer, footerTop, m.imagesButton())
+	layout.locate(buttonCaret, footer, footerTop, m.caretButton())
+	layout.locate(buttonLineNumbers, footer, footerTop, m.lineNumbersButton())
 
 	full := m.renderISearchFrame(lipgloss.JoinVertical(lipgloss.Left, sections...), footerTop, &layout)
 
@@ -4519,7 +4478,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal == noModal && m.comparison.active() {
 		if m.comparison.selection.hasText() {
 			_, layout := m.renderReviewScreen()
-			if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+			if layout.hit(buttonCopyText, mouse) {
 				return m, m.copyCommitText()
 			}
 		}
@@ -4529,7 +4488,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		if m.focused == commitPane {
 			var controls renderedScreenLayout
 			m.layoutDiffControls(m.renderReviewBar(), &controls)
-			if !controls.scopeButton.contains(mouse) && !controls.commitButton.contains(mouse) {
+			if !controls.rect(buttonScope).contains(mouse) && !controls.rect(buttonCommit).contains(mouse) {
 				m.leaveCommitPanel()
 			}
 		}
@@ -4557,13 +4516,13 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	m.lineDrag = mouseLineDrag{}
 	if m.modal == noModal && m.hasSelectedSourceText() {
 		_, layout := m.renderReviewScreen()
-		if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+		if layout.hit(buttonCopyText, mouse) {
 			return m, m.copySelectedText()
 		}
-		if layout.hasAskAIButton && layout.askAIButton.contains(mouse) {
+		if layout.hit(buttonAskAI, mouse) {
 			return m, m.beginAskAI()
 		}
-		if layout.hasQuoteCommentButton && layout.quoteCommentButton.contains(mouse) {
+		if layout.hit(buttonQuoteComment, mouse) {
 			if m.story.selection.hasText() {
 				m.openStoryQuotedComment()
 			} else {
@@ -4589,7 +4548,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal == noModal {
 		if m.showPRReload() {
 			_, layout := m.renderReviewScreen()
-			if layout.hasReloadPRButton && layout.reloadPRButton.contains(mouse) {
+			if layout.hit(buttonReloadPR, mouse) {
 				return m.beginPRCheck(prCheckReload, "")
 			}
 		}
@@ -4605,7 +4564,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal != noModal && m.modalSelectedText() != "" {
 		_, layout := m.renderReviewScreen()
-		if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+		if layout.hit(buttonCopyText, mouse) {
 			return m, m.copyModalSelection()
 		}
 	}
@@ -4666,11 +4625,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	m.viewedFocused = false
 	if m.hasViewHistory(false) || m.hasViewHistory(true) {
 		_, layout := m.renderReviewScreen()
-		if layout.hasBackButton && layout.backButton.contains(mouse) {
-			return m, m.stepViewHistory(false)
-		}
-		if layout.hasForwardButton && layout.forwardButton.contains(mouse) {
-			return m, m.stepViewHistory(true)
+		if id, ok := layout.at(mouse); ok && (id == buttonBack || id == buttonForward) {
+			cmd, _ := m.pressScreenButton(id)
+			return m, cmd
 		}
 	}
 	if m.handleHorizontalScrollClick(mouse) {
@@ -4749,52 +4706,17 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 		}
 	}
-	if rect, ok := m.finishButtonRect(); ok && rect.contains(mouse) {
-		m.leaveCommit()
-		if m.readOnly {
-			return m, tea.Quit
-		}
-		m.openFinishModal()
-		return m, nil
-	}
 	_, imageLayout := m.renderReviewScreen()
-	if imageLayout.hasWatchIndicator && imageLayout.watchIndicator.contains(mouse) {
-		return m, m.toggleWatch()
-	}
-	if imageLayout.hasWhitespaceButton && (imageLayout.whitespaceButton.contains(mouse) || imageLayout.whitespaceMarker.contains(mouse)) {
-		m.toggleWhitespace()
-		return m, nil
-	}
-	if imageLayout.commitButton.contains(mouse) {
-		return m, m.openCommitPicker()
-	}
-	if imageLayout.scopeButton.contains(mouse) {
-		return m, m.openDiffScope()
-	}
-	if imageLayout.hasSplitButton && imageLayout.splitButton.contains(mouse) {
-		m.toggleSplit()
-		return m, nil
+	if id, ok := imageLayout.at(mouse); ok && (id != buttonFinish || m.tab().state != nil) {
+		if cmd, handled := m.pressScreenButton(id); handled {
+			return m, cmd
+		}
 	}
 	for _, region := range imageLayout.progressRegions {
 		if region.rect.contains(mouse) {
 			m.jumpToProgress(region.kind)
 			return m, nil
 		}
-	}
-	if imageLayout.hasCaretButton && imageLayout.caretButton.contains(mouse) {
-		m.toggleCaretMode()
-		return m, nil
-	}
-	if imageLayout.hasLineNumbersButton && imageLayout.lineNumbersButton.contains(mouse) {
-		m.toggleLineNumbers()
-		return m, nil
-	}
-	if imageLayout.hasMarkdownView && imageLayout.markdownViewButton.contains(mouse) {
-		return m, m.toggleMarkdownSource()
-	}
-	if imageLayout.hasImagesButton && imageLayout.imagesButton.contains(mouse) {
-		cmd := m.toggleImages()
-		return m, cmd
 	}
 
 	headerHeight := m.headerHeight()
@@ -5828,7 +5750,7 @@ func (m *AppModel) finishButtonRect() (mouseRect, bool) {
 		return mouseRect{}, false
 	}
 	_, layout := m.renderReviewScreen()
-	return layout.finishButton, layout.hasFinishButton
+	return layout.rect(buttonFinish), layout.has(buttonFinish)
 }
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
@@ -6042,11 +5964,25 @@ func (m *AppModel) renderTabBar() string {
 	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
 }
 
-func (m AppModel) reviewBarButtonRect(header, button string) (mouseRect, bool) {
-	if rect, ok := buttonRect(header, 0, m.icons.Edge(icons.TabLeft)+button); ok {
-		return rect, true
+// locateBarButtons records the review bar's controls other than view history.
+// A line selection in progress turns off finish.
+func (m AppModel) locateBarButtons(layout *renderedScreenLayout, bar string, finish bool) {
+	m.locateBarButton(&layout.screenButtons, buttonWatch, bar, m.watchIndicator())
+	m.layoutDiffControls(bar, layout)
+	if finish {
+		m.locateBarButton(&layout.screenButtons, buttonFinish, bar, m.submitButton())
 	}
-	return buttonRect(header, 0, button)
+}
+
+// locateBarButton finds a review bar button, including its leading cap.
+func (m AppModel) locateBarButton(buttons *screenButtons, id screenButton, header, button string) {
+	if button == "" {
+		return
+	}
+	buttons.locate(id, header, 0, m.icons.Edge(icons.TabLeft)+button)
+	if !buttons.has(id) {
+		buttons.locate(id, header, 0, button)
+	}
 }
 
 // buttonRect locates a rendered button in a block that starts at screen row

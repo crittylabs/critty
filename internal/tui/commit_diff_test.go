@@ -265,10 +265,10 @@ func TestCommitComparisonWithNoNetChanges(t *testing.T) {
 	app = pressKey(app, tea.KeyEsc)
 	var layout renderedScreenLayout
 	app.layoutDiffControls(app.renderReviewBar(), &layout)
-	if layout.commitButton.left != layout.scopeButton.right || layout.commitButton.left >= layout.commitButton.right {
+	if layout.rect(buttonCommit).left != layout.rect(buttonScope).right || layout.rect(buttonCommit).left >= layout.rect(buttonCommit).right {
 		t.Fatal("commit selector missing beside scope")
 	}
-	app = clickMouse(app, layout.commitButton.left, layout.commitButton.top)
+	app = clickMouse(app, layout.rect(buttonCommit).left, layout.rect(buttonCommit).top)
 	app = pressKey(pressKey(pressKey(app, tea.KeySpace), tea.KeyEnd), tea.KeySpace)
 	choose()
 	if len(app.tabs) != 1 || app.tab().path != "temporary.txt" || app.tab().isDeleted || !strings.Contains(screen(), "intermediate content") {

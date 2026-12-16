@@ -23,10 +23,10 @@ func TestQuotedCommentLinksToExactOccurrence(t *testing.T) {
 	app = pressMouse(app, x, y)
 	app = releaseMouse(app, x+len("repeat"), y)
 	_, layout := app.renderReviewScreen()
-	if !layout.hasQuoteCommentButton {
+	if !layout.has(buttonQuoteComment) {
 		t.Fatal("no comment button for selected text")
 	}
-	app = clickMouse(app, layout.quoteCommentButton.left, layout.quoteCommentButton.top)
+	app = clickMouse(app, layout.rect(buttonQuoteComment).left, layout.rect(buttonQuoteComment).top)
 	if app.modal != commentModal {
 		t.Fatal("selection did not open the comment editor")
 	}

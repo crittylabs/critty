@@ -565,10 +565,10 @@ func TestImagesTogglePreservesTextInput(t *testing.T) {
 		app.width, app.height = 100, 40
 		app.recalculateLayout()
 		_, layout := app.renderReviewScreen()
-		if !layout.hasImagesButton {
+		if !layout.has(buttonImages) {
 			t.Fatalf("missing clickable image toggle (read-only=%t)", readOnly)
 		}
-		app, _ = updateApp(app, tea.MouseClickMsg{X: layout.imagesButton.left, Y: layout.imagesButton.top, Button: tea.MouseLeft})
+		app, _ = updateApp(app, tea.MouseClickMsg{X: layout.rect(buttonImages).left, Y: layout.rect(buttonImages).top, Button: tea.MouseLeft})
 		if app.images.hidden {
 			t.Fatalf("click did not restore images (read-only=%t)", readOnly)
 		}

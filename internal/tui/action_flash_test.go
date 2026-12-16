@@ -84,10 +84,10 @@ func TestActionFlashIncludesSubmitCap(t *testing.T) {
 			app, _ := formTestApp(t)
 			app.icons = icons.Nerd
 			before, layout := app.renderReviewScreen()
-			rect := layout.finishButton
+			rect := layout.rect(buttonFinish)
 			x, y := rect.left, rect.top
 			cap := terminalRowCells(strings.Split(before, "\n")[y], 0)[x]
-			if !layout.hasFinishButton || cap.Content != icons.Nerd.Edge(icons.TabLeft) {
+			if !layout.has(buttonFinish) || cap.Content != icons.Nerd.Edge(icons.TabLeft) {
 				t.Fatal("Submit did not include its leading cap")
 			}
 			var msg tea.Msg = tea.KeyPressMsg{Code: 'q'}
@@ -104,6 +104,20 @@ func TestActionFlashIncludesSubmitCap(t *testing.T) {
 			}
 			assertActionFlashCell(t, app, x+1, y)
 		})
+	}
+}
+
+func TestActionFlashOnEmptyReview(t *testing.T) {
+	app, _ := formTestApp(t)
+	app.tabs = nil
+	_, layout := app.renderReviewScreen()
+	if !layout.has(buttonFinish) {
+		t.Fatal("empty review did not place Submit")
+	}
+	rect := layout.rect(buttonFinish)
+	app = applyActionFlashInput(app, tea.MouseClickMsg{X: rect.right - 1, Y: rect.top, Button: tea.MouseLeft})
+	if app.modal != finishModal || app.actionFlash == nil {
+		t.Fatal("Submit on an empty review did not open with activation feedback")
 	}
 }
 

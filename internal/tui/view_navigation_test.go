@@ -201,10 +201,10 @@ func TestViewNavigationHistory(t *testing.T) {
 		t.Fatalf("Back lost snapshot or position: %s line=%d offset=%d", app.tab().path, app.tab().cursorLine, app.contentViewport.YOffset())
 	}
 	_, layout := app.renderReviewScreen()
-	if !layout.hasForwardButton {
+	if !layout.has(buttonForward) {
 		t.Fatal("Forward button missing")
 	}
-	app, _ = clickMouseCmd(app, layout.forwardButton.left, layout.forwardButton.top)
+	app, _ = clickMouseCmd(app, layout.rect(buttonForward).left, layout.rect(buttonForward).top)
 	if app.tab().path != next || app.tab().cursorLine != 60 || app.contentViewport.YOffset() != 50 {
 		t.Fatal("Forward click did not restore reading position")
 	}
