@@ -102,8 +102,10 @@ func (line *markdownLine) continuationWidth(width int) int {
 // Byte ranges in the rendered line, including the padding around inline code.
 type codeSpan struct{ start, end int }
 
+// hasInlineCode also covers shaded text, whose background needs the same
+// care on the cursor line.
 func (line *markdownLine) hasInlineCode() bool {
-	return line != nil && slices.ContainsFunc(line.displayTokens(), func(t markdownToken) bool { return t.style&markdownCodePadding != 0 })
+	return line != nil && slices.ContainsFunc(line.displayTokens(), func(t markdownToken) bool { return t.style&(markdownCodePadding|markdownShaded) != 0 })
 }
 
 func (line *markdownLine) inlineCodeSpans() []codeSpan {

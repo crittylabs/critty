@@ -56,6 +56,9 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	if foreground != nil && token.syntax == 0 {
 		style = style.Foreground(foreground)
 	}
+	if token.style&markdownTimestamp != 0 {
+		style = style.Foreground(textColors.cyan)
+	}
 	if token.style&markdownTimeMarker != 0 {
 		style = style.Foreground(measurementAccentStyle.GetForeground())
 	}
@@ -92,6 +95,18 @@ func markdownTokenStyle(token markdownToken, quoted bool, foreground color.Color
 	}
 	if token.style&markdownStrikethrough != 0 {
 		style = style.Strikethrough(true)
+	}
+	if token.style&markdownUnderline != 0 {
+		style = style.Underline(true)
+	}
+	if token.style&markdownFaint != 0 {
+		style = style.Foreground(subtle)
+	}
+	if token.style&markdownShaded != 0 {
+		style = style.Background(markdownShade())
+	}
+	if token.style&markdownMarked != 0 {
+		style = style.Foreground(markdownMarkColor())
 	}
 	if token.callout != 0 {
 		style = style.Foreground(calloutColor(token.callout))

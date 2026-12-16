@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/alecthomas/chroma/v3"
@@ -56,6 +57,11 @@ const (
 	markdownTaskStatus
 	markdownListMarker
 	markdownTimeMarker
+	markdownUnderline
+	markdownMarked
+	markdownFaint
+	markdownTimestamp
+	markdownShaded
 )
 
 // Tokens retain source byte ranges so word-diff colors can be applied after
@@ -671,6 +677,86 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 			}
 			decorate(node.contentEnd, keyboardCloseBracket, style, uri, closingDecoration)
 			return
+		case *htmlSpanNode:
+			// A tag is replaced by one token only when it sits on one row.
+			tagToken := func(from, to int, token markdownToken) {
+				global := projection.sourceOffset(from)
+				row := lineAt(global)
+				if last := projection.sourceOffset(to-1) + 1; lineAt(last-1) == row {
+					token.start, token.end = global-offsets[row], last-offsets[row]
+					token.style |= markdownAtomic
+					appendToken(row, token)
+				}
+			}
+			style |= node.style()
+			switch {
+			case node.style() == markdownCode:
+				if literalTags == nil {
+					literalTags = make(map[string]int)
+				}
+				literalTags[node.tag]++
+				tagToken(node.start, node.contentStart, markdownToken{text: inlineCodeOpenBlock, style: style | markdownCodePadding, uri: uri})
+				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+					render(child, style, uri)
+				}
+				tagToken(node.contentEnd, node.end, markdownToken{text: inlineCodeCloseBlock, style: style | markdownCodePadding, uri: uri})
+				if literalTags[node.tag]--; literalTags[node.tag] == 0 {
+					delete(literalTags, node.tag)
+				}
+				return
+			case node.tag == "q":
+				decorate(node.contentStart, htmlQuoteOpen, style, uri, openingDecoration)
+				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+					render(child, style, uri)
+				}
+				decorate(node.contentEnd, htmlQuoteClose, style, uri, closingDecoration)
+				return
+			case node.tag == "rp":
+				return
+			case node.tag == "rt":
+				decorate(node.contentStart, "(", style, uri, openingDecoration)
+				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+					render(child, style, uri)
+				}
+				decorate(node.contentEnd, ")", style, uri, closingDecoration)
+				return
+			case node.tag == "abbr":
+				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+					render(child, style, uri)
+				}
+				if node.title != "" {
+					decorate(node.contentEnd, " ("+node.title+")", style&^markdownUnderline|markdownFaint, uri, closingDecoration)
+				}
+				return
+			case node.tag == "time":
+				const dateLen = len(time.DateOnly)
+				from, to := node.contentStart, node.contentEnd
+				zone := from + isoTimeZone(string(input[from:to]))
+				emit(from, from+dateLen, "", style, uri)
+				emit(from+dateLen, from+dateLen+1, "", style|markdownTimeMarker, uri)
+				emit(from+dateLen+1, zone, "", style, uri)
+				emit(zone, to, "", style|markdownTimeMarker, uri)
+				return
+			case node.tag == "a":
+				if node.anchor != "" {
+					decorate(node.start, m.symbols.Edge(icons.TabLeft), markdownBookmark, "", openingDecoration)
+					tagToken(node.start, node.contentStart, markdownToken{text: " #" + node.anchor + " ", style: markdownBookmark})
+					decorate(node.contentStart, m.symbols.Glyph(icons.BookmarkEnd, "▌"), markdownBookmark, "", closingDecoration)
+				}
+				if node.href == "" {
+					break
+				}
+				uri = node.href
+				recordLink(ranges[node], uri)
+				style |= markdownLink
+				for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+					render(child, style, uri)
+				}
+				if suffix := externalLinkSuffix(uri, m.symbols); suffix != "" {
+					decorate(node.contentEnd, suffix, style, uri, closingDecoration)
+				}
+				return
+			}
 		case *mathNode:
 			emit(node.start, node.end, "", style, uri)
 			return
@@ -877,6 +963,7 @@ func (m *markdownSource) parseBlock(data []byte, segments []text.Segment, offset
 	}
 	groupKeyboardNodes(root, input)
 	groupMarkdownScripts(root, input)
+	groupHTMLSpans(root, input)
 	collectMarkdownMarkup(root, input, ranges)
 	project := func(offset int) int {
 		return m.offsets[base] + projection.sourceOffset(offset)

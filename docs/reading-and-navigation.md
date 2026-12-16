@@ -36,7 +36,7 @@ For a large text file, press `>` to reach **Load more** and press Enter or click
 
 ## Reading Markdown in view mode
 
-Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.
+Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.  Common inline HTML such as `<b>`, `<u>`, `<del>`, `<mark>`, `<kbd>`, and `<a href>` is shown as formatting when its tags are matched.
 
 ![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/55bc423e-55e2-4ef5-9ff9-a76179f8b414 "Captured with v3.3.0")
 

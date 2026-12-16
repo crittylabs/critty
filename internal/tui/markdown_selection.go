@@ -113,6 +113,10 @@ func collectMarkdownMarkup(n ast.Node, source []byte, ranges map[ast.Node]markdo
 	case *keyboardNode:
 		ranges[n] = markdownMarkup{start: node.start, contentStart: node.contentStart, contentEnd: node.contentEnd, end: node.end}
 		return node.start, node.end
+	case *htmlSpanNode:
+		ranges[n] = markdownMarkup{start: node.start, contentStart: node.contentStart, contentEnd: node.contentEnd, end: node.end,
+			emphasis: node.tag != "a", link: node.href != ""}
+		return node.start, node.end
 	case *ast.Text:
 		i := node.Value.Index()
 		return i.Start, i.Stop

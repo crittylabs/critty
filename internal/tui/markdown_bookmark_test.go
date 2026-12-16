@@ -39,6 +39,8 @@ func TestMarkdownBookmarks(t *testing.T) {
 			2: bookmark("#details&actions"),
 			3: bookmark("#legacy"),
 			5: "▎ Read " + bookmark("#inline") + "this.",
+			6: "▎ Keep " + bookmark("#with-text") + "visible text.",
+			7: "▎ Keep " + bookmark("#linked") + ".",
 		} {
 			line := &source.lines[i]
 			if got := ansi.Strip(line.render(nil, lipgloss.Style{}, lipgloss.Style{}, nil)); got != want {
@@ -48,7 +50,7 @@ func TestMarkdownBookmarks(t *testing.T) {
 				t.Errorf("source line %d = %q, want %q", i+1, got, lines[i])
 			}
 		}
-		for _, i := range []int{6, 7, 9, 11} {
+		for _, i := range []int{9, 11} {
 			if got := source.lines[i].render(nil, lipgloss.Style{}, lipgloss.Style{}, nil); strings.Contains(got, mode.right) {
 				t.Errorf("line %d gained a bookmark: %q", i+1, got)
 			}

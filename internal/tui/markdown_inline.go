@@ -3,6 +3,7 @@ package tui
 import (
 	"image/color"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -70,6 +71,7 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 	root := inlineHighlightParser.Parse(source)
 	groupKeyboardNodes(root, source)
 	groupMarkdownScripts(root, source)
+	groupHTMLSpans(root, source)
 	var render func(ast.Node, lipgloss.Style) string
 	linkDepth := 0
 	keyboardDepth := 0
@@ -104,6 +106,61 @@ func highlightInlineReferences(line string, linkStyle, codeStyle lipgloss.Style,
 			keyboardDepth--
 			bracketStyle := keyStyle.Foreground(keyboardBracketColor())
 			return bracketStyle.Render(keyboardOpenBracket) + label + bracketStyle.Render(keyboardCloseBracket)
+		case *htmlSpanNode:
+			switch n.style() {
+			case markdownItalic:
+				style = mdItalicStyle.Inherit(style)
+			case markdownBold:
+				style = mdBoldStyle.Inherit(style)
+			case markdownBold | markdownShaded:
+				style = mdBoldStyle.Inherit(style).Background(markdownShade())
+			case markdownUnderline:
+				style = style.Underline(true)
+			case markdownStrikethrough:
+				style = style.Strikethrough(true)
+			case markdownMarked:
+				style = style.Foreground(markdownMarkColor())
+			case markdownCode:
+				code := codeStyle.Inherit(style)
+				return inlineCodeEdgeStyle(code, true).Render(inlineCodeOpenBlock) + children(n, code) +
+					inlineCodeEdgeStyle(code, false).Render(inlineCodeCloseBlock)
+			case markdownFaint:
+				style = style.Foreground(subtle)
+			}
+			switch n.tag {
+			case "rp":
+				return ""
+			case "rt":
+				return style.Render("(") + children(n, style) + style.Render(")")
+			case "abbr":
+				label := children(n, style)
+				if n.title != "" {
+					label += style.Underline(false).Foreground(subtle).Render(" (" + n.title + ")")
+				}
+				return label
+			case "time":
+				const dateLen = len(time.DateOnly)
+				value := string(source[n.contentStart:n.contentEnd])
+				zone := isoTimeZone(value)
+				digits, marker := style.Foreground(textColors.cyan), style.Foreground(measurementAccentStyle.GetForeground())
+				return digits.Render(value[:dateLen]) + marker.Render(value[dateLen:dateLen+1]) +
+					digits.Render(value[dateLen+1:zone]) + marker.Render(value[zone:])
+			case "q":
+				return style.Render(htmlQuoteOpen) + children(n, style) + style.Render(htmlQuoteClose)
+			case "a":
+				var bookmark string
+				if n.anchor != "" {
+					bookmark = markdownBookmarkStyle(noDecoration).Render(" #" + n.anchor + " ")
+				}
+				if n.href == "" {
+					return bookmark + children(n, style)
+				}
+				linkDepth++
+				label := children(n, linkStyle.Inherit(style))
+				linkDepth--
+				return bookmark + linkedText(n.href, label+linkStyle.Inherit(style).Render(externalLinkSuffix(n.href, symbols)))
+			}
+			return children(n, style)
 		case *markdownScriptNode:
 			return style.Render(n.text)
 		case *mathNode:

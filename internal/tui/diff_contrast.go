@@ -85,6 +85,8 @@ func focusedMarkdownBackground(fill, cursor, code color.Color) color.Color {
 		return diffFocusedDeletedText
 	case mdCodeStyle.GetBackground():
 		return code
+	case color.RGBAModel.Convert(markdownShade()):
+		return focusedMarkdownShade()
 	default:
 		return fill
 	}
