@@ -141,7 +141,7 @@ func renderFooterKeyLine(guide string, style lipgloss.Style, width, top int) (st
 	if footerGuideWidth(guide) > width {
 		width--
 	}
-	keyStyle := footerGuideKeyStyle()
+	keyStyle := keyLabelStyle()
 	for i, part := range strings.Split(guide, "`") {
 		end := x + ansi.StringWidth(part)
 		if end > width {
@@ -168,7 +168,9 @@ func footerGuideWidth(guide string) int {
 	return ansi.StringWidth(strings.ReplaceAll(guide, "`", ""))
 }
 
-func footerGuideKeyStyle() lipgloss.Style {
+// keyLabelStyle marks a key name within running text, as in the footer guide
+// and Help.  Keys attached to a button use the button keycap styles.
+func keyLabelStyle() lipgloss.Style {
 	ld := lipgloss.LightDark(terminalIsDark)
 	return lipgloss.NewStyle().
 		Foreground(ld(lipgloss.Color("#694B12"), lipgloss.Color("#E5C489"))).

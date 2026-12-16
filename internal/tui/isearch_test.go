@@ -111,7 +111,7 @@ func TestISearchMovesWithPaneFocus(t *testing.T) {
 	if ansi.Strip(label) != "Files: " {
 		t.Fatalf("narrow search prompt = %q", ansi.Strip(label))
 	}
-	if style := sourceWordStyle(t, label, "Files"); !sameColor(style.Fg, footerGuideKeyStyle().GetForeground()) {
+	if style := sourceWordStyle(t, label, "Files"); !sameColor(style.Fg, keyLabelStyle().GetForeground()) {
 		t.Fatalf("search target foreground = %v", style.Fg)
 	}
 

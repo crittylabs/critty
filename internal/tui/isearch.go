@@ -1570,7 +1570,7 @@ func (m AppModel) isearchPromptLabel(width int) string {
 	if target == "" {
 		return ansi.Truncate(style.Render(label+": "), width, "…")
 	}
-	accent := style.Foreground(footerGuideKeyStyle().GetForeground())
+	accent := style.Foreground(keyLabelStyle().GetForeground())
 	suffix := accent.Render(target) + style.Render(":") + " "
 	if len(label)+len(" in ")+ansi.StringWidth(suffix) > width {
 		label = "I-search"
@@ -1592,7 +1592,7 @@ func (m AppModel) isearchPrompt() (string, int) {
 			return ansi.Truncate(footerErrorStyle.Render(m.locationError), widthLimit, "…"), 0
 		}
 		return ansi.Truncate(isearchPromptStyle.Render("Read next page in ")+
-			isearchPromptStyle.Foreground(footerGuideKeyStyle().GetForeground()).Render("Contents")+
+			isearchPromptStyle.Foreground(keyLabelStyle().GetForeground()).Render("Contents")+
 			isearchPromptStyle.Render("?"), widthLimit, "…"), 0
 	}
 	if s.editing {
