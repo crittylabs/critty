@@ -69,6 +69,7 @@ func (m *AppModel) applyTextareaInput(msg tea.Msg) tea.Cmd {
 	handled := false
 	if press, ok := msg.(tea.KeyPressMsg); ok {
 		cmd, handled = m.moveTextareaJapaneseWord(press)
+		handled = handled || m.endTextareaOnLastRow(press)
 	}
 	if !handled {
 		m.modalTextarea, cmd = m.modalTextarea.Update(msg)
@@ -77,6 +78,20 @@ func (m *AppModel) applyTextareaInput(msg tea.Msg) tea.Cmd {
 		m.resizePathInput()
 	}
 	return cmd
+}
+
+// endTextareaOnLastRow moves down from the last row to the end of the text,
+// as Emacs does when there is no line below.
+func (m *AppModel) endTextareaOnLastRow(msg tea.KeyPressMsg) bool {
+	editor := &m.modalTextarea
+	if !editor.Focused() || !key.Matches(msg, editor.KeyMap.LineNext) {
+		return false
+	}
+	if info := editor.LineInfo(); editor.Line() < editor.LineCount()-1 || info.RowOffset < info.Height-1 {
+		return false
+	}
+	editor.CursorEnd()
+	return true
 }
 
 func (m *AppModel) moveTextareaJapaneseWord(msg tea.KeyPressMsg) (tea.Cmd, bool) {
