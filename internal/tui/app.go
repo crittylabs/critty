@@ -6186,15 +6186,16 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			search.items[0].desc = "search the current file; use M-s m to search in tree order"
 		}
 	}
+	projectSearch := helpGroup{"Project Search", nil, innerWidth}
 	if m.canProjectSearch() {
 		if m.canStartTreeReview() {
-			search.items = append(search.items, helpItem{keys: "C-x C-q", desc: "switch this directory to a saved tree review at the current file and line"})
+			projectSearch.items = append(projectSearch.items, helpItem{keys: "C-x C-q", desc: "switch this directory to a saved tree review at the current file and line"})
 		}
 		if m.browser == nil && !m.readOnly {
-			search.items = append(search.items,
+			projectSearch.items = append(projectSearch.items,
 				helpItem{keys: "Enter · f", desc: "comment on a reference line or file from Contents.  Saving the comment pins the file in this review"})
 		}
-		search.items = append(search.items,
+		projectSearch.items = append(projectSearch.items,
 			helpItem{keys: "P", desc: "pin or unpin a reference file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
 			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},
 			helpItem{keys: "Esc", desc: "return from Search to Files"},
@@ -6213,9 +6214,9 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "M-v/C-u · C-v/C-d", desc: "move up or down half a screen in Search, as in Files"},
 			helpItem{keys: "Enter", desc: "focus the file from the search results"})
 		if m.browser != nil {
-			search.items = append(search.items, helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane when no tabs are pinned"})
+			projectSearch.items = append(projectSearch.items, helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane when no tabs are pinned"})
 		} else {
-			search.items = append(search.items, helpItem{keys: "Files", desc: "show matching reference files alongside the diff; pinned references stay after Search closes"})
+			projectSearch.items = append(projectSearch.items, helpItem{keys: "Files", desc: "show matching reference files alongside the diff; pinned references stay after Search closes"})
 		}
 	}
 
@@ -6324,7 +6325,11 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 		groups = append(groups, []helpGroup{treeControls})
 	}
-	groups = append(groups, []helpGroup{search}, []helpGroup{view})
+	groups = append(groups, []helpGroup{search})
+	if len(projectSearch.items) > 0 {
+		groups = append(groups, []helpGroup{projectSearch})
+	}
+	groups = append(groups, []helpGroup{view})
 	if len(m.comparison.commits) > 0 {
 		items := []helpItem{viewCommitHint}
 		if m.reviewModel().comparison.loadRemote == nil {

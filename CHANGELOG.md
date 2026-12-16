@@ -4,6 +4,7 @@
 
 - Work on a Markdown table from the keyboard: press `T` on the table, move between its columns with the arrow keys, then sort by the column with `s` or set its width with `w`.  `-` shows or hides lines between the rows, which helps when cells wrap, and `g` puts the table back as written.  This replaces `T` and `M-t` for sorting.  Each table keeps its own widths and row lines; see the new Tables section in Help.
 - Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
+- Help lists the project search keys in their own Project Search section.  They used to follow the Incremental Search keys, where the two sets of `M-s` toggles looked like duplicates.
 - Resize Markdown table columns with the mouse by dragging a divider.  Double-click a divider to fit the column to its longest cell.
 - Mark where a Markdown table cell wraps with `↩` right after the wrapped text and `↪` at the start of the next row, as wrapped lines do.  A wrapped link is then easy to tell from two separate links.  Cells now break at the same places as lines of prose.
 - Show the space of a wrap at the start of the next row when the row before it is full, in wrapped lines and in table cells.  The space used to disappear, so the words on both sides looked joined.
