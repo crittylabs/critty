@@ -43,6 +43,13 @@ func (b *screenButtons) place(id screenButton, rect mouseRect, shown bool) {
 	b.rects[id], b.shown[id] = rect, shown
 }
 
+// placeAll records buttons whose rectangles were noted while rendering.
+func (b *screenButtons) placeAll(buttons []placedButton) {
+	for _, button := range buttons {
+		b.place(button.id, button.rect, true)
+	}
+}
+
 // locate finds a rendered button in a block that starts at screen row top.
 func (b *screenButtons) locate(id screenButton, block string, top int, button string) {
 	rect, ok := buttonRect(block, top, button)

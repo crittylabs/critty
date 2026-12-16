@@ -30,7 +30,7 @@ func (m AppModel) footerEchoWidth() int {
 }
 
 func (m AppModel) renderFooter() string {
-	footer, _ := m.renderFooterWithKeys(0)
+	footer, _ := m.renderFooterLayout(0)
 	return footer
 }
 
@@ -53,38 +53,67 @@ func (l renderedScreenLayout) footerKeyAt(mouse tea.Mouse) (footerKeyRegion, boo
 	return footerKeyRegion{}, false
 }
 
-func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
+// footerRegions holds the clickable parts of a rendered footer.
+type footerRegions struct {
+	keys    []footerKeyRegion
+	buttons []placedButton
+}
+
+// placedButton is a screen button with the rectangle it was drawn in.
+type placedButton struct {
+	id   screenButton
+	rect mouseRect
+}
+
+// footerButton is a footer action and the screen button it triggers.
+type footerButton struct {
+	id   screenButton
+	text string
+}
+
+// renderFooterLayout renders the footer for screen row top and reports where
+// its keys and buttons were drawn.
+func (m AppModel) renderFooterLayout(top int) (string, footerRegions) {
+	footer, keys, buttons := m.renderFooterParts(top)
+	return footer, footerRegions{keys: keys, buttons: buttons}
+}
+
+func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []placedButton) {
 	if m.width <= 0 {
-		return "", nil
+		return "", nil, nil
 	}
 	if resize := m.tableResize; resize != nil && !resize.dragging {
 		hint := "Column · `←``→` width · `M-t`/`Tab` next · `S-Tab` previous · `=` fit · `0` auto · `RET` apply · `C-g` cancel"
 		if footerGuideWidth(hint) > m.width {
 			hint = "Column · `←``→` width · `M-t` next · `=` fit · `0` auto · `RET` apply · `C-g` cancel"
 		}
-		return renderFooterKeys(hint, footerNoticeStyle, m.width, top)
+		footer, keys := renderFooterKeys(hint, footerNoticeStyle, m.width, top)
+		return footer, keys, nil
 	}
 	if m.resizeStart != nil {
 		hint := "Resize · `←``↓``↑``→` / `h``j``k``l` / `C-b`/`C-n`/`C-p`/`C-f` move border · `RET` apply · `C-c`/`C-g` cancel"
 		if footerGuideWidth(hint) > m.width {
 			hint = "Resize · `←``↓``↑``→` move · `RET` apply · `C-c`/`C-g` cancel"
 		}
-		return renderFooterKeys(hint, footerNoticeStyle, m.width, top)
+		footer, keys := renderFooterKeys(hint, footerNoticeStyle, m.width, top)
+		return footer, keys, nil
 	}
 	if m.isearch.active && m.modal == noModal {
-		return m.renderISearchPrompt() + strings.Repeat("\n ", max(0, m.isearch.echoRows-1)), nil
+		return m.renderISearchPrompt() + strings.Repeat("\n ", max(0, m.isearch.echoRows-1)), nil, nil
 	}
 	if p := m.folder.pane; p != nil && m.modal == noModal && !m.controlXPending {
 		if p.isearch.active {
-			return p.renderISearchPrompt(), nil
+			return p.renderISearchPrompt(), nil, nil
 		}
 		if m.notice.text == "" {
 			if m.focused == contentPane {
 				if guide := p.footerSourceGuide(false); guide != "" {
-					return renderFooterKeys(guide+" · `Esc` close", footerStyle, m.width, top)
+					footer, keys := renderFooterKeys(guide+" · `Esc` close", footerStyle, m.width, top)
+					return footer, keys, nil
 				}
 			}
-			return renderFooterKeys(" Local folder preview · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
+			footer, keys := renderFooterKeys(" Local folder preview · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
+			return footer, keys, nil
 		}
 	}
 
@@ -111,11 +140,14 @@ func (m AppModel) renderFooterWithKeys(top int) (string, []footerKeyRegion) {
 		if left == "" && m.modal == noModal && (m.browser != nil || len(m.tabs) > 0 || m.comparison.active()) {
 			left = " "
 		}
-		return left, keys
+		return left, keys, nil
 	}
 	left = lipgloss.NewStyle().Width(echoWidth).Render(left)
-	right := m.renderFooterButtons(buttons, m.width-echoWidth)
-	return lipgloss.JoinHorizontal(lipgloss.Top, left, right), keys
+	right, placed := m.renderFooterButtons(buttons, m.width-echoWidth)
+	for i := range placed {
+		placed[i].rect = placed[i].rect.shifted(echoWidth, top)
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, right), keys, placed
 }
 
 // Only guide text authored here marks keys with backticks.  Notices and
@@ -501,32 +533,38 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	return strings.Join(hints, " · ")
 }
 
-func (m AppModel) footerActions() []string {
+func (m AppModel) footerActions() []footerButton {
+	copyText := footerButton{buttonCopyText, m.copyTextButton()}
+	askAI := footerButton{buttonAskAI, renderFooterAction("Ask AI")}
 	switch {
 	case m.modal != noModal && m.modal != helpModal && m.modalSelectedText() != "":
-		return []string{m.copyTextButton()}
+		return []footerButton{copyText}
 	case m.modal == noModal && m.hasSelectedSourceText():
-		buttons := []string{m.copyTextButton()}
+		buttons := []footerButton{copyText}
 		if !m.readOnly {
-			buttons = append(buttons, m.quoteCommentButton())
+			buttons = append(buttons, footerButton{buttonQuoteComment, m.quoteCommentButton()})
 			if m.canAskAI() {
-				buttons = append(buttons, renderFooterAction("Ask AI"))
+				buttons = append(buttons, askAI)
 			}
 		}
 		return buttons
 	case m.height < footerMinHeight || m.modal == commitPickerModal:
 		return nil
 	case m.focused == commitPane && m.comparison.selection.hasText():
-		return []string{m.copyTextButton()}
+		return []footerButton{copyText}
 	case len(m.tabs) == 0:
 		return nil
 	}
-	buttons := []string{m.lineNumbersButton(), m.caretButton(), m.imagesButton()}
+	buttons := []footerButton{
+		{buttonLineNumbers, m.lineNumbersButton()},
+		{buttonCaret, m.caretButton()},
+		{buttonImages, m.imagesButton()},
+	}
 	if m.modal == noModal && m.canAskAI() {
-		buttons = append([]string{renderFooterAction("Ask AI")}, buttons...)
+		buttons = append([]footerButton{askAI}, buttons...)
 	}
 	if m.showPRReload() {
-		buttons = append([]string{renderFooterAction("Reload PR")}, buttons...)
+		buttons = append([]footerButton{{buttonReloadPR, renderFooterAction("Reload PR")}}, buttons...)
 	}
 	return buttons
 }
@@ -559,9 +597,11 @@ func (m AppModel) renderFooterStatus(mark, label string) string {
 }
 
 // Wrap between whole actions so a visible button always has a complete hit area.
-func (m AppModel) renderFooterButtons(buttons []string, width int) string {
+// renderFooterButtons lays the buttons out right-aligned in width columns and
+// reports where each one was drawn, relative to the block.
+func (m AppModel) renderFooterButtons(buttons []footerButton, width int) (string, []placedButton) {
 	if width <= 0 {
-		return ""
+		return "", nil
 	}
 	maxRows := 1
 	if m.height >= 30 {
@@ -571,11 +611,12 @@ func (m AppModel) renderFooterButtons(buttons []string, width int) string {
 	leading := m.edge(icons.TabLeft, footerActionStyle.GetBackground(), lipgloss.NewStyle())
 
 	var rows []string
+	var placed []placedButton
 	var row string
 	rowWidth := 0
 	omitted := false
 	for _, button := range buttons {
-		partWidth := lipgloss.Width(separator + button)
+		partWidth := lipgloss.Width(separator + button.text)
 		if partWidth > width {
 			omitted = true
 			continue
@@ -593,8 +634,10 @@ func (m AppModel) renderFooterButtons(buttons []string, width int) string {
 		} else {
 			row += separator
 		}
-		row += button
+		left := lipgloss.Width(row)
+		row += button.text
 		rowWidth += partWidth
+		placed = append(placed, placedButton{button.id, mouseRect{left: left, right: lipgloss.Width(row), top: len(rows), bottom: len(rows) + 1}})
 	}
 	if row != "" {
 		rows = append(rows, row)
@@ -606,6 +649,10 @@ func (m AppModel) renderFooterButtons(buttons []string, width int) string {
 			rows[last] += footerStyle.Render("…")
 		}
 	}
+	for i := range placed {
+		// Each row is right-aligned on its own.
+		placed[i].rect = placed[i].rect.shifted(width-lipgloss.Width(rows[placed[i].rect.top]), 0)
+	}
 	align := lipgloss.NewStyle().Width(width).Align(lipgloss.Right)
-	return align.Render(strings.Join(rows, "\n"))
+	return align.Render(strings.Join(rows, "\n")), placed
 }

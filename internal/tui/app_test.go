@@ -1168,9 +1168,23 @@ func TestFooterButtonsFitHeightBudget(t *testing.T) {
 	}
 	for _, width := range []int{0, 1, 4, 12, 30} {
 		app := AppModel{width: width, height: 40}
-		footer := app.renderFooterButtons([]string{renderFooterAction("Long button"), "界界", "last"}, width)
+		buttons := []footerButton{{buttonAskAI, renderFooterAction("Long button")}, {buttonCaret, "界界"}, {buttonImages, "last"}}
+		footer, placed := app.renderFooterButtons(buttons, width)
 		if lipgloss.Height(footer) > 2 || lipgloss.Width(footer) > width {
 			t.Fatalf("width %d: oversized footer %q", width, footer)
+		}
+		rows := strings.Split(ansi.Strip(footer), "\n")
+		labels := map[screenButton]string{}
+		for _, button := range buttons {
+			labels[button.id] = ansi.Strip(button.text)
+		}
+		for _, button := range placed {
+			if got := ansi.Cut(rows[button.rect.top], button.rect.left, button.rect.right); got != labels[button.id] {
+				t.Fatalf("width %d: button %d placed over %q, want %q", width, button.id, got, labels[button.id])
+			}
+		}
+		if width == 30 && len(placed) != 3 {
+			t.Fatalf("placed %d of 3 buttons", len(placed))
 		}
 		if width == 30 && strings.Contains(ansi.Strip(footer), "…") {
 			t.Fatalf("complete buttons marked as omitted: %q", footer)
@@ -1229,7 +1243,7 @@ func TestFooterStatusButtonsHaveFixedWidth(t *testing.T) {
 		}
 		initial := []string{app.lineNumbersButton(), app.caretButton(), app.imagesButton()}
 		app.hideLineNumbers, app.caretMode, app.images.enabled = true, true, true
-		row := app.renderFooterButtons([]string{app.lineNumbersButton(), app.caretButton(), app.imagesButton()}, 60)
+		row, _ := app.renderFooterButtons([]footerButton{{text: app.lineNumbersButton()}, {text: app.caretButton()}, {text: app.imagesButton()}}, 60)
 		if !strings.HasPrefix(strings.TrimSpace(ansi.Strip(row)), symbols.Edge(icons.TabLeft)) {
 			t.Fatalf("leading status edge missing: %q", ansi.Strip(row))
 		}

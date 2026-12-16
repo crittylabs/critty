@@ -341,6 +341,10 @@ type mouseLineDrag struct {
 	started bool
 }
 
+func (r mouseRect) shifted(dx, dy int) mouseRect {
+	return mouseRect{left: r.left + dx, top: r.top + dy, right: r.right + dx, bottom: r.bottom + dy}
+}
+
 func (r mouseRect) contains(mouse tea.Mouse) bool {
 	return mouse.X >= r.left && mouse.X < r.right && mouse.Y >= r.top && mouse.Y < r.bottom
 }
@@ -4260,27 +4264,15 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 
 	sections := []string{header, mainRow}
 	footerTop := lipgloss.Height(lipgloss.JoinVertical(lipgloss.Left, sections...))
-	footer, footerKeys := m.renderFooterWithKeys(footerTop)
+	footer, regions := m.renderFooterLayout(footerTop)
 	if footer != "" {
 		sections = append(sections, footer)
 	}
-	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout, footerKeys: footerKeys}
+	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout, footerKeys: regions.keys}
+	layout.placeAll(regions.buttons)
 	m.locateBarButtons(&layout, header, !t.selecting)
 	m.locateBarButton(&layout.screenButtons, buttonBack, header, m.viewHistoryButton(false))
 	m.locateBarButton(&layout.screenButtons, buttonForward, header, m.viewHistoryButton(true))
-	layout.locate(buttonCopyText, footer, footerTop, m.copyTextButton())
-	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
-		layout.locate(buttonQuoteComment, footer, footerTop, m.quoteCommentButton())
-	}
-	if m.modal == noModal && m.canAskAI() {
-		layout.locate(buttonAskAI, footer, footerTop, renderFooterAction("Ask AI"))
-	}
-	if m.showPRReload() {
-		layout.locate(buttonReloadPR, footer, footerTop, renderFooterAction("Reload PR"))
-	}
-	layout.locate(buttonImages, footer, footerTop, m.imagesButton())
-	layout.locate(buttonCaret, footer, footerTop, m.caretButton())
-	layout.locate(buttonLineNumbers, footer, footerTop, m.lineNumbersButton())
 
 	full := m.renderISearchFrame(lipgloss.JoinVertical(lipgloss.Left, sections...), footerTop, &layout)
 

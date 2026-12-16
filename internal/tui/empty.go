@@ -17,7 +17,7 @@ func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 	if m.roundDepartures != "" {
 		body += "\n\n" + m.roundDepartures
 	}
-	footer, footerKeys := m.renderFooterWithKeys(0)
+	footer, regions := m.renderFooterLayout(0)
 	footerTop := m.height
 	if footer != "" {
 		footerTop = max(0, m.height-lipgloss.Height(footer))
@@ -26,13 +26,14 @@ func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 	if footer != "" {
 		body = lipgloss.JoinVertical(lipgloss.Left, body, footer)
 	}
-	for i := range footerKeys {
-		footerKeys[i].rect.top += footerTop
-		footerKeys[i].rect.bottom += footerTop
+	for i := range regions.keys {
+		regions.keys[i].rect = regions.keys[i].rect.shifted(0, footerTop)
 	}
-	layout := renderedScreenLayout{footerKeys: footerKeys}
+	layout := renderedScreenLayout{footerKeys: regions.keys}
+	for _, button := range regions.buttons {
+		layout.place(button.id, button.rect.shifted(0, footerTop), true)
+	}
 	body = m.renderISearchFrame(body, footerTop, &layout)
-	layout.locate(buttonCopyText, footer, footerTop, m.copyTextButton())
 	if m.browser == nil {
 		m.locateBarButtons(&layout, m.renderReviewBar(), true)
 	}
