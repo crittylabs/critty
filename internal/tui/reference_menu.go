@@ -124,6 +124,34 @@ func (m *AppModel) referencePathLabel(path string) string {
 	return path
 }
 
+// linkDestinationLabel names where a link leads, or returns "" for a URI that
+// stands for something other than a destination.
+func (m *AppModel) linkDestinationLabel(uri string) string {
+	if location, ok := m.linkedSource(uri); ok {
+		target := m.referencePathLabel(location.path)
+		if location.line > 0 {
+			target += " " + referenceRangeLabel(location.line, location.column, location.line, location.endColumn)
+		}
+		return target
+	}
+	if target, ok := imageLink(uri); ok {
+		return target.label()
+	}
+	if line := markdownFootnoteLine(uri); line > 0 {
+		if footnoteReturnLink(uri) {
+			return "Footnote reference"
+		}
+		return "Footnote " + referenceRangeLabel(line, 0, line, 0)
+	}
+	if link, ok := wikiLinkFromURI(uri); ok {
+		if link.fragment != "" {
+			return link.path + "#" + link.fragment
+		}
+		return link.path
+	}
+	return uri
+}
+
 func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bool) (tea.Cmd, bool) {
 	menu := referenceMenu{title: "Links on this line", story: story}
 	add := func(row referenceChoice) {
@@ -154,31 +182,8 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 			for _, row := range m.backlinkChoices(path, ref) {
 				add(row)
 			}
-		} else if location, ok := m.linkedSource(uri); ok {
-			target := m.referencePathLabel(location.path)
-			if location.line > 0 {
-				target += " " + referenceRangeLabel(location.line, location.column, location.line, location.endColumn)
-			}
+		} else if target := m.linkDestinationLabel(uri); target != "" {
 			destination.destination = target
-			add(destination)
-		} else if target, ok := imageLink(uri); ok {
-			destination.destination = target.label()
-			add(destination)
-		} else if line := markdownFootnoteLine(uri); line > 0 {
-			if footnoteReturnLink(uri) {
-				destination.destination = "Footnote reference"
-			} else {
-				destination.destination = "Footnote " + referenceRangeLabel(line, 0, line, 0)
-			}
-			add(destination)
-		} else if link, ok := wikiLinkFromURI(uri); ok {
-			destination.destination = link.path
-			if link.fragment != "" {
-				destination.destination += "#" + link.fragment
-			}
-			add(destination)
-		} else if uri != "" {
-			destination.destination = uri
 			add(destination)
 		}
 	}

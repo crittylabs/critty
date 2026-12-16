@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -180,30 +181,88 @@ func renderFooterKeyLine(guide string, style lipgloss.Style, width, top int) (st
 		width--
 	}
 	keyStyle := keyLabelStyle()
+	targetStyle := lipgloss.NewStyle().Foreground(mixColors(subtle, textColors.cyan, 50))
+	follow := tea.KeyPressMsg{Code: 'o', Text: "o"}
 	for i, part := range strings.Split(guide, "`") {
-		end := x + ansi.StringWidth(part)
-		if end > width {
-			if i%2 == 0 {
-				out.WriteString(style.Render(ansi.Cut(part, 0, max(0, width-x))))
+		if i%2 == 1 {
+			end := x + ansi.StringWidth(part)
+			if end > width {
+				out.WriteString(style.Render("…"))
+				break
 			}
-			out.WriteString(style.Render("…"))
-			break
-		}
-		if i%2 == 0 {
-			out.WriteString(style.Render(part))
-		} else {
 			out.WriteString(keyStyle.Render(part))
 			if key, ok := footerGuideKey(part); ok {
 				regions = append(regions, footerKeyRegion{mouseRect{left: x, right: end, top: top, bottom: top + 1}, key})
 			}
+			x = end
+			continue
 		}
-		x = end
+		// Text between keys may hold a link's destination between marks.
+		for _, text := range footerGuideText(part) {
+			textStyle := style
+			if text.target {
+				textStyle = targetStyle.Underline(text.url)
+			}
+			end := x + ansi.StringWidth(text.text)
+			cut := end > width
+			if cut {
+				text.text, end = ansi.Cut(text.text, 0, max(0, width-x)), width
+			}
+			out.WriteString(textStyle.Render(text.text))
+			if text.url && end > x {
+				regions = append(regions, footerKeyRegion{mouseRect{left: x, right: end, top: top, bottom: top + 1}, follow})
+			}
+			if cut {
+				out.WriteString(style.Render("…"))
+				return out.String(), regions
+			}
+			x = end
+		}
 	}
 	return out.String(), regions
 }
 
+// The marks set off a link's destination in a guide: one pair for a URL,
+// which is underlined and follows the link on a click, and the other for
+// any other destination.
+const (
+	footerURLMark    = "\x1e"
+	footerTargetMark = "\x1f"
+)
+
+type footerGuideSpan struct {
+	text        string
+	target, url bool
+}
+
+func footerGuideText(part string) []footerGuideSpan {
+	var spans []footerGuideSpan
+	for part != "" {
+		start := strings.IndexAny(part, footerURLMark+footerTargetMark)
+		if start < 0 {
+			break
+		}
+		mark := part[start : start+1]
+		length := strings.Index(part[start+1:], mark)
+		if length < 0 {
+			break
+		}
+		if start > 0 {
+			spans = append(spans, footerGuideSpan{text: part[:start]})
+		}
+		spans = append(spans, footerGuideSpan{text: part[start+1 : start+1+length], target: true, url: mark == footerURLMark})
+		part = part[start+length+2:]
+	}
+	if part != "" {
+		spans = append(spans, footerGuideSpan{text: part})
+	}
+	return spans
+}
+
+var footerGuideMarks = strings.NewReplacer("`", "", footerURLMark, "", footerTargetMark, "")
+
 func footerGuideWidth(guide string) int {
-	return ansi.StringWidth(strings.ReplaceAll(guide, "`", ""))
+	return ansi.StringWidth(footerGuideMarks.Replace(guide))
 }
 
 // keyLabelStyle marks a key name within running text, as in the footer guide
@@ -549,7 +608,16 @@ func (m AppModel) footerSourceGuide(links bool) string {
 			backlinks += explicit
 		}
 		_, code := t.markdownCodeChoice(line, before)
-		if hint := openKeyHint(len(linkURIs), backlinks, code, len(hints) > 0 || scroll); hint != "" {
+		// A lone link says where it leads.
+		var target string
+		if len(linkURIs) == 1 && backlinks == 0 && !code {
+			for uri := range linkURIs {
+				if !strings.HasPrefix(uri, "critty://") || isWikiLinkURI(uri) || markdownFootnoteLine(uri) > 0 {
+					target = m.linkDestinationLabel(uri)
+				}
+			}
+		}
+		if hint := openKeyHint(len(linkURIs), backlinks, code, len(hints) > 0 || scroll, target); hint != "" {
 			hints = append(hints, hint)
 		}
 	}
@@ -564,10 +632,22 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	return strings.Join(hints, " · ")
 }
 
+// footerLinkTargetWidth bounds a link's destination in the guide, so the
+// hints after it keep their room.
+const footerLinkTargetWidth = 60
+
 // openKeyHint says what `o` does on a line with the given destinations.  One
 // destination is followed at once and several open a menu, so the nouns
-// agree in number with what the key will offer.
-func openKeyHint(links, backlinks int, code, compact bool) string {
+// agree in number with what the key will offer.  A lone link names target,
+// its destination, when one is given.
+func openKeyHint(links, backlinks int, code, compact bool, target string) string {
+	if target = strings.ReplaceAll(headerLabel(target), "`", "'"); target != "" {
+		mark := footerTargetMark
+		if u, err := url.Parse(target); err == nil && len(u.Scheme) > 1 && (u.Host != "" || u.Opaque != "") {
+			mark = footerURLMark
+		}
+		return "`o` follow link: " + mark + ansi.Truncate(target, footerLinkTargetWidth, "…") + mark
+	}
 	plural := func(n int, noun string) string {
 		if n > 1 {
 			return noun + "s"

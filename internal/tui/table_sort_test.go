@@ -174,7 +174,7 @@ func TestFooterSourceGuide(t *testing.T) {
 	}{
 		{1, footerHelpPrompt},
 		{4, "u line source · M-u file source"},
-		{7, "o follow link on this line"},
+		{7, "o follow link: guide.md"},
 		{9, "o copy code"},
 		{10, footerHelpPrompt},
 		{11, footerHelpPrompt},
@@ -183,6 +183,32 @@ func TestFooterSourceGuide(t *testing.T) {
 		app.tab().cursorLine = tc.line
 		if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, tc.want) {
 			t.Errorf("line %d footer = %q, want %q", tc.line, got, tc.want)
+		}
+	}
+	// A URL is underlined and follows the link on a click; other
+	// destinations are only named.
+	for _, tc := range []struct {
+		target string
+		width  int
+		want   string
+		click  []int
+	}{
+		{"https://example.com/a", 80, "o follow link: https://example.com/a", []int{15, 36}},
+		{"https://example.com/a", 26, "o follow link: https://ex…", []int{15, 25}},
+		{"guide.md", 80, "o follow link: guide.md", nil},
+	} {
+		row, regions := renderFooterKeyLine(openKeyHint(1, 0, false, false, tc.target), footerStyle, tc.width, 0)
+		if got := ansi.Strip(row); got != tc.want {
+			t.Errorf("%s at %d: row = %q, want %q", tc.target, tc.width, got, tc.want)
+		}
+		var click []int
+		for _, region := range regions[1:] {
+			if region.key.Code == 'o' {
+				click = append(click, region.rect.left, region.rect.right)
+			}
+		}
+		if !slices.Equal(click, tc.click) || strings.Contains(row, "\x1b[4;") != (tc.click != nil) {
+			t.Errorf("%s at %d: click = %v, want %v; row %q", tc.target, tc.width, click, tc.click, row)
 		}
 	}
 	app.focused = contentPane
@@ -198,17 +224,20 @@ func TestFooterSourceGuide(t *testing.T) {
 	for _, tc := range []struct {
 		links, backlinks int
 		code, compact    bool
+		target           string
 		want             string
 	}{
-		{0, 0, false, false, ""},
-		{1, 0, false, false, "`o` follow link on this line"},
-		{3, 0, false, true, "`o` follow links"},
-		{0, 2, false, false, "`o` follow backlinks on this line"},
-		{2, 1, false, false, "`o` follow links or backlink on this line"},
-		{0, 0, true, false, "`o` copy code"},
-		{1, 0, true, false, "`o` follow link or copy code"},
+		{0, 0, false, false, "", ""},
+		{1, 0, false, false, "", "`o` follow link on this line"},
+		{1, 0, false, true, "https://example.com/a`b", "`o` follow link: \x1ehttps://example.com/a'b\x1e"},
+		{1, 0, false, false, strings.Repeat("a", 80), "`o` follow link: \x1f" + strings.Repeat("a", 59) + "…\x1f"},
+		{3, 0, false, true, "", "`o` follow links"},
+		{0, 2, false, false, "", "`o` follow backlinks on this line"},
+		{2, 1, false, false, "", "`o` follow links or backlink on this line"},
+		{0, 0, true, false, "", "`o` copy code"},
+		{1, 0, true, false, "", "`o` follow link or copy code"},
 	} {
-		if got := openKeyHint(tc.links, tc.backlinks, tc.code, tc.compact); got != tc.want {
+		if got := openKeyHint(tc.links, tc.backlinks, tc.code, tc.compact, tc.target); got != tc.want {
 			t.Errorf("openKeyHint(%d, %d, %t, %t) = %q, want %q", tc.links, tc.backlinks, tc.code, tc.compact, got, tc.want)
 		}
 	}
