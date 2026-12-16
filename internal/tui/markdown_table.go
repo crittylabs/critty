@@ -52,11 +52,11 @@ func detectTableBlocks(lines []markdownLine) []tableBlock {
 	return blocks
 }
 
-func formatTableRow(cells []string, colWidths []int, isHeader bool) string {
+func formatTableRow(cells []tableRowCell, colWidths []int, isHeader bool) string {
 	return formatTableRowWithMarker(cells, colWidths, isHeader, -1, "")
 }
 
-func formatSortedHeader(cells []string, widths []int, sort tableSort, symbols icons.Set) string {
+func formatSortedHeader(cells []tableRowCell, widths []int, sort tableSort, symbols icons.Set) string {
 	marker := symbols.Glyph(icons.SortAscending, "↑")
 	if sort.descending {
 		marker = symbols.Glyph(icons.SortDescending, "↓")
@@ -64,7 +64,7 @@ func formatSortedHeader(cells []string, widths []int, sort tableSort, symbols ic
 	return formatTableRowWithMarker(cells, widths, true, sort.column, marker)
 }
 
-func formatTableRowWithMarker(cells []string, colWidths []int, isHeader bool, column int, marker string) string {
+func formatTableRowWithMarker(cells []tableRowCell, colWidths []int, isHeader bool, column int, marker string) string {
 	pipe := mdTablePipe.Render("│")
 
 	style := mdTableCellStyle
@@ -74,17 +74,36 @@ func formatTableRowWithMarker(cells []string, colWidths []int, isHeader bool, co
 	var row strings.Builder
 	row.WriteString(pipe)
 	for i, width := range colWidths {
-		cell := ""
+		var cell tableRowCell
 		if i < len(cells) {
 			cell = cells[i]
 		}
 		// Cells have already been wrapped to this column's width.
-		padding := max(0, width-ansi.StringWidth(cell))
-		end := " "
+		// A wrapped cell shows ↩ right after its text and ↪ before the rest,
+		// as wrapped source lines do.  The padding columns keep room for both.
+		lead, text, end := " ", cell.text, " "
+		if cell.continued {
+			lead = endOfFileStyle.Render("↪")
+		}
 		if i == column {
 			end = marker
 		}
-		row.WriteString(style.Render(" " + cell + strings.Repeat(" ", padding) + end))
+		fill := width + ansi.StringWidth(end) - ansi.StringWidth(text)
+		if cell.continues && (fill > 1 || i != column) {
+			// Keep the space the wrap consumed, so two words or links do not
+			// read as one.
+			if cell.spaced && fill > 1 {
+				text += " "
+				fill--
+			}
+			text += endOfFileStyle.Render("↩")
+			fill--
+			if fill == 0 {
+				end = ""
+			}
+		}
+		padding := max(0, fill-ansi.StringWidth(end))
+		row.WriteString(style.Render(lead + text + strings.Repeat(" ", padding) + end))
 		row.WriteString(pipe)
 	}
 	return row.String()
@@ -176,6 +195,16 @@ func commentTableRows(line *markdownLine, widths []int, header bool, style lipgl
 type tableCellFragment struct {
 	text   string
 	offset int
+	// wrapped marks a fragment that continues the previous one's line.
+	wrapped bool
+}
+
+// tableRowCell is one cell's text on a display row of a wrapped table row.
+type tableRowCell struct {
+	text                 string
+	continued, continues bool
+	// spaced reports that the wrap after this row replaced whitespace.
+	spaced bool
 }
 
 func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableCellFragment {
@@ -210,14 +239,14 @@ func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableC
 					fragments = layout.rows(styledLine, width)
 				}
 			}
-			for _, fragment := range fragments {
+			for n, fragment := range fragments {
 				fragment = ansi.Strip(fragment)
 				if start := strings.Index(plain[offset:], fragment); start >= 0 {
 					offset += start
 				}
 				start := ansi.StringWidth(plain[:offset])
 				row := ansi.Cut(styledLine, start, start+ansi.StringWidth(fragment))
-				columns[i] = append(columns[i], tableCellFragment{row, plainOffset + offset})
+				columns[i] = append(columns[i], tableCellFragment{row, plainOffset + offset, n > 0})
 				offset += len(fragment)
 			}
 			plainOffset += len(plain) + 1
@@ -235,11 +264,16 @@ func tableRowHeight(columns [][]tableCellFragment) int {
 	return height
 }
 
-func tableRowCells(columns [][]tableCellFragment, row int) []string {
-	cells := make([]string, len(columns))
+func tableRowCells(columns [][]tableCellFragment, row int) []tableRowCell {
+	cells := make([]tableRowCell, len(columns))
 	for i, column := range columns {
 		if row < len(column) {
-			cells[i] = column[row].text
+			cell := tableRowCell{text: column[row].text, continued: column[row].wrapped}
+			if row+1 < len(column) && column[row+1].wrapped {
+				cell.continues = true
+				cell.spaced = column[row+1].offset > column[row].offset+len(ansi.Strip(cell.text))
+			}
+			cells[i] = cell
 		}
 	}
 	return cells

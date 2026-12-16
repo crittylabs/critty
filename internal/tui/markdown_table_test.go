@@ -66,8 +66,23 @@ func TestWrapTableCells(t *testing.T) {
 		if got := lipgloss.Width(rendered); got != 21 {
 			t.Fatalf("row %d width = %d, want 21: %q", row, got, rendered)
 		}
-		if strings.Count(ansi.Strip(rendered), "│") != 3 {
+		plain := ansi.Strip(rendered)
+		if strings.Count(plain, "│") != 3 {
 			t.Fatalf("row %d lost table borders: %q", row, rendered)
+		}
+		// Each cell marks its own wraps right after its text, whether or not
+		// it holds a link.
+		for i, cell := range strings.Split(strings.Trim(plain, "│"), "│") {
+			continued, continues := row > 0 && row < len(columns[i]), row+1 < len(columns[i])
+			text := strings.TrimRight(cell, " ")
+			// The marker follows the text, after the space the wrap consumed
+			// when the column has room for it.
+			if want := []string{" long ↩ ", "↪linked↩", "↪label  "}; i == 0 && row < len(want) && cell != want[row] {
+				t.Fatalf("row %d = %q, want %q", row, cell, want[row])
+			}
+			if strings.HasPrefix(cell, "↪") != continued || strings.HasSuffix(text, "↩") != continues {
+				t.Fatalf("row %d cell %d wrap markers: %q", row, i, cell)
+			}
 		}
 	}
 	for _, fragment := range columns[0] {
