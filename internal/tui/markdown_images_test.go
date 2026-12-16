@@ -365,7 +365,6 @@ func TestMarkdownImagesRetryUnconfirmedPlacement(t *testing.T) {
 		return uv.KittyGraphicsEvent{Options: kitty.Options{ID: id, PlacementID: id}, Payload: []byte(payload)}
 	}
 	app, _ = updateApp(app, reply(first.id, "OK"))
-	app, _ = updateApp(app, reply(second.id, "ENOENT: image not found"))
 	app, _ = updateApp(app, markdownPlacementMsg{id: first.id, expired: first})
 	if !refs[0].image.ready || refs[1].image.ready {
 		t.Fatal("only the confirmed placement should be ready")
@@ -385,6 +384,12 @@ func TestMarkdownImagesRetryUnconfirmedPlacement(t *testing.T) {
 	app, _ = updateApp(app, reply(43, "OK"))
 	if !refs[1].image.ready || refs[1].placementFailures != 0 || !strings.ContainsRune(app.renderMarkdownImages(1, false), kitty.Placeholder) {
 		t.Fatal("the replacement should render without further input")
+	}
+	// A terminal that dropped the pixels says so; reload at once and keep
+	// the layout.
+	app, _ = updateApp(app, reply(43, "ENOENT: image not found"))
+	if lost := refs[1]; lost.transmitted() || !lost.attempted || lost.failed || lost.rows != second.rows {
+		t.Fatalf("missing image should reload in place: %+v", lost.previewSide)
 	}
 }
 

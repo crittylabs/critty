@@ -1116,6 +1116,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd := m.finishMarkdownPlacement(markdownPlacementMsg{id: msg.Options.ID})
 			return m, cmd
 		}
+		if m.images.enabled && msg.Options.ID != m.images.probeID && strings.HasPrefix(string(msg.Payload), "ENOENT") {
+			cmd := m.forgetImage(msg.Options.ID)
+			return m, cmd
+		}
 		return m.updateImageCapability(msg)
 	case tea.CursorPositionMsg, imageProbeMsg, imageProbeTimeoutMsg, imageProbeFrameMsg:
 		return m.updateImageCapability(msg)

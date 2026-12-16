@@ -184,7 +184,7 @@ func (m *AppModel) imageSpans(line int, before bool) []linkSpan {
 // loadedImage returns a transmitted image for target, if any view holds one.
 func (m *AppModel) loadedImage(target imageTarget) *inlineImage {
 	loaded := func(side *previewSide) *inlineImage {
-		if side != nil && side.image != nil {
+		if side != nil && side.transmitted() {
 			return side.image
 		}
 		return nil

@@ -19,6 +19,7 @@
 - Copy a Markdown code block with `o` only on its opening line, where the Copy button is.  On lines inside the block, `o` no longer copies the whole block.
 - Keep the cursor on a comment thread, or on a form field in an unchanged file, when the review reloads with `M-r` or through Watch.  The cursor used to drop back to the source line.
 - Open long Markdown documents sooner and redraw them faster as you move through them.
+- Show an image again when the terminal has dropped it.  Terminals keep only a limited amount of image data, so in a long session with large screenshots the image viewer could open empty and inline previews could go blank until the review was reopened.
 - Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
 
 ## 3.3.0

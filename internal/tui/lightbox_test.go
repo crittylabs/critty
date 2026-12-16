@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,6 +104,26 @@ func rawMessages(cmd tea.Cmd) []string {
 		}
 	}
 	return raws
+}
+
+// commandMessages runs cmd and collects the messages it produces, looking
+// inside batches and sequences.
+func commandMessages(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	v := reflect.ValueOf(msg)
+	if msg == nil || v.Kind() != reflect.Slice {
+		return []tea.Msg{msg}
+	}
+	var msgs []tea.Msg
+	for i := range v.Len() {
+		if sub, ok := v.Index(i).Interface().(tea.Cmd); ok {
+			msgs = append(msgs, commandMessages(sub)...)
+		}
+	}
+	return msgs
 }
 
 func stubOpener(t *testing.T, remote bool) *[]string {
@@ -605,5 +626,64 @@ func TestLightboxZoomReversesAtLimits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMissingImageReloads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "image.png")
+	if err := os.WriteFile(path, previewPNG(t, 160, 80), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp(path, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app.images.enabled = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
+	app.tab().preview.after.image = &inlineImage{id: 101, width: 160, height: 80, columns: 20, rows: 5, ready: true}
+	key := commentImageKey{target: imageTarget{path: path}, width: 40}
+	app.commentImages = map[commentImageKey]*previewSide{key: {attempted: true, image: &inlineImage{id: 102, width: 160, height: 80}}}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	if app.modal != lightboxModal || app.lightbox.image.id != 101 {
+		t.Fatalf("lightbox did not open the preview's image: %+v", app.lightbox.image)
+	}
+
+	missing := func(id int) uv.KittyGraphicsEvent {
+		return uv.KittyGraphicsEvent{Options: kitty.Options{ID: id, PlacementID: id}, Payload: []byte("ENOENT: image not found")}
+	}
+	// The terminal dropped the image, as it does at its storage limit.
+	app, cmd := updateApp(app, missing(101))
+	side := &app.tab().preview.after
+	if side.image != nil || side.failed || app.lightbox.image.id != 0 || cmd == nil {
+		t.Fatalf("missing image was kept: side %+v, lightbox %+v", side, app.lightbox.image)
+	}
+	if app.commentImages[key].image == nil {
+		t.Fatal("another image was dropped")
+	}
+	var loaded lightboxLoadedMsg
+	for _, msg := range commandMessages(cmd) {
+		if msg, ok := msg.(lightboxLoadedMsg); ok {
+			loaded = msg
+		}
+	}
+	if loaded.err != nil || loaded.id == 0 || loaded.id == 101 {
+		t.Fatalf("lightbox did not send the image again: %+v", loaded.imageLoadedMsg)
+	}
+	app, _ = updateApp(app, loaded)
+	if app.lightbox.image.id != loaded.id {
+		t.Fatalf("lightbox shows image %d, want %d", app.lightbox.image.id, loaded.id)
+	}
+	// A terminal that keeps losing the image ends the retries.
+	app, cmd = updateApp(app, missing(loaded.id))
+	if !strings.Contains(app.locationError, "did not keep it") || slices.ContainsFunc(commandMessages(cmd), func(msg tea.Msg) bool {
+		_, reload := msg.(lightboxLoadedMsg)
+		return reload
+	}) {
+		t.Fatalf("lightbox retried without end: %q", app.locationError)
+	}
+	for range maxLostImageReloads + 1 {
+		app.commentImages[key].image = &inlineImage{id: 102}
+		app, _ = updateApp(app, missing(102))
+	}
+	if lost := app.commentImages[key]; lost.image != nil || !lost.failed {
+		t.Fatalf("comment image retried without end: %+v", lost)
 	}
 }

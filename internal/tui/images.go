@@ -94,6 +94,8 @@ type previewSide struct {
 	failed    bool
 	info      imageinfo.Info
 	infoRead  bool
+	// lost counts the times the terminal reported this side's image missing.
+	lost int
 }
 
 // transmitted reports whether the terminal holds this side's pixels.  An
@@ -971,8 +973,83 @@ func deleteImage(id int) string {
 	return ansi.KittyGraphics(nil, "a=d", "d=I", "q=2", fmt.Sprintf("i=%d", id))
 }
 
+// place asks for errors only, so a terminal that has dropped the image, for
+// example at its storage limit, says so and the image can be sent again.
 func (d imageDisplay) place(img inlineImage, ready tea.Msg) tea.Cmd {
-	return tea.Sequence(tea.Raw(d.wrap(img.placement(2))), func() tea.Msg { return ready })
+	done := func() tea.Msg { return ready }
+	reporting := tea.Sequence(tea.Raw(d.wrap(img.placement(1))), done)
+	if !d.tmux {
+		return reporting
+	}
+	quiet := tea.Sequence(tea.Raw(d.wrap(img.placement(2))), done)
+	return func() tea.Msg {
+		// tmux sends a reply to whichever pane is selected.
+		if imageProbeStatus() != imageProbeReady {
+			return quiet()
+		}
+		return reporting()
+	}
+}
+
+const maxLostImageReloads = 2
+
+// forget releases a side whose image the terminal no longer holds.  The side
+// loads again unless the terminal keeps losing it.
+func (p *previewSide) forget() {
+	p.lost++
+	p.loading, p.failed = false, p.lost > maxLostImageReloads
+	p.attempted = p.failed
+}
+
+// forgetImage drops every reference to an image the terminal reported
+// missing, so each view that shows it sends it again.
+func (m *AppModel) forgetImage(id int) tea.Cmd {
+	if id == 0 {
+		return nil
+	}
+	changed := false
+	for i := range m.tabs {
+		tab := &m.tabs[i]
+		for _, side := range []*previewSide{&tab.preview.before, &tab.preview.after} {
+			if side.transmitted() && side.image.id == id {
+				side.image, changed = nil, true
+				side.forget()
+			}
+		}
+		for j := range tab.markdownImages {
+			ref := &tab.markdownImages[j]
+			if !ref.transmitted() || ref.image.id != id {
+				continue
+			}
+			// Keep the geometry so the layout stays put while reloading.
+			if img := ref.image; img.columns > 0 && img.rows > 0 {
+				ref.columns, ref.rows = img.columns, img.rows
+			}
+			ref.image.id, ref.image.ready, changed = 0, false, true
+			ref.forget()
+		}
+	}
+	for _, side := range m.commentImages {
+		if side.transmitted() && side.image.id == id {
+			side.image, changed = nil, true
+			side.forget()
+		}
+	}
+	var cmd tea.Cmd
+	if s := &m.lightbox; m.modal == lightboxModal && s.image.id == id {
+		s.image = inlineImage{}
+		if s.reloaded {
+			m.locationError = "Cannot preview image: the terminal did not keep it"
+		} else {
+			s.reloaded = true
+			cmd = m.loadLightboxImage(s.target)
+		}
+	}
+	if changed && len(m.tabs) > 0 && m.tab().state != nil {
+		m.rebuildContent()
+		m.updateCommentSidebar()
+	}
+	return cmd
 }
 
 func (img inlineImage) placement(quiet int) string {

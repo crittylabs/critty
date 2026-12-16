@@ -29,6 +29,9 @@ type lightboxState struct {
 	index       int           // position of target in siblings
 	returnTo    modalType
 	returnFocus int
+	// reloaded records that the image was sent again after the terminal
+	// reported it missing.
+	reloaded bool
 }
 
 type lightboxReadyMsg struct{ id, columns, rows int }
@@ -103,7 +106,7 @@ func (m *AppModel) cycleLightbox(step int) tea.Cmd {
 		if !m.canPreviewImage(target) {
 			continue
 		}
-		s.index = index
+		s.index, s.reloaded = index, false
 		if img := m.loadedImage(target); img != nil {
 			return m.showLightboxImage(target, *img)
 		}
