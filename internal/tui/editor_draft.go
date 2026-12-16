@@ -259,8 +259,8 @@ func (m *AppModel) reopenEditor(d *editorDraft) tea.Cmd {
 	case "reply", "edit":
 		m.focusComment(index, d.CommentID)
 		m.openCommentThread(d.CommentID)
-		// The file-comment shortcut always replies to the file thread, even when
-		// Enter on that same thread would edit our most recent message.
+		// A draft of a reply stays a reply, even when Enter on the thread
+		// would now edit our most recent message.
 		if d.Kind == "reply" && m.editingID == d.CommentID && m.modal == editModal {
 			m.modal, m.editingReplyID, m.modalInitial = replyModal, "", ""
 			m.modalTextarea.Placeholder = "Write a reply..."

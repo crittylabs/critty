@@ -632,8 +632,11 @@ def commit_range_comments() -> None:
 
 def interrupted_reply() -> None:
     (WORK / "draft-review.md").write_text("# Draft review\n")
-    initial = Round("draft-reply", ["review", "draft-review.md"])
-    initial.comment("Check this file.")
+    first = Round("draft-comment", ["review", "draft-review.md"])
+    first.comment("Check this file.")
+    first.finish(False)
+    # `f` edits a comment written in the current round, so reply in the next.
+    initial = Round("draft-reply", ["sessions", "resume", first.session])
     initial.keys("f")
     initial.wait_screen("Add Reply", "reply editor is open")
     initial.text("Draft reply")
@@ -1414,17 +1417,15 @@ def scenarios() -> None:
         copying.keys("@")
         copying.wait_screen("Copied reference", "reference copied with @")
         copying.keys("f")
-        copying.wait_screen("Add Reply", "reply editor for the reference")
+        copying.wait_screen("Edit Comment", "the file comment reopens for the reference")
         copying.keys("C-y", "C-s")
         wait_until(
             lambda: any(
-                r["body"].endswith("copy-text.md#L2")
-                for c in copying.comments()
-                for r in c.get("replies", [])
+                c["body"].endswith("copy-text.md#L2") for c in copying.comments()
             ),
             "file and line reference pasted from the kill ring",
         )
-        wait_until(lambda: "Add Reply" not in copying.screen(), "reply editor closed")
+        wait_until(lambda: "Edit Comment" not in copying.screen(), "comment editor closed")
         copying.click("Before")
         for cancel in ("C-c", "C-g"):
             copying.keys("C-Space")

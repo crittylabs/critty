@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -643,48 +644,85 @@ func TestFileCommentShortcutCreatesInlineFileComment(t *testing.T) {
 	}
 }
 
-func TestFileCommentShortcutRepliesToExistingThread(t *testing.T) {
-	for _, resolved := range []bool{false, true} {
-		for _, ownReply := range []bool{false, true} {
-			for _, hidden := range []bool{false, true} {
-				t.Run(fmt.Sprintf("resolved=%t/ownReply=%t/hidden=%t", resolved, ownReply, hidden), func(t *testing.T) {
-					app := setupAppWithDoc(t, "first\nsecond\n")
-					thread := review.Comment{
-						ID: "file-thread", Scope: "file", Body: "original", Author: app.author,
-						ReviewRound: app.reviewRound(), Resolved: resolved,
+// f continues the file's thread as RET on it does: it edits our latest
+// message while that can still change, and replies otherwise.
+func TestFileCommentShortcutContinuesExistingThread(t *testing.T) {
+	const other = "Reviewer"
+	tests := []struct {
+		name          string
+		author        string
+		replies       []string // reply authors; "" is the user
+		resolved      bool
+		modal         modalType
+		reply, editor string
+	}{
+		{name: "own comment just added", modal: editModal, editor: "original"},
+		{name: "own resolved comment", resolved: true, modal: editModal, editor: "original"},
+		{name: "own latest reply", replies: []string{other, ""}, modal: editModal, reply: "reply-2", editor: "reply 2"},
+		{name: "another author replied last", replies: []string{"", other}, modal: replyModal},
+		{name: "another author's thread", author: other, modal: replyModal},
+		{name: "another author's resolved thread", author: other, resolved: true, modal: replyModal},
+	}
+	for _, tt := range tests {
+		for _, hidden := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/hidden=%t", tt.name, hidden), func(t *testing.T) {
+				app := setupAppWithDoc(t, "first\nsecond\n")
+				author := func(name string) string {
+					if name == "" {
+						return app.author
 					}
-					if ownReply {
-						thread.Replies = []review.Reply{{ID: "own-reply", Body: "previous reply", Author: app.author, ReviewRound: app.reviewRound()}}
-					}
-					app.tab().state.Comments = []review.Comment{
-						{ID: "line", Scope: "line", StartLine: 1, EndLine: 1, Body: "line comment"},
-						thread,
-						{ID: "other-file-thread", Scope: "file", Body: "another thread"},
-					}
-					app.viewMode = hidden
-					app.updateCommentSidebar()
-					app = pressKey(app, 'f')
-					if app.modal != replyModal || app.editingID != thread.ID || app.editingReplyID != "" {
-						t.Fatalf("f opened modal %v for %q/%q, want a new reply to %q", app.modal, app.editingID, app.editingReplyID, thread.ID)
-					}
-					if app.modalTextarea.Value() != "" || !app.modalTextarea.Focused() || app.modalInitial != "" {
-						t.Fatal("reply editor should be empty and focused")
-					}
-					app.modalTextarea.SetValue("new reply")
-					app.modalSubmit()
-					comments := app.session.FileComments(app.tab().path)
-					if len(comments) != 3 {
-						t.Fatalf("got %d threads, want 3", len(comments))
-					}
-					got := comments[1]
-					if got.Body != thread.Body || got.Resolved != thread.Resolved || len(got.Replies) != len(thread.Replies)+1 || got.Replies[len(got.Replies)-1].Body != "new reply" {
-						t.Fatalf("persisted thread = %+v, want original body and appended reply", got)
-					}
-					if ownReply && got.Replies[0].Body != "previous reply" {
-						t.Fatal("existing reply was overwritten")
-					}
-				})
-			}
+					return name
+				}
+				thread := review.Comment{
+					ID: "file-thread", Scope: "file", Body: "original", Author: author(tt.author),
+					ReviewRound: app.reviewRound(), Resolved: tt.resolved,
+				}
+				for i, name := range tt.replies {
+					thread.Replies = append(thread.Replies, review.Reply{
+						ID: fmt.Sprintf("reply-%d", i+1), Body: fmt.Sprintf("reply %d", i+1), Author: author(name), ReviewRound: app.reviewRound(),
+					})
+				}
+				app.tab().state.Comments = []review.Comment{
+					{ID: "line", Scope: "line", StartLine: 1, EndLine: 1, Body: "line comment"},
+					thread,
+					{ID: "other-file-thread", Scope: "file", Body: "another thread"},
+				}
+				app.viewMode = hidden
+				app.updateCommentSidebar()
+				app = pressKey(app, 'f')
+				if app.modal != tt.modal || app.editingID != thread.ID || app.editingReplyID != tt.reply {
+					t.Fatalf("f opened modal %v for %q/%q, want modal %v for %q/%q", app.modal, app.editingID, app.editingReplyID, tt.modal, thread.ID, tt.reply)
+				}
+				if app.modalTextarea.Value() != tt.editor || !app.modalTextarea.Focused() || app.modalInitial != tt.editor {
+					t.Fatalf("editor holds %q, want %q and focus", app.modalTextarea.Value(), tt.editor)
+				}
+				app.modalTextarea.SetValue("new text")
+				app.modalSubmit()
+				comments := app.session.FileComments(app.tab().path)
+				if len(comments) != 3 {
+					t.Fatalf("got %d threads, want 3", len(comments))
+				}
+				got := comments[1]
+				want := append([]string{"original"}, make([]string, len(tt.replies))...)
+				for i := range tt.replies {
+					want[i+1] = fmt.Sprintf("reply %d", i+1)
+				}
+				switch {
+				case tt.modal == replyModal:
+					want = append(want, "new text")
+				case tt.reply == "":
+					want[0] = "new text"
+				default:
+					want[len(want)-1] = "new text"
+				}
+				bodies := []string{got.Body}
+				for _, r := range got.Replies {
+					bodies = append(bodies, r.Body)
+				}
+				if !slices.Equal(bodies, want) {
+					t.Fatalf("thread holds %q, want %q", bodies, want)
+				}
+			})
 		}
 	}
 }

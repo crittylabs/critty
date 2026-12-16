@@ -2321,17 +2321,12 @@ func (m *AppModel) openFileComment() {
 	if m.readOnly || m.tab().state == nil || m.tab().searchFile && m.tab().doc == nil || !m.canCommentOnTreeFile(m.tab()) {
 		return
 	}
+	// The file has one thread.  Once it exists, the key continues it as RET
+	// on the thread does: it edits our latest message while that can still
+	// change, and replies otherwise.
 	for _, c := range m.tab().state.Comments {
 		if isGeneralCommentScope(c.Scope) && (!m.isPRReview() || m.tab().attachment != nil || !c.AIOnly) {
-			m.editingID = c.ID
-			m.editingReplyID = ""
-			m.modalReferenceOffset = -1
-			m.modal = replyModal
-			m.modalFocus = 0
-			m.modalTextarea.Placeholder = "Write a reply..."
-			m.resetTextarea()
-			m.modalInitial = ""
-			m.modalTextarea.Focus()
+			m.openCommentThread(c.ID)
 			return
 		}
 	}
@@ -6147,7 +6142,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	reviewForms := helpGroup{"Review and forms", []helpItem{
 		{keys: "q/C-c", desc: "open the review submission dialog"},
 		{keys: "RET · click line number or +", desc: "comment on a line or selection, or unfold/open a thread"},
-		{keys: "f", desc: "comment on the whole file"},
+		{keys: "f", desc: "comment on the whole file, or continue its thread"},
 		{keys: "v/C-SPC/C-@ · drag gutter · C-x h", desc: "select lines or the whole file; C-c/C-g cancels"},
 		{keys: "drag text", desc: "select text"},
 		{keys: "M-h", desc: "select a paragraph/block"},
