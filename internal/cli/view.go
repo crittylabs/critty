@@ -174,6 +174,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	}
 	options := append([]tea.ProgramOption{tea.WithInput(tty), tea.WithOutput(tty)}, tmuxColorOptions(tty)...)
 	final, err := tea.NewProgram(model, options...).Run()
+	_, _ = io.WriteString(tty, tui.ReleaseImages(final))
 	if reviewDemo {
 		_, _ = io.WriteString(tty, tui.ProgramStatusClear())
 	}

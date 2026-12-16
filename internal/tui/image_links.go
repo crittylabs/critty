@@ -181,48 +181,6 @@ func (m *AppModel) imageSpans(line int, before bool) []linkSpan {
 	return spans
 }
 
-// loadedImage returns a transmitted image for target, if any view holds one.
-func (m *AppModel) loadedImage(target imageTarget) *inlineImage {
-	loaded := func(side *previewSide) *inlineImage {
-		if side != nil && side.transmitted() {
-			return side.image
-		}
-		return nil
-	}
-	if len(m.tabs) > 0 {
-		t := m.tab()
-		if target.url == "" && (t.path == target.path || target.before && t.oldPath == target.path) {
-			if img := loaded(t.preview.side(target.before)); img != nil {
-				return img
-			}
-		}
-		// Prefer the reference on the target's own line; the same file on
-		// another line shows the same image.
-		for _, exact := range []bool{true, false} {
-			for i := range t.markdownImages {
-				ref := &t.markdownImages[i]
-				if ref.renderBody != "" || ref.path != target.path || ref.url != target.url || ref.before != target.before || exact && ref.line != target.line {
-					continue
-				}
-				if img := loaded(&ref.previewSide); img != nil {
-					return img
-				}
-			}
-		}
-	}
-	if target.before {
-		return nil
-	}
-	for key, side := range m.commentImages {
-		if key.target.path == target.path && key.target.url == target.url && key.renderBody == "" {
-			if img := loaded(side); img != nil {
-				return img
-			}
-		}
-	}
-	return nil
-}
-
 // openImage enlarges a previewable image in the lightbox or uses the system opener.
 func (m *AppModel) openImage(target imageTarget) tea.Cmd {
 	if target.url != "" && target.line > 0 && len(m.tabs) > 0 && m.images.enabled && m.remoteImages.Allows(target.url) {
@@ -274,11 +232,7 @@ func (m *AppModel) openImageWithSiblings(target imageTarget, siblings []imageTar
 }
 
 func (m *AppModel) previewInLightbox(target imageTarget, siblings []imageTarget) tea.Cmd {
-	if img := m.loadedImage(target); img != nil {
-		return m.openLightbox(target, *img, siblings)
-	}
-	m.openLightbox(target, inlineImage{}, siblings)
-	return m.loadLightboxImage(target)
+	return m.openLightbox(target, siblings)
 }
 
 func (m AppModel) canPreviewImage(target imageTarget) bool {

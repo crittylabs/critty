@@ -930,7 +930,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
-			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.prepareLightbox(), app.errorBell(m.err, msg),
+			app.prepareWikiEmbeds(), app.prepareMarkdownFilters(), app.schedulePreviewRefresh(), app.scheduleEditorImages(), app.prepareCommentImages(), app.checkCommentImageBudget(), app.prepareLightbox(), app.errorBell(m.err, msg),
 			app.sourceFlash.schedule(m.sourceFlash))
 	}
 	switch app := model.(type) {
@@ -1110,6 +1110,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case markdownPlacementMsg:
 		cmd := m.finishMarkdownPlacement(msg)
+		return m, cmd
+	case commentImageBudgetMsg:
+		cmd := m.releaseUnusedCommentImages(msg)
 		return m, cmd
 	case uv.KittyGraphicsEvent:
 		if m.images.enabled && msg.Options.ID == msg.Options.PlacementID && string(msg.Payload) == "OK" {

@@ -7,6 +7,7 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -48,12 +49,36 @@ type imageProbeSkippedMsg struct {
 	retryOnFocus bool
 }
 
+// sentImages records the images this process has sent, so that they can be
+// deleted from the terminal on exit.
+type sentImages struct{ ids map[int]struct{} }
+
+func (s *sentImages) add(id int) {
+	if s != nil && id != 0 {
+		s.ids[id] = struct{}{}
+	}
+}
+
+func (s *sentImages) remove(ids []int) {
+	if s != nil {
+		for _, id := range ids {
+			delete(s.ids, id)
+		}
+	}
+}
+
 type imageDisplay struct {
-	cacheClock  uint64
-	cell        cellSize
-	probeID     int
-	probeReply  string
-	probeCursor *tea.CursorPositionMsg
+	sent *sentImages
+	// commentEpoch advances when comment images exceed their budget, to
+	// tell the ones still shown from the rest.  commentBytes is the total
+	// at the last advance, so one overflow is examined once.
+	commentEpoch uint64
+	commentBytes int
+	cacheClock   uint64
+	cell         cellSize
+	probeID      int
+	probeReply   string
+	probeCursor  *tea.CursorPositionMsg
 	// earlyCursor arrived before the placement reply.  The Herdr desktop app
 	// answers in that order, but such a report may also be stale, so it
 	// counts only when no report follows the reply before the timeout.
@@ -74,8 +99,8 @@ type inlineImage struct {
 	id, width, height int
 	columns, rows     int
 	ready             bool
-	// placementAlias names a second virtual placement for the lightbox; zero
-	// selects the inline placement, which shares the image ID.
+	// placementAlias names a further virtual placement of an image shown at
+	// several sizes; zero selects the placement that shares the image ID.
 	placementAlias int
 }
 
@@ -96,6 +121,8 @@ type previewSide struct {
 	infoRead  bool
 	// lost counts the times the terminal reported this side's image missing.
 	lost int
+	// used is the comment image epoch in which a view last asked for the side.
+	used uint64
 }
 
 // transmitted reports whether the terminal holds this side's pixels.  An
@@ -117,11 +144,13 @@ func (p *previewSide) beginLoad() {
 // imageDeletions collects the terminal images that state changes released.
 type imageDeletions struct {
 	sequence strings.Builder
+	ids      []int
 }
 
 func (d *imageDeletions) add(id int) {
-	if id != 0 {
+	if id != 0 && !slices.Contains(d.ids, id) {
 		d.sequence.WriteString(deleteImage(id))
+		d.ids = append(d.ids, id)
 	}
 }
 
@@ -137,7 +166,29 @@ func (d imageDisplay) delete(deleted *imageDeletions) tea.Cmd {
 	if deleted.sequence.Len() == 0 {
 		return nil
 	}
+	d.sent.remove(deleted.ids)
 	return tea.Raw(d.wrap(deleted.sequence.String()))
+}
+
+// ReleaseImages returns the sequence that deletes every image the program
+// still holds in the terminal, to write after the program ends.  Terminals
+// keep images across programs and count them against one storage limit.
+func ReleaseImages(model tea.Model) string {
+	var d imageDisplay
+	switch app := model.(type) {
+	case AppModel:
+		d = app.images
+	case *AppModel:
+		d = app.images
+	}
+	if d.sent == nil || len(d.sent.ids) == 0 {
+		return ""
+	}
+	var deleted imageDeletions
+	for _, id := range slices.Sorted(maps.Keys(d.sent.ids)) {
+		deleted.add(id)
+	}
+	return d.wrap(deleted.sequence.String())
 }
 
 type imagePreview struct {
@@ -196,7 +247,10 @@ type imageReadyMsg struct {
 }
 
 func newImageDisplay() imageDisplay {
-	return imageDisplay{probeID: newImageID(), tmux: os.Getenv("TMUX") != "", cell: cellPixelSize()}
+	return imageDisplay{
+		probeID: newImageID(), tmux: os.Getenv("TMUX") != "", cell: cellPixelSize(),
+		sent: &sentImages{ids: make(map[int]struct{})},
+	}
 }
 
 // cellSize is the terminal's cell size in pixels; zero means unknown.
@@ -852,6 +906,7 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	sequence := msg.sequence
 	msg.sequence = ""
+	m.images.sent.add(msg.id)
 	return m, tea.Sequence(tea.Raw(sequence), func() tea.Msg { return imageTransmittedMsg{msg} })
 }
 
@@ -1038,6 +1093,7 @@ func (m *AppModel) forgetImage(id int) tea.Cmd {
 	var cmd tea.Cmd
 	if s := &m.lightbox; m.modal == lightboxModal && s.image.id == id {
 		s.image = inlineImage{}
+		delete(s.owned, s.target)
 		if s.reloaded {
 			m.locationError = "Cannot preview image: the terminal did not keep it"
 		} else {

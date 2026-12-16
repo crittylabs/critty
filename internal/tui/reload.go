@@ -451,7 +451,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	m.restoreCursorThreads(threads)
 	m.formViewed = nil
 	m.viewAttention = nil
-	m.commentImages, m.imageBodies = nil, nil
+	defer func(release tea.Cmd) { cmd = tea.Batch(cmd, release) }(m.releaseCommentImages())
 	m.fileTree.syncedTab = -1
 	m.branch = msg.model.branch
 	m.reload.fingerprint, m.reload.err = msg.fingerprint, nil

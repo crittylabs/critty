@@ -221,6 +221,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	}()
 
 	finalModel, runErr := p.Run()
+	_, _ = io.WriteString(output, tui.ReleaseImages(finalModel))
 	// The TUI reported a waiting review; its record ends with the process.
 	_, _ = io.WriteString(output, tui.ProgramStatusClear())
 	switch app := finalModel.(type) {

@@ -99,7 +99,7 @@ func TestImageAttachmentPreviewAndLightbox(t *testing.T) {
 		t.Fatalf("inline image attachment caption: %q", got)
 	}
 	app.openImageAtCursor()
-	if app.modal != lightboxModal || app.lightbox.image.width != 64 {
+	if app.modal != lightboxModal {
 		t.Fatal("image attachment did not open its lightbox")
 	}
 	lightbox := app.loadLightboxImage(app.lightbox.target)().(lightboxLoadedMsg)

@@ -2,16 +2,13 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
-
-// lightboxPlacementID names the enlarged placement, which coexists with an
-// image's inline placement until the lightbox closes.
-const lightboxPlacementID = 0xfffffe
 
 // lightboxZoomLevels are the zoom steps in percent of the image's pixel
 // size; the screen caps the largest and the first is the floor.
@@ -21,9 +18,13 @@ var lightboxZoomLevels = []int{25, 50, 75, 100, 150, 200, 300, 400, 600, 800, 12
 // it, so zoom percentages remain meaningful.
 var nominalCell = cellSize{width: 8, height: 16}
 
+// The lightbox sends its own copy of each image it shows and keeps it while
+// open, so zooming and browsing back are immediate.  Closing deletes every
+// copy; inline previews keep theirs.
 type lightboxState struct {
 	target      imageTarget
 	image       inlineImage
+	owned       map[imageTarget]inlineImage
 	zoom        int           // requested percent of the pixel size
 	siblings    []imageTarget // file revisions or images referenced on one line
 	index       int           // position of target in siblings
@@ -52,28 +53,39 @@ func (m AppModel) loadLightboxImage(target imageTarget) tea.Cmd {
 }
 
 func (m *AppModel) finishLightboxLoad(msg lightboxLoadedMsg) tea.Cmd {
-	if m.modal != lightboxModal || m.lightbox.target != msg.target || m.lightbox.image.id != 0 {
+	s := &m.lightbox
+	if _, sent := s.owned[msg.target]; m.modal != lightboxModal || sent || !s.shows(msg.target) {
 		return nil
 	}
+	current := s.target == msg.target
 	if msg.err != nil {
-		m.locationError = "Cannot preview image: " + msg.err.Error()
+		if current {
+			m.locationError = "Cannot preview image: " + msg.err.Error()
+		}
 		return nil
 	}
 	img := inlineImage{id: msg.id, width: msg.width, height: msg.height}
+	if s.owned == nil {
+		s.owned = make(map[imageTarget]inlineImage)
+	}
+	s.owned[msg.target] = img
+	m.images.sent.add(msg.id)
+	if !current {
+		// The user browsed on while this one loaded; keep it for the way back.
+		return tea.Raw(msg.sequence)
+	}
 	return tea.Sequence(tea.Raw(msg.sequence), m.showLightboxImage(msg.target, img))
 }
 
-func lightboxPlacement(id int) int {
-	if id == lightboxPlacementID {
-		return lightboxPlacementID - 1
-	}
-	return lightboxPlacementID
+// shows reports whether target is the displayed image or one to browse to.
+func (s *lightboxState) shows(target imageTarget) bool {
+	return s.target == target || slices.Contains(s.siblings, target)
 }
 
-// openLightbox shows a transmitted image in a dialog at its pixel size, or
-// shrunk to fit the screen, returning to the current dialog when it closes.
-// siblings lists file revisions or images referenced on the same line.
-func (m *AppModel) openLightbox(target imageTarget, img inlineImage, siblings []imageTarget) tea.Cmd {
+// openLightbox shows an image in a dialog at its pixel size, or shrunk to
+// fit the screen, returning to the current dialog when it closes.  siblings
+// lists file revisions or images referenced on the same line.
+func (m *AppModel) openLightbox(target imageTarget, siblings []imageTarget) tea.Cmd {
 	m.lightbox = lightboxState{returnTo: m.modal, returnFocus: m.modalFocus, siblings: siblings}
 	for i, sibling := range siblings {
 		if sibling == target {
@@ -83,13 +95,13 @@ func (m *AppModel) openLightbox(target imageTarget, img inlineImage, siblings []
 	m.modal = lightboxModal
 	m.modalFocus = 0
 	m.modalTextarea.Blur()
-	return m.showLightboxImage(target, img)
+	m.showLightboxImage(target, inlineImage{})
+	return m.loadLightboxImage(target)
 }
 
 // showLightboxImage replaces the displayed image.
 func (m *AppModel) showLightboxImage(target imageTarget, img inlineImage) tea.Cmd {
 	s := &m.lightbox
-	img.placementAlias = lightboxPlacement(img.id)
 	img.columns, img.rows, img.ready = 0, 0, false
 	s.target, s.image, s.zoom = target, img, 100
 	m.locationError = ""
@@ -107,8 +119,8 @@ func (m *AppModel) cycleLightbox(step int) tea.Cmd {
 			continue
 		}
 		s.index, s.reloaded = index, false
-		if img := m.loadedImage(target); img != nil {
-			return m.showLightboxImage(target, *img)
+		if img, sent := s.owned[target]; sent {
+			return m.showLightboxImage(target, img)
 		}
 		m.showLightboxImage(target, inlineImage{})
 		return m.loadLightboxImage(target)
@@ -116,13 +128,15 @@ func (m *AppModel) cycleLightbox(step int) tea.Cmd {
 	return nil
 }
 
-// closeLightbox returns to the view beneath.  The enlarged placement stays
-// in the terminal: virtual placements show only where placeholder cells
-// name them, and deleting one by image and placement ID has removed the
-// inline placement, or the whole image, in some terminals.
-func (m *AppModel) closeLightbox() {
+// closeLightbox returns to the view beneath and deletes the images the
+// lightbox sent.
+func (m *AppModel) closeLightbox() tea.Cmd {
 	if m.modal != lightboxModal {
-		return
+		return nil
+	}
+	var deleted imageDeletions
+	for _, img := range m.lightbox.owned {
+		deleted.add(img.id)
 	}
 	m.modal = m.lightbox.returnTo
 	m.modalFocus = m.lightbox.returnFocus
@@ -131,6 +145,7 @@ func (m *AppModel) closeLightbox() {
 	if m.isTextModal() && m.modalFocus == 0 {
 		m.modalTextarea.Focus()
 	}
+	return m.images.delete(&deleted)
 }
 
 func (m AppModel) lightboxCell() cellSize {
@@ -209,8 +224,7 @@ func (m *AppModel) finishLightboxPlacement(msg lightboxReadyMsg) {
 func (m *AppModel) handleLightboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.closeLightbox()
-		return m, nil
+		return m, m.closeLightbox()
 	case "enter":
 		return m, m.openImageExternally(m.lightbox.target)
 	case "space", " ", "+", "=":
@@ -228,8 +242,7 @@ func (m *AppModel) handleLightboxKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *AppModel) handleLightboxMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	for _, region := range m.modalMouseRegions() {
 		if region.action.close && region.rect.contains(mouse) {
-			m.closeLightbox()
-			return m, nil
+			return m, m.closeLightbox()
 		}
 		if region.action.openImage && region.rect.contains(mouse) {
 			return m, m.openImageExternally(m.lightbox.target)

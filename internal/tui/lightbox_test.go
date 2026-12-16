@@ -52,6 +52,12 @@ func placeholderCells(view string) (count int, placements map[int]bool) {
 	return count, placements
 }
 
+// loadLightbox answers the lightbox's own load of the displayed image.
+func loadLightbox(app AppModel, id, width, height int) AppModel {
+	app, _ = updateApp(app, lightboxLoadedMsg{app.lightbox.target, imageLoadedMsg{id: id, width: width, height: height}})
+	return app
+}
+
 // openStatus runs cmd and returns the status of the external open it
 // produces, looking inside batches.
 func openStatus(cmd tea.Cmd) string {
@@ -182,17 +188,20 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 	}
 
 	app, cmd = clickMouseCmd(app, image[0].X, image[0].Y)
-	if app.modal != lightboxModal || cmd == nil || app.lightbox.image.id != img.id {
+	if app.modal != lightboxModal || cmd == nil || app.lightbox.image.id != 0 {
 		t.Fatalf("placeholder click: modal=%v lightbox=%+v", app.modal, app.lightbox)
 	}
+	// The lightbox sends a copy of its own instead of borrowing the inline one.
+	const enlarged = 0x777
+	app = loadLightbox(app, enlarged, img.width, img.height)
 	cols, rows := app.lightbox.image.columns, app.lightbox.image.rows
 	if cols != 20 || rows != 5 {
 		t.Fatalf("lightbox opens at %dx%d, want the pixel size at nominal 8×16 cells (20x5)", cols, rows)
 	}
-	app, _ = updateApp(app, lightboxReadyMsg{id: img.id, columns: cols, rows: rows})
+	app, _ = updateApp(app, lightboxReadyMsg{id: enlarged, columns: cols, rows: rows})
 	view = app.View().Content
 	count, placements := placeholderCells(view)
-	if count != cols*rows || !placements[lightboxPlacementID] || placements[img.id] {
+	if count != cols*rows || !placements[enlarged] || placements[img.id] {
 		t.Fatalf("lightbox placeholders=%d want=%d placements=%v", count, cols*rows, placements)
 	}
 	if plain := ansi.Strip(view); !strings.Contains(plain, "a.png (160×80)") || !strings.Contains(plain, "100% · SPC/+") {
@@ -200,7 +209,7 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 	}
 	// Update places the zoomed image; the terminal's reply marks it ready.
 	zoomed := func(app AppModel) (AppModel, int, int, int) {
-		app, _ = updateApp(app, lightboxReadyMsg{id: img.id, columns: app.lightbox.image.columns, rows: app.lightbox.image.rows})
+		app, _ = updateApp(app, lightboxReadyMsg{id: enlarged, columns: app.lightbox.image.columns, rows: app.lightbox.image.rows})
 		return app, app.lightbox.image.columns, app.lightbox.image.rows, app.lightboxPercent()
 	}
 	for _, step := range []struct {
@@ -258,10 +267,10 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 	}
 
 	app, cmd = pressKeyCmd(app, tea.KeyEscape)
-	if app.modal != noModal || len(rawMessages(cmd)) != 0 {
-		t.Fatalf("esc should close the lightbox without terminal commands: %q", rawMessages(cmd))
+	if raw := strings.Join(rawMessages(cmd), ""); app.modal != noModal || !strings.Contains(raw, deleteImage(enlarged)) || strings.Contains(raw, deleteImage(img.id)) {
+		t.Fatalf("esc should close the lightbox and delete only its own image: %q", raw)
 	}
-	if _, placements := placeholderCells(app.View().Content); !placements[img.id] || placements[lightboxPlacementID] {
+	if _, placements := placeholderCells(app.View().Content); !placements[img.id] || placements[enlarged] {
 		t.Fatalf("inline image not restored: %v", placements)
 	}
 
@@ -424,29 +433,36 @@ func TestLightboxCyclesImagesOnTheLine(t *testing.T) {
 		t.Fatalf("image choices = %+v", app.linkChoices.rows)
 	}
 	app, cmd := pressKeyCmd(app, tea.KeyEnter)
-	if app.modal != lightboxModal || cmd == nil || app.lightbox.image.id != 0x101 || len(app.lightbox.siblings) != 3 {
+	if app.modal != lightboxModal || cmd == nil || !strings.HasSuffix(app.lightbox.target.path, "a.png") || len(app.lightbox.siblings) != 3 {
 		t.Fatalf("first image: modal=%v lightbox=%+v", app.modal, app.lightbox)
 	}
-	app, _ = updateApp(app, lightboxReadyMsg{id: 0x101, columns: app.lightbox.image.columns, rows: app.lightbox.image.rows})
+	app = loadLightbox(app, 0x201, 160, 80)
+	app, _ = updateApp(app, lightboxReadyMsg{id: 0x201, columns: app.lightbox.image.columns, rows: app.lightbox.image.rows})
 	if !strings.Contains(ansi.Strip(app.View().Content), "image 1 of 3 on the line") {
 		t.Fatal("guide does not count the line's images")
 	}
 	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
-	if cmd == nil || app.lightbox.image.id != 0x102 || app.lightbox.index != 1 || app.lightbox.image.ready {
+	if cmd == nil || app.lightbox.image.id != 0 || app.lightbox.index != 1 {
 		t.Fatalf("second image: %+v", app.lightbox)
 	}
-	if raws := rawMessages(cmd); len(raws) != 1 || !strings.Contains(raws[0], "a=p") || strings.Contains(raws[0], "a=d") {
-		t.Fatalf("switching should only place the next image: %q", raws)
-	}
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
-	if app.lightbox.image.id != 0x101 || app.lightbox.index != 0 {
+	app = loadLightbox(app, 0x202, 160, 80)
+	// Images stay in the terminal while the lightbox is open, so going back
+	// shows them at once.
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	if app.lightbox.image.id != 0x201 || app.lightbox.index != 0 {
 		t.Fatalf("the web image has no preview and is skipped: %+v", app.lightbox)
 	}
+	if raw := strings.Join(rawMessages(cmd), ""); !strings.Contains(raw, "a=p") || strings.Contains(raw, "a=d") {
+		t.Fatalf("going back should only place the kept image: %q", raw)
+	}
 	app, _ = pressKeyCmd(app, tea.KeyLeft)
-	if app.lightbox.image.id != 0x102 {
+	if app.lightbox.image.id != 0x202 {
 		t.Fatalf("left arrow should go back: %+v", app.lightbox)
 	}
-	app, _ = pressKeyCmd(app, tea.KeyEscape)
+	app, cmd = pressKeyCmd(app, tea.KeyEscape)
+	if raw := strings.Join(rawMessages(cmd), ""); !strings.Contains(raw, deleteImage(0x201)) || !strings.Contains(raw, deleteImage(0x202)) || strings.Contains(raw, deleteImage(0x101)) {
+		t.Fatalf("closing should delete the lightbox's images and keep the inline ones: %q", raw)
+	}
 	app = pressKey(app, 'j')
 	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
 	if app.modal != lightboxModal || cmd == nil || !strings.HasSuffix(app.lightbox.target.path, "c.png") || len(app.lightbox.siblings) != 1 {
@@ -500,9 +516,12 @@ func TestLightboxCyclesImageRevisions(t *testing.T) {
 			}
 			check := func(wantBefore bool) {
 				t.Helper()
-				label, id := "After", 102
+				label, id := "After", 202
 				if wantBefore {
-					label, id = "Before", 101
+					label, id = "Before", 201
+				}
+				if app.lightbox.image.id == 0 {
+					app = loadLightbox(app, id, 160, 80)
 				}
 				content, _, _ := app.lightboxContent()
 				if app.lightbox.image.id != id || !strings.Contains(ansi.Strip(content), "image.png ("+label+")") || strings.Contains(content, "on the line") {
@@ -571,8 +590,9 @@ func TestStandaloneImageLightbox(t *testing.T) {
 	if strings.Contains(content, "(After)") || strings.Contains(content, "(Before)") {
 		t.Fatal("standalone image should have no diff-side caption")
 	}
+	app = loadLightbox(app, 301, 160, 80)
 	app = pressKey(app, tea.KeyRight)
-	if app.lightbox.image.id != 101 {
+	if app.lightbox.image.id != 301 {
 		t.Fatal("a standalone image has no other revision")
 	}
 }
@@ -595,7 +615,8 @@ func TestLightboxZoomReversesAtLimits(t *testing.T) {
 			app.images.enabled = true
 			app.images.cell = cellSize{width: 13, height: 27}
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 35})
-			app.openLightbox(imageTarget{path: "image.png"}, inlineImage{id: 101, width: tc.width, height: tc.height}, nil)
+			app.openLightbox(imageTarget{path: "image.png"}, nil)
+			app = loadLightbox(app, 101, tc.width, tc.height)
 			// Both controls dispatch to the same zoom logic. Exercise wheel
 			// input once with uneven cells instead of repeating every size.
 			for _, in := range []bool{true, false, true, false} {
@@ -642,21 +663,26 @@ func TestMissingImageReloads(t *testing.T) {
 	key := commentImageKey{target: imageTarget{path: path}, width: 40}
 	app.commentImages = map[commentImageKey]*previewSide{key: {attempted: true, image: &inlineImage{id: 102, width: 160, height: 80}}}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
-	if app.modal != lightboxModal || app.lightbox.image.id != 101 {
-		t.Fatalf("lightbox did not open the preview's image: %+v", app.lightbox.image)
+	app = loadLightbox(app, 201, 160, 80)
+	if app.modal != lightboxModal || app.lightbox.image.id != 201 {
+		t.Fatalf("lightbox did not load its image: %+v", app.lightbox.image)
 	}
 
 	missing := func(id int) uv.KittyGraphicsEvent {
 		return uv.KittyGraphicsEvent{Options: kitty.Options{ID: id, PlacementID: id}, Payload: []byte("ENOENT: image not found")}
 	}
 	// The terminal dropped the image, as it does at its storage limit.
-	app, cmd := updateApp(app, missing(101))
+	app, _ = updateApp(app, missing(101))
 	side := &app.tab().preview.after
-	if side.image != nil || side.failed || app.lightbox.image.id != 0 || cmd == nil {
-		t.Fatalf("missing image was kept: side %+v, lightbox %+v", side, app.lightbox.image)
+	if side.image != nil || side.failed {
+		t.Fatalf("missing image was kept: %+v", side)
 	}
-	if app.commentImages[key].image == nil {
+	if app.commentImages[key].image == nil || app.lightbox.image.id != 201 {
 		t.Fatal("another image was dropped")
+	}
+	app, cmd := updateApp(app, missing(201))
+	if app.lightbox.image.id != 0 || cmd == nil {
+		t.Fatalf("lightbox kept a missing image: %+v", app.lightbox.image)
 	}
 	var loaded lightboxLoadedMsg
 	for _, msg := range commandMessages(cmd) {
@@ -664,7 +690,7 @@ func TestMissingImageReloads(t *testing.T) {
 			loaded = msg
 		}
 	}
-	if loaded.err != nil || loaded.id == 0 || loaded.id == 101 {
+	if loaded.err != nil || loaded.id == 0 || loaded.id == 201 {
 		t.Fatalf("lightbox did not send the image again: %+v", loaded.imageLoadedMsg)
 	}
 	app, _ = updateApp(app, loaded)

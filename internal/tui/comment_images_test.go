@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -194,5 +195,79 @@ func TestReplyDialogPreviewsThreadImages(t *testing.T) {
 	app.images.hidden = true
 	if strings.ContainsRune(app.View().Content, kitty.Placeholder) {
 		t.Fatal("reply dialog showed an image with previews turned off")
+	}
+}
+
+func TestCommentImageWidthsShareOneCopy(t *testing.T) {
+	app := setupAppWithDoc(t, "source\n")
+	app.images = newImageDisplay()
+	app.images.enabled, app.images.tmux = true, false
+	target := imageTarget{path: "/tmp/shot.png"}
+	narrow, wide := commentImageKey{target: target, width: 40}, commentImageKey{target: target, width: 80}
+	app.commentImageSide(narrow)
+	app.commentImageSide(wide)
+	app.prepareCommentImages()
+	loading := 0
+	for _, side := range app.commentImages {
+		if side.attempted {
+			loading++
+		}
+	}
+	if loading != 1 {
+		t.Fatalf("%d widths loaded the image, want one", loading)
+	}
+	first, second := app.commentImages[narrow], app.commentImages[wide]
+	if second.attempted {
+		first, second = second, first
+	}
+	first.image = &inlineImage{id: 42, width: 800, height: 400}
+	raw := strings.Join(rawMessages(app.prepareCommentImages()), "")
+	alias := second.image.placementID()
+	if second.image.id != 42 || alias == 42 || !strings.Contains(raw, fmt.Sprintf("p=%d,i=42", alias)) || !strings.Contains(raw, "p=42,i=42") {
+		t.Fatalf("the other width should place the same image under its own ID: %+v, %q", second.image, raw)
+	}
+
+	app.images.sent.add(42)
+	if got := ReleaseImages(app); got != deleteImage(42) {
+		t.Fatalf("exit cleanup = %q", got)
+	}
+	raw = strings.Join(rawMessages(app.releaseCommentImages()), "")
+	if raw != deleteImage(42) || app.commentImages != nil || ReleaseImages(app) != "" {
+		t.Fatalf("release = %q, left %d sides, exit cleanup %q", raw, len(app.commentImages), ReleaseImages(app))
+	}
+}
+
+func TestCommentImageBudgetReleasesHiddenImages(t *testing.T) {
+	app := setupAppWithDoc(t, "source\n")
+	app.images = newImageDisplay()
+	app.images.enabled = true
+	// Each image takes 48 MiB of pixels, so three exceed the budget.
+	key := func(name string) commentImageKey {
+		return commentImageKey{target: imageTarget{path: "/tmp/" + name}, width: 40}
+	}
+	for i, name := range []string{"old.png", "hidden.png", "shown.png"} {
+		app.commentImageSide(key(name)).image = &inlineImage{id: 41 + i, width: 4096, height: 3072}
+	}
+	if cmd := app.checkCommentImageBudget(); cmd == nil || app.images.commentEpoch != 1 {
+		t.Fatalf("overflow did not start an epoch: %d", app.images.commentEpoch)
+	}
+	if app.checkCommentImageBudget() != nil {
+		t.Fatal("one overflow was examined twice")
+	}
+	// A view asks for the image it still shows.
+	app.commentImageSide(key("shown.png"))
+	raw := strings.Join(rawMessages(app.releaseUnusedCommentImages(commentImageBudgetMsg{epoch: 1})), "")
+	if raw != deleteImage(41) || app.commentImages[key("old.png")] != nil || app.commentImages[key("hidden.png")] == nil || app.commentImages[key("shown.png")] == nil {
+		t.Fatalf("release = %q, left %d sides", raw, len(app.commentImages))
+	}
+	// Images in view stay even when they alone exceed the budget.
+	app.commentImageSide(key("hidden.png"))
+	app.commentImageSide(key("old.png")).image = &inlineImage{id: 44, width: 4096, height: 3072}
+	app.checkCommentImageBudget()
+	for _, side := range app.commentImages {
+		side.used = app.images.commentEpoch
+	}
+	if cmd := app.releaseUnusedCommentImages(commentImageBudgetMsg{epoch: app.images.commentEpoch}); cmd != nil || len(app.commentImages) != 3 {
+		t.Fatalf("images in view were released: %d sides left", len(app.commentImages))
 	}
 }

@@ -1,10 +1,14 @@
 package tui
 
 import (
+	"cmp"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -20,6 +24,40 @@ type commentImageKey struct {
 	renderKind           renderedKind
 	renderBody           string
 	inline, dark, editor bool
+}
+
+// pixels identifies the image data a key displays.  It does not depend on
+// the display width, so every width shares one copy in the terminal.
+func (key commentImageKey) pixels() commentImageKey {
+	key.width = 0
+	return key
+}
+
+// sharedCommentImage finds the image another width already sent for key.
+// loading reports that one is on its way.
+func (m *AppModel) sharedCommentImage(key commentImageKey) (shared *inlineImage, loading bool) {
+	pixels := key.pixels()
+	for other, side := range m.commentImages {
+		if other == key || other.pixels() != pixels {
+			continue
+		}
+		if side.transmitted() {
+			return side.image, false
+		}
+		loading = loading || side.image == nil && side.attempted && !side.failed
+	}
+	return nil, loading
+}
+
+// releaseCommentImages deletes the comment images from the terminal and
+// forgets them.
+func (m *AppModel) releaseCommentImages() tea.Cmd {
+	var deleted imageDeletions
+	for _, side := range m.commentImages {
+		deleted.drop(side)
+	}
+	m.commentImages, m.imageBodies = nil, nil
+	return m.images.delete(&deleted)
 }
 
 func (m AppModel) commentImagePath(destination string) (string, bool) {
@@ -60,7 +98,89 @@ func (m *AppModel) commentImageSide(key commentImageKey) *previewSide {
 		side = &previewSide{}
 		m.commentImages[key] = side
 	}
+	if side != nil {
+		side.used = m.images.commentEpoch
+	}
 	return side
+}
+
+// Comment images stay in the terminal so that threads redraw at once, up to
+// this many bytes of pixels.  Images in view are kept even beyond it.
+const maxCommentImageBytes = 128 << 20
+
+const commentImageBudgetDelay = 250 * time.Millisecond
+
+type commentImageBudgetMsg struct{ epoch uint64 }
+
+func (m *AppModel) commentImageBytes() int {
+	seen := make(map[int]bool)
+	total := 0
+	for _, side := range m.commentImages {
+		if img := side.image; side.transmitted() && !seen[img.id] {
+			seen[img.id] = true
+			total += img.width * img.height * 4
+		}
+	}
+	return total
+}
+
+// checkCommentImageBudget starts a new epoch when the images outgrow the
+// budget.  Rendering again marks the ones in view; the rest are released
+// once dialogs have drawn a frame too.
+func (m *AppModel) checkCommentImageBudget() tea.Cmd {
+	total := m.commentImageBytes()
+	if total <= maxCommentImageBytes {
+		m.images.commentBytes = 0
+		return nil
+	}
+	if total == m.images.commentBytes {
+		return nil
+	}
+	m.images.commentBytes = total
+	m.images.commentEpoch++
+	epoch := m.images.commentEpoch
+	if len(m.tabs) > 0 && m.tab().state != nil {
+		m.rebuildContent()
+		m.updateCommentSidebar()
+	}
+	return tea.Tick(commentImageBudgetDelay, func(time.Time) tea.Msg { return commentImageBudgetMsg{epoch} })
+}
+
+// releaseUnusedCommentImages deletes images no view has asked for in this
+// epoch, least recently used first, until the rest fit the budget.
+func (m *AppModel) releaseUnusedCommentImages(msg commentImageBudgetMsg) tea.Cmd {
+	if msg.epoch != m.images.commentEpoch {
+		return nil
+	}
+	used := make(map[int]uint64)
+	bytes := make(map[int]int)
+	total := 0
+	for _, side := range m.commentImages {
+		if !side.transmitted() {
+			continue
+		}
+		img := side.image
+		if _, seen := bytes[img.id]; !seen {
+			bytes[img.id] = img.width * img.height * 4
+			total += bytes[img.id]
+		}
+		used[img.id] = max(used[img.id], side.used)
+	}
+	ids := slices.Collect(maps.Keys(used))
+	slices.SortFunc(ids, func(a, b int) int { return cmp.Or(cmp.Compare(used[a], used[b]), cmp.Compare(a, b)) })
+	var deleted imageDeletions
+	for _, id := range ids {
+		if total <= maxCommentImageBytes || used[id] >= msg.epoch {
+			break
+		}
+		deleted.add(id)
+		total -= bytes[id]
+	}
+	// Forget the released sides; a view that shows one again registers it anew.
+	maps.DeleteFunc(m.commentImages, func(_ commentImageKey, side *previewSide) bool {
+		return side.transmitted() && slices.Contains(deleted.ids, side.image.id)
+	})
+	return m.images.delete(&deleted)
 }
 
 func (m *AppModel) commentImageRefs(body string) []markdownImageRef {
@@ -237,6 +357,20 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 	for key, side := range m.commentImages {
 		if key.renderBody != "" && key.dark != terminalIsDark {
 			continue
+		}
+		if side.image == nil && !side.failed {
+			shared, waiting := m.sharedCommentImage(key)
+			if shared != nil {
+				// Another width holds the pixels; add a placement of its own.
+				alias := newImageID()
+				for alias == shared.id {
+					alias = newImageID()
+				}
+				side.image = &inlineImage{id: shared.id, width: shared.width, height: shared.height, placementAlias: alias}
+				side.attempted = true
+			} else if waiting {
+				continue
+			}
 		}
 		if img := side.image; img != nil {
 			var cols, rows int
