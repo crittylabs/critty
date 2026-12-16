@@ -740,7 +740,10 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, keys.TreeLimitLevel):
 		m.limitTreeLevel(tree.cursor)
 	case key.Matches(msg, keys.Confirm):
-		if row.isDir {
+		if row.isDir && m.folder.pane != nil {
+			// The folder's index is showing; read it as RET reads a file.
+			m.applyPaneFocus(paneFocus{pane: contentPane})
+		} else if row.isDir {
 			m.toggleTreeDir(tree.cursor)
 		} else if m.browser != nil {
 			m.openBrowserRow(row, true)

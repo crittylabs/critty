@@ -138,7 +138,7 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 		fit, overflow tea.WindowSizeMsg
 	}{
 		{"view", true, tea.WindowSizeMsg{Width: 120, Height: 64}, tea.WindowSizeMsg{Width: 40, Height: 12}},
-		{"review", false, tea.WindowSizeMsg{Width: 120, Height: 120}, tea.WindowSizeMsg{Width: 80, Height: 24}},
+		{"review", false, tea.WindowSizeMsg{Width: 120, Height: 122}, tea.WindowSizeMsg{Width: 80, Height: 24}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "text\n")
@@ -167,7 +167,7 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 			if app.helpOffset == 0 {
 				t.Fatal("End did not move when Help overflows")
 			}
-			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 120})
+			app, _ = updateApp(app, tc.fit)
 			checkControls(0)
 		})
 	}

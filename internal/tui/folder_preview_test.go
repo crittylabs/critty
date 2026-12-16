@@ -171,6 +171,9 @@ func TestReviewFolderIndex(t *testing.T) {
 	if !strings.Contains(ansi.Strip(app.View().Content), "Index of ") || app.folder.pane.tab().markdownSourceView {
 		t.Fatal("preview reused the review tab")
 	}
+	if entered := pressKey(app, tea.KeyEnter); entered.focused != contentPane || entered.folder.pane == nil || !entered.fileTree.collapsed["b"] {
+		t.Fatal("enter on a previewed directory should focus its index without folding")
+	}
 	app = pressKey(app, tea.KeyTab)
 	if app.folder.pane != nil || app.tab().path != "b/guide.md" || !app.tab().markdownSourceView || app.tab().doc.Content != "one" {
 		t.Fatal("switching to the reviewed file did not restore its state")

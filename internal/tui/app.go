@@ -6279,12 +6279,13 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 				helpItem{keys: "click folder icon or indent", desc: "toggle without moving focus"},
 				helpItem{keys: "click folder name or beyond", desc: "toggle and focus the folder"},
 				helpItem{keys: "focus a folder", desc: "show its README or <folder>.md above the index of entries in Files"},
+				helpItem{keys: "RET on a folder", desc: "move to its preview, or toggle the folder when no preview is shown"},
 				helpItem{keys: "click / o / Enter", desc: "open an entry or directory link in the folder preview"},
 			)
 		}
 		if m.browser != nil {
 			treeControls.items = append(treeControls.items,
-				helpItem{keys: "RET · click", desc: "open a file or toggle a folder"},
+				helpItem{keys: "RET · click", desc: "open a file"},
 				helpItem{keys: "…", desc: "scroll to the ellipsis to show more entries"},
 				helpItem{keys: "Backspace/C-h at root · enter on ..", desc: "select .. / browse the parent directory"},
 			)
