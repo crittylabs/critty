@@ -2,6 +2,7 @@ package tui
 
 import (
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 // A bare @path can start after whitespace, punctuation, or a symbol.
@@ -32,6 +34,9 @@ func (m *AppModel) copyReference() tea.Cmd {
 			return nil
 		}
 		text = "@" + escapeReferencePath(t.path)
+		if t.attachment != nil {
+			text = "@@" + escapeReferencePath(m.attachmentReferenceName(t.path))
+		}
 		if t.cursorSide != "old" && t.doc != nil && t.doc.HasLine(t.cursorLine) {
 			text += "#L" + strconv.Itoa(t.markdownOrigin(t.cursorLine).source)
 		}
@@ -112,9 +117,8 @@ func escapeReferencePath(path string) string {
 // text naming a regular file, so prose in scripts without word spacing can
 // follow a path directly (@main.goを参照). Only unescaped non-ASCII runes are
 // dropped; ASCII terminators are explicit in the notation.
-func (m *AppModel) resolveReferencePath(raw string) (string, int) {
-	path := unescapeReferencePath(raw)
-	if m.referencePathExists(path) {
+func resolveReferencePath(raw string, target func(string) (string, bool)) (string, int) {
+	if path, ok := target(unescapeReferencePath(raw)); ok {
 		return path, len(raw)
 	}
 	var cuts []int
@@ -134,26 +138,65 @@ func (m *AppModel) resolveReferencePath(raw string) (string, int) {
 		if cuts[j] == 0 {
 			break
 		}
-		path := unescapeReferencePath(raw[:cuts[j]])
-		if m.referencePathExists(path) {
+		if path, ok := target(unescapeReferencePath(raw[:cuts[j]])); ok {
 			return path, cuts[j]
 		}
 	}
 	return "", 0
 }
 
-func (m *AppModel) referencePathExists(path string) bool {
+func (m *AppModel) referenceTarget(path string) (string, bool) {
 	_, attached := m.attachments[path]
 	resolved := m.sourcePath(path)
 	if attached || regularFile(resolved) {
-		return true
+		return path, true
 	}
 	for _, tab := range m.tabs {
 		if m.sourcePath(tab.path) == resolved {
-			return true
+			return path, true
 		}
 	}
-	return false
+	return "", false
+}
+
+// attachmentTarget returns the tab path of the one attachment whose source
+// path ends with name, as written after @@.
+func (m *AppModel) attachmentTarget(name string) (string, bool) {
+	if name == "" || filepath.IsAbs(name) {
+		return "", false
+	}
+	suffix := "/" + filepath.ToSlash(filepath.Clean(name))
+	target := ""
+	for path, doc := range m.attachments {
+		if doc.Removed || !strings.HasSuffix("/"+attachmentSourceName(doc), suffix) {
+			continue
+		}
+		if target != "" {
+			return "", false
+		}
+		target = path
+	}
+	return target, target != ""
+}
+
+func attachmentSourceName(doc review.AttachedDocument) string {
+	if doc.Source == "" {
+		return filepath.ToSlash(doc.Name)
+	}
+	return filepath.ToSlash(doc.Source)
+}
+
+// attachmentReferenceName returns the shortest end of an attachment's source
+// path that names it alone, falling back to its tab path.
+func (m *AppModel) attachmentReferenceName(path string) string {
+	parts := strings.Split(attachmentSourceName(m.attachments[path]), "/")
+	for i := len(parts) - 1; i >= 0; i-- {
+		name := strings.Join(parts[i:], "/")
+		if target, ok := m.attachmentTarget(name); ok && target == path {
+			return name
+		}
+	}
+	return path
 }
 
 func unescapeReferencePath(path string) string {
@@ -197,7 +240,11 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 		if match[1] < len(body) && body[match[1]] == '\\' {
 			continue // incomplete escape, not a reference to the shorter prefix
 		}
-		path, used := m.resolveReferencePath(body[match[4]:match[5]])
+		target, start := m.referenceTarget, match[4]-1 // include @, preserve the preceding character
+		if match[3] > match[2] && attachmentReferenceMarker(body, match[2]) {
+			target, start = m.attachmentTarget, match[2]
+		}
+		path, used := resolveReferencePath(body[match[4]:match[5]], target)
 		if used == 0 {
 			continue
 		}
@@ -208,7 +255,6 @@ func (m *AppModel) referenceSpans(body string) []linkSpan {
 		if !ok {
 			continue
 		}
-		start := match[4] - 1 // include @, preserve the preceding character
 		spans = append(spans, linkSpan{start: start, end: match[1], uri: location.uri()})
 	}
 	for _, match := range commentReferencePattern.FindAllStringIndex(body, -1) {
@@ -279,6 +325,19 @@ func (m *AppModel) documentLinkSpans(line int, before bool) []linkSpan {
 	return spans
 }
 
+// attachmentReferenceMarker reports whether the character before a
+// reference's @ is the first @ of the @@name notation for attachments.
+func attachmentReferenceMarker(body string, at int) bool {
+	if body[at] != '@' {
+		return false
+	}
+	if at == 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(body[:at])
+	return r != '\\' && r != '@' && (unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r))
+}
+
 func fileReferenceLocation(text, path string, match []int) (sourceLocation, bool) {
 	query := url.Values{"path": {path}, "line": {"0"}}
 	if match[6] >= 0 {
@@ -306,6 +365,21 @@ func sourceLink(uri string) (sourceLocation, bool) {
 		return sourceLocation{}, false
 	}
 	return sourceLinkLocation(u.Query())
+}
+
+// linkedSource is sourceLink for link destinations, which can also name an
+// attachment as @@name#L64.
+func (m *AppModel) linkedSource(uri string) (sourceLocation, bool) {
+	name, attached := strings.CutPrefix(uri, "@@")
+	if !attached {
+		return sourceLink(uri)
+	}
+	location, ok := sourceLink("@" + name)
+	if !ok {
+		return sourceLocation{}, false
+	}
+	location.path, ok = m.attachmentTarget(location.path)
+	return location, ok
 }
 
 func sourceLinkLocation(query url.Values) (sourceLocation, bool) {
@@ -376,7 +450,7 @@ func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
 	if id := commentNavigationID(uri, "quote"); id != "" {
 		return nil, m.navigateQuotedSource(id)
 	}
-	if location, ok := sourceLink(uri); ok {
+	if location, ok := m.linkedSource(uri); ok {
 		return m.navigateSource(location), true
 	}
 	if cmd, ok := m.openImageLink(uri); ok {

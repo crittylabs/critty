@@ -245,7 +245,7 @@ func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
 	if m.navigateCommentReference(uri) || m.followQuotedThreads(quotedThreadIDs(uri)) {
 		return nil
 	}
-	if location, ok := sourceLink(uri); ok {
+	if location, ok := m.linkedSource(uri); ok {
 		m.clearTextSelection()
 		if m.focusSource(location) {
 			return nil

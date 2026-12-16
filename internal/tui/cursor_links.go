@@ -170,7 +170,7 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 	}
 	links := markdownLinkRefs(source)
 	for _, span := range m.documentLinkSpans(line, before) {
-		if _, source := sourceLink(span.uri); source && slices.ContainsFunc(links, func(link markdownImageRef) bool {
+		if _, source := m.linkedSource(span.uri); source && slices.ContainsFunc(links, func(link markdownImageRef) bool {
 			return link.line == line && span.start < link.end && span.end > link.start
 		}) {
 			continue

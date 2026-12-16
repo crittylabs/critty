@@ -100,7 +100,7 @@ func (m *AppModel) indexSourceBacklinks(origins []sourceBacklinkOrigin) map[stri
 				refs = m.referenceSpans(line)
 			}
 			for _, span := range refs {
-				target, ok := sourceLink(span.uri)
+				target, ok := m.linkedSource(span.uri)
 				if !ok {
 					continue
 				}

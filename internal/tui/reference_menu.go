@@ -154,7 +154,7 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 			for _, row := range m.backlinkChoices(path, ref) {
 				add(row)
 			}
-		} else if location, ok := sourceLink(uri); ok {
+		} else if location, ok := m.linkedSource(uri); ok {
 			target := m.referencePathLabel(location.path)
 			if location.line > 0 {
 				target += " " + referenceRangeLabel(location.line, location.column, location.line, location.endColumn)

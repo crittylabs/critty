@@ -12,6 +12,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v3/internal/document"
+	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/review"
 )
@@ -902,6 +903,86 @@ func TestEscapedFileReferences(t *testing.T) {
 	for _, body := range []string{"@prefix\\", "@prefix\\\nnext"} {
 		if strings.Contains(app.linkReferences(body, nil), "critty://") {
 			t.Fatal("incomplete escape linked a shorter filename")
+		}
+	}
+}
+
+func TestAttachmentNameReferences(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("sample.md", []byte("project\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	docs := []review.AttachedDocument{
+		{ID: "a_summary", Source: "/scratch/r1/summary.md", Name: "summary.md", Content: "See @@sample.md#L2 and [two](@@r1/sample.md#L2), not @sample.md.\n"},
+		{ID: "a_sample", Source: "/scratch/r1/sample.md", Name: "sample.md", Content: "one\ntwo\n"},
+		{ID: "a_note1", Source: "/scratch/r1/note.md", Name: "note.md", Content: "x\n"},
+		{ID: "a_note2", Source: "/scratch/r2/note.md", Name: "note.md", Content: "x\n"},
+	}
+	app := NewCodeReviewApp([]gitpkg.FileChange{{Path: "sample.md", Status: gitpkg.StatusModified}}, "HEAD", AppConfig{Documents: docs, Staged: true, Project: "project"})
+	for _, tt := range []struct{ body, want string }{
+		{"@@sample.md#L2", docs[1].Path()},
+		{"(@@r1/sample.md)", docs[1].Path()},
+		{"@@r2/note.md", docs[3].Path()},
+		{"@sample.md", "sample.md"},
+		{"@@note.md", ""},
+		{"@@ample.md", ""},
+		{"@@/sample.md", ""},
+		{`\@@sample.md`, "sample.md"},
+		{"@summary.md", ""},
+	} {
+		spans := app.referenceSpans(tt.body)
+		if tt.want == "" {
+			if len(spans) != 0 {
+				t.Errorf("%s linked to %s", tt.body, spans[0].uri)
+			}
+			continue
+		}
+		if len(spans) != 1 {
+			t.Errorf("%s did not become a link", tt.body)
+			continue
+		}
+		if location, ok := sourceLink(spans[0].uri); !ok || location.path != tt.want {
+			t.Errorf("%s: location = %#v, linked = %v", tt.body, location, ok)
+		}
+		if label := tt.body[spans[0].start:spans[0].end]; !strings.HasPrefix(label, "@") || strings.ContainsAny(label, "()") {
+			t.Errorf("%s: link covers %q", tt.body, label)
+		}
+	}
+	if location, ok := app.linkedSource("@@sample.md#L2"); !ok || location.path != docs[1].Path() || location.line != 2 {
+		t.Fatalf("link destination = %#v, linked = %v", location, ok)
+	}
+	for i := range app.tabs {
+		tab := &app.tabs[i]
+		tab.doc, tab.state = document.FromContent(tab.path, []byte("project one\nproject two\n")), &fileReview{}
+		if tab.attachment != nil {
+			tab.doc = document.FromContent(tab.path, []byte(tab.attachment.Content))
+		}
+	}
+	index := func(path string) int {
+		return slices.IndexFunc(app.tabs, func(tab FileTab) bool { return tab.path == path })
+	}
+	// The changed project file and the attachment share a file name.
+	for reference, want := range map[string]string{"@@sample.md#L2": docs[1].Path(), "@sample.md#L2": "sample.md"} {
+		app.activeTab = index(docs[0].Path())
+		spans := app.referenceSpans(reference)
+		if len(spans) != 1 {
+			t.Fatalf("%s did not become a link", reference)
+		}
+		if cmd, ok := app.activateReference(spans[0].uri); cmd != nil || !ok || app.tab().path != want || app.tab().cursorLine != 2 {
+			t.Fatalf("%s opened %s line %d, want %s line 2", reference, app.tab().path, app.tab().cursorLine, want)
+		}
+	}
+	app.activeTab = index(docs[0].Path())
+	if cmd, ok := app.activateReference("@@sample.md#L2"); cmd != nil || !ok || app.tab().path != docs[1].Path() {
+		t.Fatal("link destination did not open the attachment")
+	}
+	app.focused = contentPane
+	for path, want := range map[string]string{docs[1].Path(): "@@sample.md#L2", docs[3].Path(): "@@r2/note.md#L1"} {
+		app.activeTab = index(path)
+		app.tab().cursorLine = max(1, app.tab().cursorLine)
+		app.copyReference()
+		if notice := app.notice.text; !strings.HasSuffix(notice, ": "+want) {
+			t.Errorf("copied %q, want %s", notice, want)
 		}
 	}
 }
