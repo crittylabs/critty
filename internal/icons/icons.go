@@ -106,6 +106,7 @@ const (
 	Topic
 	DividerLeft
 	DividerRight
+	DividerSlash
 	PillLeft
 	PillRight
 	Commit
@@ -191,7 +192,7 @@ var glyphs = [...]string{
 	UnifiedDiff: "\U000f0bcb", SplitDiff: "\ueb56",
 	ExpandUp: "\U000f0799", ExpandDown: "\U000f0796",
 	Commit: "\uf172", Diff: "\uf440", Staged: "\uebd4", Unstaged: "\uebd2", Topic: "\uf412",
-	DividerLeft: "\ue0b3", DividerRight: "\ue0b1",
+	DividerLeft: "\ue0b3", DividerRight: "\ue0b1", DividerSlash: "\ue0bb",
 	PillLeft: "\ue0b6", PillRight: "\ue0b4",
 	Line: "\ue0a1",
 
@@ -224,7 +225,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned, SortAscending, SortDescending:
+	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, DividerSlash, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned, SortAscending, SortDescending:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "

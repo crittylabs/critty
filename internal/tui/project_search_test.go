@@ -809,19 +809,35 @@ func TestProjectPanelControls(t *testing.T) {
 	}
 	panel := app.projectLayout()
 	body := ansi.Strip(panel.body)
-	if !strings.Contains(body, "Hidden:off") || !strings.Contains(body, "Regexp") || !strings.Contains(body, "Case:smart") {
-		t.Fatal(panel.body)
+	if !strings.Contains(body, "Aa") || !strings.Contains(body, "Regexp") || !strings.Contains(body, "☐ Hidden") || strings.Contains(panel.body, ";9m") {
+		t.Fatalf("%q", panel.body)
 	}
-	if panel.controls[1].row == panel.controls[0].row {
-		t.Fatal("case control did not wrap")
+	if len(panel.controls) != 3 || panel.controls[2].row == panel.controls[0].row {
+		t.Fatalf("hidden control did not wrap: %+v", panel.controls)
 	}
+	hiddenWidth := panel.controls[2].right - panel.controls[2].left
+	// The case mark, the mode name, and Hidden each take their own click.
 	left, top, _, _ := app.commentBounds()
-	for _, c := range panel.controls[1:] {
+	for _, c := range panel.controls {
 		app.projectMouse(tea.Mouse{X: left + paneHorizontalPadding + c.left, Y: top + c.row, Button: tea.MouseLeft})
 	}
-	body = ansi.Strip(app.projectLayout().body)
-	if !strings.Contains(body, "Hidden:on") || !strings.Contains(body, "Case:ignore") || s.field != queryField {
-		t.Fatal("wrapped control lost focus or did not toggle")
+	if !s.caseFold || !s.hidden || s.mode != isearchLiteral || s.field != queryField {
+		t.Fatalf("case %v, hidden %v, mode %v, field %v", s.caseFold, s.hidden, s.mode, s.field)
+	}
+	// With room, the parts share one bar that reaches the pane's edge.
+	// Ignoring case strikes the mark out, and the toggle keeps its width.
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 200, Height: 22})
+	panel = app.projectLayout()
+	row := strings.Split(panel.body, "\n")[1]
+	width := max(1, app.commentPanelWidth()-4)
+	if got := ansi.Strip(row); !strings.HasPrefix(got, "Mode  Aa/Fixed /☑︎ Hidden") || ansi.StringWidth(got) != width {
+		t.Fatalf("mode row = %q (%d wide), want the bar to fill %d", got, ansi.StringWidth(got), width)
+	}
+	if !strings.Contains(row, ";9m") {
+		t.Fatalf("case mark not struck out: %q", row)
+	}
+	if now := panel.controls[2]; now.right-now.left != hiddenWidth || now.row != panel.controls[0].row {
+		t.Fatalf("Hidden = %+v, was %d wide when off", now, hiddenWidth)
 	}
 }
 

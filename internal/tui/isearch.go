@@ -411,13 +411,6 @@ type isearchState struct {
 	markdownHighlights map[*markdownSource]map[int][]markdownSearchHighlight
 }
 
-func (o isearchOptions) caseLabel() string {
-	if o.caseFold {
-		return "Case:ignore"
-	}
-	return "Case:smart"
-}
-
 // caseSensitive reports whether a query matches case sensitively: with smart
 // case, only when it contains an uppercase letter outside a regexp escape.
 func (o isearchOptions) caseSensitive(query string) bool {

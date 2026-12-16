@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"io/fs"
 	"os/exec"
 	"path/filepath"
@@ -726,6 +727,26 @@ func (s *projectSearch) nextLayout() {
 	}
 }
 
+// idleInputBackground colors the fields that are not being edited.  It sits
+// halfway between the edited field and the terminal background, with a cyan
+// cast, so it stays quieter than both the edited field and the Mode bar.
+func idleInputBackground() color.Color {
+	red, green, blue, _ := tintedBackground(buttonBackground, 50).RGBA()
+	share := uint32(92)
+	if terminalIsDark {
+		share = 60
+	}
+	return color.RGBA{R: uint8(red * share / 100 >> 8), G: uint8(green >> 8), B: uint8(blue >> 8), A: 255}
+}
+
+// mixColors blends share percent of b into a.
+func mixColors(a, b color.Color, share uint32) color.Color {
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	mix := func(x, y uint32) uint8 { return uint8((x*(100-share) + y*share) / 100 >> 8) }
+	return color.RGBA{R: mix(ar, br), G: mix(ag, bg), B: mix(ab, bb), A: 255}
+}
+
 func projectSelectionStyle() lipgloss.Style {
 	ld := lipgloss.LightDark(terminalIsDark)
 	return lipgloss.NewStyle().Bold(true).
@@ -1120,15 +1141,12 @@ func (m AppModel) projectLabels(p *projectPanel, left, width int, focused bool) 
 	ld := lipgloss.LightDark(terminalIsDark)
 	for i := first; i < last; i++ {
 		name := ansi.Truncate(s.labels[i], width-4, "…")
-		style := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#D0D6DD"), lipgloss.Color("#46515E")))
-		ink := textPrimary
-		switch {
-		case focused && s.labelFocus == i+1:
+		// Entered types look the same whether or not the field has focus.
+		style := lipgloss.NewStyle().Foreground(ld(lipgloss.Color("#4876A8"), lipgloss.Color("#85B2E3")))
+		ink := ld(lipgloss.Color("#FFFFFF"), lipgloss.Color("#102945"))
+		if focused && s.labelFocus == i+1 {
 			style = style.Bold(true).Foreground(projectSelectionStyle().GetForeground())
 			ink = projectSelectionStyle().GetBackground()
-		case focused:
-			style = style.Foreground(ld(lipgloss.Color("#4876A8"), lipgloss.Color("#85B2E3")))
-			ink = ld(lipgloss.Color("#FFFFFF"), lipgloss.Color("#102945"))
 		}
 		tag := m.renderTag(name, style, ink)
 		right := left + ansi.StringWidth(tag)
@@ -1175,7 +1193,6 @@ func (m AppModel) projectLayout() projectPanel {
 	w, h := max(1, m.commentPanelWidth()-4), m.commentViewport.Height()
 	p := projectPanel{}
 	var lines []string
-	muted := lipgloss.NewStyle().Foreground(textSecondary)
 	focused := m.projectSearchFocused()
 	add := func(field int, text string) {
 		limit := w
@@ -1193,9 +1210,11 @@ func (m AppModel) projectLayout() projectPanel {
 		width := max(1, w-ansi.StringWidth(label))
 		start := left + ansi.StringWidth(label)
 		current := focused && s.field == field
+		// The field being edited takes the plain gray, which reads as focus
+		// next to the content cursor; the others recede.
 		style := lipgloss.NewStyle().Foreground(textPrimary).Background(buttonBackground)
-		if current {
-			style = projectSelectionStyle().Bold(false)
+		if !current {
+			style = style.Background(idleInputBackground())
 		}
 		var tags string
 		if field == typeField {
@@ -1209,40 +1228,60 @@ func (m AppModel) projectLayout() projectPanel {
 			if s.labelFocus == 0 {
 				p.cursor = tea.NewCursor(p.left+x, top+len(lines))
 			}
-			if editor.Value() == "" {
-				value = ansi.Strip(value)
-			}
+		}
+		if editor.Value() == "" {
+			// A placeholder stays well below the text a user types.
+			faint := mixColors(style.GetBackground(), textSecondary, 45)
+			value = lipgloss.NewStyle().Foreground(faint).Render(ansi.Strip(value))
 		}
 		value += strings.Repeat(" ", max(0, width-ansi.StringWidth(value)))
-		add(field, muted.Render(label)+inlineColors(style, tags+value, true))
+		add(field, isearchPromptStyle.Render(label)+inlineColors(style, tags+value, true))
 	}
 	input(queryField, "Find ", "Pattern", s.inputs[0])
-	line := muted.Render("Mode ")
-	control := func(key, label string) {
-		button := renderBarButton(label, "")
-		width := ansi.StringWidth(button)
-		x := ansi.StringWidth(line)
-		if x > 5 {
-			if x+1+width > w {
-				add(modeButton, line)
-				x = min(5, max(0, w-width))
-				line = strings.Repeat(" ", x)
-			} else {
-				line += " "
-				x++
-			}
+	// The Mode row is a bar in the footer's colors, as wide as the inputs.
+	// Each part takes its own click, and a part that does not fit starts the
+	// next row.
+	bar := footerActionStyle.Padding(0)
+	separator, gap := bar.Foreground(footerActionDivider).Render(m.icons.Glyph(icons.DividerSlash, "/")), ""
+	if m.icons {
+		gap = " "
+	}
+	// A line through the case mark means that case is ignored.
+	caseMark := bar
+	if s.caseFold {
+		caseMark = bar.Strikethrough(true)
+	}
+	hidden := "Hidden"
+	if m.icons {
+		hidden = " " + hidden
+	}
+	line, x := isearchPromptStyle.Render("Mode "), 5
+	flush := func() {
+		add(modeButton, line+bar.Render(strings.Repeat(" ", max(0, w-x))))
+		line, x = "     ", 5
+	}
+	for i, part := range []struct{ key, text string }{
+		{"i", caseMark.Render(m.icons.Glyph(icons.SearchCase, "Aa"))},
+		// Padding to the longest name keeps Hidden in place.
+		{"cycle", bar.Render(fmt.Sprintf("%-6s", [...]string{"Regexp", "Fixed", "Word"}[s.mode]))},
+		{"h", m.footerToggle(s.hidden) + bar.Render(hidden)},
+	} {
+		lead := bar.Render(gap) + separator + bar.Render(gap)
+		if i == 1 {
+			// The case mark brings its own trailing space.
+			lead = separator + bar.Render(gap)
 		}
-		p.controls = append(p.controls, projectControl{key, len(lines), x, x + width})
-		line += button
+		if i == 0 || x+ansi.StringWidth(lead+part.text) > w && x > 5 {
+			if i > 0 {
+				flush()
+			}
+			lead = bar.Render(" ")
+		}
+		end := x + ansi.StringWidth(lead+part.text)
+		p.controls = append(p.controls, projectControl{part.key, len(lines), x, end})
+		line, x = line+lead+part.text, end
 	}
-	control("cycle", [...]string{"Regexp", "Fixed", "Word"}[s.mode])
-	control("i", s.caseLabel())
-	hiddenLabel := "Hidden:off"
-	if s.hidden {
-		hiddenLabel = "Hidden:on"
-	}
-	control("h", hiddenLabel)
-	add(modeButton, line)
+	flush()
 	input(globField, "Glob ", "*", s.inputs[1])
 	input(typeField, "Type ", "", s.inputs[2])
 	if len(s.hits) > 0 {
