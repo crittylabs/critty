@@ -110,7 +110,7 @@ func (m *AppModel) finishWikiLink(msg wikiLinkResolvedMsg) tea.Cmd {
 		if !tab.outsideChanges && m.tabMatchesSourcePath(tab, msg.path) {
 			if line, ok := wikiFragmentLine(tab, msg.fragment); ok {
 				m.sourceJump = sourceJumpHighlight{}
-				m.focusSourceRef(i, lineRef{line: line})
+				m.focusSourceRef(i, lineRef{line: line}, jumpToSection)
 				return nil
 			}
 			if tab.doc != nil && tab.doc.Known == nil {

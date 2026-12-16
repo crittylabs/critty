@@ -1131,7 +1131,7 @@ func TestColumnReferenceHighlightsRenderedText(t *testing.T) {
 			}
 			if tc.name == "wrapped offscreen" {
 				row := app.sourceJump.target.top - app.contentViewport.YOffset()
-				if row != app.contentViewport.Height()/3 {
+				if row != lineJumpRow(&app) {
 					t.Fatalf("wrapped target appeared on pane row %d", row)
 				}
 			}

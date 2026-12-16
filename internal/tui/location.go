@@ -72,7 +72,7 @@ func (m *AppModel) focusStartupLocation() {
 			m.positionTabViewport(1)
 		}
 		if location.line == 0 || lineAvailable {
-			m.positionSourceJump()
+			m.positionSourceJump(jumpToLine)
 		} else {
 			m.scrollToCursor()
 		}
@@ -277,13 +277,13 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 			}
 		}
 		m.setSourceJump(t, display)
-		m.focusSourceRef(i, ref)
+		m.focusSourceRef(i, ref, jumpToLine)
 		return true
 	}
 	return false
 }
 
-func (m *AppModel) focusSourceRef(index int, ref lineRef) {
+func (m *AppModel) focusSourceRef(index int, ref lineRef, kind jumpKind) {
 	m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
 	m.browsing.forward = nil
 	changed := m.activateTab(index)
@@ -297,7 +297,7 @@ func (m *AppModel) focusSourceRef(index int, ref lineRef) {
 	if changed {
 		m.positionTabViewport(1)
 	}
-	m.positionSourceJump()
+	m.positionSourceJump(kind)
 }
 
 const gotoLinePrompt = "Line: "

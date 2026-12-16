@@ -387,7 +387,9 @@ func (m *AppModel) jumpOutlineLine(line int) {
 	m.updateCommentSidebar()
 	m.rebuildContent()
 	m.revealOutlineHeading()
-	m.scrollToCursor()
+	m.revealCursorJump(jumpToSection)
+	m.startSourceJumpFlash()
+	m.sourceFlash.outline = true
 }
 
 func (m *AppModel) focusOutline() {

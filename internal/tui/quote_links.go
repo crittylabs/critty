@@ -94,7 +94,7 @@ func (m *AppModel) navigateQuotedSource(id string) bool {
 		}
 		ref := ranges[0].ref
 		m.sourceJump = sourceJumpHighlight{path: tab.path, line: ref.line, side: ref.side, quoteID: id}
-		m.focusSourceRef(index, ref)
+		m.focusSourceRef(index, ref, jumpToLine)
 		return true
 	}
 	return false

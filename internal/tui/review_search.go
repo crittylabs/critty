@@ -391,5 +391,5 @@ func (m *AppModel) showReviewSearchHit(p projectPreview) {
 	}
 	m.rebuildContent()
 	m.updateCommentSidebar()
-	m.positionSourceJump()
+	m.positionSourceJump(jumpToLine)
 }

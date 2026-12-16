@@ -217,7 +217,7 @@ func (m *AppModel) followMarkdownFootnote(uri string, line int) tea.Cmd {
 		return m.reportLocationError("Footnote definition is unavailable.")
 	}
 	m.sourceJump = sourceJumpHighlight{}
-	m.focusSourceRef(m.activeTab, ref)
+	m.focusSourceRef(m.activeTab, ref, jumpToLine)
 	cache.footnoteVisit = footnoteVisit{definition: ref, origin: origin}
 	return nil
 }
@@ -237,7 +237,7 @@ func (m *AppModel) focusFootnoteOrigin(cache *markdownCache, origin footnoteOrig
 		path: m.tab().path, side: origin.side, line: origin.line, text: source.lines[origin.line-1].source,
 		start: origin.start, end: origin.end,
 	}
-	m.focusSourceRef(m.activeTab, origin.lineRef)
+	m.focusSourceRef(m.activeTab, origin.lineRef, jumpToLine)
 	return nil
 }
 

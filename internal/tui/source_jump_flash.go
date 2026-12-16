@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ type sourceJumpFlash struct {
 	generation uint64
 	active     bool
 	story      bool
+	// An outline jump flashes in the heading color family, to tell it
+	// from a followed link.
+	outline bool
 }
 
 type sourceJumpFlashExpiredMsg uint64
@@ -56,9 +60,17 @@ func (m *AppModel) renderSourceJumpFlash(content string, width int) string {
 			continue
 		}
 		left := width - 1 - m.contentColumnOffset(width-1, y)
-		rows[i] = paintSourceJumpRow(row, left)
+		rows[i] = paintSourceJumpRow(row, left, flash.background())
 	}
 	return strings.Join(rows, "\n")
+}
+
+func (f sourceJumpFlash) background() color.Color {
+	pick := lipgloss.LightDark(terminalIsDark)
+	if f.outline {
+		return pick(lipgloss.Color("#F6C6F1"), lipgloss.Color("#E58BE0"))
+	}
+	return pick(lipgloss.Color("#F8F9A5"), lipgloss.Color("#F4F66D"))
 }
 
 func (m *AppModel) renderStoryJumpFlash(view string) string {
@@ -75,13 +87,13 @@ func (m *AppModel) renderStoryJumpFlash(view string) string {
 		}
 		target := story.layout.rows[y]
 		if target.line == flash.line && !target.annotation && !target.passive && !target.endOfFile {
-			rows[i] = paintSourceJumpRow(row, storyGutterWidth)
+			rows[i] = paintSourceJumpRow(row, storyGutterWidth, flash.background())
 		}
 	}
 	return strings.Join(rows, "\n")
 }
 
-func paintSourceJumpRow(row string, left int) string {
+func paintSourceJumpRow(row string, left int, background color.Color) string {
 	if strings.ContainsRune(row, kitty.Placeholder) {
 		return row
 	}
@@ -89,7 +101,6 @@ func paintSourceJumpRow(row string, left int) string {
 	if len(lines) == 0 {
 		return row
 	}
-	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#F8F9A5"), lipgloss.Color("#F4F66D"))
 	columnBackground := sourceJumpColumnStyle().GetBackground()
 	cells := lines[0]
 	for column := range cells {

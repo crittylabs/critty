@@ -111,7 +111,7 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 			if fragment != "" {
 				m.tab().cursorLine, m.tab().cursorSide = line, ""
 				m.tab().cursorOnAnnotation, m.tab().cursorOnForm = false, false
-				m.scrollToCursor()
+				m.revealCursorJump(jumpToSection)
 			}
 			return m.restartViewWatch()
 		}
@@ -227,7 +227,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.renderFileTree()
 	}
 	if msg.fragment != "" {
-		m.scrollToCursor()
+		m.revealCursorJump(jumpToSection)
 	}
 	if msg.location != nil && msg.location.line > 0 {
 		tab := m.tab()
@@ -238,7 +238,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			m.setSourceJump(tab, location)
 		}
 		m.rebuildContent()
-		m.positionSourceJump()
+		m.positionSourceJump(jumpToLine)
 	}
 	release := m.releaseRetiredMarkdownImages(old)
 	if msg.reload {

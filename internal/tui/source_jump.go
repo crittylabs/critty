@@ -64,7 +64,50 @@ func (j *sourceJumpHighlight) clearIfMoved(tab *FileTab) {
 	}
 }
 
-func (m *AppModel) positionSourceJump() {
+// jumpKind says what a jump leads to, which decides where it lands.
+type jumpKind int
+
+const (
+	// A line or a match, read with the lines around it.
+	jumpToLine jumpKind = iota
+	// A heading, anchor, or declaration, read from there on.
+	jumpToSection
+)
+
+// jumpOffset returns the viewport offset that shows row after a jump.
+//
+// A target already between a small top margin and the upper third stays
+// where it is, so steps between nearby targets do not move the text.
+// Any other target moves to a fixed row, whether it was above, below, or
+// low in the pane: a section goes to the top margin, because the reader
+// continues below it, and a line goes a quarter of the way down, which
+// keeps the lines that lead up to it.
+func jumpOffset(row, top, height int, kind jumpKind) int {
+	margin := min(2, height/8)
+	if at := row - top; at >= margin && at <= height/3 {
+		return top
+	}
+	if kind == jumpToSection {
+		return row - margin
+	}
+	return row - max(margin, height/4)
+}
+
+func (m *AppModel) revealJump(row int, kind jumpKind) {
+	m.contentViewport.SetYOffset(max(0, jumpOffset(row, m.contentViewport.YOffset(), m.sourceRevealHeight(), kind)))
+}
+
+// revealCursorJump positions the cursor line as the target of a jump.
+func (m *AppModel) revealCursorJump(kind jumpKind) {
+	t := m.tab()
+	if r, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine); ok && !t.cursorOnAnnotation {
+		m.revealJump(r.start, kind)
+		return
+	}
+	m.scrollToCursor()
+}
+
+func (m *AppModel) positionSourceJump(kind jumpKind) {
 	t := m.tab()
 	r, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine)
 	if !ok {
@@ -83,8 +126,7 @@ func (m *AppModel) positionSourceJump() {
 			row = target.top
 		}
 	}
-	// Keep some preceding context and leave most of the pane below the jump.
-	m.contentViewport.SetYOffset(row - m.contentViewport.Height()/3)
+	m.revealJump(row, kind)
 	m.startSourceJumpFlash()
 }
 

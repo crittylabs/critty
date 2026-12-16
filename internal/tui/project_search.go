@@ -681,7 +681,7 @@ func (m *AppModel) showProjectPreview(p projectPreview) {
 	}
 	m.replaceBrowserSearchTab(&tab)
 	m.focused = focus
-	m.positionSourceJump()
+	m.positionSourceJump(jumpToLine)
 }
 
 type projectControl struct {

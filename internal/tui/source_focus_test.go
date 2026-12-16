@@ -33,10 +33,10 @@ func TestInlineCodeHighlightEdges(t *testing.T) {
 				}
 			}
 		}
-		check("flash", paintSourceJumpRow(row, 0))
+		check("flash", paintSourceJumpRow(row, 0, sourceJumpFlash{}.background()))
 		column := sourceLineHighlight(sourceJumpColumnStyle(), row)
 		check("column", column)
-		check("column during flash", paintSourceJumpRow(column, 0))
+		check("column during flash", paintSourceJumpRow(column, 0, sourceJumpFlash{}.background()))
 		app := AppModel{actionInput: true}
 		app.flashActionRegions(row, []mouseRect{{right: 11, bottom: 1}})
 		check("action", app.actionFlash.frame)
@@ -50,7 +50,7 @@ func TestSourceJumpFlashBlendsCaps(t *testing.T) {
 	swatch := lipgloss.NewStyle().Foreground(lipgloss.Color("#C85028"))
 	row := "a " + renderPill(icons.Nerd, label.GetBackground(), lipgloss.NewStyle(), label.Render("tag")) +
 		lipgloss.NewStyle().Reverse(true).Foreground(lipgloss.Red).Render("r") + swatch.Render(markdownColorDot)
-	runes, styles := renderedCells(paintSourceJumpRow(row, 0))
+	runes, styles := renderedCells(paintSourceJumpRow(row, 0, sourceJumpFlash{}.background()))
 	fill := styles[0].Bg
 	for i, style := range styles {
 		if !sameColor(style.Bg, fill) || style.Attrs&uv.AttrReverse != 0 {

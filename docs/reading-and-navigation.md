@@ -80,6 +80,30 @@ Follow the source outline as you move through code, or jump to a Markdown headin
 
 ![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/a2ca4d85-84de-4bbd-a691-f7094ce82c26 "Captured with v3.3.0")
 
+## Where a jump lands
+
+A jump places its target where you can keep reading, instead of scrolling only far enough to bring it into view.  A heading that lands on the last rows of the pane is on screen, but the text under it is not.
+
+The rule has two parts.
+
+1. **Leave a well-placed target alone.**  When the target is already in the upper third of the pane, below a top margin of two rows, the text does not move.  Stepping through nearby headings or search results then keeps the page still.
+2. **Otherwise move the target to a fixed row**, whether it was above the pane, below it, or low inside it.  The row depends on what you jumped to.
+
+| Target | Lands | Why |
+| --- | --- | --- |
+| A section: an outline entry, a heading or anchor link, a Wiki link to a heading or block | On the top margin, two rows from the top | You read on from a heading, so the pane shows as much as possible of what follows.  The margin keeps the end of the previous section in sight. |
+| A line: a `#L30` or `@path#L30` reference, Go to line, a footnote, a quoted source line, a search result opened from the Search tab | A quarter of the way down | You read a line with the lines that lead up to it, so some of them stay above. |
+
+Panes shorter than 16 rows use a smaller margin.  Near the start or end of a document the text can only scroll so far, and the target stays where the document allows.
+
+The target line flashes briefly so that you can find it: yellow after following a link or reference, magenta after a jump from the outline.
+
+Some movements keep their own behavior:
+
+- Back and Forward restore the position you left.
+- Moving the cursor, and stepping through incremental search matches, scroll only as far as needed.  Repositioning on every step would make the text hard to follow.
+- Moving between changes and between comments shows the whole change or thread.
+
 ## Search the focused pane
 
 Press <kbd>C-s</kbd> or <kbd>/</kbd> to search forward, or <kbd>C-r</kbd> or <kbd>?</kbd> to search backward.  In Files and Outline, search covers the entries in expanded branches.  In Comments, it includes earlier messages and replies in the current file's listed threads.  Press <kbd>Enter</kbd> to select the match, or <kbd>Esc</kbd> to return to where you started.

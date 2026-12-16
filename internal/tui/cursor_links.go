@@ -383,7 +383,7 @@ func (m *AppModel) followReviewFragment(destination string) (tea.Cmd, bool) {
 		return m.reportLocationError("Anchor not found: " + u.Fragment), true
 	}
 	m.setSourceJump(tab, sourceLocation{line: line})
-	m.focusSourceRef(index, lineRef{line: line})
+	m.focusSourceRef(index, lineRef{line: line}, jumpToSection)
 	return nil, true
 }
 

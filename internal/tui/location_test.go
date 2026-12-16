@@ -49,7 +49,7 @@ func TestStartupFocus(t *testing.T) {
 				}
 				if line == 25 {
 					row := app.contentLayout.lineRanges[line].start - app.contentViewport.YOffset()
-					if row != app.contentViewport.Height()/3 {
+					if row != lineJumpRow(&app) {
 						t.Fatalf("focused line appeared on pane row %d", row)
 					}
 					if got := sourceJumpText(app.contentViewport.View()); got != "i" {
@@ -262,7 +262,7 @@ func TestLineSourceJumpPreservesReadingContext(t *testing.T) {
 	for _, line := range []int{35, 20} {
 		app.navigateSource(sourceLocation{path: app.tab().path, line: line})
 		row := app.contentLayout.lineRanges[line].start - app.contentViewport.YOffset()
-		if row != app.contentViewport.Height()/3 {
+		if row != lineJumpRow(&app) {
 			t.Fatalf("jump to line %d appeared on pane row %d", line, row)
 		}
 	}
