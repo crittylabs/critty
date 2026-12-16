@@ -40,7 +40,8 @@ func TestInlineCodeWrap(t *testing.T) {
 	}{
 		{"Read `a/b` next", 8, "Read ", "▍a/b▋ "},
 		{"Run `ls -a` now", 7, "Run ", "▍ls -a▋"},
-		{"Read `a/b` next", 10, "Read ▍a/b▋", "next"},
+		// A full row passes the space of its wrap to the next one.
+		{"Read `a/b` next", 10, "Read ▍a/b▋", " next"},
 		{"> use `界/e\u0301` now", 8, "▎ use ", "▎ ▍界/e\u0301▋"},
 		{"Use `abcdefgh` now", 5, "Use ▍", "abcde"},
 	} {

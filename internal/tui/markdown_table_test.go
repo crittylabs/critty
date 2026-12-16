@@ -76,8 +76,9 @@ func TestWrapTableCells(t *testing.T) {
 			continued, continues := row > 0 && row < len(columns[i]), row+1 < len(columns[i])
 			text := strings.TrimRight(cell, " ")
 			// The marker follows the text, after the space the wrap consumed
-			// when the column has room for it.
-			if want := []string{" long ↩ ", "↪linked↩", "↪label  "}; i == 0 && row < len(want) && cell != want[row] {
+			// when the column has room for it.  A full row passes the space
+			// to the next one.
+			if want := []string{" long ↩ ", "↪linked↩", "↪ label "}; i == 0 && row < len(want) && cell != want[row] {
 				t.Fatalf("row %d = %q, want %q", row, cell, want[row])
 			}
 			if strings.HasPrefix(cell, "↪") != continued || strings.HasSuffix(text, "↩") != continues {
@@ -89,6 +90,23 @@ func TestWrapTableCells(t *testing.T) {
 		if !strings.Contains(fragment.text, ansi.SetHyperlink(uri)) {
 			t.Fatalf("wrapped link lost destination: %q", fragment.text)
 		}
+	}
+}
+
+func TestWrapTableCellCarriesSpace(t *testing.T) {
+	t.Parallel()
+	// "inside" fills the column, so its space moves to the next row.
+	widths := []int{6}
+	columns := wrapTableCells([]string{"inside its cell"}, widths, nil)
+	var rows []string
+	for row := range tableRowHeight(columns) {
+		rows = append(rows, ansi.Strip(formatTableRow(tableRowCells(columns, row), widths, false)))
+	}
+	if got, want := strings.Join(rows, "\n"), "│ inside↩│\n│↪ its ↩ │\n│↪cell   │"; got != want {
+		t.Fatalf("rows:\n%s\nwant:\n%s", got, want)
+	}
+	if columns[0][1].offset != len("inside") {
+		t.Fatalf("carried space lost its source position: %+v", columns[0][1])
 	}
 }
 

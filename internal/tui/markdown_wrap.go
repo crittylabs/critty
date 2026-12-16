@@ -208,6 +208,9 @@ func (layout proseLayout) wrapUnicodeLine(cells uv.Line, plain string, width int
 		rows = append(rows, cells[rowStart:end].Render())
 		rowStart, used = end, 0
 	}
+	// carried marks a row that so far holds only the space of the wrap
+	// before it.
+	carried := false
 	for segment, trailingSpaces := range layout.segments(plain, width) {
 		boundary += len(segment)
 		start, segmentWidth := pos, 0
@@ -216,12 +219,17 @@ func (layout proseLayout) wrapUnicodeLine(cells uv.Line, plain string, width int
 			bytePos += len(cells[pos].Content)
 			pos++
 		}
+		wordWidth := segmentWidth - trailingSpaces
+		if carried && used+wordWidth > width {
+			// The word needs the whole row, so the space gives way.
+			rowStart, used = start, 0
+		}
+		carried = false
 		if used+segmentWidth <= width {
 			used += segmentWidth
 			continue
 		}
 		// A word fits at the right edge even when its following spaces do not.
-		wordWidth := segmentWidth - trailingSpaces
 		if used > 0 && used+wordWidth > width && (wordWidth <= width || !hasOversizedWord(segment, width)) {
 			emit(start)
 		}
@@ -231,6 +239,11 @@ func (layout proseLayout) wrapUnicodeLine(cells uv.Line, plain string, width int
 				emit(i)
 				if i >= pos-trailingSpaces && trailingSpaces < pos-start {
 					rowStart = pos
+					// A full row cannot show the space its wrap consumed, so
+					// the next row starts with it.
+					if i == pos-trailingSpaces && pos < len(cells) {
+						rowStart, used, carried = pos-1, cells[pos-1].Width, true
+					}
 					break
 				}
 			}

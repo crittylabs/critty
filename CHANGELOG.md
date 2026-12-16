@@ -4,7 +4,8 @@
 
 - Resize Markdown table columns by dragging a divider or pressing `C-x t` on a table row.  Double-click a divider or press `=` in resize mode to fit the column to its longest cell.
 - Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
-- Mark where a Markdown table cell wraps with `↩` right after the wrapped text and `↪` at the start of the next row, as wrapped lines do.  A wrapped link is then easy to tell from two separate links.
+- Mark where a Markdown table cell wraps with `↩` right after the wrapped text and `↪` at the start of the next row, as wrapped lines do.  A wrapped link is then easy to tell from two separate links.  Cells now break at the same places as lines of prose.
+- Show the space of a wrap at the start of the next row when the row before it is full, in wrapped lines and in table cells.  The space used to disappear, so the words on both sides looked joined.
 - Render configured Markdown fence filters in folder previews, including Bases queries in a README or a note named after the folder.
 - Reuse Markdown fence filter results when returning to an unchanged file.  Override the 30-minute lifetime for individual filters with `cache_ttl`.  Manual reload and Watch refresh filters, local embedded images, math, and Mermaid previews and keep the display in place when results stay the same.
 - Refer to an attachment by its file name with `@@name`, such as `@@notes.md#L12` in a summary attached with `notes.md`.  Comments, replies, and other attachments link it to that attachment even when a project file has the same name, and copying a reference in an attachment now produces this form instead of the long internal path.

@@ -155,7 +155,7 @@ func TestHorizontalViewportClipsWideCharactersAtBothEdges(t *testing.T) {
 
 func TestTableSearchRevealsHiddenLinkAndWrappedRow(t *testing.T) {
 	t.Parallel()
-	content := "| First | Second |\n| --- | --- |\n| " + strings.Repeat("left ", 25) + " | " + strings.Repeat("filler ", 30) + " [日本語](https://hidden.example) |"
+	content := "| First | Second |\n| --- | --- |\n| " + strings.Repeat("left ", 25) + " | " + strings.Repeat("filler ", 29) + " [日本語](https://hidden.example) |"
 	app := setupPrivateAppWithDoc(t, content)
 	app.viewMode = true
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 60, Height: 14})

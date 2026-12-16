@@ -90,12 +90,6 @@ func formatTableRowWithMarker(cells []tableRowCell, colWidths []int, isHeader bo
 		}
 		fill := width + ansi.StringWidth(end) - ansi.StringWidth(text)
 		if cell.continues && (fill > 1 || i != column) {
-			// Keep the space the wrap consumed, so two words or links do not
-			// read as one.
-			if cell.spaced && fill > 1 {
-				text += " "
-				fill--
-			}
 			text += endOfFileStyle.Render("↩")
 			fill--
 			if fill == 0 {
@@ -203,8 +197,6 @@ type tableCellFragment struct {
 type tableRowCell struct {
 	text                 string
 	continued, continues bool
-	// spaced reports that the wrap after this row replaced whitespace.
-	spaced bool
 }
 
 func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableCellFragment {
@@ -229,17 +221,8 @@ func wrapTableCells(cells []string, widths []int, line *markdownLine) [][]tableC
 		for styledLine := range strings.SplitSeq(cell, "\n") {
 			plain := ansi.Strip(styledLine)
 			offset := 0
-			var fragments []string
-			if len(layout.spans) > 0 {
-				fragments = layout.rows(styledLine, width)
-			} else {
-				fragments = strings.Split(lipgloss.Wrap(plain, width, ""), "\n")
-				// Breakpoints such as hyphens can leave a row wider than the column.
-				if slices.ContainsFunc(fragments, func(row string) bool { return ansi.StringWidth(row) > width }) {
-					fragments = layout.rows(styledLine, width)
-				}
-			}
-			for n, fragment := range fragments {
+			// Cells wrap as lines of prose do, spaces at the wrap included.
+			for n, fragment := range layout.rows(styledLine, width) {
 				fragment = ansi.Strip(fragment)
 				if start := strings.Index(plain[offset:], fragment); start >= 0 {
 					offset += start
@@ -268,12 +251,11 @@ func tableRowCells(columns [][]tableCellFragment, row int) []tableRowCell {
 	cells := make([]tableRowCell, len(columns))
 	for i, column := range columns {
 		if row < len(column) {
-			cell := tableRowCell{text: column[row].text, continued: column[row].wrapped}
-			if row+1 < len(column) && column[row+1].wrapped {
-				cell.continues = true
-				cell.spaced = column[row+1].offset > column[row].offset+len(ansi.Strip(cell.text))
+			cells[i] = tableRowCell{
+				text:      column[row].text,
+				continued: column[row].wrapped,
+				continues: row+1 < len(column) && column[row+1].wrapped,
 			}
-			cells[i] = cell
 		}
 	}
 	return cells
