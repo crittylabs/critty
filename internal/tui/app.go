@@ -1469,6 +1469,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if handled, cmd := m.handleControlX(msg); handled {
 		return m, cmd
 	}
+	if m.startTableModeKey(msg) {
+		return m, nil
+	}
 	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
 		if handled, cmd := p.handleISearchKey(msg); handled {
 			return m, cmd
@@ -1800,12 +1803,6 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if msg.String() == "alt+g" {
 		return m, m.openGotoLine()
-	}
-	if (msg.String() == "T" || msg.String() == "alt+t") && m.sortTableKey(msg.String() == "alt+t") {
-		return m, nil
-	}
-	if msg.String() == "-" && m.toggleTableRules() {
-		return m, nil
 	}
 	if msg.String() == "u" && m.focused == contentPane && !m.viewedFocused {
 		return m, m.toggleMarkdownLine()
@@ -5059,8 +5056,6 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, tea.Quit
 	case m.modal == noModal && msg.String() == "w":
 		return true, m.startKeyboardResize()
-	case m.modal == noModal && msg.String() == "t":
-		return true, m.startKeyboardTableResize()
 	case m.modal == noModal && m.canProjectSearch() && msg.String() == "/":
 		return true, m.openProjectSearch()
 	case (source || editor) && msg.String() == "h":
@@ -5078,6 +5073,20 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		m.locationError, m.clipboardStatus = "", ""
 		return true, m.setFooterNotice("Undefined key: C-x "+keyHintNames.Replace(msg.Keystroke()), true)
 	}
+}
+
+// startTableModeKey enters table mode when `T` is pressed on a Markdown
+// table.  Away from a table, `T` is left to its other meanings.
+func (m *AppModel) startTableModeKey(msg tea.KeyPressMsg) bool {
+	if msg.String() != "T" || m.modal != noModal || m.isearch.active || m.activePaneSearch() != nil {
+		return false
+	}
+	if _, _, _, ok := m.keyboardTable(); !ok {
+		return false
+	}
+	m.locationError, m.clipboardStatus = "", ""
+	m.startTableMode()
+	return true
 }
 
 // Mark mode uses the textarea's existing Shift selections, including their
@@ -6226,8 +6235,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},
-		{keys: "T · M-t · C-x t", desc: "sort table · sort next column · resize columns (drag or double-click divider)"},
-		{keys: "- on a table", desc: "show or hide lines between its rows"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},
 	}, innerWidth}
@@ -6274,7 +6281,15 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if !m.readOnly {
 		groups = append([][]helpGroup{{reviewForms}}, groups...)
 	}
-	groups = append(groups, []helpGroup{editing})
+	groups = append(groups, []helpGroup{{"Tables", []helpItem{
+		{keys: "T · q", desc: "work on the Markdown table at the cursor, starting at its first column · return, keeping the changes"},
+		{keys: "←/→ · h/l · C-b/C-f", desc: "move to the previous or next column"},
+		{keys: "s", desc: "sort by the column: ascending, descending, then source order"},
+		{keys: "w", desc: "set the column's width.  The column keys adjust it, g restores the default, = fits the longest cell, Tab moves on, q returns"},
+		{keys: "-", desc: "show or hide lines between the table's rows"},
+		{keys: "g", desc: "reset the table: automatic widths, source order, no row lines"},
+		{keys: "click · drag", desc: "click a header to sort.  Drag a divider to resize, or double-click it to fit.  Any mouse action elsewhere returns first"},
+	}, innerWidth}}, []helpGroup{editing})
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
 		treeControls := helpGroup{"Tree controls", []helpItem{{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up or down one visible row"}}, innerWidth}
 		for _, binding := range []key.Binding{

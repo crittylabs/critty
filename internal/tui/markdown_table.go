@@ -56,18 +56,23 @@ func detectTableBlocks(lines []markdownLine) []tableBlock {
 }
 
 func formatTableRow(cells []tableRowCell, colWidths []int, isHeader bool) string {
-	return formatTableRowWithMarker(cells, colWidths, isHeader, -1, "")
+	return formatTableRowWithMarker(cells, colWidths, isHeader, -1, "", -1)
 }
 
-func formatSortedHeader(cells []tableRowCell, widths []int, sort tableSort, symbols icons.Set) string {
+// formatHeaderRow marks the sorted column, if any, and the column focused in
+// table mode, or -1.
+func formatHeaderRow(cells []tableRowCell, widths []int, sort *tableSort, symbols icons.Set, focus int) string {
+	if sort == nil {
+		return formatTableRowWithMarker(cells, widths, true, -1, "", focus)
+	}
 	marker := symbols.Glyph(icons.SortAscending, "↑")
 	if sort.descending {
 		marker = symbols.Glyph(icons.SortDescending, "↓")
 	}
-	return formatTableRowWithMarker(cells, widths, true, sort.column, marker)
+	return formatTableRowWithMarker(cells, widths, true, sort.column, marker, focus)
 }
 
-func formatTableRowWithMarker(cells []tableRowCell, colWidths []int, isHeader bool, column int, marker string) string {
+func formatTableRowWithMarker(cells []tableRowCell, colWidths []int, isHeader bool, column int, marker string, focus int) string {
 	pipe := mdTablePipe.Render("│")
 
 	style := mdTableCellStyle
@@ -100,7 +105,11 @@ func formatTableRowWithMarker(cells []tableRowCell, colWidths []int, isHeader bo
 			}
 		}
 		padding := max(0, fill-ansi.StringWidth(end))
-		row.WriteString(style.Render(lead + text + strings.Repeat(" ", padding) + end))
+		cellStyle := style
+		if i == focus {
+			cellStyle = style.Reverse(true)
+		}
+		row.WriteString(cellStyle.Render(lead + text + strings.Repeat(" ", padding) + end))
 		row.WriteString(pipe)
 	}
 	return row.String()

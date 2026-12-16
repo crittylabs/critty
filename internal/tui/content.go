@@ -499,11 +499,15 @@ func (m *AppModel) rebuildDocumentContent() {
 				columns = wrapTableCells(cells, tb.colWidths, &t.markdown.after.lines[lineNum-1])
 				for row := range tableRowHeight(columns) {
 					cells := tableRowCells(columns, row)
-					if sort, ok := t.markdown.tableSorts[lineNum]; ok && row == 0 {
-						rows = append(rows, formatSortedHeader(cells, tb.colWidths, sort, m.icons))
-					} else {
-						rows = append(rows, formatTableRow(cells, tb.colWidths, isHeader))
+					if !isHeader {
+						rows = append(rows, formatTableRow(cells, tb.colWidths, false))
+						continue
 					}
+					var sorted *tableSort
+					if sort, ok := t.markdown.tableSorts[lineNum]; ok && row == 0 {
+						sorted = &sort
+					}
+					rows = append(rows, formatHeaderRow(cells, tb.colWidths, sorted, m.icons, m.tableFocusColumn(t, tb)))
 				}
 				if ruled = !isHeader && tb.ruledUntil != 0 && lineNum != tb.ruledUntil; ruled {
 					rows = append(rows, formatTableSep(tb.colWidths))

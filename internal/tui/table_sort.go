@@ -284,30 +284,3 @@ func (m *AppModel) toggleTableRules() bool {
 func (block *horizontalBlockViewport) sortableTable() bool {
 	return block != nil && len(block.tableWidths) > 0 && block.endLine > block.startLine+1
 }
-
-func (m *AppModel) sortTableKey(next bool) bool {
-	block := m.currentSortableTable()
-	if block == nil {
-		return false
-	}
-	t := m.tab()
-	state, active := t.markdown.tableSorts[block.startLine]
-	column := state.column
-	if next && active {
-		column = (column + 1) % len(block.tableWidths)
-	}
-	left := 0
-	for _, w := range block.tableWidths[:column] {
-		left += w + 3
-	}
-	right := left + block.tableWidths[column] + 3
-	if left < block.window.offset || right > block.window.offset+block.window.width {
-		if t.horizontalOffsets == nil {
-			t.horizontalOffsets = make(map[int]int)
-		}
-		t.horizontalOffsets[block.startLine] = block.window.clamp(right - block.window.width)
-	}
-	m.cycleTableSort(block, column)
-	m.scrollToCursor()
-	return true
-}

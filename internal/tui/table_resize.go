@@ -39,14 +39,16 @@ type tableDividerClick struct {
 	at   time.Time
 }
 
+// tableResize is the table the user is working on: a divider being dragged,
+// or table mode with its focused column.  Sizing means the arrow keys change
+// that column's width instead of moving between columns.
 type tableResize struct {
 	tableDivider
 	dragging    bool
+	sizing      bool
 	doubleClick bool
 	moved       bool
 	x, y, width int
-	initial     []int
-	offset      int
 }
 
 func (block *horizontalBlockViewport) columnDivider(column int) int {
@@ -130,7 +132,8 @@ func (m *AppModel) startTableResizeDrag(mouse tea.Mouse) bool {
 	return false
 }
 
-func (m *AppModel) startKeyboardTableResize() tea.Cmd {
+// keyboardTable finds the table at the cursor of the focused pane.
+func (m *AppModel) keyboardTable() (tableResizeArea, *FileTab, *horizontalBlockViewport, bool) {
 	area, line := tableContents, 0
 	switch m.focused {
 	case contentPane:
@@ -140,23 +143,47 @@ func (m *AppModel) startKeyboardTableResize() tea.Cmd {
 	case commentPane:
 		area, line = tableStory, m.story.sourceLine(m.story.cursor)
 	default:
-		return m.flashWarning("Move to a Markdown table to resize its columns.")
+		return area, nil, nil, false
 	}
 	tab, layout := m.tableResizeView(area)
-	if tab != nil && !tab.selecting && tab.cursorSide == "" && !tab.cursorOnAnnotation {
-		if area != tableStory {
-			line = tab.cursorLine
-		}
-		if block := layout.horizontalBlockAtLine(line); block != nil && len(block.tableWidths) > 0 && !tab.markdownSourceAt(line, false) {
-			key := tab.tableWidthKey(block.startLine)
-			m.tableResize = &tableResize{tableDivider: tableDivider{area: area, path: tab.path, key: key},
-				initial: tab.tableColumnWidths[key], offset: block.window.offset}
-			m.reflowTableResize(area)
-			m.revealTableResizeDivider()
-			return nil
-		}
+	if tab == nil || tab.selecting || tab.cursorSide != "" || tab.cursorOnAnnotation {
+		return area, nil, nil, false
 	}
-	return m.flashWarning("Move to a Markdown table to resize its columns.")
+	if area != tableStory {
+		line = tab.cursorLine
+	}
+	block := layout.horizontalBlockAtLine(line)
+	if block == nil || len(block.tableWidths) == 0 || tab.markdownSourceAt(line, false) {
+		return area, nil, nil, false
+	}
+	return area, tab, block, true
+}
+
+// startTableMode focuses the first column of the table at the cursor.
+func (m *AppModel) startTableMode() {
+	area, tab, block, ok := m.keyboardTable()
+	if !ok {
+		return
+	}
+	m.tableResize = &tableResize{tableDivider: tableDivider{area: area, path: tab.path, key: tab.tableWidthKey(block.startLine)}}
+	m.reflowTableResize(area)
+	m.revealTableResizeDivider()
+}
+
+// tableModeView returns the view that sorts and rules the table in table mode.
+// Story tables have neither.
+func (m *AppModel) tableModeView() *AppModel {
+	view := m
+	switch m.tableResize.area {
+	case tableStory:
+		return nil
+	case tableFolder:
+		view = m.folder.pane
+	}
+	if view == nil || view.currentSortableTable() == nil {
+		return nil
+	}
+	return view
 }
 
 func (m *AppModel) resizingTable() (*FileTab, *horizontalBlockViewport) {
@@ -208,7 +235,13 @@ func (m *AppModel) handleTableResizeInput(msg tea.Msg) bool {
 	case tea.KeyPressMsg:
 		m.resizeTableKey(input.String())
 		return true
-	case tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseMotionMsg, tea.MouseWheelMsg, tea.PasteMsg:
+	case tea.MouseClickMsg, tea.MouseWheelMsg:
+		// The mouse leaves table mode and then acts as usual.  Clicks on the
+		// footer guide arrive as key presses.
+		m.tableResize = nil
+		m.reflowTableResize(resize.area)
+		return false
+	case tea.PasteMsg:
 		return true
 	default:
 		return false
@@ -242,30 +275,65 @@ func (m *AppModel) resizeTableKey(key string) {
 		m.reflowTableResize(resize.area)
 		return
 	}
+	if !resize.sizing {
+		switch key {
+		case "enter", "q", "ctrl+g", "ctrl+c", "esc":
+			m.tableResize = nil
+		case "right", "l", "ctrl+f":
+			resize.column = min(resize.column+1, len(block.tableWidths)-1)
+		case "left", "h", "ctrl+b":
+			resize.column = max(resize.column-1, 0)
+		case "tab":
+			resize.column = (resize.column + 1) % len(block.tableWidths)
+		case "shift+tab":
+			resize.column = (resize.column + len(block.tableWidths) - 1) % len(block.tableWidths)
+		case "w":
+			resize.sizing = true
+		case "g":
+			// Back to the table as written: automatic widths, source order,
+			// and no lines between rows.
+			tab.setTableWidths(resize.key, nil)
+			delete(tab.tableRowRules, resize.key)
+			if _, sorted := tab.markdown.tableSorts[block.startLine]; sorted {
+				delete(tab.markdown.tableSorts, block.startLine)
+			}
+		case "s":
+			if view := m.tableModeView(); view != nil {
+				view.cycleTableSort(view.currentSortableTable(), resize.column)
+			}
+		case "-":
+			if view := m.tableModeView(); view != nil {
+				view.toggleTableRules()
+			}
+		default:
+			return
+		}
+		m.reflowTableResize(resize.area)
+		if m.tableResize != nil {
+			m.revealTableResizeDivider()
+		}
+		return
+	}
 	switch key {
-	case "enter":
-		m.tableResize = nil
-	case "ctrl+g", "ctrl+c", "esc":
-		tab.setTableWidths(resize.key, resize.initial)
-		tab.setHorizontalOffset(block.startLine, resize.offset)
-		m.tableResize = nil
-	case "tab", "alt+t":
+	case "enter", "q", "ctrl+g", "ctrl+c", "esc":
+		resize.sizing = false
+	case "tab":
 		resize.column = (resize.column + 1) % len(block.tableWidths)
 	case "shift+tab":
 		resize.column = (resize.column + len(block.tableWidths) - 1) % len(block.tableWidths)
-	case "left", "right", "=", "0":
+	case "left", "h", "ctrl+b", "right", "l", "ctrl+f", "=", "g":
 		size := block.tableWidths[resize.column]
 		switch key {
-		case "right":
+		case "right", "l", "ctrl+f":
 			size++
-		case "left":
+		case "left", "h", "ctrl+b":
 			if size <= minTableCellWidth {
 				return
 			}
 			size--
 		case "=":
 			size = block.naturalColumnWidth(resize.column)
-		case "0":
+		case "g":
 			size = 0
 		}
 		m.setTableColumnWidth(tab, block, size)
@@ -308,8 +376,14 @@ func (m *AppModel) revealTableResizeDivider() {
 	if block == nil {
 		return
 	}
-	x := block.columnDivider(m.tableResize.column)
-	if offset := block.window.reveal(x, x+1); offset != block.window.offset {
+	// Table mode shows the whole focused column; resizing follows its divider.
+	resize := m.tableResize
+	x := block.columnDivider(resize.column)
+	left := x
+	if !resize.sizing && !resize.dragging {
+		left = x - block.tableWidths[resize.column] - 3
+	}
+	if offset := block.window.reveal(left, x+1); offset != block.window.offset {
 		tab.setHorizontalOffset(block.startLine, offset)
 		m.reflowTableResize(m.tableResize.area)
 	}
@@ -334,12 +408,28 @@ func (m *AppModel) reflowTableResize(area tableResizeArea) {
 	}
 }
 
-func (m *AppModel) tableResizeDivider(tab *FileTab, table *tableBlock) int {
+// tableModeColumn reports the column of the table that table mode or a resize
+// works on.
+func (m *AppModel) tableModeColumn(tab *FileTab, table *tableBlock) (*tableResize, bool) {
 	resize := m.tableResize
-	if resize != nil && !(resize.area == tableStory && m.story.document != nil) &&
+	return resize, resize != nil && !(resize.area == tableStory && m.story.document != nil) &&
 		resize.path == tab.path && resize.column < len(table.viewport.tableWidths) &&
-		resize.key == tab.tableWidthKey(table.startLine) {
+		resize.key == tab.tableWidthKey(table.startLine)
+}
+
+// tableResizeDivider locates the divider to highlight while a column's width
+// is being changed.
+func (m *AppModel) tableResizeDivider(tab *FileTab, table *tableBlock) int {
+	if resize, ok := m.tableModeColumn(tab, table); ok && (resize.sizing || resize.dragging) {
 		return table.viewport.columnDivider(resize.column)
 	}
 	return 0
+}
+
+// tableFocusColumn returns the column focused in table mode, or -1.
+func (m *AppModel) tableFocusColumn(tab *FileTab, table *tableBlock) int {
+	if resize, ok := m.tableModeColumn(tab, table); ok && !resize.dragging {
+		return resize.column
+	}
+	return -1
 }

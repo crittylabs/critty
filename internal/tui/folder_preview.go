@@ -520,7 +520,7 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, nil
 	}
 	if _, move := sidebarStep(msg, 1, p.contentViewport.Height); move ||
-		key.Matches(msg, keys.ScrollLeft, keys.ScrollRight, keys.MarkdownSource, keys.Confirm) || msg.String() == "u" || msg.String() == "T" || msg.String() == "alt+t" {
+		key.Matches(msg, keys.ScrollLeft, keys.ScrollRight, keys.MarkdownSource, keys.Confirm) || msg.String() == "u" {
 		_, cmd := p.handleReviewKey(msg)
 		return true, cmd
 	}

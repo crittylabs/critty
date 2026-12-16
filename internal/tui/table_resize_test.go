@@ -53,31 +53,34 @@ func TestKeyboardTableResize(t *testing.T) {
 		}
 	}
 
-	app = pressKey(ctrlKey(app, 'x'), 't')
+	app = pressKey(pressKey(app, 'T'), 'w')
 	app = pressKey(app, tea.KeyRight)
-	app = pressAltKey(app, 't')
+	app = pressKey(app, tea.KeyTab)
 	app = pressKey(app, tea.KeyLeft)
 	check(initial[0]+1, initial[1]-1)
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	app = pressKey(app, '0')
+	app = pressKey(app, 'g')
 	check(initial[0], initial[1]-1)
+	// Leaving the width keys keeps the widths and stays in table mode.
 	app = ctrlKey(app, 'g')
+	check(initial[0], initial[1]-1)
+	if app.tableResize == nil || app.tableResize.sizing || app.tableResize.column != 0 {
+		t.Fatalf("table mode after C-g = %+v", app.tableResize)
+	}
+	app = pressKey(app, 'g')
 	check(initial...)
 	if len(app.tab().tableColumnWidths) > 0 {
-		t.Fatal("cancel should restore automatic widths")
+		t.Fatal("reset should restore automatic widths")
 	}
 
-	app = pressKey(ctrlKey(app, 'x'), 't')
-	app = pressKey(app, tea.KeyTab)
+	// w works on the focused column.
+	app = pressKey(pressKey(app, 'l'), 'w')
 	app = pressKey(app, tea.KeyRight)
-	app = pressKey(app, tea.KeyEnter)
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 85, Height: 25})
-	check(initial[0], initial[1]+1)
-	app = pressKey(app, 'T')
-	app = pressAltKey(app, 't')
-	if sort, ok := app.tab().markdown.tableSorts[1]; !ok || sort.column != 1 {
-		t.Fatalf("M-t outside resize mode should sort the next column, got %v", sort)
+	app = pressKey(pressKey(app, 'q'), 'q')
+	if app.tableResize != nil {
+		t.Fatal("q should leave the width keys, then table mode")
 	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 85, Height: 25})
 	check(initial[0], initial[1]+1)
 }
 
@@ -91,7 +94,7 @@ func TestFitTableColumnToLongestCell(t *testing.T) {
 	if original[0] >= 60 {
 		t.Fatalf("expected a wrapped column, got %v", original)
 	}
-	app = pressKey(ctrlKey(app, 'x'), 't')
+	app = pressKey(pressKey(app, 'T'), 'w')
 	app = pressKey(app, '=')
 	block := app.horizontalBlockAtLine(1)
 	if block.tableWidths[0] != 60 || block.tableWidths[1] != original[1] {
@@ -100,7 +103,7 @@ func TestFitTableColumnToLongestCell(t *testing.T) {
 	if lines := app.contentLayout.lineRanges[4]; lines.end != lines.start+1 {
 		t.Fatalf("fit should display the longest cell in one row, got %+v", lines)
 	}
-	app = pressKey(app, '0')
+	app = pressKey(app, 'g')
 	if got := app.horizontalBlockAtLine(1).tableWidths; !slices.Equal(got, original) {
 		t.Fatalf("automatic widths = %v, want %v", got, original)
 	}

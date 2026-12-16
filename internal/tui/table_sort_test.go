@@ -51,14 +51,14 @@ func TestTableSortSymbolsAndUnits(t *testing.T) {
 	} {
 		app.icons = tc.symbols
 		for i, marker := range []string{tc.ascending, tc.descending} {
-			app = pressKey(app, 'T')
+			app = leaveTable(tableKey(app, 's'))
 			screen := ansi.Strip(app.contentViewport.GetContent())
 			low, high := strings.Index(screen, "100 kHz"), strings.Index(screen, "2 MHz")
 			if !strings.Contains(screen, marker) || low < 0 || high < 0 || (low < high) != (i == 0) {
 				t.Fatalf("wrong order for %q:\n%s", marker, screen)
 			}
 		}
-		app = pressKey(app, 'T')
+		app = leaveTable(tableKey(app, 's'))
 	}
 	cells := app.tab().markdownTableCells(3, nil, nil)
 	if !hasForeground(cells[0], unitColors["MB"], "2 MHz") || !hasForeground(cells[1], unitColors["ms"], "900 ms") {
@@ -105,7 +105,7 @@ func TestTableSortOrder(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, doc)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
 	app.tab().cursorLine = 1
-	const footerTablePrompt = "T/M-t sort · - row lines · C-x t resize"
+	const footerTablePrompt = "T table"
 	if !strings.Contains(ansi.Strip(app.renderFooter()), footerTablePrompt) {
 		t.Fatalf("line %d footer = %q, want table sort guide", app.tab().cursorLine, ansi.Strip(app.renderFooter()))
 	}
@@ -146,11 +146,12 @@ func TestTableSortOrder(t *testing.T) {
 	if len(app.tab().markdown.tableSorts) != 0 {
 		t.Fatal("sort not cleared")
 	}
-	app = pressKey(app, 'T')
+	app = tableKey(app, 's')
 	check(3, 4, 2)
-	app = pressKey(app, 'T')
+	app = tableKey(app, 's')
 	check(2, 4, 3)
-	app = pressAltKey(app, 't')
+	// The next column sorts on its own, starting ascending.
+	app = leaveTable(tableKey(tableKey(app, tea.KeyRight), 's'))
 	check(3, 4, 2)
 	app = pressAltKey(app, 'u')
 	check(2, 3, 4)
@@ -219,13 +220,91 @@ func TestCopySortedTable(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
 	app.focused = contentPane
 	app.tab().cursorLine = 1
-	app = pressKey(app, 'T')
+	app = leaveTable(tableKey(app, 's'))
 	left, top, _, _ := app.contentBounds()
 	x := left + app.sourceGutterWidth()
 	app = pressMouse(app, x, top+app.contentLayout.lineRanges[5].start)
 	app = releaseMouse(app, x+6, top+app.contentLayout.lineRanges[3].start)
 	if got := app.selectedText(); got != "| 1 |\n| 3 |" {
 		t.Fatalf("copied %q", got)
+	}
+}
+
+// tableKey presses a key in table mode, entering it first when needed, and
+// stays there.  leaveTable returns to the review.
+func tableKey(app AppModel, code rune) AppModel {
+	if app.tableResize == nil {
+		app = pressKey(app, 'T')
+	}
+	return pressKey(app, code)
+}
+
+func leaveTable(app AppModel) AppModel {
+	if app.tableResize != nil {
+		app = pressKey(app, tea.KeyEnter)
+	}
+	return app
+}
+
+func TestTableMode(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Name | Size |\n| --- | --- |\n| b | 1 |\n| a | 2 |\n\nEnd")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	app.tab().cursorLine = 3
+	if guide := app.footerSourceGuide(true); !strings.Contains(guide, "`T` table") {
+		t.Fatalf("guide = %q", guide)
+	}
+	app = pressKey(app, 'T')
+	footer := ansi.Strip(app.renderFooter())
+	if app.tableResize == nil || app.tableResize.column != 0 || !strings.Contains(footer, "s sort · w width · - row lines · g reset") {
+		t.Fatalf("table mode = %+v, footer = %q", app.tableResize, footer)
+	}
+	// Movement stops at the edges; unknown keys do nothing.
+	for _, step := range []struct {
+		key  rune
+		want int
+	}{{'h', 0}, {'l', 1}, {tea.KeyRight, 1}, {'z', 1}, {tea.KeyLeft, 0}, {'l', 1}} {
+		if app = pressKey(app, step.key); app.tableResize == nil || app.tableResize.column != step.want {
+			t.Fatalf("after %q: %+v, want column %d", step.key, app.tableResize, step.want)
+		}
+	}
+	app = pressKey(pressKey(app, 's'), 's')
+	if sort := app.tab().markdown.tableSorts[1]; sort.column != 1 || !sort.descending {
+		t.Fatalf("sort = %+v, want the focused column descending", sort)
+	}
+	app = pressKey(app, '-')
+	if len(app.tab().tableRowRules) != 1 {
+		t.Fatal("- should rule the table whatever the focused column")
+	}
+	app = pressKey(app, 'g')
+	if tab := app.tab(); len(tab.markdown.tableSorts) != 0 || len(tab.tableRowRules) != 0 || len(tab.tableColumnWidths) != 0 {
+		t.Fatalf("reset left sorts %v, rules %v, widths %v", tab.markdown.tableSorts, tab.tableRowRules, tab.tableColumnWidths)
+	}
+	// Every exit key keeps what was done.
+	app = pressKey(app, 's')
+	if app = ctrlKey(app, 'g'); app.tableResize != nil || len(app.tab().markdown.tableSorts) != 1 {
+		t.Fatalf("after C-g: mode %+v, sorts %v", app.tableResize, app.tab().markdown.tableSorts)
+	}
+	// The width keys take the same column keys, and the mouse leaves the
+	// mode from either state before it acts.
+	app = pressKey(pressKey(app, 'T'), 'w')
+	width := app.horizontalBlockAtLine(1).tableWidths[0]
+	app = ctrlKey(pressKey(pressKey(app, 'l'), 'l'), 'b')
+	if got := app.horizontalBlockAtLine(1).tableWidths[0]; got != width+1 {
+		t.Fatalf("width = %d, want %d", got, width+1)
+	}
+	app, _ = updateApp(app, tea.MouseWheelMsg{X: 30, Y: 5, Button: tea.MouseWheelDown})
+	if app.tableResize != nil {
+		t.Fatal("the wheel should leave table mode")
+	}
+	app = clickMouse(pressKey(app, 'T'), 30, 8)
+	if app.tableResize != nil {
+		t.Fatal("a click should leave table mode")
+	}
+	app.tab().cursorLine = 6
+	app.rebuildContent()
+	if app = pressKey(app, 'T'); app.tableResize != nil {
+		t.Fatal("T entered table mode away from a table")
 	}
 }
 
@@ -250,11 +329,11 @@ func TestTableRowRulesKeepCursorRow(t *testing.T) {
 	if top == 0 {
 		t.Fatal("the view must be scrolled for the test to mean anything")
 	}
-	app = pressKey(app, '-')
+	app = leaveTable(tableKey(app, '-'))
 	if got := screenRow(); got != want || app.contentViewport.YOffset() != top+5 {
 		t.Fatalf("ruled: screen row = %d, want %d; top = %d, want %d", got, want, app.contentViewport.YOffset(), top+5)
 	}
-	app = pressKey(app, '-')
+	app = leaveTable(tableKey(app, '-'))
 	if got := screenRow(); got != want || app.contentViewport.YOffset() != top {
 		t.Fatalf("plain: screen row = %d, want %d; top = %d, want %d", got, want, app.contentViewport.YOffset(), top)
 	}
@@ -282,10 +361,10 @@ func TestTableRowRulesToggle(t *testing.T) {
 	}
 	const rule = "─"
 	app = pressKey(app, 'j')
-	if !strings.Contains(app.footerSourceGuide(true), "`-` row lines") {
+	if !strings.Contains(app.footerSourceGuide(true), "`T` table") {
 		t.Fatalf("guide = %q", app.footerSourceGuide(true))
 	}
-	app = pressKey(app, '-')
+	app = leaveTable(tableKey(app, '-'))
 	if got, want := rows(), []string{"Name", rule, "b", rule, "a", rule, "c"}; !slices.Equal(got, want) {
 		t.Fatalf("ruled rows = %q, want %q", got, want)
 	}
@@ -294,11 +373,11 @@ func TestTableRowRulesToggle(t *testing.T) {
 		t.Fatalf("lines carry no continuation mark and the other table stays plain:\n%s", view)
 	}
 	// Sorting moves the rows; the last one shown still ends the table.
-	app = pressKey(app, 'T')
+	app = leaveTable(tableKey(app, 's'))
 	if got, want := rows(), []string{"Name↑", rule, "a", rule, "b", rule, "c"}; !slices.Equal(got, want) {
 		t.Fatalf("sorted ruled rows = %q, want %q", got, want)
 	}
-	app = pressKey(app, '-')
+	app = leaveTable(tableKey(app, '-'))
 	if got, want := rows(), []string{"Name↑", rule, "a", "b", "c"}; !slices.Equal(got, want) {
 		t.Fatalf("plain rows = %q, want %q", got, want)
 	}

@@ -154,7 +154,7 @@ cat result.md
 
 	app.tab().cursorLine = 3
 	app.rebuildContent()
-	app = pressKey(app, 'T')
+	app = leaveTable(tableKey(app, 's'))
 	if got := view(); strings.Index(got, "Able") >= strings.Index(got, "Refreshed") ||
 		!strings.Contains(got, "     ⎛ ") || !strings.Contains(got, "     5 ") || !strings.Contains(got, "     ⎝") {
 		t.Fatalf("expected sorted rows with the original source gutter: %s", got)

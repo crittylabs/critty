@@ -83,9 +83,15 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 		return "", nil, nil
 	}
 	if resize := m.tableResize; resize != nil && !resize.dragging {
-		hint := "Column · `←``→` width · `M-t`/`Tab` next · `S-Tab` previous · `=` fit · `0` auto · `RET` apply · `C-g` cancel"
+		hint := "Table · `←``→` column · `s` sort · `w` width · `-` row lines · `g` reset · `q` done"
 		if footerGuideWidth(hint) > m.width {
-			hint = "Column · `←``→` width · `M-t` next · `=` fit · `0` auto · `RET` apply · `C-g` cancel"
+			hint = "Table · `←``→` · `s` sort · `w` width · `-` lines · `g` reset · `q`"
+		}
+		if resize.sizing {
+			hint = "Column width · `←``→` width · `Tab` next · `S-Tab` previous · `=` fit · `g` reset · `q` done"
+			if footerGuideWidth(hint) > m.width {
+				hint = "Width · `←``→` · `Tab` next · `=` fit · `g` reset · `q` done"
+			}
 		}
 		footer, keys := renderFooterKeys(hint, footerNoticeStyle, m.width, top)
 		return footer, keys, nil
@@ -527,15 +533,7 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		}
 	}
 	if table {
-		hint := "`T`/`M-t` sort"
-		if source || link || scroll {
-			hint = "`T` sort"
-		}
-		rules := "`-` row lines"
-		if scroll {
-			rules = "`-` lines"
-		}
-		hints = append(hints, hint, rules)
+		hints = append(hints, "`T` table")
 	}
 	if source {
 		hint := "`u` line source · `M-u` file source"
@@ -559,7 +557,9 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		hints = append(hints, "`(`/`)` scroll")
 	}
 	if t.cursorSide == "" && block != nil && len(block.tableWidths) > 0 && !t.markdownSourceAt(line, false) {
-		hints = append(hints, "C-x t resize")
+		if !table {
+			hints = append(hints, "`T` table")
+		}
 	}
 	return strings.Join(hints, " · ")
 }
