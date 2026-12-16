@@ -88,7 +88,7 @@ While writing a comment or reply, press <kbd>C-r</kbd> to search backward from t
 
 When you open a file with `critty FILE` or `critty view FILE`, incremental search defaults to the current file.  When you open a directory or review, search in the source pane covers all files by default.  Use the **Files** button or <kbd>M-s</kbd> <kbd>m</kbd> during search to switch scopes.  Critty keeps your choice for the rest of the session.  Selecting lines temporarily limits search to that file.
 
-New searches use regular expressions and smart case.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, or <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries with their original matching mode and case settings.  Worktrees of the same repository share this history.
+New searches use regular expressions and smart case: a lowercase query ignores case, and one with an uppercase letter matches case.  Turn the footer's **SmartCase** switch off, with a click or <kbd>M-s</kbd> <kbd>s</kbd>, to make every search match case; incremental search and project search share it.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, or <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries with their original matching mode and case settings.  Worktrees of the same repository share this history.
 
 ![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/ec66c216-fec2-4b05-9b33-abb8b5309d0c "Captured with v3.3.0")
 

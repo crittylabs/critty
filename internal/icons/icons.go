@@ -124,6 +124,8 @@ const (
 	Story
 	Search
 	SearchCase
+	SearchSmartCase
+	SearchScope
 	SearchCancel
 	ListFlat
 	QuoteBacklink
@@ -200,22 +202,24 @@ var glyphs = [...]string{
 	WeatherSunny: "\U000f0599", WeatherCloudyAlert: "\U000f0f2f",
 	Lock:         "\uf456",
 	MoveVertical: "\U000f09c8", MoveFourDirections: "\uf0b2",
-	FenceCopy:     "\uf0c5",
-	MarkdownImage: "\uf03e",
-	EndOfFile:     "\uf05e",
-	Story:         "\uf405",
-	Search:        "\uea6d",
-	SearchCase:    "\U000f0b34",
-	SearchCancel:  "\uf0e2",
-	ListFlat:      "\ueb84",
-	QuoteBacklink: "\uf101",
-	ToggleOff:     "\uf204",
-	ToggleOn:      "\uf205",
-	Unavailable:   "\ueabd",
-	GitHub:        "\U000f02a4",
-	AngleRight:    "\uf105",
-	AngleDown:     "\uf107",
-	BookmarkEnd:   "\ue0d2",
+	FenceCopy:       "\uf0c5",
+	MarkdownImage:   "\uf03e",
+	EndOfFile:       "\uf05e",
+	Story:           "\uf405",
+	Search:          "\uea6d",
+	SearchCase:      "\U000f0b34",
+	SearchSmartCase: "\U000f0b36",
+	SearchScope:     "\U000f0b4e",
+	SearchCancel:    "\uf0e2",
+	ListFlat:        "\ueb84",
+	QuoteBacklink:   "\uf101",
+	ToggleOff:       "\uf204",
+	ToggleOn:        "\uf205",
+	Unavailable:     "\ueabd",
+	GitHub:          "\U000f02a4",
+	AngleRight:      "\uf105",
+	AngleDown:       "\uf107",
+	BookmarkEnd:     "\ue0d2",
 }
 
 // Glyph reserves two cells for Nerd Font glyphs, which may overhang one cell.

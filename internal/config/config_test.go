@@ -334,21 +334,23 @@ func TestReadingSettingsPrecedence(t *testing.T) {
 		name, project string
 		width         int
 		numbers       bool
+		smartCase     bool
 	}{
-		{"inherit", "", 80, true},
-		{"reset", "max_wrap_width = 0\nline_numbers = false", 0, false},
-		{"replace", "max_wrap_width = 60", 60, true},
+		{"inherit", "", 80, true, false},
+		{"reset", "max_wrap_width = 0\nline_numbers = false\nsmart_case = true", 0, false, true},
+		{"replace", "max_wrap_width = 60", 60, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
-			writeConfig(t, GlobalPath(), "max_wrap_width = 80\nline_numbers = true")
+			writeConfig(t, GlobalPath(), "max_wrap_width = 80\nline_numbers = true\nsmart_case = false")
 			writeConfig(t, ProjectPath(project), tc.project)
 			cfg, err := Load(project)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.MaxWrapWidth != tc.width || cfg.LineNumbers == nil || *cfg.LineNumbers != tc.numbers {
+			if cfg.MaxWrapWidth != tc.width || cfg.LineNumbers == nil || *cfg.LineNumbers != tc.numbers ||
+				cfg.SmartCase == nil || *cfg.SmartCase != tc.smartCase {
 				t.Fatalf("config=%+v", cfg)
 			}
 		})

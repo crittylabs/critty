@@ -485,9 +485,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		return s.grep(ctx, cancel, query, scope)
 	}
 	args := []string{"--no-config", "--json", "--sort", "path"}
-	if !s.caseSensitive(query) {
-		args = append(args, "-i")
-	}
+	args = append(args, s.ripgrepCase()...)
 	if s.mode == isearchWord {
 		args = append(args, "-w")
 	}
@@ -1246,11 +1244,6 @@ func (m AppModel) projectLayout() projectPanel {
 	if m.icons {
 		gap = " "
 	}
-	// A line through the case mark means that case is ignored.
-	caseMark := bar
-	if s.caseFold {
-		caseMark = bar.Strikethrough(true)
-	}
 	hidden := "Hidden"
 	if m.icons {
 		hidden = " " + hidden
@@ -1261,7 +1254,7 @@ func (m AppModel) projectLayout() projectPanel {
 		line, x = "     ", 5
 	}
 	for i, part := range []struct{ key, text string }{
-		{"i", caseMark.Render(m.icons.Glyph(icons.SearchCase, "Aa"))},
+		{"i", renderCaseMark(m.icons, bar, s.caseMode())},
 		// Padding to the longest name keeps Hidden in place.
 		{"cycle", bar.Render(fmt.Sprintf("%-6s", [...]string{"Regexp", "Fixed", "Word"}[s.mode]))},
 		{"h", m.footerToggle(s.hidden) + bar.Render(hidden)},

@@ -25,6 +25,7 @@ const (
 	buttonQuoteComment
 	buttonAskAI
 	buttonReloadPR
+	buttonSmartCase
 	buttonLineNumbers
 	buttonCaret
 	buttonImages
@@ -124,6 +125,8 @@ func (m *AppModel) pressScreenButton(id screenButton) (tea.Cmd, bool) {
 		return m.openCommitPicker(), true
 	case buttonMarkdownView:
 		return m.toggleMarkdownSource(), true
+	case buttonSmartCase:
+		return m.toggleSmartCase(), true
 	case buttonLineNumbers:
 		m.toggleLineNumbers()
 	case buttonCaret:

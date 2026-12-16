@@ -2,6 +2,7 @@ package tui
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -370,8 +371,10 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 			return "C-x · `↑``↓``←``→` focus · `w` resize · `C-g` cancel", footerStyle, false, true
 		}
 		return "C-x · `h` select all · `C-g` cancel", footerStyle, false, true
+	case m.metaSPending:
+		return "M-s · `s` SmartCase · `C-g` cancel", footerStyle, false, true
 	case m.search != nil && m.sidebarView == projectSearchView && m.search.prefix:
-		return "M-s · `i` case · `w` word · `r` regexp · `h` hidden", footerStyle, false, true
+		return "M-s · `i` case · `s` SmartCase · `w` word · `r` regexp · `h` hidden", footerStyle, false, true
 	// A dialog echoes a notice itself; a warning also stays here, undimmed.
 	case m.notice.text != "" && (m.notice.warning || !m.noticeInDialog()):
 		if m.notice.warning {
@@ -718,6 +721,7 @@ func (m AppModel) footerActions() []footerButton {
 		return nil
 	}
 	buttons := []footerButton{
+		{buttonSmartCase, m.renderFooterStatus(m.footerToggle(smartCase), "SmartCase")},
 		{buttonLineNumbers, m.lineNumbersButton()},
 		{buttonCaret, m.caretButton()},
 		{buttonImages, m.imagesButton()},
@@ -762,8 +766,17 @@ func (m AppModel) renderFooterStatus(mark, label string) string {
 // renderFooterButtons lays the buttons out right-aligned in width columns and
 // reports where each one was drawn, relative to the block.
 func (m AppModel) renderFooterButtons(buttons []footerButton, width int) (string, []placedButton) {
+	footer, placed, omitted := m.layoutFooterButtons(buttons, width)
+	// SmartCase is the first to go, since M-s s also flips it.
+	if i := slices.IndexFunc(buttons, func(b footerButton) bool { return b.id == buttonSmartCase }); omitted && i >= 0 {
+		footer, placed, _ = m.layoutFooterButtons(slices.Delete(slices.Clone(buttons), i, i+1), width)
+	}
+	return footer, placed
+}
+
+func (m AppModel) layoutFooterButtons(buttons []footerButton, width int) (string, []placedButton, bool) {
 	if width <= 0 {
-		return "", nil
+		return "", nil, false
 	}
 	maxRows := 1
 	if m.height >= 30 {
@@ -816,5 +829,5 @@ func (m AppModel) renderFooterButtons(buttons []footerButton, width int) (string
 		placed[i].rect = placed[i].rect.shifted(width-lipgloss.Width(rows[placed[i].rect.top]), 0)
 	}
 	align := lipgloss.NewStyle().Width(width).Align(lipgloss.Right)
-	return align.Render(strings.Join(rows, "\n")), placed
+	return align.Render(strings.Join(rows, "\n")), placed, omitted
 }

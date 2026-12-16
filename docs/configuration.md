@@ -50,6 +50,7 @@ files.  History fields merge individually.
 | `author` | String used for comment attribution. |
 | `max_wrap_width` | Nonnegative integer limiting document text wrapping width in terminal columns, excluding the gutter.  Defaults to `0` (unlimited). |
 | `line_numbers` | Optional boolean overriding the mode default: off in `view`, on in `review`. |
+| `smart_case` | Boolean setting the initial state of the SmartCase search switch.  Defaults to `true`. |
 | `pr_watch` | Boolean enabling background checks for PR head and base updates when opening a PR review.  Defaults to `false`.  Override with `--watch` or `--watch=false` for one invocation. |
 | `pr_watch_interval_minutes` | Positive whole number of minutes between PR checks while Watch is on.  Defaults to `3`. |
 | `split` | Boolean enabling side-by-side diffs initially; defaults to `false` (unified). |
@@ -262,6 +263,11 @@ Line numbers are hidden in `view` and shown in `review` by default.  Set
 footer's Lines button to toggle them across the open files.  Hidden numbers
 leave a one-column gutter for cursor and change markers.  Toggling changes only
 the display; source coordinates, copied text, and configuration files are unchanged.
+
+Searches use smart case by default: a query in lowercase ignores case, and one
+with an uppercase letter matches case.  Set `smart_case = false` to start with
+searches that always match case.  Press `M-s` `s` or click the footer's
+SmartCase switch to change it for the session; the configuration file is unchanged.
 
 ## Syntax associations
 

@@ -519,7 +519,7 @@ func TestSuggestionButtonInsertsSelectedCodeAndPersistsComment(t *testing.T) {
 
 	app.width, app.height = 100, 30
 	app.recalculateLayout()
-	app = clickModalAction(t, app, "Suggest M-s")
+	app = clickModalAction(t, app, "Suggest M-.")
 
 	wantBody := "Use clearer names.\n\n```suggestion\nfirst\nsecond\n```"
 	if got := app.modalTextarea.Value(); got != wantBody {
@@ -606,7 +606,7 @@ func TestAddCommentModalKeepsFullContextScrollable(t *testing.T) {
 	if strings.Contains(plainRendered, "more lines") {
 		t.Fatal("add comment context is summarized instead of scrollable")
 	}
-	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s"} {
+	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-."} {
 		if !strings.Contains(plainRendered, action) {
 			t.Fatalf("add comment modal does not show %q", action)
 		}
@@ -649,7 +649,7 @@ func TestSuggestionInReplyFollowsThreadScope(t *testing.T) {
 		t.Fatalf("line reply modal = %v, canSuggest=%t", app.modal, app.canSuggest())
 	}
 
-	updated, _ := app.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
+	updated, _ := app.Update(tea.KeyPressMsg{Code: '.', Mod: tea.ModAlt})
 	app = *updated.(*AppModel)
 	want := "```suggestion\nfirst\nsecond\n```"
 	if got := app.modalTextarea.Value(); got != want {
@@ -897,7 +897,7 @@ func TestEditReplyModalKeepsDeleteButtonVisibleWithLongThread(t *testing.T) {
 	const displayHeight = 24
 	background := lipgloss.NewStyle().Width(app.width).Height(displayHeight).Render("")
 	staleHeightRendered, _ := app.renderWithModalLayout(background)
-	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s", "Delete this reply"} {
+	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-.", "Delete this reply"} {
 		if !strings.Contains(ansi.Strip(staleHeightRendered), action) {
 			t.Fatalf("modal using display height does not show %q", action)
 		}
@@ -909,7 +909,7 @@ func TestEditReplyModalKeepsDeleteButtonVisibleWithLongThread(t *testing.T) {
 		t.Fatalf("modal height = %d, display height = %d", height, displayHeight)
 	}
 	plainRendered := ansi.Strip(rendered)
-	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-s", "Delete this reply"} {
+	for _, action := range []string{"Save C-s", "Close ESC", "Suggest M-.", "Delete this reply"} {
 		if !strings.Contains(plainRendered, action) {
 			t.Fatalf("modal does not show %q", action)
 		}

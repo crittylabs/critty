@@ -115,6 +115,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	appCfg := tui.AppConfig{
 		MaxWrapWidth:     configuredWrapWidth(cfg),
 		LineNumbers:      cfg.LineNumbers,
+		SmartCase:        cfg.SmartCase,
 		Syntax:           cfg.SyntaxRules,
 		NerdFonts:        nerdfont.Detect(cfg.NerdFonts).Supported,
 		MathRaTeX:        cfg.MathRaTeX,

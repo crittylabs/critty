@@ -91,10 +91,12 @@ type FinishEvent struct {
 
 // AppConfig carries the cross-cutting dependencies of the TUI.
 type AppConfig struct {
-	PRWatchInterval  time.Duration
-	CheckPR          func(context.Context, bool) (string, error)
-	MaxWrapWidth     int
-	LineNumbers      *bool
+	PRWatchInterval time.Duration
+	CheckPR         func(context.Context, bool) (string, error)
+	MaxWrapWidth    int
+	LineNumbers     *bool
+	// SmartCase sets the initial state of the SmartCase switch; nil keeps it.
+	SmartCase        *bool
 	Syntax           *syntax.Rules
 	NerdFonts        bool
 	Context          context.Context
@@ -289,6 +291,7 @@ type AppModel struct {
 	modalOpeningClick    tea.Mouse
 	editorMark           bool // extend the textarea selection with unshifted movement keys
 	controlXPending      bool
+	metaSPending         bool
 	editorDragging       bool // a mouse selection in the comment editor is in progress
 	editorHistory        editHistory
 	reviewUndo           []reviewEdit // resolves and deletes, oldest first
@@ -462,6 +465,9 @@ func modalTextareaStyles(isDark bool) textarea.Styles {
 }
 
 func NewApp(filePath string, cfg AppConfig) AppModel {
+	if cfg.SmartCase != nil {
+		smartCase = *cfg.SmartCase
+	}
 	if cfg.ReadOnly {
 		cfg.Session = nil
 	}
@@ -542,6 +548,9 @@ func NewCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 }
 
 func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppModel {
+	if cfg.SmartCase != nil {
+		smartCase = *cfg.SmartCase
+	}
 	if cfg.ReadOnly {
 		cfg.Session = nil
 	}
@@ -1471,6 +1480,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if handled, cmd := m.handleControlX(msg); handled {
 		return m, cmd
 	}
+	if handled, cmd := m.handleMetaS(msg); handled {
+		return m, cmd
+	}
 	if m.startTableModeKey(msg) {
 		return m, nil
 	}
@@ -1495,6 +1507,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			s := m.search
 			if s.prefix {
 				s.prefix = false
+				if msg.String() == "s" {
+					return m, m.toggleSmartCase()
+				}
 				return m, s.toggleMode(msg.String())
 			}
 			switch msg.String() {
@@ -3229,7 +3244,7 @@ func (m *AppModel) handleTextModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.pasteClipboardImage()
 		}
 		return m, nil
-	case "alt+s":
+	case "alt+.":
 		if m.canSuggest() {
 			m.insertSuggestion()
 		}
@@ -6146,7 +6161,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "C-s", desc: "save the edit"},
 		{keys: "C-r (comments)", desc: "search the draft and thread; C-r/C-s step, RET keeps, Esc cancels"},
 		{keys: "C-o · M-E", desc: "edit a comment in the external editor"},
-		{keys: "M-s", desc: "insert a suggestion when available"},
+		{keys: "M-.", desc: "insert a suggestion when available"},
 		{keys: "tab/shift+tab · RET", desc: "move focus · activate a button"},
 		{keys: "C-SPC/C-@ · drag/S-arrows · C-x h", desc: "select text or all text in editors; C-c/C-g clears"},
 		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
@@ -6170,12 +6185,22 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 	}
 
+	// The mark brings its own trailing space with a Nerd Font.
+	caseMark := func(mode caseMode) string {
+		mark := renderCaseMark(m.icons, lipgloss.NewStyle(), mode)
+		if m.icons {
+			return mark
+		}
+		return mark + " "
+	}
 	search := helpGroup{"Incremental Search", []helpItem{
 		{keys: "C-s/C-r", desc: "find the next/previous match; repeat to wrap"},
 		{keys: "RET · ESC/C-g/C-c", desc: "keep the match or return to where the search started"},
 		{keys: "backspace/C-h · C-y", desc: "undo the last input piece · paste from the kill ring"},
 		{keys: "C-d/C-w", desc: "add the following character/word"},
 		{keys: "M-s i/c/w/r/m", desc: "toggle case folding, whole words, regexp, or multi-file search"},
+		{keys: "M-s s", desc: "turn SmartCase on or off for every search.  Works outside a search too"},
+		{keys: strings.TrimRight(caseMark(caseExact), " "), desc: "case mark: " + caseMark(caseExact) + "matches case, " + caseMark(caseSmart) + "is smart case, " + caseMark(caseIgnore) + "ignores case"},
 		{keys: "M-p/M-n", desc: "recall an older/newer query"},
 		{keys: "M-e", desc: "edit the query; RET/C-s/C-r resume, ESC restores the previous query"},
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste into the query or read the clipboard while editing"},
@@ -6206,7 +6231,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "Tab · Shift+Tab", desc: "move between fields or complete a file type with Tab"},
 			helpItem{keys: "↑/↓ · C-p/C-n", desc: "move between Find, Glob and Type, or through type suggestions.  Move down from Type to the results"},
 			helpItem{keys: "←/→ · BS/Del/C-d", desc: "move between type labels and remove the selected one.  Backspace at the start removes the last type"},
-			helpItem{keys: "M-s i/c", desc: "switch Search between smart case (default) and ignoring case"},
+			helpItem{keys: "M-s i/c", desc: "ignore case in this Search, or follow SmartCase again"},
 			helpItem{keys: "M-s w/r", desc: "toggle word or regexp (default) in Search.  Toggle again for fixed text"},
 			helpItem{keys: "M-s h", desc: "include hidden files and directories in Search.  On by default in Git, where Search includes tracked and non-ignored untracked files"},
 			helpItem{keys: "Enter", desc: "search now, or type 3 characters for live search.  A slash in Glob matches the project-relative path"},
@@ -6804,7 +6829,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 		if m.canSuggest() {
 			buttonSpecs = append(buttonSpecs, modalButtonSpec{
-				rendered: m.renderModalButton(m.icons.Label(icons.Suggest, "Suggest"), "M-s", m.modalFocus == 3),
+				rendered: m.renderModalButton(m.icons.Label(icons.Suggest, "Suggest"), "M-.", m.modalFocus == 3),
 				action:   modalMouseAction{focus: 3},
 			})
 		}
@@ -6930,7 +6955,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 		if m.canSuggest() {
 			buttonSpecs = append(buttonSpecs, modalButtonSpec{
-				rendered: m.renderModalButton(m.icons.Label(icons.Suggest, "Suggest"), "M-s", m.modalFocus == 3),
+				rendered: m.renderModalButton(m.icons.Label(icons.Suggest, "Suggest"), "M-.", m.modalFocus == 3),
 				action:   modalMouseAction{focus: 3},
 			})
 		}

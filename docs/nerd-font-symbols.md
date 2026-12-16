@@ -113,14 +113,15 @@ The plain header uses spacing and background colors to separate sections.  The w
 
 ## Search
 
-Incremental search shows its controls on the border of the search prompt.  In narrow panes they shrink to the icon alone.  The project Search form shows case handling, match mode, and hidden files on one bar, divided as the footer is.  A line through the case mark means that case is ignored.
+Incremental search shows its controls on the border of the search prompt.  In narrow panes they shrink to the icon alone.  The project Search form shows case handling, match mode, and hidden files on one bar, divided as the footer is.  The case mark is plain when a search matches case and struck through when case is ignored.  For smart case the capital is underlined, since a capital in the query is what makes it match case.
 
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
 | Cancel and return to where the search started | `` | `⟲` | `U+F0E2` |
-| Case handling in incremental search | `󰬴:smart` | `Aa:smart` | `U+F0B34` |
+| Case handling in a search | `󰬴` | `Aa` | `U+F0B34` |
+| Smart case in a search | `󰬶` | `Aa` with `A` underlined | `U+F0B36` |
 | Edit the query | `` | `✎` | `U+EA73` |
-| Search scope in Files | `:file` | `⌕:file` | `U+EA6D` |
+| Search scope in Files | `󰭎 file` | `🔭file` | `U+F0B4E` |
 | Keep the match and close the search | `` | `×` | `U+EA76` |
 | Case handling and match mode in the Search form | `󰬴  Regexp` | `Aa/Regexp` | `U+F0B34`, `U+E0BB` |
 | Hidden files excluded from Search | ` Hidden` | `☐ Hidden` | `U+F204` |

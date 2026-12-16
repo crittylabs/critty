@@ -142,11 +142,8 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 		action         isearchMouseAction
 	}
 	caseIcon := m.icons.Glyph(icons.SearchCase, "Aa")
-	scopeIcon := m.icons.Glyph(icons.Search, "⌕")
-	caseMode, scope := "smart", "file"
-	if m.isearch.caseFold {
-		caseMode = "ignore"
-	}
+	scopeIcon := m.icons.Glyph(icons.SearchScope, "🔭")
+	scope := "file"
 	if m.isearchAllFiles() {
 		scope = "multi"
 	}
@@ -155,13 +152,13 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 	close := m.icons.Glyph(icons.Close, "×")
 	buttons := []button{
 		{cancel, cancel, isearchCancel},
-		{caseIcon + ":" + caseMode, caseIcon, isearchCaseFold},
+		{caseIcon, caseIcon, isearchCaseFold},
 		{edit, edit, isearchEdit},
 		{"↑", "↑", isearchPrevious},
 		{"↓", "↓", isearchNext},
 	}
 	if m.isearch.target == searchFiles {
-		buttons = append(buttons, button{scopeIcon + ":" + scope, scopeIcon, isearchFiles})
+		buttons = append(buttons, button{scopeIcon + scope, scopeIcon, isearchFiles})
 	}
 	buttons = append(buttons, button{close, close, isearchKeep})
 	if m.isearchPagePrompt() && !m.isearch.editing {
@@ -174,22 +171,28 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 	style := commentNavButtonStyle.Background(background)
 	var labels []string
 	total := 0
+	render := func(b button, text string) string {
+		if b.action == isearchCaseFold {
+			return renderCaseMark(m.icons, style, m.isearch.caseMode())
+		}
+		return style.Render(text)
+	}
 	for _, b := range buttons {
-		label := renderPill(m.icons, background, rail, style.Render(b.label))
+		label := renderPill(m.icons, background, rail, render(b, b.label))
 		labels = append(labels, label)
 		total += ansi.StringWidth(label)
 	}
 	if total+len(labels)-1 > width {
 		total = 0
 		for i, b := range buttons {
-			labels[i] = style.Render(b.label)
+			labels[i] = render(b, b.label)
 			total += ansi.StringWidth(b.label)
 		}
 	}
 	if total+len(labels)-1 > width {
 		total = 0
 		for i, b := range buttons {
-			labels[i] = style.Render(b.compact)
+			labels[i] = render(b, b.compact)
 			total += ansi.StringWidth(b.compact)
 		}
 	}
@@ -341,7 +344,7 @@ func (m *AppModel) applyISearchMouse(action isearchMouseAction, x int) tea.Cmd {
 // the matching mode and case setting for their own query.
 type isearchOptions struct {
 	mode     isearchMode
-	caseFold bool // ignore case always instead of smart case
+	caseFold bool // ignore case always, whatever the SmartCase switch says
 	allFiles bool // search every tab, as Emacs multi-file isearch does
 }
 
@@ -412,10 +415,14 @@ type isearchState struct {
 }
 
 // caseSensitive reports whether a query matches case sensitively: with smart
-// case, only when it contains an uppercase letter outside a regexp escape.
+// case, only when it contains an uppercase letter outside a regexp escape,
+// and always without it.
 func (o isearchOptions) caseSensitive(query string) bool {
 	if o.caseFold {
 		return false
+	}
+	if !smartCase {
+		return true
 	}
 	escaped := false
 	for _, r := range query {
@@ -684,6 +691,9 @@ func (m *AppModel) handleISearchKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	}
 	if m.isearch.prefix {
 		m.isearch.prefix = false
+		if msg.String() == "s" {
+			return true, m.toggleSmartCase()
+		}
 		m.toggleISearch(msg.String())
 		return true, nil
 	}
@@ -1612,7 +1622,7 @@ func (m AppModel) isearchPrompt() (string, int) {
 		status = fmt.Sprintf(" (%d/%d)", s.position, s.count)
 	}
 	if s.prefix {
-		status += " [M-s: i/c case-fold/smart-case, w word, r regexp"
+		status += " [M-s: i/c ignore case, s SmartCase, w word, r regexp"
 		if s.target == searchFiles {
 			status += ", m multi-file"
 		}

@@ -26,6 +26,7 @@ import (
 type Config struct {
 	MaxWrapWidth     int               `json:"max_wrap_width"`
 	LineNumbers      *bool             `json:"line_numbers,omitempty"`
+	SmartCase        *bool             `json:"smart_case,omitempty"`
 	Syntax           syntax.Config     `json:"syntax,omitempty"`
 	SyntaxRules      *syntax.Rules     `json:"-"`
 	NerdFonts        string            `json:"nerd_fonts"`
@@ -65,6 +66,7 @@ type fileConfig struct {
 	Projects         map[string]any                   `toml:"projects"`
 	MaxWrapWidth     *int                             `toml:"max_wrap_width"`
 	LineNumbers      *bool                            `toml:"line_numbers"`
+	SmartCase        *bool                            `toml:"smart_case"`
 	Syntax           syntax.Config                    `toml:"syntax"`
 	NerdFonts        *string                          `toml:"nerd_fonts"`
 	MermaidMerman    *string                          `toml:"mermaid_merman"`
@@ -344,6 +346,9 @@ func apply(cfg *Config, fc *fileConfig) {
 	}
 	if fc.LineNumbers != nil {
 		cfg.LineNumbers = fc.LineNumbers
+	}
+	if fc.SmartCase != nil {
+		cfg.SmartCase = fc.SmartCase
 	}
 	cfg.Syntax = syntax.Merge(cfg.Syntax, fc.Syntax)
 	if fc.NerdFonts != nil {

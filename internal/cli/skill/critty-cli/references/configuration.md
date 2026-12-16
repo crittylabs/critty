@@ -17,6 +17,7 @@ max_wrap_width = 0 # unlimited document text wrapping width
 # pr_watch = false
 # pr_watch_interval_minutes = 3
 # line_numbers = true # overrides the mode default (view: false, review: true)
+# smart_case = false # start with searches that always match case
 
 [prompts]
 "on_finish_approved:diff" = "file:.critty/prompts/approved.md"
