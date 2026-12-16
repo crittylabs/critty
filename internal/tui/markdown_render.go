@@ -148,7 +148,7 @@ func markdownEmphasis(style lipgloss.Style, foreground color.Color) lipgloss.Sty
 
 func (line *markdownLine) render(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan) string {
 	if line.thematicBreak {
-		prefix := highlightMarkdownBlock(line.source[:line.ruleStart])
+		prefix := line.rulePrefix()
 		width := max(1, line.previewWidth-ansi.StringWidth(prefix))
 		style := mdHrStyle
 		if len(inline) > 0 {
@@ -167,6 +167,21 @@ func (line *markdownLine) render(inline []gitpkg.InlineSegment, base, changed li
 		return line.renderPreview(inline, base, changed, links)
 	}
 	return line.renderTokens(inline, base, changed, links, false)
+}
+
+// rulePrefix renders the list and quote markers before a thematic break.
+func (line *markdownLine) rulePrefix() string {
+	prefix := markdownLine{literal: true, source: line.source}
+	for _, token := range line.tokens {
+		switch {
+		case token.end <= line.ruleStart:
+			prefix.tokens = append(prefix.tokens, token)
+		case token.start < line.ruleStart && len(token.text) == token.end-token.start:
+			token.text, token.end = token.text[:line.ruleStart-token.start], line.ruleStart
+			prefix.tokens = append(prefix.tokens, token)
+		}
+	}
+	return prefix.renderTokens(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil, false)
 }
 
 func (line *markdownLine) renderTokens(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan, source bool) string {
@@ -311,8 +326,6 @@ func (line *markdownLine) renderTokensWithEmbeds(inline []gitpkg.InlineSegment, 
 	result := b.String()
 	if source && line.headingLevel > 0 {
 		result = headingStyle.Render(result)
-	} else if !source && !line.literal && line.headingLevel == 0 {
-		result = highlightMarkdownBlock(result)
 	}
 	if cacheable {
 		*slot = markdownRender{text: result, plain: ansi.Strip(result), width: ansi.StringWidth(result), dark: terminalIsDark, palette: markdownPaletteRevision, foreground: foregroundKey, set: true, with: key, source: source}

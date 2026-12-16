@@ -102,3 +102,34 @@ func TestMarkdownUnorderedListMarkers(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownOrderedListMarkers(t *testing.T) {
+	lines := []string{"1. First", "   1) Nested", "> 10. Quoted", "", "1\\. Escaped", "2. continues", "", "> ***", "", "- ***"}
+	source := parseMarkdownSource(lines, nil)
+	source.lines[7].previewWidth, source.lines[9].previewWidth = 3, 3
+	style := lipgloss.NewStyle()
+	for i, tc := range map[int]struct{ plain, marker string }{
+		0: {"1. First", "1."},
+		1: {"   1) Nested", "1)"},
+		2: {"▎ 10. Quoted", "10."},
+		4: {"1. Escaped", ""},
+		5: {"2. continues", ""},
+		7: {"▎ ─", ""},
+		9: {"· ─", ""},
+	} {
+		rendered := source.lines[i].render(nil, style, style, nil)
+		if got := ansi.Strip(rendered); got != tc.plain {
+			t.Fatalf("line %d = %q, want %q", i+1, got, tc.plain)
+		}
+		glyphs, cells := renderedCells(rendered)
+		var marker strings.Builder
+		for column, glyph := range glyphs {
+			if glyph != '▎' && sameColor(cells[column].Fg, mdListMarkerStyle.GetForeground()) {
+				marker.WriteRune(glyph)
+			}
+		}
+		if got := strings.TrimSpace(marker.String()); got != tc.marker {
+			t.Fatalf("line %d marker = %q, want %q", i+1, got, tc.marker)
+		}
+	}
+}

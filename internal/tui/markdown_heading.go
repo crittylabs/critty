@@ -44,11 +44,11 @@ func headingMarkerColor(level int) color.Color {
 
 func (line *markdownLine) headingMarkerColumn() int {
 	column := 0
-	for i, token := range line.displayTokens() {
+	for _, token := range line.displayTokens() {
 		if token.style&markdownHeadingMarker != 0 {
 			return column
 		}
-		column += ansi.StringWidth(line.displayTokenText(i))
+		column += ansi.StringWidth(token.displayText())
 	}
 	return -1
 }
@@ -150,10 +150,10 @@ func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContent
 		}
 		i := span.row
 		row := rows[i]
-		rowWidth := ansi.StringWidth(row)
 		right := m.sourceColumnRight(span, width)
 		gutter := layout.gutter + span.panelInset
 		if i < len(layout.columns) && layout.columns[i].split > 0 {
+			rowWidth := ansi.StringWidth(row)
 			leftWidth := layout.columns[i].split
 			rightStart := leftWidth + 3
 			if span.column == 0 {
@@ -165,11 +165,30 @@ func (m *AppModel) shadeMarkdownHeadings(content string, layout *renderedContent
 					ansi.Cut(row, right, rowWidth)
 			}
 		} else {
-			rows[i] = line.headingRow(ansi.Cut(row, 0, right), right, gutter, cursor) +
-				ansi.Cut(row, right, rowWidth)
+			rows[i] = line.shadedHeadingRow(row, right, gutter, cursor)
 		}
 	}
 	return strings.Join(rows, "\n")
+}
+
+// headingShade remembers the last shaded row of a heading line.  Rebuilds
+// shade the same row again unless the text, width, cursor, or palette changed.
+type headingShade struct {
+	row, shaded   string
+	right, gutter int
+	cursor        headingCursorPosition
+	palette       uint64
+}
+
+func (line *markdownLine) shadedHeadingRow(row string, right, gutter int, cursor headingCursorPosition) string {
+	key := headingShade{row: row, right: right, gutter: gutter, cursor: cursor, palette: markdownPaletteRevision}
+	if cached := &line.shade; cached.shaded != "" && cached.right == right && cached.gutter == gutter &&
+		cached.cursor == cursor && cached.palette == key.palette && cached.row == row {
+		return cached.shaded
+	}
+	key.shaded = line.headingRow(ansi.Cut(row, 0, right), right, gutter, cursor) + ansi.Cut(row, right, ansi.StringWidth(row))
+	line.shade = key
+	return key.shaded
 }
 
 func addATXHeadingEdit(heading *ast.Heading, row int, offsets []int, edits [][]markdownEdit) {

@@ -161,11 +161,11 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 
 func (line *markdownLine) fenceInset() int {
 	inset := 0
-	for i, token := range line.tokens {
+	for _, token := range line.tokens {
 		if token.start >= line.fenceEdge.start {
 			break
 		}
-		inset += ansi.StringWidth(line.displayTokenText(i))
+		inset += ansi.StringWidth(token.displayText())
 	}
 	return inset
 }

@@ -13,13 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/v2/ast"
-	"github.com/yuin/goldmark/v2/extension"
-	"github.com/yuin/goldmark/v2/parser"
-	"github.com/yuin/goldmark/v2/util"
 )
-
-var markdownLinkParser = parser.New(parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()),
-	parser.WithInlineParsers(util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150)))
 
 type linkOpenErrorMsg string
 

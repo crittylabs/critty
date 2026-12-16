@@ -249,10 +249,6 @@ var (
 			Foreground(lipgloss.Magenta).
 			Bold(true)
 
-	mdBlockquoteStyle = lipgloss.NewStyle().
-				Foreground(textPrimary).
-				Italic(true)
-
 	mdFenceLanguageStyle  = lipgloss.NewStyle().Foreground(accent)
 	mdFenceAttributeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#71848C"))
 	mdHrStyle             = lipgloss.NewStyle().
@@ -431,7 +427,6 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	helpLegendStyle = helpLegendStyle.Foreground(ld(lipgloss.Blue, lipgloss.BrightBlue))
 	mdBoldStyle = mdBoldStyle.Foreground(textPrimary)
 	mdItalicStyle = mdItalicStyle.Foreground(textPrimary)
-	mdBlockquoteStyle = mdBlockquoteStyle.Foreground(textPrimary)
 	mdTableCellStyle = mdTableCellStyle.Foreground(textSecondary)
 	modalBtnLabel = modalBtnLabel.Foreground(textPrimary)
 	modalBtnNormalLabel = modalBtnLabel.PaddingLeft(1).Background(buttonBackground)

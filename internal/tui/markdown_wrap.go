@@ -67,8 +67,8 @@ func (m *markdownSource) prepareWrapping() {
 		}
 		end := line.displayOffset(line.wrapStart)
 		var plain strings.Builder
-		for token := range line.tokens {
-			plain.WriteString(line.displayTokenText(token))
+		for _, token := range line.tokens {
+			plain.WriteString(token.displayText())
 		}
 		prefix := plain.String()[:min(end, plain.Len())]
 		line.wrapIndent = max(0, ansi.StringWidth(prefix)+line.wrapExtra)
@@ -113,8 +113,8 @@ func (line *markdownLine) inlineCodeSpans() []codeSpan {
 	var spans []codeSpan
 	var offset int
 	inside := false
-	for i, token := range line.displayTokens() {
-		end := offset + len(line.displayTokenText(i))
+	for _, token := range line.displayTokens() {
+		end := offset + len(token.displayText())
 		if offset == end {
 			continue
 		}
@@ -257,7 +257,31 @@ func hasOversizedWord(segment string, width int) bool {
 	return false
 }
 
+// markdownWrap remembers the rows of the last wrapped rendering of a line.
+// Rebuilds repeat the same content and width for every unchanged line.
+type markdownWrap struct {
+	content       string
+	width, prefix int
+	indent        int
+	preview       bool
+	rows          []string
+}
+
 func (line *markdownLine) wrapRows(content string, width, initialPrefix int) []string {
+	if line == nil {
+		return line.computeWrapRows(content, width, initialPrefix)
+	}
+	key := markdownWrap{content: content, width: width, prefix: initialPrefix, indent: line.wrapIndent, preview: line.previewTokens != nil}
+	if cached := &line.wrapped; cached.rows != nil && cached.width == key.width && cached.prefix == key.prefix &&
+		cached.indent == key.indent && cached.preview == key.preview && cached.content == key.content {
+		return slices.Clone(cached.rows)
+	}
+	key.rows = line.computeWrapRows(content, width, initialPrefix)
+	line.wrapped = key
+	return slices.Clone(key.rows)
+}
+
+func (line *markdownLine) computeWrapRows(content string, width, initialPrefix int) []string {
 	if line != nil && line.setextRule != nil {
 		rule := line.setextRule
 		body := ansi.Strip(ansi.Cut(content, initialPrefix, ansi.StringWidth(content)))

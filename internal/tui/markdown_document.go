@@ -8,7 +8,6 @@ import (
 
 	"github.com/alecthomas/chroma/v3"
 	"github.com/yuin/goldmark/v2/ast"
-	"github.com/yuin/goldmark/v2/extension"
 	extast "github.com/yuin/goldmark/v2/extension/ast"
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
@@ -17,21 +16,6 @@ import (
 
 	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/syntax"
-)
-
-var (
-	markdownBlockParser = parser.New(parser.WithExtensions(extension.TableParser, extension.NewFootnoteParser()), parser.WithBlockParsers(
-		util.Prioritized[parser.BlockParser](locatedFenceParser{parser.NewFencedCodeBlockParser()}, 699),
-		util.Prioritized[parser.BlockParser](calloutQuoteParser{parser.NewBlockquoteParser()}, 799),
-		util.Prioritized[parser.BlockParser](detailsTagParser{}, 899),
-		util.Prioritized[parser.BlockParser](obsidianCommentBlockParser{}, 898)),
-		parser.WithInlineParsers(
-			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
-			util.Prioritized[parser.InlineParser](markdownTagParser{}, 520),
-			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
-			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502),
-			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)))
-	markdownInlineParser = paragraphParser()
 )
 
 type markdownStyle uint32
@@ -138,6 +122,8 @@ type markdownLine struct {
 	// plainRender caches the rendering without word-diff segments, and
 	// inlineRender the one for the segments it was last rendered with.
 	plainRender, inlineRender markdownRender
+	wrapped                   markdownWrap
+	shade                     headingShade
 }
 
 type markdownEdit struct {
@@ -470,7 +456,7 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 		}
 		if currentItem != nil {
 			m.fillListMarkGaps(currentItem)
-			m.markUnorderedListMarker(n, start, offsets, edits, lineAt(n.Pos()))
+			m.markListMarker(n, start, offsets, edits, lineAt(n.Pos()))
 		}
 	}
 	visit(root, nil)
@@ -521,9 +507,10 @@ func (m *markdownSource) parseRun(start, end int, incomplete bool) {
 	}
 }
 
-func (m *markdownSource) markUnorderedListMarker(n ast.Node, base int, offsets []int, edits [][]markdownEdit, row int) {
+// Bullets become a glyph; ordered markers keep their text.
+func (m *markdownSource) markListMarker(n ast.Node, base int, offsets []int, edits [][]markdownEdit, row int) {
 	list, ok := n.Parent().(*ast.List)
-	if !ok || list.IsOrdered() {
+	if !ok {
 		return
 	}
 	column := n.Pos() - offsets[row]
@@ -531,17 +518,25 @@ func (m *markdownSource) markUnorderedListMarker(n ast.Node, base int, offsets [
 	if column < 0 || column >= len(line.source) {
 		return
 	}
+	end := column + 1
+	token := markdownToken{start: column, text: line.source[column:end], style: markdownListMarker | markdownAtomic}
+	if list.IsOrdered() {
+		digits := len(line.source[column:]) - len(strings.TrimLeft(line.source[column:], "0123456789"))
+		if digits == 0 || column+digits == len(line.source) {
+			return
+		}
+		end = column + digits + 1
+		token.text, token.style = line.source[column:end], markdownListMarker
+	} else if token.text == "-" || token.text == "*" {
+		token.text = "·"
+	}
+	token.end = end
 	for _, edit := range edits[row] {
-		if edit.start <= column && edit.end > column {
+		if edit.start < end && edit.end > column {
 			return
 		}
 	}
-	glyph := line.source[column : column+1]
-	if glyph == "-" || glyph == "*" {
-		glyph = "·"
-	}
-	token := markdownToken{start: column, end: column + 1, text: glyph, style: markdownListMarker | markdownAtomic}
-	edits[row] = append(edits[row], markdownEdit{column, column + 1, []markdownToken{token}})
+	edits[row] = append(edits[row], markdownEdit{column, end, []markdownToken{token}})
 }
 
 // Heading anchors retain Unicode text and use numbered suffixes for duplicates.
@@ -558,27 +553,6 @@ func (markdownHeadingIDs) Generate(value []byte, _ ast.NodeKind) []byte {
 			return -1
 		}
 	}, string(value)))
-}
-
-// Parse only paragraph content here. A projected heading or table cell cannot
-// start a footnote definition after classification by the document parser.
-func paragraphParser() parser.Parser {
-	return parser.New(parser.WithDefaultParsers(false),
-		parser.WithBlockParsers(util.Prioritized[parser.BlockParser](projectedMarkdownParagraph{parser.NewParagraphParser()}, 998),
-			util.Prioritized(parser.NewParagraphParser(), 1000)),
-		parser.WithInlineParsers(
-			util.Prioritized[parser.InlineParser](mathParser{}, 50),
-			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewCodeSpanParser()}, 100),
-			util.Prioritized[parser.InlineParser](markdownWikiLinkParser{}, 150),
-			util.Prioritized[parser.InlineParser](markdownTagParser{}, 520),
-			util.Prioritized[parser.InlineParser](sourceInlineParser{parser.NewLinkParser()}, 200),
-			util.Prioritized(parser.NewAutoLinkParser(), 300),
-			util.Prioritized(parser.NewRawHTMLParser(), 400),
-			util.Prioritized(parser.NewEmphasisParser(), 500),
-			util.Prioritized[parser.InlineParser](markdownHighlightParser{}, 501),
-			util.Prioritized[parser.InlineParser](markdownStrikethroughParser{}, 502),
-			util.Prioritized[parser.InlineParser](obsidianCommentParser{}, 510)),
-		parser.WithExtensions(extension.LinkifyParser, extension.NewFootnoteParser()))
 }
 
 type projectedMarkdownParagraph struct{ parser.BlockParser }
