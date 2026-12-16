@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 	"unicode/utf8"
 
@@ -125,9 +126,12 @@ func (m AppModel) modalTitleRow(title string, width int) (string, modalMouseRegi
 	return title + strings.Repeat(" ", gap) + closeButton, region
 }
 
-// modalTitle renders a dialog title row with a close button followed by a blank
-// line, as modalTitleStyle's bottom margin used to provide.
-func (m AppModel) modalTitle(text string, width int) (string, modalMouseRegion) {
-	row, region := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(text), width)
-	return row + "\n", region
+// modalTitle renders a dialog's title row in the accent color, or in tint
+// when one is given.  The frame's padding separates it from the body.
+func (m AppModel) modalTitle(text string, width int, tint ...color.Color) (string, modalMouseRegion) {
+	style := modalTitleStyle
+	if len(tint) > 0 {
+		style = style.Foreground(tint[0])
+	}
+	return m.modalTitleRow(style.Render(text), width)
 }

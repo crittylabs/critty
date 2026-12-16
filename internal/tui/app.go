@@ -6565,7 +6565,7 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 }
 
 func (m AppModel) helpHeader(innerWidth int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help"), innerWidth)
+	title, closeRegion := m.modalTitle("Keyboard Help", innerWidth)
 	legend := helpLegendStyle.Render("C-: ctrl+, M-: meta/alt+, S-: shift+, RET: enter, DEL: backspace")
 	regions := []modalMouseRegion{closeRegion}
 	if m.isearch.target != searchHelp {
@@ -6713,14 +6713,14 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case formListModal:
-		content, listRegions, thumb := m.formListModalContent(innerWidth, max(3, bgH-14))
+		content, listRegions, thumb := m.formListModalContent(innerWidth, max(3, bgH-13))
 		regions = append(regions, listRegions...)
 		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case fileSelectModal:
 		// Size the list for the whole tab set, which is fixed while it is open.
-		content, fileRegions, thumb := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-12)))
+		content, fileRegions, thumb := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-11)))
 		regions = append(regions, fileRegions...)
 		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
@@ -6759,7 +6759,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			start, end, side = c.StartLine, c.EndAt(), c.Side
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
+		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		contextContent := m.renderContextPreview(side, start, end, innerWidth-4, 0)
 		if m.askAI != nil && m.askAI.Anchor.Drifted {
 			contextContent = driftedContext(m.askAI.Anchor)
@@ -6830,7 +6830,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			}
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
+		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		path := contextBoxStyle.Width(innerWidth - 2).Render(context)
 		textareaView := m.clipboardTextareaView()
 		pathInput := m.pathInputType() != ""
@@ -6869,7 +6869,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			titleText = "Edit Reply"
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
+		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		if m.hasModalResolution() {
 			comment, _ := m.driftedComment(m.editingID)
 			checkbox := renderResolution(comment.Resolved, "Resolved", false, false, m.icons) + " " + modalBtnNormalKey.Render("M-r")
@@ -6881,7 +6881,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 				checkboxWidth = lipgloss.Width(checkbox)
 				title += "\n" + checkbox
 			} else {
-				title = ansi.Truncate(modalTitleStyle.MarginBottom(0).Render(titleText), max(0, left-1), "…")
+				title = ansi.Truncate(modalTitleStyle.Render(titleText), max(0, left-1), "…")
 				title = lipgloss.NewStyle().Width(left).Render(title) + checkbox + "  " + m.modalCloseButton()
 			}
 			regions = append(regions, modalMouseRegion{
@@ -7024,6 +7024,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 	}
 	modalContent = paintScrollThumbs(modalContent, frameStyle, thumbs...)
+	modalContent = trimModalButtonPadding(modalContent, frameStyle, regions)
 	modalContent, headerRows := m.embedModalHeader(modalContent, frameStyle, regions)
 	modalW := lipgloss.Width(modalContent)
 	modalH := lipgloss.Height(modalContent)

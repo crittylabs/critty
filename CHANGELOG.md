@@ -8,6 +8,8 @@
 - Reuse Markdown fence filter results when returning to an unchanged file.  Override the 30-minute lifetime for individual filters with `cache_ttl`.  Manual reload and Watch refresh filters, local embedded images, math, and Mermaid previews and keep the display in place when results stay the same.
 - Show the brief highlight on the Submit, Watch, and diff controls when you press them on a review with no remaining changes, as on other screens.
 - In the highlight shown on a line after a jump, keep color swatches in their own color and blend in the rounded ends of a code block's copy button.  Swatches used to turn black, and the button ends appeared as black marks.
+- Leave one blank row above the content in every dialog, and none below a final row of buttons.  Go to line, Open file, Answers, the image viewer, and the open, discard, and delete confirmations had two rows above, and most dialogs had one below their buttons.
+- Show the range of line numbers next to the Go to line input, in the same faint text as the current line shown while the input is empty.  Pressing `RET` on an empty input now closes the dialog and stays on that line instead of reporting an error, and a number past the end goes to the end of the file, as in Emacs, instead of offering to open an editor.
 - Open long Markdown documents sooner and redraw them faster as you move through them.
 - Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
 

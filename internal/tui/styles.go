@@ -169,8 +169,7 @@ var (
 
 	modalTitleStyle = lipgloss.NewStyle().
 			Bold(true).
-			Foreground(accent).
-			MarginBottom(1)
+			Foreground(accent)
 
 	lineNumStyle = lipgloss.NewStyle().
 			Foreground(subtle).
