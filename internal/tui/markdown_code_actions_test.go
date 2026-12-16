@@ -40,6 +40,9 @@ func TestMarkdownCodeActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing copy action for the fence")
 	}
+	if _, ok := app.tab().markdownCodeChoice(4, false); ok {
+		t.Fatal("a line inside the block must not copy the code")
+	}
 	app.openLineDestinations([]referenceChoice{{uri: "https://example.org"}, choice}, false)
 	if app.modal != referenceMenuModal || len(app.linkChoices.rows) != 2 ||
 		app.linkChoices.rows[1].destination != "Copy code" {
@@ -112,7 +115,7 @@ func TestMarkdownSplitCodeActions(t *testing.T) {
 		}
 		app, cmd = clickMouseCmd(app, left+capColumn, top+rect.top-app.contentViewport.YOffset())
 		assertCopiedText(t, app, cmd, want)
-		app.tab().cursorLine, app.tab().cursorSide = 2, ""
+		app.tab().cursorLine, app.tab().cursorSide = 1, ""
 		if i == 0 {
 			app.tab().cursorSide = "old"
 		}

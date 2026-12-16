@@ -417,6 +417,10 @@ func (m AppModel) footerFocusGuide() string {
 	if guide := m.footerSourceGuide(true); guide != "" {
 		return guide
 	}
+	if m.focused == contentPane && (m.textFilePreview() || t.isBinary && imagePath(t.path)) && len(t.imageTargets()) > 0 &&
+		!(mermaidFilePath(t.path) && (!m.images.enabled || m.images.hidden)) {
+		return "`o` open image"
+	}
 	if m.caretMode && m.focused == contentPane {
 		return "`M-b`/`M-f` move by word · `v`/`C-SPC` select text"
 	}
@@ -469,8 +473,11 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		return ""
 	}
 	t := m.tab()
-	if t.doc == nil || t.cursorLine < 1 || t.selecting || t.cursorOnAnnotation || t.cursorOnForm || contextSide(t.cursorSide) {
+	if t.doc == nil || t.cursorLine < 1 || t.selecting || t.cursorOnAnnotation || t.cursorOnForm {
 		return ""
+	}
+	if contextSide(t.cursorSide) {
+		return m.footerContextGuide(t)
 	}
 	line, before := t.cursorLine, t.cursorSide == "old"
 	if t.panelBar(lineRef{line: line, side: t.cursorSide}) != nil {
@@ -479,14 +486,17 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	table := m.currentSortableTable() != nil
 	block := m.horizontalBlockAtLine(line)
 	scroll := t.cursorSide == "" && block != nil && block.window.maxOffset() > 0
-	var preview, link bool
+	var preview bool
+	// Distinct destinations decide between "link" and "links" in the guide.
+	linkURIs := map[string]bool{}
 	if parsed := t.markdownParsedLine(line, before); parsed != nil {
 		preview = parsed.previewTokens != nil || parsed.previewHidden || len(parsed.wikiEmbeds) > 0
-		link = len(parsed.frontmatterLinks) > 0
+		for _, span := range parsed.frontmatterLinks {
+			linkURIs[span.uri] = true
+		}
 		for _, token := range parsed.tokens {
 			if token.uri != "" && !strings.HasPrefix(token.uri, foldPrefix) {
-				link = true
-				break
+				linkURIs[token.uri] = true
 			}
 		}
 	}
@@ -497,12 +507,25 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		if ref.renderBody != "" {
 			preview = preview || line >= ref.renderFirst && line <= ref.line
 		} else if line == ref.line {
-			preview, link = true, true
+			preview = true
+			linkURIs[ref.target().uri()] = true
 		}
 	}
 	source := t.isMarkdown && (preview || t.markdownLineOverride == (lineRef{line: line, side: t.cursorSide}))
-	link = links && (link || len(m.documentLinkSpans(line, before)) > 0)
+	if links {
+		for _, span := range m.documentLinkSpans(line, before) {
+			linkURIs[span.uri] = true
+		}
+	}
+	link := links && len(linkURIs) > 0
 	var hints []string
+	if parsed := t.markdownParsedLine(line, before); parsed != nil && parsed.fold != nil && parsed.fold.first == line {
+		if t.foldOpen(parsed.fold) {
+			hints = append(hints, "`RET` fold")
+		} else {
+			hints = append(hints, "`RET` unfold")
+		}
+	}
 	if table {
 		hint := "`T`/`M-t` sort"
 		if source || link || scroll {
@@ -517,12 +540,16 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		}
 		hints = append(hints, hint)
 	}
-	if link {
-		hint := "`o` open link"
-		if table || source || scroll {
-			hint = "`o` link"
+	if links {
+		ref := lineRef{line: line, side: t.cursorSide}
+		backlinks := len(quoteIDsOnLine(t, ref))
+		if explicit := len(m.explicitBacklinks(t)[ref]); explicit > 0 {
+			backlinks += explicit
 		}
-		hints = append(hints, hint)
+		_, code := t.markdownCodeChoice(line, before)
+		if hint := openKeyHint(len(linkURIs), backlinks, code, len(hints) > 0 || scroll); hint != "" {
+			hints = append(hints, hint)
+		}
 	}
 	if scroll {
 		hints = append(hints, "`(`/`)` scroll")
@@ -531,6 +558,55 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		hints = append(hints, "C-x t resize columns")
 	}
 	return strings.Join(hints, " · ")
+}
+
+// openKeyHint says what `o` does on a line with the given destinations.  One
+// destination is followed at once and several open a menu, so the nouns
+// agree in number with what the key will offer.
+func openKeyHint(links, backlinks int, code, compact bool) string {
+	plural := func(n int, noun string) string {
+		if n > 1 {
+			return noun + "s"
+		}
+		return noun
+	}
+	var nouns []string
+	if links > 0 {
+		nouns = append(nouns, plural(links, "link"))
+	}
+	if backlinks > 0 {
+		nouns = append(nouns, plural(backlinks, "backlink"))
+	}
+	var actions []string
+	if len(nouns) > 0 {
+		actions = append(actions, "follow "+strings.Join(nouns, " or "))
+	}
+	if code {
+		actions = append(actions, "copy code")
+	}
+	if len(actions) == 0 {
+		return ""
+	}
+	hint := "`o` " + strings.Join(actions, " or ")
+	if len(nouns) > 0 && !code && !compact {
+		hint += " on this line"
+	}
+	return hint
+}
+
+// footerContextGuide names the keys of a row that stands for unchanged or
+// unread lines.
+func (m AppModel) footerContextGuide(t *FileTab) string {
+	actions := m.contextActions(t, t.cursorLine)
+	switch {
+	case len(actions) == 0:
+		return ""
+	case t.viewPage != nil && t.cursorLine == t.viewMoreLine():
+		return "`RET` load more"
+	case len(actions) == 2:
+		return "`RET` show more lines · `←`/`→` choose direction"
+	}
+	return "`RET` show more lines"
 }
 
 func (m AppModel) footerActions() []footerButton {

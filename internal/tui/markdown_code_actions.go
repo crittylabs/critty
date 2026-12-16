@@ -294,17 +294,14 @@ func (t *FileTab) markdownCodeChoice(line int, before bool) (referenceChoice, bo
 	if t.markdownSourceView {
 		return referenceChoice{}, false
 	}
-	parsed := t.markdownParsedLine(line, before)
-	if parsed == nil || parsed.fenceOpening == 0 {
-		return referenceChoice{}, false
-	}
-	opening := t.markdownParsedLine(parsed.fenceOpening, before)
-	if opening == nil || opening.copyCode == "" || opening.previewTokens != nil {
+	// Only the fence's opening line, which shows the Copy button, copies.
+	opening := t.markdownParsedLine(line, before)
+	if opening == nil || opening.fenceOpening != line || opening.copyCode == "" || opening.previewTokens != nil {
 		return referenceChoice{}, false
 	}
 	side := ""
 	if before {
 		side = "old"
 	}
-	return referenceChoice{destination: "Copy code", copyCode: opening.copyCode, codeRef: lineRef{line: parsed.fenceOpening, side: side}}, true
+	return referenceChoice{destination: "Copy code", copyCode: opening.copyCode, codeRef: lineRef{line: line, side: side}}, true
 }

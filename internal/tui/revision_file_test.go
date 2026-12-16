@@ -93,6 +93,10 @@ func TestRevisionContextActivation(t *testing.T) {
 		if !slices.Equal(actions, []lineRef{{side: expandDown, line: 42}, {side: expandUp, line: 42}}) {
 			t.Fatalf("middle controls: %v", actions)
 		}
+		m.tab().cursorLine, m.tab().cursorSide = 42, expandDown
+		if guide := m.footerSourceGuide(true); guide != "`RET` show more lines · `←`/`→` choose direction" {
+			t.Fatalf("gap guide = %q", guide)
+		}
 		m.tab().cursorLine, m.tab().cursorSide = 41, ""
 		for range 3 {
 			m = pressKey(m, tea.KeyDown)

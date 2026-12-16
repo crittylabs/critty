@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v3/internal/review"
 )
 
 func TestTableSortKey(t *testing.T) {
@@ -162,7 +163,7 @@ func TestTableSortOrder(t *testing.T) {
 
 func TestFooterSourceGuide(t *testing.T) {
 	t.Parallel()
-	const doc = "Before\n\n$$\nx + y\n$$\n\n[Guide](guide.md)"
+	const doc = "Before\n\n$$\nx + y\n$$\n\n[Guide](guide.md)\n\n```go\nx := 1 // [Guide](guide.md)\n```\n\n> [!note]- Folded\n> body\n"
 	app := setupPrivateAppWithDoc(t, doc)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.tab().markdownImages = markdownMathRefs(doc, false)
@@ -172,11 +173,42 @@ func TestFooterSourceGuide(t *testing.T) {
 	}{
 		{1, footerHelpPrompt},
 		{4, "u line source · M-u file source"},
-		{7, "o open link"},
+		{7, "o follow link on this line"},
+		{9, "o copy code"},
+		{10, footerHelpPrompt},
+		{11, footerHelpPrompt},
+		{13, "RET unfold"},
 	} {
 		app.tab().cursorLine = tc.line
 		if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, tc.want) {
 			t.Errorf("line %d footer = %q, want %q", tc.line, got, tc.want)
+		}
+	}
+	app.focused = contentPane
+	app = pressKey(app, tea.KeyEnter)
+	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "RET fold") {
+		t.Errorf("open callout footer = %q", got)
+	}
+	app.tab().state.Comments = append(app.tab().state.Comments, review.Comment{ID: "c_quote", StartLine: 7, EndLine: 7, Body: "why", Quote: "Guide"})
+	app.tab().cursorLine = 7
+	if got := app.footerSourceGuide(true); got != "`o` follow link or backlink on this line" {
+		t.Errorf("quoted link line guide = %q", got)
+	}
+	for _, tc := range []struct {
+		links, backlinks int
+		code, compact    bool
+		want             string
+	}{
+		{0, 0, false, false, ""},
+		{1, 0, false, false, "`o` follow link on this line"},
+		{3, 0, false, true, "`o` follow links"},
+		{0, 2, false, false, "`o` follow backlinks on this line"},
+		{2, 1, false, false, "`o` follow links or backlink on this line"},
+		{0, 0, true, false, "`o` copy code"},
+		{1, 0, true, false, "`o` follow link or copy code"},
+	} {
+		if got := openKeyHint(tc.links, tc.backlinks, tc.code, tc.compact); got != tc.want {
+			t.Errorf("openKeyHint(%d, %d, %t, %t) = %q, want %q", tc.links, tc.backlinks, tc.code, tc.compact, got, tc.want)
 		}
 	}
 }
