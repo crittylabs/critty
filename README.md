@@ -15,7 +15,7 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
 
-https://github.com/user-attachments/assets/dd0cc7d6-ea79-4d1c-b4f9-1a25b1e934a4
+https://github.com/user-attachments/assets/81a9fc24-b472-4f92-b6d5-d3ac0cdbb1d6
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
@@ -86,7 +86,9 @@ Run `critty DIR` to browse and search just that directory.  Use `critty --focus 
 
 Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
 
-Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.
+Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.  Drag a column divider to give a wide column more room, or press `T` to sort and resize columns from the keyboard.
+
+Press `L` to step through a document's links without moving the cursor to each line.  The focused link shows where it leads right under it, and `RET` follows it.  A link to a document outside the project, such as a note in another vault, opens in a viewer of its own and returns you to where you were.
 
 Read GitHub and Obsidian Markdown in the terminal, including footnotes, Wiki links, note embeds, highlights, foldable callouts, and tab panels.  Enable [Markdown fence filters](docs/configuration.md#markdown-fence-filters) for a trusted vault to see Obsidian Bases and DataviewJS results inline.  See [Read documents, patches, and images](docs/reading-and-navigation.md).
 

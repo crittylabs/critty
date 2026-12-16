@@ -1,40 +1,50 @@
 # Changelog
 
-## Unreleased
+## 3.4.0
 
-- Work on a Markdown table from the keyboard: press `T` on the table, move between its columns with the arrow keys, then sort by the column with `s` or set its width with `w`.  `-` shows or hides lines between the rows, which helps when cells wrap, and `g` puts the table back as written.  This replaces `T` and `M-t` for sorting.  Each table keeps its own widths and row lines; see the new Tables section in Help.
-- Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
-- Follow links that lead outside the project.  Critty asks whether to open the target in a read-only viewer rooted at its own project, such as an Obsidian vault, and returns to where you were when that viewer closes.  Only documents, source code, and other text open in the viewer; images open in the Lightbox, and other files such as recordings open in their applications.  This works in reviews and in `critty view`.  Links in a document opened through a symbolic link now resolve from the document's real location, so a note linked into a repository can reach its neighbors.
-- Turn smart case off when you want searches to match case exactly.  The footer has a SmartCase switch, shared by incremental search and project search, that you flip with a click or with `M-s` `s` from anywhere.  It starts on; set `smart_case = false` in the configuration to start with it off.  The case mark in incremental search and the project Search form shows the state: plain when a search matches case, with the capital underlined for smart case, and struck through when case is ignored.  Help has the legend.
-- Inserting a suggestion in the comment editor moves from `M-s` to `M-.`, so that `M-s` `s` works there too.  The Suggest button remains available.
-- The project Search form is easier to read.  Its field labels use the search prompt's color.  Case handling, match mode, and Hidden share one bar in the footer's colors: the case mark is struck through when case is ignored, and Hidden is a toggle.  Click a part to change it.  Fields that are not being edited recede into the background, and placeholders are fainter.
-- Help lists the project search keys in their own Project Search section.  They used to follow the Incremental Search keys, where the two sets of `M-s` toggles looked like duplicates.
-- Resize Markdown table columns with the mouse by dragging a divider.  Double-click a divider to fit the column to its longest cell.
-- Mark where a Markdown table cell wraps with `↩` right after the wrapped text and `↪` at the start of the next row, as wrapped lines do.  A wrapped link is then easy to tell from two separate links.  Cells now break at the same places as lines of prose.
-- Show the space of a wrap at the start of the next row when the row before it is full, in wrapped lines and in table cells.  The space used to disappear, so the words on both sides looked joined.
-- Render configured Markdown fence filters in folder previews, including Bases queries in a README or a note named after the folder.
-- Reuse Markdown fence filter results when returning to an unchanged file.  Override the 30-minute lifetime for individual filters with `cache_ttl`.  Manual reload and Watch refresh filters, local embedded images, math, and Mermaid previews and keep the display in place when results stay the same.
-- Refer to an attachment by its file name with `@@name`, such as `@@notes.md#L12` in a summary attached with `notes.md`.  Comments, replies, and other attachments link it to that attachment even when a project file has the same name, and copying a reference in an attachment now produces this form instead of the long internal path.
-- Show the brief highlight on the Submit, Watch, and diff controls when you press them on a review with no remaining changes, as on other screens.
-- In the highlight shown on a line after a jump, keep color swatches in their own color and blend in the rounded ends of a code block's copy button.  Swatches used to turn black, and the button ends appeared as black marks.
-- Leave one blank row above the content in every dialog, and none below a final row of buttons.  Go to line, Open file, Answers, the image viewer, and the open, discard, and delete confirmations had two rows above, and most dialogs had one below their buttons.
-- Show the range of line numbers next to the Go to line input, in the same faint text as the current line shown while the input is empty.  Pressing `RET` on an empty input now closes the dialog and stays on that line instead of reporting an error, and a number past the end goes to the end of the file, as in Emacs, instead of offering to open an editor.
-- In multiline text inputs, move to the end of the text when you press Down on the last row, as Emacs does.  The cursor used to stay where it was.
-- With Nerd Fonts, give the buttons that show more lines between diff hunks rounded ends, like other buttons.  They used half blocks even then.
-- Show key names in Help in the same colors as the keys in the footer guide.  Help used its own bold teal style.
-- Press `RET` on a folder in Files to move to its preview, where you can read the README and open entries, as `RET` on a file moves to the file.  It used to fold or unfold the folder; use the arrow keys or a click for that.
-- The menu that lists a line's links is easier to read and use.  Link text is shown as ordinary text and each destination in the link color, so the two no longer look alike.  The keys in its guide are colored and clickable like those in the footer, and `M-w` copies the selected destination as a reference, such as a URL, `@path#L12`, or `[[Note]]`.
-- Show a notice that appears while a dialog is open on the dialog's own last row.  It used to appear only in the dimmed footer behind the dialog, where it was easy to miss.  A dialog that ends in buttons grows by one row below them for the notice.  Warnings still appear in the footer as well.  A search in Help shows its prompt on that row too, where it used to leave an empty row below the prompt.
-- Show more of the keys that work on the current line in the footer guide: `o` to copy a code block or to follow backlinks from comments that quote or refer to the line, `RET` to fold or unfold a callout and to show more lines between diff hunks or load more of a large file, and `o` to open an image file.  The guide for `o` now reads `follow link`, `follow links or backlink`, and so on, matching what the line offers; one destination is followed at once and several open a menu.  A line with a single link shows where it leads, as in `follow link: guide.md`.  A URL shown there is underlined, and clicking it follows the link.
-- Copy a Markdown code block with `o` only on its opening line, where the Copy button is.  On lines inside the block, `o` no longer copies the whole block.
-- Keep the cursor on a comment thread, or on a form field in an unchanged file, when the review reloads with `M-r` or through Watch.  The cursor used to drop back to the source line.
-- Open long Markdown documents sooner and redraw them faster as you move through them.
-- Keep fewer images in the terminal, which holds only a limited amount of image data.  A comment image is sent once, however many widths show it, comment images out of view are released beyond 128 MB, and all images are deleted on reload and when Critty exits.  The image viewer now loads its own copy and deletes it on closing.  An image the terminal dropped anyway is sent again.  In a long session with large screenshots, the image viewer could open empty and inline previews could go blank until the review was reopened.
-- Step through the links of a Markdown file with `L`.  It moves to the next link, highlights it, and shows where it leads right under it.  The arrow keys and their vi and Emacs equivalents focus the next or previous link, `RET` opens it, `M-w` copies its URL, path, or reference, and `M-W` copies its text.  Buttons on the pane's lower border do the same with the mouse.  `q` returns.  Incremental search, link navigation, and caret browsing now share a position in the cursor line, so each continues where another stopped: `L` after a search focuses the link at the match, and a search after `L` continues from that link.  The position lasts until the cursor changes lines; a backward search from a line you have just moved to starts with the line above.  See [Step through links](https://github.com/crittylabs/critty/blob/main/docs/reading-and-navigation.md#step-through-links).
-- Land jumps where you can keep reading.  A jump from the outline or to a heading or anchor now puts its target two rows from the top of the pane.  It used to scroll only until the target was on screen, which left a heading below the pane on the last rows with none of its text.  Jumps to a line, such as `#L30` references, Go to line, and search results, land a quarter of the way down instead of a third.  A target already in the upper third of the pane no longer moves the text.  A jump from the outline also flashes its target line, in magenta to tell it from the yellow flash of a followed link.  See [Where a jump lands](https://github.com/crittylabs/critty/blob/main/docs/reading-and-navigation.md#where-a-jump-lands).
-- Read inline HTML formatting in Markdown documents and comments as formatting.  `<i>`, `<em>`, `<b>`, `<strong>`, `<u>`, `<ins>`, `<s>`, `<del>`, `<code>`, `<samp>`, `<var>`, `<dfn>`, `<small>`, and `<q>` take the matching terminal style, `<mark>` text turns orange, `<big>` text is bold on a shaded background, and `<a href>` becomes a link.  An `<a>` with a `name` or `id` shows its bookmark before its text.  `<abbr>` shows its title in parentheses, `<ruby>` shows the reading in faint parentheses, and `<time>` around a full ISO 8601 timestamp is colored like a timestamp in a table.  The tags used to appear as written; unmatched tags and other elements still do.
-- Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
-- Press `f` again to edit the file comment you just wrote.  On a file that already has a file comment thread, `f` now edits your latest message while it can still change, as `RET` on the thread does, and replies otherwise.  It used to open an empty reply to your own comment.
+### Step through and follow links
+
+- Press `L` in a Markdown file to step through its links.  The focused link shows where it leads, and you can open it or copy its destination or text with the keyboard or the mouse.  Searching and link stepping continue from each other's position.  See [Step through links](https://github.com/crittylabs/critty/blob/main/docs/reading-and-navigation.md#step-through-links).
+- Follow links to documents outside the project.  Critty asks whether to open the document in a read-only viewer rooted at its own project, such as an Obsidian vault, and returns to where you were when the viewer closes.  Images keep opening in the Lightbox, and other files such as recordings in their applications.  Links in a document opened through a symbolic link now resolve from the document's real location.
+
+### Work on Markdown tables
+
+- Press `T` on a Markdown table to sort it, resize its columns, and show lines between its rows from the keyboard.  This replaces the earlier sorting keys; see the new Tables section in Help.
+- Drag a column divider to resize a column, or double-click it to fit the longest cell.
+- Wrapped table cells show where they wrap, as wrapped lines do.
+
+### Added
+
+- A SmartCase switch in the footer turns smart case off when searches should match case exactly.  It applies to incremental search and project search, and the configuration can set its initial state.
+- Inline HTML such as `<b>`, `<i>`, `<u>`, `<s>`, `<code>`, `<mark>`, `<a href>`, `<abbr>`, and `<ruby>` is shown as formatting in Markdown documents and comments.  Unmatched tags and other elements still appear as written.
+- Refer to an attachment by its file name with `@@name`, as in `@@notes.md#L12`.  Copying a reference in an attachment produces this form instead of the long internal path.
+
+### UI improvements
+
+- The footer guide shows the actions available at the cursor, such as following a link or copying a code block.
+- A jump to a heading or from the outline puts its target near the top of the pane, so that the text below it is on screen.  See [Where a jump lands](https://github.com/crittylabs/critty/blob/main/docs/reading-and-navigation.md#where-a-jump-lands).
+- A notice that appears while a dialog is open is shown in the dialog itself, not only in the dimmed footer behind it.
+- Go to line shows the range of line numbers, and a number past the end goes to the end of the file.
+- The project Search form shows its matching options in one clickable bar, and Help lists its keys in their own section.
+
+### Changed
+
+- Inserting a suggestion in the comment editor moves from `M-s` to `M-.`.
+- `o` copies a Markdown code block only on its opening line, where the Copy button is.
+- `RET` on a folder in Files moves to its preview, as `RET` on a file moves to the file.  Use the arrow keys or a click to fold a folder.
+- Markdown fence filter results are reused when you return to an unchanged file.  Each filter's cache lifetime is configurable.
+
+### Fixed
+
+- `f` on a file that already has your file comment opened an empty reply to it.  It now edits your latest message while it can still change.
+- Reloading a review dropped the cursor from a comment thread or form field back to the source line.
+- Markdown fence filters did not run in folder previews.
+- Long Markdown documents were slow to open and to redraw.
+- In a long session with large screenshots, the image viewer could open empty and inline previews could go blank.
+- Table columns lost their alignment when a cell wrapped at a hyphen near the column edge.
+- The space at a wrap disappeared when the row before it was full, so the words on both sides looked joined.
+- Ordered list numbers were colored inconsistently, and escaped list and quote markers were treated as Markdown.
+- Color swatches turned black in the highlight shown on a line after a jump.
 
 ## 3.3.0
 

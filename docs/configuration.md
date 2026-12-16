@@ -155,7 +155,7 @@ until the viewer exits, including across refreshes.
 
 Critty shades the result and shows the closing fence's
 line number in the middle of a bracket.  Move through the result with the
-usual navigation keys, follow links with `o`, and sort tables with `T`.  A
+usual navigation keys, follow links with `o`, and work on tables with `T`.  A
 line-range selection stays within one result or a contiguous part of the
 original document.  Filter commands run only on fences from the original
 document.
