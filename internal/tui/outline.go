@@ -368,7 +368,7 @@ func (m AppModel) renderFilesSidebar() string {
 	title := "─ " + m.icons.Label(icons.Outline, "Outline") + " "
 	title += strings.Repeat("─", max(0, m.outline.viewport.Width()-ansi.StringWidth(title)))
 	title = ansi.Truncate(title, m.outline.viewport.Width(), "")
-	return view + "\n" + lipgloss.NewStyle().Foreground(m.sidebarBorderColor()).Render(title) + "\n" + m.outline.viewport.View()
+	return view + "\n" + m.paneRail(commentPane).Render(title) + "\n" + m.outline.viewport.View()
 }
 
 func (m *AppModel) jumpOutline(i int) {

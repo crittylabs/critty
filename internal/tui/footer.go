@@ -566,7 +566,7 @@ func (m AppModel) renderFooterButtons(buttons []string, width int) string {
 		maxRows = 2
 	}
 	separator := footerActionStyle.Padding(0).Foreground(footerActionDivider).Render(m.icons.Glyph(icons.DividerLeft, "‹"))
-	leading := m.headerEdge(icons.TabLeft, footerActionStyle.GetBackground(), lipgloss.NewStyle())
+	leading := m.edge(icons.TabLeft, footerActionStyle.GetBackground(), lipgloss.NewStyle())
 
 	var rows []string
 	var row string

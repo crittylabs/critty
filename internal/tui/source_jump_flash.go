@@ -92,22 +92,21 @@ func paintSourceJumpRow(row string, left int) string {
 	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#F8F9A5"), lipgloss.Color("#F4F66D"))
 	columnBackground := sourceJumpColumnStyle().GetBackground()
 	cells := lines[0]
-	for column, cell := range cells {
+	for column := range cells {
+		cell := &cells[column]
 		if column < left || cell.Width == 0 {
 			continue
 		}
-		edge := isInlineCodeEdge(cell.Content, cell.Style)
 		fill := cell.Style.Bg
-		if edge {
+		if isInlineCodeEdge(cell.Content, cell.Style) {
 			fill = cell.Style.Fg
 		}
 		if fill == columnBackground || fill == isearchCurrentStyle.GetBackground() || fill == textSelectionBg.GetBackground() {
 			continue
 		}
-		if edge {
-			cells[column].Style.Fg, cells[column].Style.Bg = background, nil
-		} else {
-			cells[column].Style.Fg, cells[column].Style.Bg = lipgloss.Black, background
+		// A color swatch keeps the color it shows.
+		if fillCell(cell, background, true) && cell.Content != markdownColorDot {
+			cell.Style.Fg = lipgloss.Black
 		}
 	}
 	return cells.Render()

@@ -52,15 +52,15 @@ func TestWhitespaceToggleAcrossFiles(t *testing.T) {
 func TestWhitespaceControlKeepsHeaderPositions(t *testing.T) {
 	m := patchApp(t, whitespacePatch)
 	_, before := m.renderReviewScreen()
-	if !before.hasWhitespaceButton {
+	if !before.has(buttonWhitespace) {
 		t.Fatal("missing whitespace button")
 	}
-	m = clickMouse(m, before.whitespaceButton.left, before.whitespaceButton.top)
+	m = clickMouse(m, before.rect(buttonWhitespace).left, before.rect(buttonWhitespace).top)
 	_, after := m.renderReviewScreen()
 	if !m.ignoreWhitespace || !strings.Contains(ansi.Strip(m.renderHeader()), "Diff:▤↹") {
 		t.Fatal("click did not toggle whitespace")
 	}
-	if before.whitespaceButton != after.whitespaceButton || before.splitButton != after.splitButton || !reflect.DeepEqual(before.isearchRegions, after.isearchRegions) {
+	if before.rect(buttonWhitespace) != after.rect(buttonWhitespace) || before.rect(buttonSplit) != after.rect(buttonSplit) || !reflect.DeepEqual(before.isearchRegions, after.isearchRegions) {
 		t.Fatal("toggling whitespace moved header controls")
 	}
 	m = pressKey(pressKey(m, 'D'), 'W')

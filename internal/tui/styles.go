@@ -169,8 +169,7 @@ var (
 
 	modalTitleStyle = lipgloss.NewStyle().
 			Bold(true).
-			Foreground(accent).
-			MarginBottom(1)
+			Foreground(accent)
 
 	lineNumStyle = lipgloss.NewStyle().
 			Foreground(subtle).
@@ -532,9 +531,7 @@ func (m AppModel) renderTag(text string, style lipgloss.Style, ink color.Color) 
 	if style.GetUnderline() {
 		style = style.UnderlineColor(ink)
 	}
-	return edge.Render(m.icons.Edge(icons.PillLeft)) +
-		style.Render(text) +
-		edge.Render(m.icons.Edge(icons.PillRight))
+	return renderPill(m.icons, fill, edge, style.Render(text))
 }
 
 func headerPercentStyle() lipgloss.Style {

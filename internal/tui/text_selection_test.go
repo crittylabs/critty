@@ -96,11 +96,11 @@ func TestTextSelectionCopyButtonCancelAndLayoutChange(t *testing.T) {
 			switch action {
 			case "button":
 				_, layout := app.renderReviewScreen()
-				if !layout.hasCopyTextButton {
+				if !layout.has(buttonCopyText) {
 					t.Fatal("missing copy button")
 				}
 				var cmd tea.Cmd
-				app, cmd = clickMouseCmd(app, layout.copyTextButton.left, layout.copyTextButton.top)
+				app, cmd = clickMouseCmd(app, layout.rect(buttonCopyText).left, layout.rect(buttonCopyText).top)
 				if cmd == nil || !reflect.DeepEqual(cmd(), tea.SetClipboard("`word`")()) {
 					t.Fatal("copy button did not copy text")
 				}
@@ -171,8 +171,8 @@ func TestTextSelectionCopyButtonFitsShortTerminal(t *testing.T) {
 	app = pressMouse(app, left+gutterWidth+1, top)
 	app = releaseMouse(app, left+gutterWidth+5, top)
 	_, layout := app.renderReviewScreen()
-	if !layout.hasCopyTextButton || layout.copyTextButton.bottom > app.height {
-		t.Fatalf("copy button is outside the terminal: %+v", layout.copyTextButton)
+	if !layout.has(buttonCopyText) || layout.rect(buttonCopyText).bottom > app.height {
+		t.Fatalf("copy button is outside the terminal: %+v", layout.rect(buttonCopyText))
 	}
 	app = pressKey(app, tea.KeyEscape)
 	app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))

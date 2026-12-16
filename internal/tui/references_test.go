@@ -164,18 +164,18 @@ func TestStoryLinksUseTheDestinationPane(t *testing.T) {
 	}
 
 	_, layout := app.renderReviewScreen()
-	if !layout.hasBackButton {
+	if !layout.has(buttonBack) {
 		t.Fatal("Story history has no Back button")
 	}
-	app = clickMouse(app, layout.backButton.left, layout.backButton.top)
+	app = clickMouse(app, layout.rect(buttonBack).left, layout.rect(buttonBack).top)
 	if app.focused != commentPane || app.story.sourceLine(app.story.cursor) != 1 {
 		t.Fatal("Back button did not return to the Story link")
 	}
 	_, layout = app.renderReviewScreen()
-	if !layout.hasForwardButton {
+	if !layout.has(buttonForward) {
 		t.Fatal("Story history has no Forward button")
 	}
-	app = clickMouse(app, layout.forwardButton.left, layout.forwardButton.top)
+	app = clickMouse(app, layout.rect(buttonForward).left, layout.rect(buttonForward).top)
 	if app.focused != commentPane || app.story.sourceLine(app.story.cursor) != line {
 		t.Fatal("Forward button did not return to the Story destination")
 	}
@@ -503,10 +503,10 @@ func TestReviewReferenceHistory(t *testing.T) {
 			app.tabs[1].doc = document.FromContent("target.md", []byte("changed\none\ntwo\n"))
 			app.tabs[1].state = &fileReview{Comments: []review.Comment{{ID: "c_abcdef", StartLine: 3, EndLine: 3, Body: "Updated.", Resolved: true}}}
 			_, layout := app.renderReviewScreen()
-			if !layout.hasForwardButton {
+			if !layout.has(buttonForward) {
 				t.Fatal("Forward button missing")
 			}
-			app = clickMouse(app, layout.forwardButton.left, layout.forwardButton.top)
+			app = clickMouse(app, layout.rect(buttonForward).left, layout.rect(buttonForward).top)
 			if app.activeTab != 1 || app.tab().doc.Lines[0] != "changed" || !app.tab().state.Comments[0].Resolved {
 				t.Fatal("Forward restored stale review data")
 			}
@@ -522,10 +522,10 @@ func TestReviewReferenceHistory(t *testing.T) {
 				t.Fatal("Alt+f did not return to the target")
 			}
 			_, layout = app.renderReviewScreen()
-			if !layout.hasBackButton {
+			if !layout.has(buttonBack) {
 				t.Fatal("Back button missing")
 			}
-			app = clickMouse(app, layout.backButton.left, layout.backButton.top)
+			app = clickMouse(app, layout.rect(buttonBack).left, layout.rect(buttonBack).top)
 			if app.activeTab != attachment {
 				t.Fatal("Back click did not return to the summary")
 			}

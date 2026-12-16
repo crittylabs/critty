@@ -74,7 +74,7 @@ func (m *AppModel) exitWithPRDraft(action int) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) prDraftExitContent(width int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Exit PR review?"), width)
+	title, closeRegion := m.modalTitle("Exit PR review?", width)
 	prefix := lipgloss.Wrap(title+"\nSave a draft to resume later, or discard this round's changes.\n\n", width, "")
 	if m.err != nil {
 		prefix += lipgloss.Wrap(m.err.Error(), width, "") + "\n\n"

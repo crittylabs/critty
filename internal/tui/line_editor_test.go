@@ -115,10 +115,10 @@ func TestGotoLineInputMouseEditing(t *testing.T) {
 		t.Fatalf("footer = %q", footer)
 	}
 	_, layout := app.renderReviewScreen()
-	if !layout.hasCopyTextButton {
+	if !layout.has(buttonCopyText) {
 		t.Fatal("copy button missing")
 	}
-	app, cmd := clickMouseCmd(app, layout.copyTextButton.left, layout.copyTextButton.top)
+	app, cmd := clickMouseCmd(app, layout.rect(buttonCopyText).left, layout.rect(buttonCopyText).top)
 	if cmd == nil || app.killRing.current() != "234" || app.lineInput.hasSelection() || app.modal != gotoLineModal {
 		t.Fatalf("copy button: cmd %v ring %q selected %v modal %v", cmd != nil, app.killRing.current(), app.lineInput.hasSelection(), app.modal)
 	}

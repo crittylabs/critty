@@ -363,7 +363,7 @@ func (m *AppModel) handleReferenceMenuMouse(mouse tea.Mouse) (tea.Model, tea.Cmd
 }
 
 func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseRegion, scrollThumb) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(m.linkChoices.title), width)
+	title, closeRegion := m.modalTitle(m.linkChoices.title, width)
 	rows := []string{title, "", ""}
 	regions := []modalMouseRegion{closeRegion}
 	menu := m.linkChoices

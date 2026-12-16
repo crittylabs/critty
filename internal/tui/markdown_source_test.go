@@ -112,11 +112,11 @@ func TestMarkdownSourceToggle(t *testing.T) {
 	}
 	app = pressKey(app, tea.KeyEscape)
 	_, layout := app.renderReviewScreen()
-	if !layout.hasMarkdownView {
+	if !layout.has(buttonMarkdownView) {
 		t.Fatal("missing clickable Markdown control")
 	}
-	header := strings.Split(app.renderHeader(), "\n")[layout.markdownViewButton.top]
-	if got := ansi.Strip(ansi.Cut(header, layout.markdownViewButton.left, layout.markdownViewButton.right)); got != "· Markdown:raw " {
+	header := strings.Split(app.renderHeader(), "\n")[layout.rect(buttonMarkdownView).top]
+	if got := ansi.Strip(ansi.Cut(header, layout.rect(buttonMarkdownView).left, layout.rect(buttonMarkdownView).right)); got != "· Markdown:raw " {
 		t.Fatalf("header control = %q, want raw syntax label", got)
 	}
 	if !strings.Contains(ansi.Strip(header), "Markdown:raw") || !strings.Contains(ansi.Strip(header), "%") ||
@@ -126,7 +126,7 @@ func TestMarkdownSourceToggle(t *testing.T) {
 	if strings.Contains(ansi.Strip(app.renderFooter()), "Markdown") {
 		t.Fatal("file syntax leaked into the shared footer")
 	}
-	app = clickMouse(app, layout.markdownViewButton.left, layout.markdownViewButton.top)
+	app = clickMouse(app, layout.rect(buttonMarkdownView).left, layout.rect(buttonMarkdownView).top)
 	if app.tab().markdownSourceView || ansi.Strip(app.contentViewport.GetContent()) != rendered {
 		t.Fatal("Markdown control did not restore the formatted document")
 	}

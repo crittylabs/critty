@@ -57,6 +57,30 @@ func TestTextareaJapaneseWordMotion(t *testing.T) {
 	}
 }
 
+func TestTextareaDownOnLastRowMovesToEnd(t *testing.T) {
+	app := newKillRingApp("first\nlast")
+	editor := &app.modalTextarea
+	for step, want := range [][2]int{{1, 0}, {1, 4}, {1, 4}} {
+		editorMessage(&app, tea.KeyPressMsg{Code: tea.KeyDown})
+		if editor.Line() != want[0] || editor.Column() != want[1] {
+			t.Fatalf("down %d moved to row %d, column %d, want %v", step+1, editor.Line(), editor.Column(), want)
+		}
+	}
+	// A wrapped last line reaches its end only from its last row.
+	app = newKillRingApp("a wrapped last line")
+	app.modalTextarea.SetWidth(10)
+	editorMessage(&app, tea.KeyPressMsg{Code: tea.KeyDown})
+	if column := app.modalTextarea.Column(); column == 0 || column == 19 {
+		t.Fatalf("down from the first row moved to column %d, want the next row", column)
+	}
+	for range 5 {
+		editorMessage(&app, tea.KeyPressMsg{Code: tea.KeyDown})
+	}
+	if column := app.modalTextarea.Column(); column != 19 {
+		t.Fatalf("down on the last row stopped at column %d", column)
+	}
+}
+
 func TestKillRingYankAndRotate(t *testing.T) {
 	m := newKillRingApp("日本語🙂\nsecond\nlast")
 	editorControl(&m, 'k')

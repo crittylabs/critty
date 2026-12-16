@@ -277,9 +277,7 @@ func (m AppModel) diffModeRow(x, y int) (string, mouseRect, mouseRect) {
 		return base.Render(glyph)
 	}
 	button := func(key, symbols string) string {
-		return m.headerEdge(icons.PillLeft, base.GetBackground(), lipgloss.NewStyle()) +
-			modalBtnNormalKey.Render(key) + base.Render(":") + symbols +
-			m.headerEdge(icons.PillRight, base.GetBackground(), lipgloss.NewStyle())
+		return m.pill(base.GetBackground(), modalBtnNormalKey.Render(key)+base.Render(":")+symbols)
 	}
 	space := " "
 	row := space + button(keys.Split.Help().Key, icon(m.icons.Glyph(icons.SplitDiff, "◨ "), m.split)+
@@ -324,17 +322,17 @@ func (m AppModel) pickerBounds() (mouseRect, int) {
 	m.layoutDiffControls(m.renderReviewBar(), &layout)
 	h := m.pickerPageSize()
 	first := max(0, min(m.pickerCursor-h/2, m.pickerCount()-h))
-	anchor, w := layout.scopeButton, 10
+	anchor, w := layout.rect(buttonScope), 10
 	if m.hasDiffModes() {
 		row, _, _ := m.diffModeRow(0, 0)
 		w = max(w, lipgloss.Width(row))
 		h += 2
 		if anchor.left == anchor.right {
-			anchor = layout.whitespaceButton
+			anchor = layout.rect(buttonWhitespace)
 		}
 	}
 	if m.modal == commitPickerModal {
-		anchor = layout.commitButton
+		anchor = layout.rect(buttonCommit)
 		cancel, save, pad := m.pickerButtons(m.width)
 		w = lipgloss.Width(cancel) + 2 + lipgloss.Width(save) + 2*len(pad)
 		for i := first; i < first+h; i++ {
@@ -412,9 +410,7 @@ func (m AppModel) renderPicker(background string) string {
 	menu := strings.Join(rows, "\n")
 	bounds := image.Rect(r.left, r.top, r.right, r.bottom)
 	if m.pickerFrame() != 0 {
-		border := lipgloss.RoundedBorder()
-		top := borderStyle.Render(border.TopLeft + strings.Repeat(border.Top, width) + border.TopRight)
-		menu = renderPane(top, menu, border, borderStyle, thumb)
+		menu = renderBox(menu, width, lipgloss.RoundedBorder(), borderStyle, thumb)
 		bounds = bounds.Inset(-1)
 	}
 	background = maskBackgroundImages(background, m.icons, bounds)

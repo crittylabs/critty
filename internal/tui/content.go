@@ -777,13 +777,12 @@ func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string, showLoca
 		Background(inlineCommentHeaderBackground())
 	divider := style.Foreground(ld(lipgloss.Color("#617589"), lipgloss.Color("#8393A4"))).Render(m.icons.Glyph(icons.DividerRight, "›"))
 	label := m.icons.Join(m.icons.Glyph(icons.CommentDiscussion, "💬"), "")
-	start := m.headerEdge(icons.PillLeft, style.GetBackground(), lipgloss.NewStyle()) + style.Render(label)
+	start := m.edge(icons.PillLeft, style.GetBackground(), lipgloss.NewStyle()) + style.Render(label)
 	if len(ann.replies) > 0 {
 		count := strconv.Itoa(len(ann.replies) + 1)
 		if m.icons {
 			badge := style.Background(ld(lipgloss.Color("#C4D4E7"), lipgloss.Color("#43546A")))
-			start += m.headerEdge(icons.PillLeft, badge.GetBackground(), style) + badge.Render(count) +
-				m.headerEdge(icons.PillRight, badge.GetBackground(), style)
+			start += renderPill(m.icons, badge.GetBackground(), style, badge.Render(count))
 		} else {
 			start += style.Render("(" + count + ")")
 		}
@@ -810,10 +809,7 @@ func (m AppModel) inlineCommentLabels(ann annotation, lineLabel string, showLoca
 
 func (m *AppModel) renderInlineCommentHeader(labels []string, ann annotation, focused, collapsed bool, width int, border lipgloss.Border, rail lipgloss.Style) (string, commentHeaderRegion) {
 	background := inlineCommentHeaderBackground()
-	edge := rail.Foreground(background)
-	pill := func(body string) string {
-		return edge.Render(m.icons.Edge(icons.PillLeft)) + body + edge.Render(m.icons.Edge(icons.PillRight))
-	}
+	pill := func(body string) string { return renderPill(m.icons, background, rail, body) }
 	resolveStyle := resolutionStyle(ann.resolved).Background(background)
 	navStyle := commentNavButtonStyle.Background(background)
 	deleteStyle := closeButtonStyle.Background(background)

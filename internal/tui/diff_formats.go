@@ -239,13 +239,11 @@ func (m AppModel) layoutDiffControls(header string, layout *renderedScreenLayout
 			x += lipgloss.Width(label)
 			return mouseRect{left: left, right: x, top: y, bottom: y + 1}
 		}
-		layout.whitespaceButton = region(c.prefix)
-		layout.hasWhitespaceButton = c.whitespace
-		layout.splitButton = region(c.split)
-		layout.hasSplitButton = c.split != ""
-		layout.whitespaceMarker = region(c.whitespaceMarker)
-		layout.scopeButton = region(c.scope)
-		layout.commitButton = region(c.commit)
+		layout.place(buttonWhitespace, region(c.prefix), c.whitespace)
+		layout.place(buttonSplit, region(c.split), c.split != "")
+		layout.place(buttonWhitespaceMarker, region(c.whitespaceMarker), c.whitespace && c.whitespaceMarker != "")
+		layout.place(buttonScope, region(c.scope), c.scope != "")
+		layout.place(buttonCommit, region(c.commit), c.commit != "")
 		return
 	}
 }

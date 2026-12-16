@@ -95,18 +95,18 @@ func TestNerdFontCopyAndFinishTargets(t *testing.T) {
 	app = pressMouse(app, left+gutterWidth+1, top)
 	app = releaseMouse(app, left+gutterWidth+5, top)
 	_, layout := app.renderReviewScreen()
-	if !layout.hasCopyTextButton || layout.copyTextButton.bottom > app.height || !strings.Contains(app.copyTextButton(), icons.Nerd.Glyph(icons.Copy, "")) {
+	if !layout.has(buttonCopyText) || layout.rect(buttonCopyText).bottom > app.height || !strings.Contains(app.copyTextButton(), icons.Nerd.Glyph(icons.Copy, "")) {
 		t.Fatal("Nerd Font copy button is missing or unreachable")
 	}
-	app, cmd := clickMouseCmd(app, layout.copyTextButton.left, layout.copyTextButton.top)
+	app, cmd := clickMouseCmd(app, layout.rect(buttonCopyText).left, layout.rect(buttonCopyText).top)
 	if cmd == nil || !reflect.DeepEqual(cmd(), tea.SetClipboard("`word`")()) {
 		t.Fatal("clicking the copy icon did not copy original Markdown")
 	}
 	_, layout = app.renderReviewScreen()
-	if !layout.hasFinishButton || !strings.Contains(app.submitButton(), icons.Nerd.Glyph(icons.Send, "")) {
+	if !layout.has(buttonFinish) || !strings.Contains(app.submitButton(), icons.Nerd.Glyph(icons.Send, "")) {
 		t.Fatal("submit icon missing")
 	}
-	app = clickMouse(app, layout.finishButton.left, layout.finishButton.top)
+	app = clickMouse(app, layout.rect(buttonFinish).left, layout.rect(buttonFinish).top)
 	if app.modal != finishModal {
 		t.Fatal("submit icon did not open finish dialog")
 	}
@@ -127,26 +127,26 @@ func TestNerdFontViewHistoryTargets(t *testing.T) {
 	}
 	followViewTestLink(t, &app, "next.md")
 	_, layout := app.renderReviewScreen()
-	if !layout.hasBackButton || !strings.Contains(app.viewHistoryButton(false), icons.Nerd.Glyph(icons.Back, "")) {
+	if !layout.has(buttonBack) || !strings.Contains(app.viewHistoryButton(false), icons.Nerd.Glyph(icons.Back, "")) {
 		t.Fatal("back icon missing")
 	}
-	app = clickMouse(app, layout.backButton.left, layout.backButton.top)
+	app = clickMouse(app, layout.rect(buttonBack).left, layout.rect(buttonBack).top)
 	if app.tab().path != start {
 		t.Fatal("back icon did not restore document")
 	}
 	_, layout = app.renderReviewScreen()
-	if !layout.hasForwardButton || !strings.Contains(app.viewHistoryButton(true), icons.Nerd.Glyph(icons.Forward, "")) {
+	if !layout.has(buttonForward) || !strings.Contains(app.viewHistoryButton(true), icons.Nerd.Glyph(icons.Forward, "")) {
 		t.Fatal("forward icon missing")
 	}
-	app = clickMouse(app, layout.forwardButton.left, layout.forwardButton.top)
+	app = clickMouse(app, layout.rect(buttonForward).left, layout.rect(buttonForward).top)
 	if app.tab().path != next {
 		t.Fatal("forward icon did not restore document")
 	}
 	_, layout = app.renderReviewScreen()
-	if !layout.hasFinishButton || !strings.Contains(app.submitButton(), icons.Nerd.Glyph(icons.Exit, "")) {
+	if !layout.has(buttonFinish) || !strings.Contains(app.submitButton(), icons.Nerd.Glyph(icons.Exit, "")) {
 		t.Fatal("close icon missing")
 	}
-	_, cmd := clickMouseCmd(app, layout.finishButton.left, layout.finishButton.top)
+	_, cmd := clickMouseCmd(app, layout.rect(buttonFinish).left, layout.rect(buttonFinish).top)
 	if !isQuit(cmd) {
 		t.Fatal("close icon did not exit read-only viewer")
 	}
@@ -192,10 +192,10 @@ func TestNerdFontHeaderControls(t *testing.T) {
 					rect    mouseRect
 					visible bool
 				}{
-					{icons.Nerd.Glyph(icons.Watch, ""), app.watchIndicator(), layout.watchIndicator, layout.hasWatchIndicator},
-					{"", app.splitButton(), layout.splitButton, layout.hasSplitButton},
-					{"", app.whitespaceButton(), layout.whitespaceButton, layout.hasWhitespaceButton},
-					{"", app.lineNumbersButton(), layout.lineNumbersButton, layout.hasLineNumbersButton},
+					{icons.Nerd.Glyph(icons.Watch, ""), app.watchIndicator(), layout.rect(buttonWatch), layout.has(buttonWatch)},
+					{"", app.splitButton(), layout.rect(buttonSplit), layout.has(buttonSplit)},
+					{"", app.whitespaceButton(), layout.rect(buttonWhitespace), layout.has(buttonWhitespace)},
+					{"", app.lineNumbersButton(), layout.rect(buttonLineNumbers), layout.has(buttonLineNumbers)},
 				} {
 					if !control.visible || control.rect.left < 0 || control.rect.right > width || control.rect.bottom > app.height {
 						t.Fatalf("control %q unreachable: %+v", control.button, control.rect)
@@ -204,38 +204,38 @@ func TestNerdFontHeaderControls(t *testing.T) {
 						t.Fatalf("control %q icon missing", control.button)
 					}
 				}
-				app = clickMouse(app, layout.splitButton.left+1, layout.splitButton.top)
+				app = clickMouse(app, layout.rect(buttonSplit).left+1, layout.rect(buttonSplit).top)
 				if !app.split || app.ignoreWhitespace {
 					t.Fatal("second cell of the unified icon did not toggle only the diff layout")
 				}
 				_, after := app.renderReviewScreen()
-				if after.splitButton != layout.splitButton {
+				if after.rect(buttonSplit) != layout.rect(buttonSplit) {
 					t.Fatal("split state shifted header targets")
 				}
-				app = clickMouse(app, after.whitespaceButton.left, after.whitespaceButton.top)
+				app = clickMouse(app, after.rect(buttonWhitespace).left, after.rect(buttonWhitespace).top)
 				if !app.ignoreWhitespace {
 					t.Fatal("whitespace button did not toggle filtering")
 				}
-				app = clickMouse(app, layout.splitButton.left+1, layout.splitButton.top)
+				app = clickMouse(app, layout.rect(buttonSplit).left+1, layout.rect(buttonSplit).top)
 				if app.split || !app.ignoreWhitespace {
 					t.Fatal("second cell of the split icon did not preserve whitespace filtering")
 				}
-				app = clickMouse(app, layout.splitButton.left+2, layout.splitButton.top)
+				app = clickMouse(app, layout.rect(buttonSplit).left+2, layout.rect(buttonSplit).top)
 				if app.split || app.ignoreWhitespace {
 					t.Fatal("cell after the icon did not toggle only whitespace filtering")
 				}
-				app = clickMouse(app, layout.splitButton.left, layout.splitButton.top)
+				app = clickMouse(app, layout.rect(buttonSplit).left, layout.rect(buttonSplit).top)
 				if !app.split || app.ignoreWhitespace {
 					t.Fatal("first cell did not toggle only the diff layout")
 				}
 				_, after = app.renderReviewScreen()
-				app = clickMouse(app, after.watchIndicator.left, after.watchIndicator.top)
+				app = clickMouse(app, after.rect(buttonWatch).left, after.rect(buttonWatch).top)
 				if app.reload.watch {
 					t.Fatal("watch icon did not turn off watching")
 				}
 				_, after = app.renderReviewScreen()
-				if after.hasImagesButton {
-					app = clickMouse(app, after.imagesButton.left, after.imagesButton.top)
+				if after.has(buttonImages) {
+					app = clickMouse(app, after.rect(buttonImages).left, after.rect(buttonImages).top)
 				} else {
 					if width != 45 {
 						t.Fatal("image button missing at a width that fits the footer")

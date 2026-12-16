@@ -71,7 +71,7 @@ func appendFolderIndex(tab *FileTab, index string) {
 }
 
 func (m *AppModel) folderNoteSeparator(path string, width int) string {
-	line := m.filePaneBorderStyle()
+	line := m.paneRail(contentPane)
 	rule := func(n int) string { return line.Render(strings.Repeat("─", n)) }
 	if width < 5 {
 		return rule(width)

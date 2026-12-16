@@ -1039,7 +1039,7 @@ func TestMouseClickCommentPaneTabFocusesSidebar(t *testing.T) {
 		t.Fatalf("tab row = %q, want the sidebar tabs", tabRow)
 	}
 	_, cells := renderedCells(ansi.Cut(rows[y], tabLeft, tabLeft+1))
-	if len(cells) != 1 || !sameColor(cells[0].Fg, app.sidebarBorderColor()) {
+	if len(cells) != 1 || !sameColor(cells[0].Fg, app.paneRail(commentPane).GetForeground()) {
 		t.Fatalf("focused comment pane border does not use its focus color: %+v", cells)
 	}
 }

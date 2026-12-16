@@ -83,7 +83,7 @@ func TestFileSelectFlow(t *testing.T) {
 		t.Fatalf("modal not rendered: %q", rendered)
 	}
 	filtered := modalFrameRows(app, rendered)
-	if height := filtered[1] - filtered[0] + 1; height != len(app.tabs)+9 {
+	if height := filtered[1] - filtered[0] + 1; height != len(app.tabs)+8 {
 		t.Fatalf("dialog height = %d for %d tabs", height, len(app.tabs))
 	}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyBackspace})

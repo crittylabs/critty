@@ -487,7 +487,7 @@ func TestImageProbeExhaustionAndManualRecheck(t *testing.T) {
 				app.width, app.height = 100, 40
 				app.recalculateLayout()
 				_, layout := app.renderReviewScreen()
-				recheck(tea.MouseClickMsg{X: layout.imagesButton.left, Y: layout.imagesButton.top, Button: tea.MouseLeft})
+				recheck(tea.MouseClickMsg{X: layout.rect(buttonImages).left, Y: layout.rect(buttonImages).top, Button: tea.MouseLeft})
 			} else {
 				// Automatic retries have a limit, but separate manual checks do not.
 				for range maxImageProbeAttempts {

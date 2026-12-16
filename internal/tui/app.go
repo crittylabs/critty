@@ -388,46 +388,16 @@ func (r *commentHeaderRegion) translate(x, y int) {
 }
 
 type renderedHeaderLayout struct {
-	progressRegions    []progressRegion
-	markdownViewButton mouseRect
-	hasMarkdownView    bool
+	screenButtons
+	progressRegions []progressRegion
 }
 
 type renderedScreenLayout struct {
 	renderedHeaderLayout
-	watchIndicator        mouseRect
-	hasWatchIndicator     bool
-	copyTextButton        mouseRect
-	hasCopyTextButton     bool
-	reloadPRButton        mouseRect
-	hasReloadPRButton     bool
-	askAIButton           mouseRect
-	hasAskAIButton        bool
-	quoteCommentButton    mouseRect
-	hasQuoteCommentButton bool
-	whitespaceButton      mouseRect
-	whitespaceMarker      mouseRect
-	hasWhitespaceButton   bool
-	scopeButton           mouseRect
-	commitButton          mouseRect
-	splitButton           mouseRect
-	hasSplitButton        bool
-	finishButton          mouseRect
-	hasFinishButton       bool
-	backButton            mouseRect
-	hasBackButton         bool
-	forwardButton         mouseRect
-	hasForwardButton      bool
-	imagesButton          mouseRect
-	hasImagesButton       bool
-	caretButton           mouseRect
-	hasCaretButton        bool
-	lineNumbersButton     mouseRect
-	hasLineNumbersButton  bool
-	modalRegions          []modalMouseRegion
-	isearchCursor         *tea.Cursor
-	isearchRegions        []isearchMouseRegion
-	footerKeys            []footerKeyRegion
+	modalRegions   []modalMouseRegion
+	isearchCursor  *tea.Cursor
+	isearchRegions []isearchMouseRegion
+	footerKeys     []footerKeyRegion
 }
 
 func newRenderedContentLayout() renderedContentLayout {
@@ -3713,7 +3683,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 
 	ld := lipgloss.LightDark(terminalIsDark)
 	gapStyle := lipgloss.NewStyle().Background(ld(lipgloss.Color("#E9E7EB"), lipgloss.Color("#303030")))
-	pathEdge := headerPathStyle.Render(" ") + m.headerEdge(icons.TabRight, headerBackground, gapStyle)
+	pathEdge := headerPathStyle.Render(" ") + m.edge(icons.TabRight, headerBackground, gapStyle)
 	minPathWidth := 4
 	if m.width > 0 && m.width < 24 {
 		pathEdge, minPathWidth = "", 1
@@ -3722,10 +3692,10 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	position, percent := m.headerPosition(percentStyle)
 	positionEdge := ""
 	if position != "" {
-		positionEdge = m.headerEdge(icons.TabLeft, headerPositionStyle.GetBackground(), gapStyle)
+		positionEdge = m.edge(icons.TabLeft, headerPositionStyle.GetBackground(), gapStyle)
 	}
 	if percent != "" {
-		percent = m.headerEdge(icons.TabLeft, percentStyle.GetBackground(), gapStyle) + percent
+		percent = m.edge(icons.TabLeft, percentStyle.GetBackground(), gapStyle) + percent
 	}
 
 	headerWidth := max(0, m.width)
@@ -3756,7 +3726,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 		right += inlineProgress
 	}
 	if percent != "" && (m.width <= 0 || pathFrame+ansi.StringWidth(percent+positionEdge+right)+8 <= headerWidth) {
-		positionEdge = percent + m.headerEdge(icons.TabLeft, headerPositionStyle.GetBackground(), percentStyle)
+		positionEdge = percent + m.edge(icons.TabLeft, headerPositionStyle.GetBackground(), percentStyle)
 	}
 	right = positionEdge + right
 	metadataStyle := gapStyle.Foreground(ld(lipgloss.Color("#49484B"), lipgloss.Color("#D6D5D8")))
@@ -3826,8 +3796,7 @@ func (m AppModel) renderFileHeader() (string, renderedHeaderLayout) {
 	}
 	layout := renderedHeaderLayout{progressRegions: regions}
 	if syntax != "" && t.isMarkdown {
-		layout.markdownViewButton = mouseRect{left: syntaxLeft, right: syntaxLeft + ansi.StringWidth(syntax), top: fileHeaderTop, bottom: fileHeaderTop + 1}
-		layout.hasMarkdownView = true
+		layout.place(buttonMarkdownView, mouseRect{left: syntaxLeft, right: syntaxLeft + ansi.StringWidth(syntax), top: fileHeaderTop, bottom: fileHeaderTop + 1}, true)
 	}
 	return bar + "\n" + inlineBackground(gapStyle, headerStyle.Background(gapStyle.GetBackground()).Width(m.width).Render(headerContent)), layout
 }
@@ -3923,7 +3892,7 @@ func (m AppModel) headerBreadcrumb() string {
 func (m AppModel) renderReviewBar() string {
 	left, right := m.reviewBarItems()
 	space := reviewBarStyle.Render(" ")
-	buttonEdge := m.headerEdge(icons.TabLeft, modalBtnFocusedLabel.GetBackground(), reviewBarStyle)
+	buttonEdge := m.edge(icons.TabLeft, modalBtnFocusedLabel.GetBackground(), reviewBarStyle)
 	buttons := []string{m.viewHistoryButton(false), m.viewHistoryButton(true), m.watchIndicator(), m.submitButton()}
 	buttonPrefix := space + buttonEdge
 	for _, button := range buttons {
@@ -4003,12 +3972,8 @@ func wrapHeaderItems(items []headerItem, width, firstWidth int) []string {
 	return append(rows, row+trailing)
 }
 
-func (m AppModel) headerEdge(kind icons.Kind, fill color.Color, base lipgloss.Style) string {
-	return base.Foreground(fill).Render(m.icons.Edge(kind))
-}
-
 func (m AppModel) headerRightDivider(from, to lipgloss.Style) string {
-	return m.headerEdge(icons.TabRight, from.GetBackground(), to)
+	return m.edge(icons.TabRight, from.GetBackground(), to)
 }
 
 func (m AppModel) reviewBarItems() (left, right []headerItem) {
@@ -4028,7 +3993,7 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 	if !compact {
 		left = append(left, headerItem{
 			text:     renderBrandFor(terminalIsDark, brand.GetBackground()),
-			trailing: m.headerEdge(icons.TabRight, brand.GetBackground(), reviewBarStyle),
+			trailing: m.edge(icons.TabRight, brand.GetBackground(), reviewBarStyle),
 		})
 		previous = brand
 	}
@@ -4285,7 +4250,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		Width(paneWidth).
 		Height(m.contentViewport.Height()).
 		Render(content)
-	contentPane := renderPane(m.renderTabBar(), contentBox, m.paneBorder(contentPane), m.filePaneBorderStyle(),
+	contentPane := renderPane(m.renderTabBar(), contentBox, m.paneBorder(contentPane), m.paneRail(contentPane),
 		viewportScrollThumb(0, m.contentViewport))
 
 	mainRow := contentPane
@@ -4300,32 +4265,22 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		sections = append(sections, footer)
 	}
 	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout, footerKeys: footerKeys}
-	if button := m.watchIndicator(); button != "" {
-		layout.watchIndicator, layout.hasWatchIndicator = m.reviewBarButtonRect(header, button)
-	}
-	m.layoutDiffControls(header, &layout)
-	if !t.selecting {
-		layout.finishButton, layout.hasFinishButton = m.reviewBarButtonRect(header, m.submitButton())
-	}
-	if button := m.viewHistoryButton(false); button != "" {
-		layout.backButton, layout.hasBackButton = m.reviewBarButtonRect(header, button)
-	}
-	if button := m.viewHistoryButton(true); button != "" {
-		layout.forwardButton, layout.hasForwardButton = m.reviewBarButtonRect(header, button)
-	}
-	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
+	m.locateBarButtons(&layout, header, !t.selecting)
+	m.locateBarButton(&layout.screenButtons, buttonBack, header, m.viewHistoryButton(false))
+	m.locateBarButton(&layout.screenButtons, buttonForward, header, m.viewHistoryButton(true))
+	layout.locate(buttonCopyText, footer, footerTop, m.copyTextButton())
 	if m.modal == noModal && !m.readOnly && m.hasSelectedSourceText() {
-		layout.quoteCommentButton, layout.hasQuoteCommentButton = buttonRect(footer, footerTop, m.quoteCommentButton())
+		layout.locate(buttonQuoteComment, footer, footerTop, m.quoteCommentButton())
 	}
 	if m.modal == noModal && m.canAskAI() {
-		layout.askAIButton, layout.hasAskAIButton = buttonRect(footer, footerTop, renderFooterAction("Ask AI"))
+		layout.locate(buttonAskAI, footer, footerTop, renderFooterAction("Ask AI"))
 	}
 	if m.showPRReload() {
-		layout.reloadPRButton, layout.hasReloadPRButton = buttonRect(footer, footerTop, renderFooterAction("Reload PR"))
+		layout.locate(buttonReloadPR, footer, footerTop, renderFooterAction("Reload PR"))
 	}
-	layout.imagesButton, layout.hasImagesButton = buttonRect(footer, footerTop, m.imagesButton())
-	layout.caretButton, layout.hasCaretButton = buttonRect(footer, footerTop, m.caretButton())
-	layout.lineNumbersButton, layout.hasLineNumbersButton = buttonRect(footer, footerTop, m.lineNumbersButton())
+	layout.locate(buttonImages, footer, footerTop, m.imagesButton())
+	layout.locate(buttonCaret, footer, footerTop, m.caretButton())
+	layout.locate(buttonLineNumbers, footer, footerTop, m.lineNumbersButton())
 
 	full := m.renderISearchFrame(lipgloss.JoinVertical(lipgloss.Left, sections...), footerTop, &layout)
 
@@ -4523,7 +4478,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal == noModal && m.comparison.active() {
 		if m.comparison.selection.hasText() {
 			_, layout := m.renderReviewScreen()
-			if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+			if layout.hit(buttonCopyText, mouse) {
 				return m, m.copyCommitText()
 			}
 		}
@@ -4533,7 +4488,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		if m.focused == commitPane {
 			var controls renderedScreenLayout
 			m.layoutDiffControls(m.renderReviewBar(), &controls)
-			if !controls.scopeButton.contains(mouse) && !controls.commitButton.contains(mouse) {
+			if !controls.rect(buttonScope).contains(mouse) && !controls.rect(buttonCommit).contains(mouse) {
 				m.leaveCommitPanel()
 			}
 		}
@@ -4561,13 +4516,13 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	m.lineDrag = mouseLineDrag{}
 	if m.modal == noModal && m.hasSelectedSourceText() {
 		_, layout := m.renderReviewScreen()
-		if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+		if layout.hit(buttonCopyText, mouse) {
 			return m, m.copySelectedText()
 		}
-		if layout.hasAskAIButton && layout.askAIButton.contains(mouse) {
+		if layout.hit(buttonAskAI, mouse) {
 			return m, m.beginAskAI()
 		}
-		if layout.hasQuoteCommentButton && layout.quoteCommentButton.contains(mouse) {
+		if layout.hit(buttonQuoteComment, mouse) {
 			if m.story.selection.hasText() {
 				m.openStoryQuotedComment()
 			} else {
@@ -4593,7 +4548,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal == noModal {
 		if m.showPRReload() {
 			_, layout := m.renderReviewScreen()
-			if layout.hasReloadPRButton && layout.reloadPRButton.contains(mouse) {
+			if layout.hit(buttonReloadPR, mouse) {
 				return m.beginPRCheck(prCheckReload, "")
 			}
 		}
@@ -4609,7 +4564,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal != noModal && m.modalSelectedText() != "" {
 		_, layout := m.renderReviewScreen()
-		if layout.hasCopyTextButton && layout.copyTextButton.contains(mouse) {
+		if layout.hit(buttonCopyText, mouse) {
 			return m, m.copyModalSelection()
 		}
 	}
@@ -4670,11 +4625,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	m.viewedFocused = false
 	if m.hasViewHistory(false) || m.hasViewHistory(true) {
 		_, layout := m.renderReviewScreen()
-		if layout.hasBackButton && layout.backButton.contains(mouse) {
-			return m, m.stepViewHistory(false)
-		}
-		if layout.hasForwardButton && layout.forwardButton.contains(mouse) {
-			return m, m.stepViewHistory(true)
+		if id, ok := layout.at(mouse); ok && (id == buttonBack || id == buttonForward) {
+			cmd, _ := m.pressScreenButton(id)
+			return m, cmd
 		}
 	}
 	if m.handleHorizontalScrollClick(mouse) {
@@ -4753,52 +4706,17 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 		}
 	}
-	if rect, ok := m.finishButtonRect(); ok && rect.contains(mouse) {
-		m.leaveCommit()
-		if m.readOnly {
-			return m, tea.Quit
-		}
-		m.openFinishModal()
-		return m, nil
-	}
 	_, imageLayout := m.renderReviewScreen()
-	if imageLayout.hasWatchIndicator && imageLayout.watchIndicator.contains(mouse) {
-		return m, m.toggleWatch()
-	}
-	if imageLayout.hasWhitespaceButton && (imageLayout.whitespaceButton.contains(mouse) || imageLayout.whitespaceMarker.contains(mouse)) {
-		m.toggleWhitespace()
-		return m, nil
-	}
-	if imageLayout.commitButton.contains(mouse) {
-		return m, m.openCommitPicker()
-	}
-	if imageLayout.scopeButton.contains(mouse) {
-		return m, m.openDiffScope()
-	}
-	if imageLayout.hasSplitButton && imageLayout.splitButton.contains(mouse) {
-		m.toggleSplit()
-		return m, nil
+	if id, ok := imageLayout.at(mouse); ok && (id != buttonFinish || m.tab().state != nil) {
+		if cmd, handled := m.pressScreenButton(id); handled {
+			return m, cmd
+		}
 	}
 	for _, region := range imageLayout.progressRegions {
 		if region.rect.contains(mouse) {
 			m.jumpToProgress(region.kind)
 			return m, nil
 		}
-	}
-	if imageLayout.hasCaretButton && imageLayout.caretButton.contains(mouse) {
-		m.toggleCaretMode()
-		return m, nil
-	}
-	if imageLayout.hasLineNumbersButton && imageLayout.lineNumbersButton.contains(mouse) {
-		m.toggleLineNumbers()
-		return m, nil
-	}
-	if imageLayout.hasMarkdownView && imageLayout.markdownViewButton.contains(mouse) {
-		return m, m.toggleMarkdownSource()
-	}
-	if imageLayout.hasImagesButton && imageLayout.imagesButton.contains(mouse) {
-		cmd := m.toggleImages()
-		return m, cmd
 	}
 
 	headerHeight := m.headerHeight()
@@ -5614,12 +5532,24 @@ func renderPaneWithFooter(tabRow, body, footer string, border lipgloss.Border, s
 	return b.String()
 }
 
-// sidebarBorderColor is the sidebar pane's border color for its focus state.
-func (m AppModel) sidebarBorderColor() color.Color {
-	if m.focused == commentPane {
-		return commentFocusedBorderColor
+// renderBox frames body, whose rows are inner cells wide, on all four sides.
+func renderBox(body string, inner int, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
+	return renderPane(fillTabRow("", inner+2, 0, border, style), body, border, style, thumbs...)
+}
+
+// paneRail is the style of a pane's border.  Focus brightens it: the file
+// pane takes the accent color, and the sidebar and commit panes the color of
+// focused comment boxes.
+func (m AppModel) paneRail(target pane) lipgloss.Style {
+	rail := lipgloss.NewStyle().Foreground(commentBorderColor)
+	switch {
+	case m.focused != target:
+	case target == contentPane:
+		rail = rail.Foreground(accent)
+	default:
+		rail = rail.Foreground(commentFocusedBorderColor)
 	}
-	return commentBorderColor
+	return rail
 }
 
 func (m AppModel) sidebarViews() []sidebarView {
@@ -5717,7 +5647,7 @@ func (m AppModel) sidebarTabAt(x int) (sidebarView, bool) {
 func (m AppModel) renderSidebarPane() string {
 	width := m.commentPanelWidth()
 	border := m.paneBorder(commentPane)
-	line := lipgloss.NewStyle().Foreground(m.sidebarBorderColor())
+	line := m.paneRail(commentPane)
 	tabRow := fillTabRow(strings.Join(m.sidebarTabs(), ""), width, 0, border, line)
 	var view string
 	var footer string
@@ -5832,7 +5762,7 @@ func (m *AppModel) finishButtonRect() (mouseRect, bool) {
 		return mouseRect{}, false
 	}
 	_, layout := m.renderReviewScreen()
-	return layout.finishButton, layout.hasFinishButton
+	return layout.rect(buttonFinish), layout.has(buttonFinish)
 }
 
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
@@ -6029,13 +5959,6 @@ func (m *AppModel) handleTextModalWheel(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m AppModel) filePaneBorderStyle() lipgloss.Style {
-	if m.focused == contentPane {
-		return lipgloss.NewStyle().Foreground(accent)
-	}
-	return lipgloss.NewStyle().Foreground(commentBorderColor)
-}
-
 // renderTabBar renders the tab bar for multi-file mode.
 func (m *AppModel) renderTabBar() string {
 	items := m.tabBarItems()
@@ -6043,14 +5966,28 @@ func (m *AppModel) renderTabBar() string {
 	for i, item := range items {
 		parts[i] = item.text
 	}
-	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.filePaneBorderStyle())
+	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.paneRail(contentPane))
 }
 
-func (m AppModel) reviewBarButtonRect(header, button string) (mouseRect, bool) {
-	if rect, ok := buttonRect(header, 0, m.icons.Edge(icons.TabLeft)+button); ok {
-		return rect, true
+// locateBarButtons records the review bar's controls other than view history.
+// A line selection in progress turns off finish.
+func (m AppModel) locateBarButtons(layout *renderedScreenLayout, bar string, finish bool) {
+	m.locateBarButton(&layout.screenButtons, buttonWatch, bar, m.watchIndicator())
+	m.layoutDiffControls(bar, layout)
+	if finish {
+		m.locateBarButton(&layout.screenButtons, buttonFinish, bar, m.submitButton())
 	}
-	return buttonRect(header, 0, button)
+}
+
+// locateBarButton finds a review bar button, including its leading cap.
+func (m AppModel) locateBarButton(buttons *screenButtons, id screenButton, header, button string) {
+	if button == "" {
+		return
+	}
+	buttons.locate(id, header, 0, m.icons.Edge(icons.TabLeft)+button)
+	if !buttons.has(id) {
+		buttons.locate(id, header, 0, button)
+	}
 }
 
 // buttonRect locates a rendered button in a block that starts at screen row
@@ -6618,11 +6555,8 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 	ld := lipgloss.LightDark(terminalIsDark)
 	background := ld(lipgloss.Color("#EEDC9A"), lipgloss.Color("#5E5220"))
 	style := lipgloss.NewStyle().Foreground(textPrimary).Background(background).Bold(true)
-	edge := lipgloss.NewStyle().Foreground(background)
 	icon := m.icons.Join(m.icons.Glyph(icons.Warning, "⚠\ufe0e"), "")
-	label := func(text string) string {
-		return edge.Render(m.icons.Edge(icons.PillLeft)) + style.Render(icon+text) + edge.Render(m.icons.Edge(icons.PillRight))
-	}
+	label := func(text string) string { return m.pillLabel(style, icon+text) }
 	demo := label("Demo · not saved")
 	if lipgloss.Width(brand)+1+lipgloss.Width(demo) > width {
 		demo = label("Demo")
@@ -6631,7 +6565,7 @@ func (m AppModel) helpDemoBrand(brand string, width int) string {
 }
 
 func (m AppModel) helpHeader(innerWidth int) (string, []modalMouseRegion) {
-	title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render("Keyboard Help"), innerWidth)
+	title, closeRegion := m.modalTitle("Keyboard Help", innerWidth)
 	legend := helpLegendStyle.Render("C-: ctrl+, M-: meta/alt+, S-: shift+, RET: enter, DEL: backspace")
 	regions := []modalMouseRegion{closeRegion}
 	if m.isearch.target != searchHelp {
@@ -6779,14 +6713,14 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case formListModal:
-		content, listRegions, thumb := m.formListModalContent(innerWidth, max(3, bgH-14))
+		content, listRegions, thumb := m.formListModalContent(innerWidth, max(3, bgH-13))
 		regions = append(regions, listRegions...)
 		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
 
 	case fileSelectModal:
 		// Size the list for the whole tab set, which is fixed while it is open.
-		content, fileRegions, thumb := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-12)))
+		content, fileRegions, thumb := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-11)))
 		regions = append(regions, fileRegions...)
 		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
@@ -6825,7 +6759,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			start, end, side = c.StartLine, c.EndAt(), c.Side
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
+		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		contextContent := m.renderContextPreview(side, start, end, innerWidth-4, 0)
 		if m.askAI != nil && m.askAI.Anchor.Drifted {
 			contextContent = driftedContext(m.askAI.Anchor)
@@ -6896,7 +6830,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			}
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
+		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		path := contextBoxStyle.Width(innerWidth - 2).Render(context)
 		textareaView := m.clipboardTextareaView()
 		pathInput := m.pathInputType() != ""
@@ -6935,7 +6869,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 			titleText = "Edit Reply"
 		}
 		titleText = m.commentEditorTitle(titleText)
-		title, closeRegion := m.modalTitleRow(modalTitleStyle.MarginBottom(0).Render(titleText), innerWidth)
+		title, closeRegion := m.modalTitle(titleText, innerWidth)
 		if m.hasModalResolution() {
 			comment, _ := m.driftedComment(m.editingID)
 			checkbox := renderResolution(comment.Resolved, "Resolved", false, false, m.icons) + " " + modalBtnNormalKey.Render("M-r")
@@ -6947,7 +6881,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 				checkboxWidth = lipgloss.Width(checkbox)
 				title += "\n" + checkbox
 			} else {
-				title = ansi.Truncate(modalTitleStyle.MarginBottom(0).Render(titleText), max(0, left-1), "…")
+				title = ansi.Truncate(modalTitleStyle.Render(titleText), max(0, left-1), "…")
 				title = lipgloss.NewStyle().Width(left).Render(title) + checkbox + "  " + m.modalCloseButton()
 			}
 			regions = append(regions, modalMouseRegion{
@@ -7090,6 +7024,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 	}
 	modalContent = paintScrollThumbs(modalContent, frameStyle, thumbs...)
+	modalContent = trimModalButtonPadding(modalContent, frameStyle, regions)
 	modalContent, headerRows := m.embedModalHeader(modalContent, frameStyle, regions)
 	modalW := lipgloss.Width(modalContent)
 	modalH := lipgloss.Height(modalContent)

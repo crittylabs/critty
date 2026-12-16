@@ -23,20 +23,19 @@ func renderTabLabel(symbols icons.Set, style lipgloss.Style, label string) strin
 	if width > 0 {
 		body = body.Width(width - 2)
 	}
-	edge := lipgloss.NewStyle().Foreground(style.GetBackground())
-	return edge.Render(symbols.Edge(icons.TabLeft)) +
+	fill, surface := style.GetBackground(), lipgloss.NewStyle()
+	return renderEdge(symbols, icons.TabLeft, fill, surface) +
 		inlineBackground(body, body.Render(label)) +
-		edge.Render(symbols.Edge(icons.TabRight))
+		renderEdge(symbols, icons.TabRight, fill, surface)
 }
 
 // Keep the badge against the outer edge. Spare cells remain a clickable gap.
 func (m AppModel) renderTabOverflow(count, width int, left bool) string {
 	label := "+" + strconv.Itoa(count)
 	style := inactiveTabStyle.Padding(0)
-	edge := lipgloss.NewStyle().Foreground(style.GetBackground())
 	badge := style.Render(label)
 	if width >= len(label)+2 {
-		badge = edge.Render(m.icons.Edge(icons.PillLeft)) + badge + edge.Render(m.icons.Edge(icons.PillRight))
+		badge = m.pillLabel(style, label)
 	} else if width < len(label) {
 		arrow := "↦"
 		if left {

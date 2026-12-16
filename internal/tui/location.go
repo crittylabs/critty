@@ -358,11 +358,23 @@ func (m *AppModel) handleLocationModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 }
 
 func (m *AppModel) submitGotoLine() tea.Cmd {
-	line, err := strconv.Atoi(strings.TrimSpace(m.lineInput.Value()))
+	value := strings.TrimSpace(m.lineInput.Value())
+	// An empty input stands for the current line shown in its place.
+	if value == "" {
+		m.modal, m.locationError = noModal, ""
+		m.lineInput.Blur()
+		return nil
+	}
+	line, err := strconv.Atoi(value)
 	if err != nil || line < 1 {
 		m.locationError = "Enter a positive line number."
 		m.modalFocus = 0
 		return m.lineInput.Focus()
+	}
+	// A number past the end goes to the end, below the last line when the
+	// file ends with a newline.  A partly known file may have more lines.
+	if doc := m.tab().doc; doc != nil && doc.Known == nil {
+		line = min(line, max(1, doc.LineCount()))
 	}
 	m.modal, m.locationError = noModal, ""
 	m.lineInput.Blur()
@@ -417,8 +429,21 @@ func (m AppModel) locationModalContent(width int) (string, []modalMouseRegion) {
 	if m.modal == gotoLineModal {
 		title, closeRegion := m.modalTitle("Go to line", width)
 		prefix := title + "\n"
-		text, _ := m.lineInput.view(max(1, width-lipgloss.Width(gotoLinePrompt)), strconv.Itoa(max(1, m.tab().cursorLine)))
-		content := prefix + gotoLinePrompt + text + "\n\n"
+		room := width - lipgloss.Width(gotoLinePrompt)
+		// The range follows the number as it grows.
+		var guide string
+		if doc := m.tab().doc; doc != nil && doc.Known == nil {
+			guide = fmt.Sprintf(" (1-%d)", max(1, doc.SourceLineCount()))
+			if room < 2*len(guide) {
+				guide = ""
+			}
+		}
+		// The current line is only a default, so it is as faint as the range.
+		text, _ := m.lineInput.view(max(1, room-len(guide)), "")
+		if m.lineInput.Value() == "" {
+			text = footerStyle.Render(strconv.Itoa(max(1, m.tab().cursorLine)))
+		}
+		content := prefix + gotoLinePrompt + text + footerStyle.Render(guide) + "\n\n"
 		if m.locationError != "" {
 			content += lipgloss.Wrap(m.locationError, max(1, width), "") + "\n\n"
 		}

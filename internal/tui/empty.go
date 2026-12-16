@@ -32,7 +32,10 @@ func (m AppModel) renderEmptyReview() (string, renderedScreenLayout) {
 	}
 	layout := renderedScreenLayout{footerKeys: footerKeys}
 	body = m.renderISearchFrame(body, footerTop, &layout)
-	layout.copyTextButton, layout.hasCopyTextButton = buttonRect(footer, footerTop, m.copyTextButton())
+	layout.locate(buttonCopyText, footer, footerTop, m.copyTextButton())
+	if m.browser == nil {
+		m.locateBarButtons(&layout, m.renderReviewBar(), true)
+	}
 	if m.modal != noModal {
 		body, layout.modalRegions = m.renderWithModalLayout(body, footerTop)
 	}
@@ -47,27 +50,11 @@ func (m *AppModel) handleEmptyReviewClick(msg tea.MouseClickMsg) (tea.Model, tea
 		return m.handleFinishModalMouse(msg.Mouse())
 	}
 	if m.modal == noModal {
-		bar := m.renderReviewBar()
 		var layout renderedScreenLayout
-		m.layoutDiffControls(bar, &layout)
-		if layout.commitButton.contains(msg.Mouse()) {
-			m.openCommitPicker()
-			return m, nil
-		}
-		if layout.scopeButton.contains(msg.Mouse()) {
-			return m, m.openDiffScope()
-		}
-		if indicator := m.watchIndicator(); indicator != "" {
-			if rect, ok := buttonRect(bar, 0, indicator); ok && rect.contains(msg.Mouse()) {
-				return m, m.toggleWatch()
-			}
-		}
-		if rect, ok := buttonRect(bar, 0, m.submitButton()); ok && rect.contains(msg.Mouse()) {
-			m.leaveCommit()
-			if m.readOnly {
-				return m, tea.Quit
-			}
-			m.openFinishModal()
+		m.locateBarButtons(&layout, m.renderReviewBar(), true)
+		if id, ok := layout.at(msg.Mouse()); ok {
+			cmd, _ := m.pressScreenButton(id)
+			return m, cmd
 		}
 	}
 	return m, nil

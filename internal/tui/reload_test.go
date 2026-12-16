@@ -300,10 +300,10 @@ func TestWatchIndicator(t *testing.T) {
 			}
 			app.reload.watch = true
 			_, layout := app.renderReviewScreen()
-			if !layout.hasWatchIndicator || !layout.hasFinishButton {
+			if !layout.has(buttonWatch) || !layout.has(buttonFinish) {
 				t.Fatalf("width %d: missing indicator or Submit", width)
 			}
-			for _, r := range []mouseRect{layout.watchIndicator, layout.finishButton} {
+			for _, r := range []mouseRect{layout.rect(buttonWatch), layout.rect(buttonFinish)} {
 				if r.left < 0 || r.right > width {
 					t.Fatalf("width %d: control outside terminal: %+v", width, r)
 				}
@@ -318,7 +318,7 @@ func TestWatchIndicator(t *testing.T) {
 					t.Fatalf("Watch label does not use the Split button background: %q", indicator)
 				}
 			}
-			app = clickMouse(app, layout.watchIndicator.left, layout.watchIndicator.top)
+			app = clickMouse(app, layout.rect(buttonWatch).left, layout.rect(buttonWatch).top)
 			if app.reload.watch || app.watchIndicator() != "" {
 				t.Fatal("click did not disable Watch and hide its indicator")
 			}

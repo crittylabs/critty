@@ -45,6 +45,26 @@ func TestInlineCodeHighlightEdges(t *testing.T) {
 	}
 }
 
+func TestSourceJumpFlashBlendsCaps(t *testing.T) {
+	label := lipgloss.NewStyle().Foreground(lipgloss.White).Background(lipgloss.Blue)
+	swatch := lipgloss.NewStyle().Foreground(lipgloss.Color("#C85028"))
+	row := "a " + renderPill(icons.Nerd, label.GetBackground(), lipgloss.NewStyle(), label.Render("tag")) +
+		lipgloss.NewStyle().Reverse(true).Foreground(lipgloss.Red).Render("r") + swatch.Render(markdownColorDot)
+	runes, styles := renderedCells(paintSourceJumpRow(row, 0))
+	fill := styles[0].Bg
+	for i, style := range styles {
+		if !sameColor(style.Bg, fill) || style.Attrs&uv.AttrReverse != 0 {
+			t.Fatalf("%c at %d is not filled: %+v", runes[i], i, style)
+		}
+		if cap := icons.IsTabEdge(string(runes[i])); cap != sameColor(style.Fg, fill) {
+			t.Fatalf("%c at %d: cap=%t, ink %v on fill %v", runes[i], i, cap, style.Fg, fill)
+		}
+	}
+	if last := styles[len(styles)-1]; !sameColor(last.Fg, swatch.GetForeground()) {
+		t.Fatalf("swatch ink = %v, want its own color", last.Fg)
+	}
+}
+
 func TestMarkdownViewerInlineCodeOnCurrentLine(t *testing.T) {
 	previous := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(previous) })

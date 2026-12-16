@@ -38,12 +38,12 @@ func TestDocumentRoundScope(t *testing.T) {
 	if bar := ansi.Strip(app.renderReviewBar()); !strings.Contains(bar, "Diff: all ▾") {
 		t.Fatalf("all scope in review bar: %s", bar)
 	}
-	assertRegionContainsRenderedText(t, app, layout.scopeButton, "all ▾")
+	assertRegionContainsRenderedText(t, app, layout.rect(buttonScope), "all ▾")
 	revision, err := app.viewedRevision(app.tab())
 	if err != nil {
 		t.Fatal(err)
 	}
-	app = clickMouse(app, layout.scopeButton.left, layout.scopeButton.top)
+	app = clickMouse(app, layout.rect(buttonScope).left, layout.rect(buttonScope).top)
 	r, first := app.pickerBounds()
 	app = clickMouse(app, r.left, r.top+1-first)
 	if screen := ansi.Strip(app.View().Content); !strings.Contains(screen, " round ▾") || !strings.Contains(screen, "Initial text") || !strings.Contains(screen, "Updated text") || strings.Contains(screen, "Intermediate text") {
@@ -88,14 +88,14 @@ func TestDocumentRoundScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, layout = app.renderReviewScreen()
-	if layout.splitButton.right != layout.whitespaceMarker.left || layout.whitespaceMarker.right != layout.scopeButton.left {
+	if layout.rect(buttonSplit).right != layout.rect(buttonWhitespaceMarker).left || layout.rect(buttonWhitespaceMarker).right != layout.rect(buttonScope).left {
 		t.Fatal("expected layout, whitespace, then scope")
 	}
-	app = clickMouse(app, layout.whitespaceMarker.right-1, layout.whitespaceMarker.top)
+	app = clickMouse(app, layout.rect(buttonWhitespaceMarker).right-1, layout.rect(buttonWhitespaceMarker).top)
 	if !app.ignoreWhitespace || !strings.Contains(ansi.Strip(app.renderReviewBar()), "↹ round ▾") {
 		t.Fatal("whitespace marker did not toggle before the scope")
 	}
-	app = clickMouse(app, layout.splitButton.left, layout.splitButton.top)
+	app = clickMouse(app, layout.rect(buttonSplit).left, layout.rect(buttonSplit).top)
 	if !app.alternateDiff(app.tab()) {
 		t.Fatal("split layout unavailable")
 	}
@@ -113,7 +113,7 @@ func TestDocumentRoundScope(t *testing.T) {
 	}
 	app.icons = false
 	_, layout = app.renderReviewScreen()
-	assertRegionContainsRenderedText(t, app, layout.scopeButton, "all ▾")
+	assertRegionContainsRenderedText(t, app, layout.rect(buttonScope), "all ▾")
 	if err := app.session.Submit(review.VerdictComment, "", "Tester", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -181,8 +181,8 @@ func TestStagedRoundComparison(t *testing.T) {
 		}
 	}
 	_, layout := app.renderReviewScreen()
-	assertRegionContainsRenderedText(t, app, layout.scopeButton, "all ▾")
-	app = clickMouse(app, layout.scopeButton.left, layout.scopeButton.top)
+	assertRegionContainsRenderedText(t, app, layout.rect(buttonScope), "all ▾")
+	app = clickMouse(app, layout.rect(buttonScope).left, layout.rect(buttonScope).top)
 	r, first := app.pickerBounds()
 	app = clickMouse(app, r.left, r.top+1-first)
 	if app.tab().attachment != nil || !strings.Contains(ansi.Strip(app.renderReviewBar()), "staged") {

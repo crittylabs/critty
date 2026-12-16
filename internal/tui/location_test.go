@@ -66,6 +66,44 @@ func TestStartupFocus(t *testing.T) {
 	}
 }
 
+func TestGotoLinePrompt(t *testing.T) {
+	app := setupAppWithDoc(t, "one\ntwo\nthree\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'g', Mod: tea.ModAlt})
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Line: 1 (1-3)") {
+		t.Fatal("empty input did not show the line range after the current line")
+	}
+	rows := strings.Split(ansi.Strip(app.View().Content), "\n")
+	for i, row := range rows {
+		if strings.Contains(row, "Cancel") && !strings.Contains(rows[i+1], "╰─") {
+			t.Fatalf("padding below the final button row: %q", rows[i+1])
+		}
+	}
+	for _, row := range strings.Split(app.View().Content, "\n") {
+		runes, styles := renderedCells(row)
+		if i := strings.Index(string(runes), "Line: 1 (1-3)"); i >= 0 {
+			at := len([]rune(string(runes)[:i])) + len("Line: ")
+			for _, style := range styles[at : at+len("1 (1-3)")] {
+				if !sameColor(style.Fg, footerStyle.GetForeground()) {
+					t.Fatalf("default line and range are not faint: %+v", style)
+				}
+			}
+		}
+	}
+	if closed := pressKey(app, tea.KeyEnter); closed.modal != noModal || closed.locationError != "" || closed.tab().cursorLine != app.tab().cursorLine {
+		t.Fatal("RET on an empty input did not close the prompt at the current line")
+	}
+	app.lineInput.SetValue("120")
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Line: 120 (1-3)") {
+		t.Fatal("line range did not follow the typed number")
+	}
+	app.lineInput.SetValue("99999")
+	app = pressKey(app, tea.KeyEnter)
+	if app.modal != noModal || app.tab().cursorLine != 4 {
+		t.Fatalf("a number past the end moved to line %d, want the row below the last line", app.tab().cursorLine)
+	}
+}
+
 func TestGotoLineAndEditorFallback(t *testing.T) {
 	app := setupAppWithDoc(t, "one\ntwo\nthree")
 	app.width, app.height = 100, 30

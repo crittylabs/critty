@@ -66,6 +66,24 @@ func (m AppModel) embedModalHeader(box string, frame lipgloss.Style, regions []m
 	return strings.Join(slices.Delete(lines, bodyY, bodyY+1), "\n"), 1
 }
 
+// trimModalButtonPadding drops the frame's bottom padding when the dialog
+// ends with its action buttons, which already read as its lower edge.
+func trimModalButtonPadding(box string, frame lipgloss.Style, regions []modalMouseRegion) string {
+	padding := frame.GetPaddingBottom()
+	if padding == 0 {
+		return box
+	}
+	lines := strings.Split(box, "\n")
+	end := len(lines) - frame.GetBorderBottomSize() - padding
+	rows := end - frame.GetBorderTopSize() - frame.GetPaddingTop()
+	if end < 0 || !slices.ContainsFunc(regions, func(region modalMouseRegion) bool {
+		return region.button && region.rect.bottom == rows
+	}) {
+		return box
+	}
+	return strings.Join(slices.Delete(lines, end, end+padding), "\n")
+}
+
 type modalMouseAction struct {
 	resolve         bool
 	openImage       bool
