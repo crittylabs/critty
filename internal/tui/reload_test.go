@@ -207,6 +207,36 @@ func TestReloadKeepsWheelPositionWithMarkdownPreviews(t *testing.T) {
 	}
 }
 
+func TestReloadKeepsCursorOnThread(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "first\nanchor\nlast\n")
+	app.width, app.height = 100, 30
+	app.tab().state.Comments = []review.Comment{
+		{ID: "one", Body: "first thread", StartLine: 2, EndLine: 2},
+		{ID: "two", Body: "second thread", StartLine: 2, EndLine: 2},
+	}
+	app.focused = contentPane
+	tab := app.tab()
+	tab.cursorLine, tab.cursorOnAnnotation, tab.cursorAnnoIdx = 2, true, 1
+	if id := app.selectedCommentID(); id != "two" {
+		t.Fatalf("cursor starts on %q", id)
+	}
+	for _, content := range []string{"first\nanchor\nlast\n", "added\nfirst\nanchor\nlast\n"} {
+		if err := os.WriteFile(app.filePath, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		reloadApp(t, &app)
+		if id := app.selectedCommentID(); id != "two" || !app.tab().cursorOnAnnotation {
+			t.Fatalf("after reloading %q the cursor is on %q at line %d", content, id, app.tab().cursorLine)
+		}
+	}
+	app.tab().state.Comments = app.tab().state.Comments[:1]
+	reloadApp(t, &app)
+	if app.tab().cursorOnAnnotation {
+		t.Fatal("cursor stayed on a thread that no longer exists")
+	}
+}
+
 func TestReloadDeferralAndFailure(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "original\n")

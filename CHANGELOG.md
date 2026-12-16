@@ -17,6 +17,7 @@
 - Press `RET` on a folder in Files to move to its preview, where you can read the README and open entries, as `RET` on a file moves to the file.  It used to fold or unfold the folder; use the arrow keys or a click for that.
 - Show more of the keys that work on the current line in the footer guide: `o` to copy a code block or to follow backlinks from comments that quote or refer to the line, `RET` to fold or unfold a callout and to show more lines between diff hunks or load more of a large file, and `o` to open an image file.  The guide for `o` now reads `follow link`, `follow links or backlink`, and so on, matching what the line offers; one destination is followed at once and several open a menu.
 - Copy a Markdown code block with `o` only on its opening line, where the Copy button is.  On lines inside the block, `o` no longer copies the whole block.
+- Keep the cursor on a comment thread, or on a form field in an unchanged file, when the review reloads with `M-r` or through Watch.  The cursor used to drop back to the source line.
 - Open long Markdown documents sooner and redraw them faster as you move through them.
 - Color ordered list numbers in Markdown consistently, including `1)` markers, lists inside quotes and callouts, and lines with word-level changes.  Escaped markers such as `1\.`, `\>`, and `\#`, later paragraph lines that start with a number, and paragraph lines that only look like table rows now stay plain text.
 

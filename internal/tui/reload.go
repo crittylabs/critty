@@ -338,8 +338,13 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		previous = *m.tab()
 	}
 	old := make(map[string]FileTab, len(m.tabs))
-	for _, tab := range m.tabs {
-		old[tab.path] = tab
+	threads := make(map[string]string, len(m.tabs))
+	for i := range m.tabs {
+		tab := &m.tabs[i]
+		old[tab.path] = *tab
+		if id := m.cursorThreadID(tab); id != "" {
+			threads[tab.path] = id
+		}
 	}
 	next := msg.model
 	hasCurrentChanges := false
@@ -369,6 +374,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 				tab.markdownImagesPending = true
 			}
 			tab.cursorLine, tab.cursorSide = previous.markdownOrigin(previous.cursorLine).source, previous.cursorSide
+			tab.cursorOnForm = previous.cursorOnForm && !changed
 			tab.sidebarCursor = previous.sidebarCursor
 			tab.contentOffset, tab.commentOffset = previous.contentOffset, previous.commentOffset
 			delete(old, tab.path)
@@ -442,6 +448,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		m.ignoreWhitespace = false
 		m.toggleWhitespace()
 	}
+	m.restoreCursorThreads(threads)
 	m.formViewed = nil
 	m.viewAttention = nil
 	m.commentImages, m.imageBodies = nil, nil
@@ -464,6 +471,45 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		}
 	}
 	return nil
+}
+
+// cursorThreadID returns the thread the tab's cursor rests on, if any.
+func (m *AppModel) cursorThreadID(tab *FileTab) string {
+	if !tab.cursorOnAnnotation || tab.state == nil {
+		return ""
+	}
+	at := lineRef{line: tab.cursorLine, side: tab.cursorSide}
+	index := 0
+	for _, c := range m.visibleThreads(tab) {
+		if commentLocation(tab, c) != at {
+			continue
+		}
+		if index == tab.cursorAnnoIdx {
+			return c.ID
+		}
+		index++
+	}
+	return ""
+}
+
+// restoreCursorThreads puts each tab's cursor back on the thread it rested
+// on before a reload, wherever that thread now is.  A thread that is gone
+// leaves the cursor on the source line.
+func (m *AppModel) restoreCursorThreads(threads map[string]string) {
+	for i := range m.tabs {
+		tab := &m.tabs[i]
+		id := threads[tab.path]
+		if id == "" {
+			continue
+		}
+		for _, target := range m.commentTargets(i) {
+			if target.id == id {
+				tab.cursorLine, tab.cursorSide = target.line, target.side
+				tab.cursorOnAnnotation, tab.cursorOnForm, tab.cursorAnnoIdx = true, false, target.annoIdx
+				break
+			}
+		}
+	}
 }
 
 func (m AppModel) watchIndicator() string {
