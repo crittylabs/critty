@@ -92,6 +92,10 @@ func (m *AppModel) finishWikiLink(msg wikiLinkResolvedMsg) tea.Cmd {
 		return cmd
 	}
 	if m.outsideProject(msg.path) {
+		if text, err := (&FileTab{path: msg.path, syntax: m.syntax}).readableOnDisk(); err != nil || !text {
+			cmd, _ := m.followLink((&url.URL{Path: msg.path}).String())
+			return cmd
+		}
 		msg.findDiskAnchor()
 		return m.askChildViewer(filepath.Base(msg.path), msg.path, msg.diskLine)
 	}

@@ -366,7 +366,15 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 		return cmd, true
 	}
 	if outside && regularFile(path) {
-		return m.askChildViewer(destination, path, 0), true
+		// Only text has a use for a viewer; an application opens anything
+		// else, so the other project stays closed.
+		if text, err := (&FileTab{path: path, syntax: m.syntax}).readableOnDisk(); err != nil {
+			return m.reportLocationError("Cannot read " + destination + ": " + err.Error()), true
+		} else if text {
+			return m.askChildViewer(destination, path, 0), true
+		}
+		cmd := m.openLink(destination, false)
+		return cmd, cmd != nil
 	}
 	if m.readOnly {
 		return m.followViewLink(destination)
@@ -421,19 +429,12 @@ func (m *AppModel) openUnreviewedLink(destination, path string) tea.Cmd {
 	external := m.openLink(destination, false)
 	tab := FileTab{path: path, syntax: m.syntax}
 	return func() tea.Msg {
-		file, err := os.Open(path)
-		if err != nil {
-			return linkOpenErrorMsg("Cannot open " + destination + ": " + err.Error())
-		}
-		defer func() { _ = file.Close() }()
-		data, err := io.ReadAll(io.LimitReader(file, maxShebangLineBytes+1))
+		text, err := tab.readableOnDisk()
 		if err != nil {
 			return linkOpenErrorMsg("Cannot read " + destination + ": " + err.Error())
 		}
 		cmd := external
-		if lexer := tab.codeLexer(string(data)); markdownPath(path) ||
-			lexer != nil && lexer.Config().Name != "plaintext" ||
-			strings.HasPrefix(http.DetectContentType(data), "text/") {
+		if text {
 			cmd = editor
 		}
 		if cmd == nil {
@@ -441,6 +442,25 @@ func (m *AppModel) openUnreviewedLink(destination, path string) tea.Cmd {
 		}
 		return cmd()
 	}
+}
+
+// readableOnDisk reports whether the file at the tab's path is Markdown,
+// source code, or other text, judging by its name and first bytes.  Such a
+// file is read in Critty or an editor; an application opens anything else.
+func (t *FileTab) readableOnDisk() (bool, error) {
+	file, err := os.Open(t.path)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, maxShebangLineBytes+1))
+	if err != nil {
+		return false, err
+	}
+	lexer := t.codeLexer(string(data))
+	return markdownPath(t.path) ||
+		lexer != nil && lexer.Config().Name != "plaintext" ||
+		strings.HasPrefix(http.DetectContentType(data), "text/"), nil
 }
 
 func (m AppModel) openLink(destination string, editor bool) tea.Cmd {
