@@ -1804,6 +1804,9 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if (msg.String() == "T" || msg.String() == "alt+t") && m.sortTableKey(msg.String() == "alt+t") {
 		return m, nil
 	}
+	if msg.String() == "-" && m.toggleTableRules() {
+		return m, nil
+	}
 	if msg.String() == "u" && m.focused == contentPane && !m.viewedFocused {
 		return m, m.toggleMarkdownLine()
 	}
@@ -6224,6 +6227,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},
 		{keys: "T · M-t · C-x t", desc: "sort table · sort next column · resize columns (drag or double-click divider)"},
+		{keys: "- on a table", desc: "show or hide lines between its rows"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},
 		{keys: "#", desc: "toggle line numbers"},
 	}, innerWidth}

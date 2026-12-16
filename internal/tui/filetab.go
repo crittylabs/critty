@@ -124,6 +124,8 @@ type FileTab struct {
 	outlineTree       *outlineTree
 	horizontalOffsets map[int]int // horizontal offsets keyed by block start line
 	tableColumnWidths map[tableWidthKey][]int
+	// tableRowRules lists the tables drawn with a line between their rows.
+	tableRowRules map[tableWidthKey]bool
 }
 
 // changeChunk represents a contiguous block of changed lines.

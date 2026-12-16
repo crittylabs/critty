@@ -182,7 +182,15 @@ func (m *AppModel) rebuildDocumentContent() {
 		width, left := max(1, textWidth-2*inset), m.sourceGutterWidth()+inset
 		naturalWidths := slices.Clone(tb.colWidths)
 		totalWidth := tb.fitColumns(width, scrollableTableColumnLimit)
-		for col, size := range t.tableColumnWidths[t.tableWidthKey(tb.startLine)] {
+		widthKey := t.tableWidthKey(tb.startLine)
+		if t.tableRowRules[widthKey] {
+			tb.ruledUntil = tb.endLine
+			if sort, sorted := t.markdown.tableSorts[tb.startLine]; sorted && len(sort.order) > 0 {
+				// The order holds zero-based line indices.
+				tb.ruledUntil = sort.order[len(sort.order)-1] + 1
+			}
+		}
+		for col, size := range t.tableColumnWidths[widthKey] {
 			if col < len(tb.colWidths) && size > 0 {
 				totalWidth += size - tb.colWidths[col]
 				tb.colWidths[col] = size
@@ -481,6 +489,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		} else if tb, inTable := tableBlockMap[lineNum]; inTable {
 			var rows []string
 			var columns [][]tableCellFragment
+			ruled := false
 			if t.markdown.after.lines[lineNum-1].tableSep {
 				rows = []string{formatTableSep(tb.colWidths)}
 			} else {
@@ -495,6 +504,9 @@ func (m *AppModel) rebuildDocumentContent() {
 					} else {
 						rows = append(rows, formatTableRow(cells, tb.colWidths, isHeader))
 					}
+				}
+				if ruled = !isHeader && tb.ruledUntil != 0 && lineNum != tb.ruledUntil; ruled {
+					rows = append(rows, formatTableSep(tb.colWidths))
 				}
 			}
 
@@ -514,6 +526,10 @@ func (m *AppModel) rebuildDocumentContent() {
 			}
 			for wi, row := range wrappedLines {
 				prefix := m.sourceRowGutter(lineNum, false, min(wi, 1), marker, numStr)
+				if ruled && wi == len(wrappedLines)-1 {
+					// The line between rows continues no text.
+					prefix = strings.Repeat(" ", ansi.StringWidth(prefix))
+				}
 				if columns == nil {
 					layout.addTextSpan(len(layout.rows), 0, 0, prefix+row, lineTarget)
 					span := &layout.textSpans[len(layout.textSpans)-1]

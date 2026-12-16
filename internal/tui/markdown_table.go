@@ -24,6 +24,9 @@ type tableBlock struct {
 	endLine   int
 	colWidths []int
 	viewport  horizontalBlockViewport
+	// ruledUntil is the last displayed row when lines separate the rows,
+	// and zero otherwise.  The line goes below every body row before it.
+	ruledUntil int
 }
 
 func detectTableBlocks(lines []markdownLine) []tableBlock {

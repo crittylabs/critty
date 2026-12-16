@@ -4,6 +4,7 @@
 
 - Resize Markdown table columns by dragging a divider or pressing `C-x t` on a table row.  Double-click a divider or press `=` in resize mode to fit the column to its longest cell.
 - Keep Markdown table columns aligned when a cell wraps at a hyphen near the column edge.
+- Show or hide lines between the rows of a Markdown table with `-` on the table, or by clicking the key in the footer guide.  Each table keeps its own setting, which helps when cells wrap over several rows.
 - Mark where a Markdown table cell wraps with `↩` right after the wrapped text and `↪` at the start of the next row, as wrapped lines do.  A wrapped link is then easy to tell from two separate links.  Cells now break at the same places as lines of prose.
 - Show the space of a wrap at the start of the next row when the row before it is full, in wrapped lines and in table cells.  The space used to disappear, so the words on both sides looked joined.
 - Render configured Markdown fence filters in folder previews, including Bases queries in a README or a note named after the folder.

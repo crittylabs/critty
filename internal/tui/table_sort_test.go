@@ -105,7 +105,7 @@ func TestTableSortOrder(t *testing.T) {
 	app := setupPrivateAppWithDoc(t, doc)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 25})
 	app.tab().cursorLine = 1
-	const footerTablePrompt = "T/M-t sort · C-x t resize columns"
+	const footerTablePrompt = "T/M-t sort · - row lines · C-x t resize"
 	if !strings.Contains(ansi.Strip(app.renderFooter()), footerTablePrompt) {
 		t.Fatalf("line %d footer = %q, want table sort guide", app.tab().cursorLine, ansi.Strip(app.renderFooter()))
 	}
@@ -226,5 +226,85 @@ func TestCopySortedTable(t *testing.T) {
 	app = releaseMouse(app, x+6, top+app.contentLayout.lineRanges[3].start)
 	if got := app.selectedText(); got != "| 1 |\n| 3 |" {
 		t.Fatalf("copied %q", got)
+	}
+}
+
+func TestTableRowRulesKeepCursorRow(t *testing.T) {
+	t.Parallel()
+	doc := strings.Repeat("filler\n\n", 20) + "| Name |\n| --- |\n" + strings.Repeat("| row |\n", 8) + strings.Repeat("\nfiller\n", 20)
+	app := setupPrivateAppWithDoc(t, doc)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 24})
+	tab := app.tab()
+	tab.cursorLine = 48 // the sixth body row
+	app.rebuildContent()
+	app.scrollToCursor()
+	screenRow := func() int {
+		t.Helper()
+		r, ok := app.contentRenderedRange(tab.cursorSide, tab.cursorLine, tab.cursorLine)
+		if !ok {
+			t.Fatal("cursor row not rendered")
+		}
+		return r.start - app.contentViewport.YOffset()
+	}
+	want, top := screenRow(), app.contentViewport.YOffset()
+	if top == 0 {
+		t.Fatal("the view must be scrolled for the test to mean anything")
+	}
+	app = pressKey(app, '-')
+	if got := screenRow(); got != want || app.contentViewport.YOffset() != top+5 {
+		t.Fatalf("ruled: screen row = %d, want %d; top = %d, want %d", got, want, app.contentViewport.YOffset(), top+5)
+	}
+	app = pressKey(app, '-')
+	if got := screenRow(); got != want || app.contentViewport.YOffset() != top {
+		t.Fatalf("plain: screen row = %d, want %d; top = %d, want %d", got, want, app.contentViewport.YOffset(), top)
+	}
+}
+
+func TestTableRowRulesToggle(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Name | Note |\n| --- | --- |\n| b | one |\n| a | two |\n| c | three |\n\n| Other |\n| --- |\n| x |\n| y |\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 24})
+	// rows lists what follows the gutter on each row of the first table.
+	rows := func() []string {
+		var rows []string
+		for _, row := range strings.Split(ansi.Strip(app.contentViewport.View()), "\n") {
+			_, cells, ok := strings.Cut(row, "│")
+			if !ok {
+				break
+			}
+			cell := strings.TrimSpace(strings.Split(cells, "│")[0])
+			if strings.HasPrefix(cell, "─") {
+				cell = "─"
+			}
+			rows = append(rows, cell)
+		}
+		return rows
+	}
+	const rule = "─"
+	app = pressKey(app, 'j')
+	if !strings.Contains(app.footerSourceGuide(true), "`-` row lines") {
+		t.Fatalf("guide = %q", app.footerSourceGuide(true))
+	}
+	app = pressKey(app, '-')
+	if got, want := rows(), []string{"Name", rule, "b", rule, "a", rule, "c"}; !slices.Equal(got, want) {
+		t.Fatalf("ruled rows = %q, want %q", got, want)
+	}
+	view := ansi.Strip(app.contentViewport.View())
+	if strings.Contains(view, "↪") || strings.Count(strings.SplitN(view, "Other", 2)[1], "│─") != 1 {
+		t.Fatalf("lines carry no continuation mark and the other table stays plain:\n%s", view)
+	}
+	// Sorting moves the rows; the last one shown still ends the table.
+	app = pressKey(app, 'T')
+	if got, want := rows(), []string{"Name↑", rule, "a", rule, "b", rule, "c"}; !slices.Equal(got, want) {
+		t.Fatalf("sorted ruled rows = %q, want %q", got, want)
+	}
+	app = pressKey(app, '-')
+	if got, want := rows(), []string{"Name↑", rule, "a", "b", "c"}; !slices.Equal(got, want) {
+		t.Fatalf("plain rows = %q, want %q", got, want)
+	}
+	// Outside a table the key keeps its other meanings.
+	app.tab().cursorLine = 6
+	if app.toggleTableRules() {
+		t.Fatal("toggle applied outside a table")
 	}
 }

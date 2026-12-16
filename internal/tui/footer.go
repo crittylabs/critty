@@ -531,7 +531,11 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		if source || link || scroll {
 			hint = "`T` sort"
 		}
-		hints = append(hints, hint)
+		rules := "`-` row lines"
+		if scroll {
+			rules = "`-` lines"
+		}
+		hints = append(hints, hint, rules)
 	}
 	if source {
 		hint := "`u` line source · `M-u` file source"
@@ -555,7 +559,7 @@ func (m AppModel) footerSourceGuide(links bool) string {
 		hints = append(hints, "`(`/`)` scroll")
 	}
 	if t.cursorSide == "" && block != nil && len(block.tableWidths) > 0 && !t.markdownSourceAt(line, false) {
-		hints = append(hints, "C-x t resize columns")
+		hints = append(hints, "C-x t resize")
 	}
 	return strings.Join(hints, " · ")
 }
