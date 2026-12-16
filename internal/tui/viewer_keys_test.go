@@ -80,9 +80,14 @@ func TestCancelRangeSelection(t *testing.T) {
 				modal, line := app.modal, app.tab().cursorLine
 				caret, hasCaret := app.caretPoint()
 				app, _ = updateApp(app, tea.KeyPressMsg{Code: cancel, Mod: tea.ModCtrl})
+				// A dialog echoes the notice on its own last row.
+				echo := app.renderFooter()
+				if app.modal != noModal {
+					echo = renderDialog(app)
+				}
 				if app.rangeSelecting() || app.modal != modal || app.tab().cursorLine != line ||
-					!strings.Contains(app.renderFooter(), "Selection cleared") {
-					t.Fatalf("cancel changed more than the selection: %q", app.renderFooter())
+					!strings.Contains(echo, "Selection cleared") {
+					t.Fatalf("cancel changed more than the selection: %q", echo)
 				}
 				if point, ok := app.caretPoint(); hasCaret && (!ok || point != caret) {
 					t.Fatalf("caret moved from %v to %v", caret, point)

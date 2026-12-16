@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/icons"
@@ -639,5 +640,101 @@ func TestExternalLinkMarkClickAndSelection(t *testing.T) {
 	app = releaseMouse(app, x+1, y)
 	if got := app.selectedText(); got != "" || len(*opened) != 1 {
 		t.Fatalf("marker selection copied %q or opened the link", got)
+	}
+}
+
+func TestLinkMenuGuideAndCopy(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "[First](https://example.com/first) and [Second](https://example.com/second)\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app.tab().cursorLine = 1
+	open := func() {
+		t.Helper()
+		if app = pressKey(app, 'o'); app.modal != referenceMenuModal || len(app.linkChoices.rows) != 2 {
+			t.Fatalf("link choices = %+v", app.linkChoices.rows)
+		}
+	}
+	open()
+	content, _, _ := app.referenceMenuContent(60, 10)
+	rows := strings.Split(content, "\n")
+	if got := ansi.Strip(rows[len(rows)-1]); got != "↑/↓ choose · RET open · M-w copy · ESC close" {
+		t.Fatalf("guide = %q", got)
+	}
+	// Link text reads as ordinary text; the destination has the link color.
+	underlined := func(row string) bool {
+		_, styles := renderedCells(row)
+		return slices.ContainsFunc(styles, func(style uv.Style) bool { return style.Underline != uv.UnderlineNone })
+	}
+	for _, row := range rows {
+		switch plain := ansi.Strip(row); {
+		case strings.HasPrefix(plain, "First"):
+			if _, styles := renderedCells(row); underlined(row) || styles[0].Fg != nil {
+				t.Errorf("link text keeps link styling: %q", row)
+			}
+		case strings.Contains(plain, "https://example.com/first"):
+			_, styles := renderedCells(row)
+			cell := styles[strings.Index(plain, "https")]
+			if !sameColor(cell.Fg, mdLinkStyle.GetForeground()) || cell.Attrs&uv.AttrReverse == 0 {
+				t.Errorf("selected destination style = %+v", cell)
+			}
+		}
+	}
+	// Keys in the guide act on a click.
+	click := func(code rune, mod tea.KeyMod) tea.Cmd {
+		t.Helper()
+		for _, region := range app.modalMouseRegions() {
+			if key := region.action.key; key != nil && key.Code == code && key.Mod == mod {
+				var cmd tea.Cmd
+				app, cmd = clickMouseCmd(app, region.rect.left, region.rect.top)
+				return cmd
+			}
+		}
+		t.Fatalf("no guide key %q", code)
+		return nil
+	}
+	click(tea.KeyDown, 0)
+	if app.linkChoices.selected != 1 {
+		t.Fatalf("selected = %d after clicking ↓", app.linkChoices.selected)
+	}
+	// Copying keeps the menu open and reports on the dialog's last row
+	// instead of the footer, until the next action.
+	cmd := click('w', tea.ModAlt)
+	assertCopiedText(t, app, cmd, "https://example.com/second")
+	const echo = "Copied reference: https://example.com/second"
+	dialogRows := func() []string {
+		var rows []string
+		for _, row := range strings.Split(ansi.Strip(renderDialog(app)), "\n") {
+			if strings.Contains(row, "│") {
+				rows = append(rows, row)
+			}
+		}
+		return rows
+	}
+	rows = dialogRows()
+	if got, _, _, _ := app.footerEcho(); app.modal != referenceMenuModal || got == echo ||
+		!strings.Contains(rows[len(rows)-1], "│ "+echo) {
+		t.Fatalf("after copying: modal %v, footer %q, last row %q", app.modal, got, rows[len(rows)-1])
+	}
+	app = pressKey(app, tea.KeyUp)
+	if rows = dialogRows(); app.linkChoices.selected != 0 || strings.Contains(rows[len(rows)-1], "Copied") {
+		t.Fatalf("after ↑: selected %d, last row %q", app.linkChoices.selected, rows[len(rows)-1])
+	}
+	if click(tea.KeyEscape, 0); app.modal != noModal {
+		t.Fatalf("modal = %v after clicking ESC", app.modal)
+	}
+
+	for _, tc := range []struct {
+		row  referenceChoice
+		want string
+	}{
+		{referenceChoice{uri: "@main.go#L3", destination: "main.go L3"}, "@main.go#L3"},
+		{referenceChoice{uri: wikiLink{path: "Note", fragment: "Top"}.uri(), destination: "Note#Top"}, "[[Note#Top]]"},
+		{referenceChoice{uri: commentNavigationURI("comment", "c_123abc")}, "c_123abc"},
+		{referenceChoice{uri: footnoteLinkPrefix + "x", destination: "Footnote L4"}, "Footnote L4"},
+		{referenceChoice{destination: "Copy code", copyCode: "x := 1\n"}, "x := 1\n"},
+	} {
+		if got := referenceChoiceText(tc.row); got != tc.want {
+			t.Errorf("referenceChoiceText(%+v) = %q, want %q", tc.row, got, tc.want)
+		}
 	}
 }

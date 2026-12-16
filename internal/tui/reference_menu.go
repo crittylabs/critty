@@ -343,6 +343,13 @@ func (m *AppModel) handleReferenceMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 		m.chooseReference(-1)
 	case "enter":
 		return m, m.chooseReference(m.linkChoices.selected)
+	case "alt+w":
+		menu := m.linkChoices
+		if menu.selected < 0 || menu.selected >= len(menu.rows) {
+			return m, nil
+		}
+		text := referenceChoiceText(menu.rows[menu.selected])
+		return m, tea.Batch(m.copyText(text), m.flashNotice("Copied reference: "+text))
 	case "down", "j", "ctrl+n":
 		m.linkChoices.move(1)
 	case "up", "k", "ctrl+p":
@@ -351,12 +358,38 @@ func (m *AppModel) handleReferenceMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 	return m, nil
 }
 
+// referenceChoiceText is what copying a choice yields: the reference as it
+// would be written, or the code of a copy action.
+func referenceChoiceText(row referenceChoice) string {
+	if row.copyCode != "" {
+		return row.copyCode
+	}
+	if id := commentNavigationID(row.uri, "comment"); id != "" {
+		return id
+	}
+	if link, ok := wikiLinkFromURI(row.uri); ok {
+		if link.fragment != "" {
+			return "[[" + link.path + "#" + link.fragment + "]]"
+		}
+		return "[[" + link.path + "]]"
+	}
+	if target, ok := imageLink(row.uri); ok && target.url != "" {
+		return target.url
+	}
+	if row.uri == "" || strings.HasPrefix(row.uri, "critty://") {
+		return row.destination
+	}
+	return row.uri
+}
+
 func (m *AppModel) handleReferenceMenuMouse(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	for _, region := range m.modalMouseRegions() {
 		if !region.rect.contains(mouse) {
 			continue
 		}
 		switch {
+		case region.action.key != nil:
+			return m.handleReferenceMenuKey(*region.action.key)
 		case region.action.close:
 			m.chooseReference(-1)
 		case region.action.pick:
@@ -386,7 +419,7 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 			if heading == "" {
 				heading = row.label
 			}
-			entries = append(entries, entry{text: ansi.Truncate(shadeReferenceHeading(heading), width, "…"), pick: -1})
+			entries = append(entries, entry{text: ansi.Truncate(shadeReferenceHeading(plainLinkText(heading)), width, "…"), pick: -1})
 		}
 		lastLabel = row.label
 		if i == menu.selected {
@@ -406,7 +439,7 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 		if excess := ansi.StringWidth(target+suffix) - room; excess > 0 {
 			target = ansi.TruncateLeft(target, excess+1, "…")
 		}
-		style := ansi.NewStyle().ForegroundColor(quoteLinkColor()).Underline(true)
+		style := ansi.NewStyle().ForegroundColor(mdLinkStyle.GetForeground()).Underline(true)
 		target = ansi.Truncate(target, max(1, room-ansi.StringWidth(suffix)), "…")
 		entries = append(entries, entry{text: indent + style.Reverse(i == menu.selected).Styled(target) + style.Styled(suffix), pick: i})
 	}
@@ -431,6 +464,27 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 		}
 		rows = append(rows, entry.text)
 	}
-	rows = append(rows, "", footerStyle.Render("↑/↓ choose · RET open · ESC close"))
+	guide, keys := renderFooterKeyLine(referenceMenuGuide, footerStyle, width, len(rows)+1)
+	for _, key := range keys {
+		regions = append(regions, modalMouseRegion{rect: key.rect, action: modalMouseAction{key: &key.key}})
+	}
+	rows = append(rows, "", guide)
 	return strings.Join(rows, "\n"), regions, thumb
+}
+
+const referenceMenuGuide = "`↑`/`↓` choose · `RET` open · `M-w` copy · `ESC` close"
+
+// plainLinkText shows link text in a heading as ordinary text.  The
+// destinations below it carry the link color.
+func plainLinkText(heading string) string {
+	var plain strings.Builder
+	for _, line := range uv.NewStyledString(heading).Lines(ansi.GraphemeWidth) {
+		for i := range line {
+			if line[i].Style.Underline != uv.UnderlineNone {
+				line[i].Style.Underline, line[i].Style.Fg = uv.UnderlineNone, nil
+			}
+		}
+		plain.WriteString(line.Render())
+	}
+	return plain.String()
 }

@@ -364,3 +364,10 @@ func runGitIn(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
+
+// renderDialog draws the open dialog over an empty screen.
+func renderDialog(app AppModel) string {
+	row := strings.Repeat(" ", app.width)
+	rendered, _ := app.renderWithModalLayout(strings.TrimSuffix(strings.Repeat(row+"\n", app.height), "\n"))
+	return rendered
+}

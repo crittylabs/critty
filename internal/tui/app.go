@@ -7054,6 +7054,15 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	}
 	modalContent = paintScrollThumbs(modalContent, frameStyle, thumbs...)
 	modalContent = trimModalButtonPadding(modalContent, frameStyle, regions)
+	if m.noticeInDialog() {
+		style := footerNoticeStyle
+		if m.notice.warning {
+			style = footerErrorStyle
+		}
+		var grown int
+		modalContent, grown = embedModalEcho(modalContent, frameStyle, headerLabel(m.notice.text), style)
+		modalNoticeHeight += grown
+	}
 	modalContent, headerRows := m.embedModalHeader(modalContent, frameStyle, regions)
 	modalW := lipgloss.Width(modalContent)
 	modalH := lipgloss.Height(modalContent)

@@ -135,6 +135,7 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 	}
 	if echo == footerHelpPrompt || echo == "M-? Help" {
 		echo = strings.Replace(echo, "M-?", "`M-?`", 1)
+		guide = true
 	}
 	var keys []footerKeyRegion
 	var left string
@@ -371,7 +372,8 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		return "C-x · `h` select all · `C-g` cancel", footerStyle, false, true
 	case m.search != nil && m.sidebarView == projectSearchView && m.search.prefix:
 		return "M-s · `i` case · `w` word · `r` regexp · `h` hidden", footerStyle, false, true
-	case m.notice.text != "":
+	// A dialog echoes a notice itself; a warning also stays here, undimmed.
+	case m.notice.text != "" && (m.notice.warning || !m.noticeInDialog()):
 		if m.notice.warning {
 			return headerLabel(m.notice.text), footerErrorStyle, true, false
 		}

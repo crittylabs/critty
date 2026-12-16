@@ -1,6 +1,7 @@
 package tui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"slices"
 	"strings"
 
@@ -84,6 +85,45 @@ func trimModalButtonPadding(box string, frame lipgloss.Style, regions []modalMou
 	return strings.Join(slices.Delete(lines, end, end+padding), "\n")
 }
 
+// noticeInDialog reports whether the open dialog echoes the notice itself.
+// Pickers draw their own frames, and a search prompt takes the echo's row.
+func (m AppModel) noticeInDialog() bool {
+	return m.notice.text != "" && m.modal != noModal && m.modal != diffScopeModal &&
+		m.modal != commitPickerModal && !m.isearch.active
+}
+
+// embedModalEcho writes echo on the dialog's last row.  Bottom padding
+// serves as that row; a dialog that ends in buttons grows by one row below
+// them, and the second result is that growth.
+func embedModalEcho(box string, frame lipgloss.Style, echo string, style lipgloss.Style) (string, int) {
+	lines := strings.Split(box, "\n")
+	row := len(lines) - 1 - frame.GetBorderBottomSize()
+	if row < frame.GetBorderTopSize() || echo == "" {
+		return box, 0
+	}
+	width := lipgloss.Width(lines[row])
+	left := frame.GetBorderLeftSize() + frame.GetPaddingLeft()
+	right := width - frame.GetBorderRightSize() - frame.GetPaddingRight()
+	if right <= left {
+		return box, 0
+	}
+	echo = ansi.Truncate(echo, right-left, "…")
+	text := style.Render(echo) + strings.Repeat(" ", right-left-ansi.StringWidth(echo))
+	if strings.TrimSpace(ansi.Strip(ansi.Cut(lines[row], left, right))) == "" {
+		lines[row] = ansi.Cut(lines[row], 0, left) + text + ansi.Cut(lines[row], right, width)
+		return strings.Join(lines, "\n"), 0
+	}
+	// The row above the border holds controls, so the echo gets its own,
+	// framed like a padding row.
+	side := lines[frame.GetBorderTopSize()]
+	if frame.GetPaddingTop() == 0 {
+		side = lines[row]
+	}
+	added := ansi.Cut(side, 0, frame.GetBorderLeftSize()) + strings.Repeat(" ", frame.GetPaddingLeft()) + text +
+		strings.Repeat(" ", frame.GetPaddingRight()) + ansi.Cut(side, width-frame.GetBorderRightSize(), width)
+	return strings.Join(slices.Insert(lines, row+1, added), "\n"), 1
+}
+
 type modalMouseAction struct {
 	resolve         bool
 	openImage       bool
@@ -94,6 +134,7 @@ type modalMouseAction struct {
 	lineInput       bool
 	pick            bool
 	pickIndex       int
+	key             *tea.KeyPressMsg // a key named in the dialog's guide
 	focus           int
 	deleteIndex     int
 	textarea        bool

@@ -298,7 +298,8 @@ func TestReferenceMenuGroupsDestinationsAndSkipsHeadings(t *testing.T) {
 		t.Fatalf("grouped menu = %q", got)
 	}
 	lines := strings.Split(ansi.Strip(menu), "\n")
-	if len(regions) != 4 ||
+	// The guide's keys follow the close button and the destinations.
+	if len(regions) != 9 || regions[4].action.key == nil ||
 		!strings.Contains(lines[regions[1].rect.top], "First") ||
 		!strings.Contains(lines[regions[2].rect.top], "Second") ||
 		!strings.Contains(lines[regions[3].rect.top], "Other") {
