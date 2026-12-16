@@ -292,7 +292,7 @@ func (m AppModel) localLinkPath(destination string, editor bool) (string, bool) 
 	}
 	path := filepath.FromSlash(u.Path)
 	if !filepath.IsAbs(path) {
-		base := m.sourcePath(m.tab().path)
+		base := physicalFile(m.sourcePath(m.tab().path))
 		if editor {
 			base = "comment.md"
 			if m.session != nil {
@@ -321,13 +321,23 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 	if line := markdownFootnoteLine(destination); line > 0 {
 		return m.followMarkdownFootnote(destination, line), true
 	}
-	if path, ok := m.localLinkPath(destination, false); ok {
+	path, local := m.localLinkPath(destination, false)
+	// A target in another project is offered in a viewer rooted there, which
+	// leaves this project's Files and Search as they are.
+	outside := local && m.outsideProject(path)
+	if local {
+		if info, err := os.Stat(path); outside && err == nil && info.IsDir() {
+			return m.askChildViewer(destination, path, 0), true
+		}
 		if cmd, opened := m.followDirectory(path); opened {
 			return cmd, true
 		}
 	}
 	if cmd, ok := m.openLinkedImage(destination, false); ok {
 		return cmd, true
+	}
+	if outside && regularFile(path) {
+		return m.askChildViewer(destination, path, 0), true
 	}
 	if m.readOnly {
 		return m.followViewLink(destination)

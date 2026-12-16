@@ -66,6 +66,7 @@ const (
 	gotoLineModal
 	openSourceModal
 	openExternalModal
+	openViewerModal
 	fileSelectModal
 	lightboxModal
 	formTextModal
@@ -307,6 +308,7 @@ type AppModel struct {
 	finishVerdict        review.Verdict
 	lineInput            lineEditor
 	pendingLocation      sourceLocation
+	childViewer          childViewerRequest
 	pendingImageLink     *linkedImageRequest
 	linkRequest          uint64
 	locationError        string
@@ -1546,7 +1548,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerKey(msg)
 	}
-	if m.modal == gotoLineModal || m.modal == openSourceModal || m.modal == openExternalModal {
+	if m.modal == gotoLineModal || m.modal == openSourceModal || m.modal == openExternalModal || m.modal == openViewerModal {
 		return m.handleLocationModal(msg)
 	}
 	if m.modal == fileSelectModal {
@@ -4505,7 +4507,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 			return m, m.handleEmptyBrowserMouse(mouse)
 		}
-		if m.browser != nil && m.modal == openExternalModal {
+		if m.browser != nil && (m.modal == openExternalModal || m.modal == openViewerModal) {
 			return m.handleLocationModalMouse(mouse)
 		}
 		return m.handleEmptyReviewClick(msg)
@@ -4570,7 +4572,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if m.modal != noModal && m.clickedModalDismiss(mouse) {
 		return m.handleKeyPress(tea.KeyPressMsg{Code: tea.KeyEscape})
 	}
-	if m.modal == gotoLineModal || m.modal == openSourceModal || m.modal == openExternalModal {
+	if m.modal == gotoLineModal || m.modal == openSourceModal || m.modal == openExternalModal || m.modal == openViewerModal {
 		return m.handleLocationModalMouse(mouse)
 	}
 	if m.modal == fileSelectModal {
@@ -6725,7 +6727,10 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 	}
 	switch layoutKind {
-	case gotoLineModal, openSourceModal, openExternalModal:
+	case gotoLineModal, openSourceModal, openExternalModal, openViewerModal:
+		if layoutKind == openViewerModal {
+			frameStyle = frameStyle.BorderForeground(warning)
+		}
 		content, locationRegions := m.locationModalContent(innerWidth)
 		regions = append(regions, locationRegions...)
 		modalContent = frameStyle.Width(modalWidth).Render(content)

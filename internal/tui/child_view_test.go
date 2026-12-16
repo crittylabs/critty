@@ -1,0 +1,83 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, vault := filepath.Join(base, "project"), filepath.Join(base, "vault")
+	for _, dir := range []string{filepath.Join(project, ".git"), filepath.Join(vault, ".obsidian"), filepath.Join(vault, "notes")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, text := range map[string]string{
+		filepath.Join(vault, "notes", "note.md"):  "# Note\n\n[Other](other.md)\n",
+		filepath.Join(vault, "notes", "other.md"): "# Other\n",
+		filepath.Join(project, "inside.md"):       "# Inside\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The project reaches the note through a symbolic link.
+	link := filepath.Join(project, "link.md")
+	if err := os.Symlink(filepath.Join(vault, "notes", "note.md"), link); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(link, project, false, AppConfig{})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 200, Height: 24})
+
+	// A link in the linked note resolves from where the note really is.
+	target := filepath.Join(vault, "notes", "other.md")
+	if path, ok := app.localLinkPath("other.md", false); !ok || path != target {
+		t.Fatalf("link path = %q, want %q", path, target)
+	}
+	if cmd, ok := app.followLink("other.md"); !ok || cmd != nil || app.modal != openViewerModal {
+		t.Fatalf("followed = %v, modal = %v", ok, app.modal)
+	}
+	content, _ := app.locationModalContent(200)
+	dialog := ansi.Strip(content)
+	for _, want := range []string{"Open in a viewer?", `The link "other.md" points outside this project.`,
+		"Open it in the project directory " + vault + " read-only?", "Closing the viewer (with q) returns to this session."} {
+		if !strings.Contains(dialog, want) {
+			t.Fatalf("dialog lacks %q:\n%s", want, dialog)
+		}
+	}
+	// Only ESC and RET answer, so a stray y or n changes nothing.
+	for _, key := range []rune{'y', 'n'} {
+		var cmd tea.Cmd
+		if app, cmd = pressKeyCmd(app, key); app.modal != openViewerModal || cmd != nil {
+			t.Fatalf("after %c: modal %v, cmd %v", key, app.modal, cmd)
+		}
+	}
+	if app = pressKey(app, tea.KeyEscape); app.modal != noModal || len(app.tabs) != 1 {
+		t.Fatalf("after ESC: modal %v, %d tabs", app.modal, len(app.tabs))
+	}
+	// RET starts a viewer for the target in this terminal.
+	_, _ = app.followLink("other.md")
+	app, cmd := pressKeyCmd(app, tea.KeyEnter)
+	if app.modal != noModal || cmd == nil {
+		t.Fatalf("after RET: modal %v, cmd %v", app.modal, cmd)
+	}
+	ready, ok := cmd().(sourceEditorReadyMsg)
+	if !ok || ready.err != nil || !slices.Equal(ready.cmd.Args[1:], []string{"view", target}) ||
+		!slices.Contains(ready.cmd.Env, "CRITTY_VIEW_CHILD=1") {
+		t.Fatalf("viewer command = %+v", ready)
+	}
+	// A link within the project needs no question.
+	if _, ok := app.followLink(filepath.Join(project, "inside.md")); !ok || app.modal != noModal {
+		t.Fatalf("link inside the project: followed %v, modal %v", ok, app.modal)
+	}
+}

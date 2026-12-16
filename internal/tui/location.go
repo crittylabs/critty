@@ -341,6 +341,10 @@ func (m *AppModel) handleLocationModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		}
 		return m, nil
 	}
+	// The viewer question answers to RET and ESC alone.
+	if key := msg.String(); m.modal == openViewerModal && strings.Contains("yYnN", key) && key != "" {
+		return m, nil
+	}
 	switch msg.String() {
 	case "y", "Y":
 		return m, m.confirmSourceEditor()
@@ -411,9 +415,12 @@ func (m *AppModel) handleLocationModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd
 }
 
 func (m *AppModel) confirmSourceEditor() tea.Cmd {
-	external := m.modal == openExternalModal
+	external, viewer := m.modal == openExternalModal, m.modal == openViewerModal
 	m.modal = noModal
 	var cmd tea.Cmd
+	if viewer {
+		return m.openChildViewer(m.pendingLocation.path, m.pendingLocation.line)
+	}
 	if external {
 		cmd = m.openLink((&url.URL{Path: m.pendingLocation.path}).String(), false)
 	} else {
@@ -470,9 +477,21 @@ func (m AppModel) locationModalContent(width int) (string, []modalMouseRegion) {
 	title, closeRegion := m.modalTitle(caption, width)
 	prefix := lipgloss.Wrap(title+"\n"+
 		target+"\n"+explanation+"\n\n", max(1, width), "")
+	openKey, cancelKey := "y", "n / esc"
+	if m.modal == openViewerModal {
+		// Leaving the project deserves attention, which the frame's color asks for.
+		name := lipgloss.NewStyle().Foreground(textColors.cyan)
+		title, closeRegion = m.modalTitle("Open in a viewer?", width, warning)
+		prefix = lipgloss.Wrap(title+"\n"+
+			`The link "`+name.Render(m.childViewer.link)+`" points outside this project.`+"\n"+
+			"Open it in the project directory "+name.Render(m.childViewer.root)+" read-only?\n\n"+
+			"Closing the viewer (with "+lipgloss.NewStyle().Foreground(warning).Render("q")+") returns to this session.\n\n", max(1, width), "")
+		openIcon = icons.External
+		openKey, cancelKey = "enter", "esc"
+	}
 	buttons, regions := layoutModalActions([]modalButtonSpec{
-		{rendered: m.renderPrimaryModalButton(m.icons.Label(openIcon, "Open"), "y", m.modalFocus == 0), action: modalMouseAction{focus: 0}},
-		{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Cancel"), "n / esc", m.modalFocus == 1), action: modalMouseAction{focus: 1}},
+		{rendered: m.renderPrimaryModalButton(m.icons.Label(openIcon, "Open"), openKey, m.modalFocus == 0), action: modalMouseAction{focus: 0}},
+		{rendered: m.renderModalButton(m.icons.Label(icons.Close, "Cancel"), cancelKey, m.modalFocus == 1), action: modalMouseAction{focus: 1}},
 	}, width, strings.Count(prefix, "\n"))
 	return prefix + buttons, append(regions, closeRegion)
 }

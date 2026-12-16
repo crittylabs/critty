@@ -426,6 +426,8 @@ func TestUnreviewedLinkUsesSyntaxAndContent(t *testing.T) {
 	app := setupAppWithDoc(t, "Source\n")
 	app.syntax = rules
 	dir := filepath.Dir(app.tab().path)
+	// Links within the project open here; those outside it ask for a viewer.
+	app.session.Meta.Workdir = dir
 	for _, tc := range []struct {
 		name, content string
 		editor        bool

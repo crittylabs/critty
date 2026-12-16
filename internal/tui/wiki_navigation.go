@@ -52,7 +52,7 @@ func (m *AppModel) followWikiLink(link wikiLink, story bool) tea.Cmd {
 	}
 	m.browsing.request++
 	msg := wikiLinkResolvedMsg{request: m.browsing.request, tab: tab.path, fragment: link.fragment, story: story}
-	origin = m.sourcePath(origin)
+	origin = physicalFile(m.sourcePath(origin))
 	readOnly := m.readOnly
 	return func() tea.Msg {
 		msg.choices, msg.err = resolveWikiPath(origin, link.path)
@@ -90,6 +90,10 @@ func (m *AppModel) finishWikiLink(msg wikiLinkResolvedMsg) tea.Cmd {
 		}
 		cmd, _ := m.openDestinationList(menu)
 		return cmd
+	}
+	if m.outsideProject(msg.path) {
+		msg.findDiskAnchor()
+		return m.askChildViewer(filepath.Base(msg.path), msg.path, msg.diskLine)
 	}
 	if m.readOnly {
 		return m.followViewTarget(msg.path, msg.fragment, true)
