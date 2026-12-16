@@ -18,6 +18,10 @@ type referenceChoice struct {
 	heading                 string
 	copyCode                string
 	codeRef                 lineRef
+	// text is the link as shown, and start and end its bytes in the line.
+	// Link navigation uses them; the menu compares choices without them.
+	text       string
+	start, end int
 }
 
 type referenceMenu struct {
@@ -156,6 +160,7 @@ func (m *AppModel) openLineDestinations(destinations []referenceChoice, story bo
 	menu := referenceMenu{title: "Links on this line", story: story}
 	add := func(row referenceChoice) {
 		row.destination = headerLabel(row.destination)
+		row.text, row.start, row.end = "", 0, 0
 		if !slices.Contains(menu.rows, row) {
 			menu.rows = append(menu.rows, row)
 		}

@@ -162,12 +162,14 @@ func TestISearchStepsFailsAndWraps(t *testing.T) {
 	assertCursor(t, app, 3)
 }
 
-func TestISearchBackwardIncludesOriginLine(t *testing.T) {
+// A line the cursor has just moved to is searched from its start, so a
+// backward search leaves its text out.
+func TestISearchBackwardStartsBeforeOriginLine(t *testing.T) {
 	t.Parallel()
 	app := newISearchApp(t, 4)
 	app = ctrlKey(app, 'r')
 	app = typeSearch(app, "a")
-	assertCursor(t, app, 4) // "gamma" on the origin line
+	assertCursor(t, app, 3) // not "gamma" on the origin line
 	app = typeSearch(app, "lp")
 	assertCursor(t, app, 3)
 	if !strings.Contains(ansi.Strip(app.renderFooter()), "Regexp I-search backward in Contents: alp") {
@@ -428,7 +430,9 @@ func TestISearchSlashAndQuestionMarkStartSearches(t *testing.T) {
 	if app.modal == helpModal {
 		t.Fatal("? opened help")
 	}
-	app = ctrlKey(app, 'r') // an empty query resumes the last one
+	// An empty query resumes the last one.  The forward search stopped
+	// after its match, so the backward one finds that match again.
+	app = ctrlKey(app, 'r')
 	assertCursor(t, app, 3)
 	app = typeSearch(app, "/?")
 	if app.isearch.query != "alpha/?" {

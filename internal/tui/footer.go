@@ -98,6 +98,10 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 		footer, keys := renderFooterKeys(hint, footerNoticeStyle, m.width, top)
 		return footer, keys, nil
 	}
+	if m.linkNav != nil && m.modal == noModal && m.notice.text == "" {
+		footer, keys := renderFooterKeys(m.linkNavGuide(), footerNoticeStyle, m.width, top)
+		return footer, keys, nil
+	}
 	if m.resizeStart != nil {
 		hint := "Resize · `←``↓``↑``→` / `h``j``k``l` / `C-b`/`C-n`/`C-p`/`C-f` move border · `RET` apply · `C-c`/`C-g` cancel"
 		if footerGuideWidth(hint) > m.width {
@@ -641,17 +645,27 @@ func (m AppModel) footerSourceGuide(links bool) string {
 // hints after it keep their room.
 const footerLinkTargetWidth = 60
 
+// footerLinkTarget marks a link's destination for the guide, where an
+// absolute URL is underlined and can be clicked to follow it.
+func footerLinkTarget(target string) string {
+	target = strings.ReplaceAll(headerLabel(target), "`", "'")
+	if target == "" {
+		return ""
+	}
+	mark := footerTargetMark
+	if u, err := url.Parse(target); err == nil && len(u.Scheme) > 1 && (u.Host != "" || u.Opaque != "") {
+		mark = footerURLMark
+	}
+	return mark + ansi.Truncate(target, footerLinkTargetWidth, "…") + mark
+}
+
 // openKeyHint says what `o` does on a line with the given destinations.  One
 // destination is followed at once and several open a menu, so the nouns
 // agree in number with what the key will offer.  A lone link names target,
 // its destination, when one is given.
 func openKeyHint(links, backlinks int, code, compact bool, target string) string {
-	if target = strings.ReplaceAll(headerLabel(target), "`", "'"); target != "" {
-		mark := footerTargetMark
-		if u, err := url.Parse(target); err == nil && len(u.Scheme) > 1 && (u.Host != "" || u.Opaque != "") {
-			mark = footerURLMark
-		}
-		return "`o` follow link: " + mark + ansi.Truncate(target, footerLinkTargetWidth, "…") + mark
+	if target = footerLinkTarget(target); target != "" {
+		return "`o` follow link: " + target
 	}
 	plural := func(n int, noun string) string {
 		if n > 1 {

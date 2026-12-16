@@ -48,6 +48,7 @@ func (m *AppModel) startBrowserISearch(forward bool) {
 		state.origin = lineRef{line: origin.tab.cursorLine, side: origin.tab.cursorSide}
 	}
 	m.isearch = state
+	m.setISearchOriginColumn()
 	m.focused = contentPane
 	m.recalculateLayout()
 	m.rebuildContent()

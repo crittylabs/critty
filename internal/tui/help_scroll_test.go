@@ -137,8 +137,8 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 		readOnly      bool
 		fit, overflow tea.WindowSizeMsg
 	}{
-		{"view", true, tea.WindowSizeMsg{Width: 120, Height: 76}, tea.WindowSizeMsg{Width: 40, Height: 12}},
-		{"review", false, tea.WindowSizeMsg{Width: 120, Height: 134}, tea.WindowSizeMsg{Width: 80, Height: 24}},
+		{"view", true, tea.WindowSizeMsg{Width: 120, Height: 86}, tea.WindowSizeMsg{Width: 40, Height: 12}},
+		{"review", false, tea.WindowSizeMsg{Width: 120, Height: 144}, tea.WindowSizeMsg{Width: 80, Height: 24}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "text\n")

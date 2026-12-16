@@ -110,6 +110,22 @@ func (m *AppModel) openReferenceAtCursor() tea.Cmd {
 	return m.openImageAtCursor()
 }
 
+// documentRefs parses a document's links and images once, so that looking
+// for the next link does not parse it again for every line.
+func (m *AppModel) documentRefs(source string) (links, images []markdownImageRef) {
+	cache := &m.linkRefs
+	if !cache.valid || cache.source != source {
+		*cache = documentRefCache{source: source, valid: true, links: markdownLinkRefs(source), images: markdownImageRefs(source)}
+	}
+	return cache.links, cache.images
+}
+
+type documentRefCache struct {
+	source        string
+	valid         bool
+	links, images []markdownImageRef
+}
+
 func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice {
 	t := m.tab()
 	var choices []referenceChoice
@@ -147,7 +163,7 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 			}
 		}
 		choices = append(choices, referenceChoice{uri: uri, label: heading,
-			heading: highlightedReferenceHeading(heading, styled)})
+			heading: highlightedReferenceHeading(heading, styled), text: label, start: start, end: end})
 	}
 	if parsed != nil && parsed.frontmatter {
 		for _, span := range parsed.frontmatterLinks {
@@ -162,7 +178,7 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 			}
 		}
 	}
-	links := markdownLinkRefs(source)
+	links, imageRefs := m.documentRefs(source)
 	for _, span := range m.documentLinkSpans(line, before) {
 		if _, source := m.linkedSource(span.uri); source && slices.ContainsFunc(links, func(link markdownImageRef) bool {
 			return link.line == line && span.start < link.end && span.end > link.start
@@ -180,7 +196,7 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 			}
 		}
 	}
-	for _, ref := range markdownImageRefs(source) {
+	for _, ref := range imageRefs {
 		if ref.line == line && !slices.ContainsFunc(images, func(image markdownImage) bool { return image.start == ref.start }) {
 			add(ref.destination, "", ref.start, ref.end)
 		}
@@ -199,6 +215,19 @@ func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice
 					if token.uri == ref.destination && token.start < token.end && token.start >= ref.start && token.end <= ref.end {
 						label.WriteString(token.text)
 						start, end = min(start, token.start), max(end, token.end)
+					}
+				}
+			}
+			if start >= end && parsed != nil {
+				// An HTML anchor's reference is its opening tag, and the
+				// text it links follows the tag.
+				for _, token := range parsed.tokens {
+					linked := token.uri == ref.destination && token.start < token.end && token.start >= ref.end
+					if linked && (end == 0 || token.start == end) {
+						label.WriteString(token.text)
+						start, end = min(start, token.start), token.end
+					} else if end > 0 && token.start >= end {
+						break
 					}
 				}
 			}

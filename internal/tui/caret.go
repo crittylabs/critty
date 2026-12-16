@@ -31,6 +31,11 @@ func (m *AppModel) caretPoint() (textPoint, bool) {
 }
 
 func (m *AppModel) toggleCaretMode() {
+	column := m.cursorColumn()
+	var origin lineRef
+	if len(m.tabs) > 0 {
+		origin = lineRef{line: m.tab().cursorLine, side: m.tab().cursorSide}
+	}
 	m.caretMode = !m.caretMode
 	m.textSelection = contentTextSelection{}
 	if m.caretMode && len(m.contentLayout.textSpans) > 0 {
@@ -48,6 +53,13 @@ func (m *AppModel) toggleCaretMode() {
 	}
 	m.recalculateLayout()
 	m.rebuildContent()
+	// The caret starts where a search or link left off, and leaves its own
+	// position behind.
+	if len(m.tabs) > 0 {
+		if t := m.tab(); !t.cursorOnAnnotation && origin == (lineRef{line: t.cursorLine, side: t.cursorSide}) {
+			m.setCursorColumn(column)
+		}
+	}
 	m.revealCaret()
 }
 

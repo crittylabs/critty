@@ -191,6 +191,10 @@ When a local image fails to load, a warning appears after its label.
 | Remote image download failed | `󰼯` | `⛈︎` | `U+F0F2F` |
 | Local image preview failed | `` | `⚠︎` | `U+EA6C` |
 | Obsidian block ID bookmark | `█^block█` | `▐█^block█▌` | `U+E0B2`, `U+E0D2` |
+| Open the focused link, in link navigation | `` | `↗` | `U+F465` |
+| Copy the focused link's URL, path, or reference | `` | `URL` | `U+F0C1` |
+| Copy the focused link's text | `` | `Copy` | `U+EBCC` |
+| Leave link navigation | `` | `×` | `U+EA76` |
 | Empty HTML anchor bookmark (`id` or `name`) | `█#name█` | `▐█#name█▌` | `U+E0B2`, `U+E0D2` |
 
 In the bookmark examples, `█` represents a space filled with the bookmark's background color.

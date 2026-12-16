@@ -12,7 +12,10 @@ type sourceJumpHighlight struct {
 	path, text, side, quoteID string
 	line                      int
 	start, end                int // source byte range
-	target                    mouseRect
+	// uri picks a link added to the line's display, such as a footnote's
+	// return mark, which has no source bytes of its own at start.
+	uri    string
+	target mouseRect
 }
 
 func (m *AppModel) setSourceJump(tab *FileTab, location sourceLocation) {
@@ -108,11 +111,22 @@ func (m *AppModel) revealCursorJump(kind jumpKind) {
 }
 
 func (m *AppModel) positionSourceJump(kind jumpKind) {
-	t := m.tab()
-	r, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine)
+	row, ok := m.sourceJumpRow()
 	if !ok {
 		m.scrollToCursor()
 		return
+	}
+	m.revealJump(row, kind)
+	m.startSourceJumpFlash()
+}
+
+// sourceJumpRow returns the content row of the jump's target, after
+// scrolling a table or other wide block sideways to show it.
+func (m *AppModel) sourceJumpRow() (int, bool) {
+	t := m.tab()
+	r, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine)
+	if !ok {
+		return 0, false
 	}
 	row := r.start
 	if target := m.sourceJump.target; target.bottom > 0 {
@@ -126,8 +140,7 @@ func (m *AppModel) positionSourceJump(kind jumpKind) {
 			row = target.top
 		}
 	}
-	m.revealJump(row, kind)
-	m.startSourceJumpFlash()
+	return row, true
 }
 
 func sourceJumpColumnStyle() lipgloss.Style {
@@ -139,6 +152,7 @@ type sourceTextRange struct {
 	ref        lineRef
 	text       string
 	start, end int
+	uri        string
 }
 
 func sourceDisplayRanges(tab *FileTab, source sourceTextRange) [][2]int {
@@ -151,6 +165,18 @@ func sourceDisplayRanges(tab *FileTab, source sourceTextRange) [][2]int {
 			return nil
 		}
 		line := &lines.lines[source.ref.line-1]
+		if line.source == source.text && source.uri != "" && source.start == source.end {
+			var ranges [][2]int
+			offset := 0
+			for _, token := range line.displayTokens() {
+				value := token.displayText()
+				if token.uri == source.uri && token.start == source.start && token.decoration != noDecoration && value != "" {
+					ranges = append(ranges, [2]int{offset, offset + len(value)})
+				}
+				offset += len(value)
+			}
+			return ranges
+		}
 		if line.source == source.text {
 			return searchDisplayRanges(line.searchDisplayTokens(), source.start, source.end)
 		}
@@ -179,7 +205,7 @@ func (m *AppModel) decorateSourceJump(content string) string {
 		return content
 	}
 	ref := lineRef{line: jump.line, side: jump.side}
-	source := sourceTextRange{ref: ref, text: jump.text, start: jump.start, end: jump.end}
+	source := sourceTextRange{ref: ref, text: jump.text, start: jump.start, end: jump.end, uri: jump.uri}
 	ranges := sourceDisplayRanges(m.tab(), source)
 	if len(ranges) == 0 {
 		return content

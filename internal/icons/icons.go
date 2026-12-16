@@ -127,6 +127,7 @@ const (
 	SearchSmartCase
 	SearchScope
 	SearchCancel
+	LinkCopy
 	ListFlat
 	QuoteBacklink
 	ToggleOff
@@ -211,6 +212,7 @@ var glyphs = [...]string{
 	SearchSmartCase: "\U000f0b36",
 	SearchScope:     "\U000f0b4e",
 	SearchCancel:    "\uf0e2",
+	LinkCopy:        "\uf0c1",
 	ListFlat:        "\ueb84",
 	QuoteBacklink:   "\uf101",
 	ToggleOff:       "\uf204",

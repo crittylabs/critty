@@ -196,6 +196,18 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 			total += ansi.StringWidth(b.compact)
 		}
 	}
+	line, rects := placeBorderButtons(labels, total, width, top, fill, rail)
+	regions := make([]isearchMouseRegion, len(rects))
+	for i, rect := range rects {
+		regions[i] = isearchMouseRegion{rect: rect, action: buttons[i].action}
+	}
+	return line, regions
+}
+
+// placeBorderButtons centers rendered buttons on a border row of the given
+// width, dropping those at the end that do not fit.  total is the buttons'
+// combined width.
+func placeBorderButtons(labels []string, total, width, top int, fill string, rail lipgloss.Style) (string, []mouseRect) {
 	gap := 1
 	if total+len(labels)-1 > width {
 		gap = 0
@@ -207,7 +219,7 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 	total += gap * max(0, len(labels)-1)
 	x := (width - total) / 2
 	var out strings.Builder
-	var regions []isearchMouseRegion
+	var rects []mouseRect
 	out.WriteString(rail.Render(strings.Repeat(fill, x)))
 	for i, label := range labels {
 		if i > 0 && gap > 0 {
@@ -216,14 +228,11 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 		}
 		end := x + ansi.StringWidth(label)
 		out.WriteString(label)
-		regions = append(regions, isearchMouseRegion{
-			rect:   mouseRect{left: x, right: end, top: top, bottom: top + 1},
-			action: buttons[i].action,
-		})
+		rects = append(rects, mouseRect{left: x, right: end, top: top, bottom: top + 1})
 		x = end
 	}
 	out.WriteString(rail.Render(strings.Repeat(fill, width-x)))
-	return out.String(), regions
+	return out.String(), rects
 }
 
 // Put the controls inside the existing frame, keeping the query in the echo area.
@@ -410,6 +419,10 @@ type isearchState struct {
 	originOnForm       bool
 	originAnnoIdx      int
 	originOffset       int
+	// originColumn is where the search starts in the origin line, in the
+	// searched text, and originPosition the position to restore on cancel.
+	originColumn       int
+	originPosition     lineColumn
 	markdownRE         *searchRegexp
 	markdownHighlights map[*markdownSource]map[int][]markdownSearchHighlight
 }
@@ -678,9 +691,22 @@ func (m *AppModel) startISearch(forward bool) {
 		originAnnoIdx:      t.cursorAnnoIdx,
 		originOffset:       m.contentViewport.YOffset(),
 	}
+	m.setISearchOriginColumn()
 	m.focused = contentPane
 	m.recalculateLayout()
 	m.rebuildContent()
+}
+
+// setISearchOriginColumn records where in the origin line the search starts.
+func (m *AppModel) setISearchOriginColumn() {
+	if len(m.tabs) == 0 {
+		return
+	}
+	t := m.tab()
+	ref := lineRef{line: t.cursorLine, side: t.cursorSide}
+	column := m.cursorColumn()
+	m.isearch.originPosition = lineColumn{path: t.path, ref: ref, column: column}
+	m.isearch.originColumn = searchTextOffset(t.lineSourceText(ref), column)
 }
 
 // handleISearchKey handles a key in search mode.  It reports false after
@@ -1110,6 +1136,11 @@ func (m *AppModel) firstFromOrigin(matches []isearchMatch, forward bool) (isearc
 			atOrAfter = candidate.ref.line > line || candidate.ref.line == line && candidate.start >= col
 			atOrBefore = candidate.ref.line < line || candidate.ref.line == line && candidate.end <= col
 		}
+		if m.isearch.target == searchFiles && candidate.tab == origin.tab && candidate.index == origin.index {
+			// On the origin line the search starts at the position in it.
+			atOrAfter = candidate.start >= m.isearch.originColumn
+			atOrBefore = candidate.end <= m.isearch.originColumn
+		}
 		if forward && atOrAfter {
 			return candidate, true
 		}
@@ -1250,6 +1281,13 @@ func (m *AppModel) isearchLand(match isearchMatch, ok bool) {
 		}
 		m.positionTabViewport(step)
 	}
+	// Leave the position past the match in the direction of travel, as
+	// Emacs leaves point.
+	offset := match.start
+	if s.forward {
+		offset = match.end
+	}
+	m.setCursorColumn(sourceTextOffset(t.lineSourceText(match.ref), offset))
 	m.scrollToCursor()
 	m.revealTableMatch()
 }
@@ -1300,6 +1338,9 @@ func (m *AppModel) restoreISearchOrigin() {
 	t.cursorOnAnnotation, t.cursorAnnoIdx = s.originOnAnnotation, s.originAnnoIdx
 	t.cursorOnForm = s.originOnForm
 	m.rebuildContent()
+	if s.originPosition.path == t.path {
+		m.setCursorColumn(s.originPosition.column)
+	}
 	m.contentViewport.SetYOffset(s.originOffset)
 }
 
@@ -1378,6 +1419,7 @@ func (m *AppModel) endISearch(cancel, record bool) tea.Cmd {
 		return cmd
 	}
 	m.rebuildContent()
+	m.restoreCaretColumn()
 	if s.target == searchFiles {
 		m.scrollToCursor()
 	}

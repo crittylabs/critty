@@ -80,6 +80,21 @@ Follow the source outline as you move through code, or jump to a Markdown headin
 
 ![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/a2ca4d85-84de-4bbd-a691-f7094ce82c26 "Captured with v3.3.0")
 
+## Step through links
+
+Press <kbd>L</kbd> in a Markdown file to move to the next link and step through links from there, without moving the cursor to each link's line first.  The focused link is highlighted, and its destination appears in one row right under it, so your eyes stay in the text as you step.  The row moves left when a long destination would not fit before the edge of the pane, and a click on it follows the link.  The footer lists the keys that act on the link.
+
+- The arrow keys, <kbd>j</kbd>/<kbd>k</kbd>, <kbd>h</kbd>/<kbd>l</kbd>, <kbd>n</kbd>/<kbd>N</kbd>, and their Emacs equivalents focus the next or previous link.  They stop at the first and last link of the file.
+- <kbd>RET</kbd> or <kbd>o</kbd> opens the link and returns to normal reading.
+- <kbd>M-w</kbd> copies the link's URL, path, or reference, and <kbd>M-W</kbd> its text.  Footnote references and their return marks lead only within the file, so they have nothing to copy.
+- <kbd>q</kbd> or <kbd>ESC</kbd> returns.
+
+Buttons on the pane's lower border do the same with the mouse.  A button is dimmed when the focused link gives it nothing to act on.  Any other mouse action returns first and then acts as usual.
+
+<kbd>L</kbd> starts at the first link on the cursor line, or at the next link below when the line has none.  It continues from your position in the line, so it picks up where you stopped.  A search key such as <kbd>C-s</kbd> or <kbd>C-r</kbd> leaves the links and searches from the focused one.
+
+Incremental search, link navigation, and caret browsing share that position.  As in Emacs, a search toward the end of the file leaves it after its match and a search toward the start leaves it before the match.  A link does the same with its text, and caret browsing leaves it at the caret.  Each of them starts from the position it finds: <kbd>L</kbd> right after a search focuses the link at or after the match, <kbd>F7</kbd> after leaving a link puts the caret beside that link, and a search in the opposite direction finds the same match again.  The position lasts while the cursor stays on the line.  On any other line, including one you come back to, everything starts from the beginning of the line.  A backward search from there begins with the line above.
+
 ## Where a jump lands
 
 A jump places its target where you can keep reading, instead of scrolling only far enough to bring it into view.  A heading that lands on the last rows of the pane is on screen, but the text under it is not.

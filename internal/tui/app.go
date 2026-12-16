@@ -196,6 +196,9 @@ type AppModel struct {
 	resizeStart   *paneSizes
 	paneResize    paneResizeDrag
 	tableResize   *tableResize
+	linkNav       *linkFocus
+	lineColumn    lineColumn
+	linkRefs      documentRefCache
 	tableClick    tableDividerClick
 	scrollDrag    *scrollbarDrag
 	wheelFrame    *wheelFrame
@@ -1003,6 +1006,7 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.forgetMovedColumn()
 	switch input := msg.(type) {
 	case tea.MouseClickMsg:
 		if input.Button != tea.MouseLeft || input.X != m.tableClick.x || input.Y != m.tableClick.y {
@@ -1012,7 +1016,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.tableClick = tableDividerClick{}
 	}
 	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft &&
-		click.Y >= m.height-2 && !m.isearch.active {
+		(click.Y >= m.height-2 || m.linkNav != nil) && !m.isearch.active {
 		if m.modal == noModal || click.X != m.modalOpeningClick.X || click.Y != m.modalOpeningClick.Y ||
 			time.Since(m.modalOpenedAt) >= modalClickGuard {
 			screen, layout := m.renderReviewScreen()
@@ -1036,6 +1040,11 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.tableResize != nil && m.handleTableResizeInput(msg) {
 		return m, nil
+	}
+	if m.linkNav != nil {
+		if handled, cmd := m.handleLinkNavInput(msg); handled {
+			return m, cmd
+		}
 	}
 	if m.browser != nil {
 		switch msg.(type) {
@@ -1486,6 +1495,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.startTableModeKey(msg) {
 		return m, nil
 	}
+	if handled, cmd := m.startLinkNavKey(msg); handled {
+		return m, cmd
+	}
 	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
 		if handled, cmd := p.handleISearchKey(msg); handled {
 			return m, cmd
@@ -1735,6 +1747,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if m.textSelection.active && !key.Matches(msg, keys.Copy, keys.Cancel) {
+		m.rememberCaretColumn()
 		m.clearTextSelection()
 	}
 	if m.isearch.active {
@@ -4299,6 +4312,8 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	m.locateBarButton(&layout.screenButtons, buttonForward, header, m.viewHistoryButton(true))
 
 	full := m.renderISearchFrame(lipgloss.JoinVertical(lipgloss.Left, sections...), footerTop, &layout)
+	full = m.renderLinkNavFrame(full, footerTop, &layout)
+	full = m.renderLinkNavTip(full, &layout)
 
 	if m.modal != noModal {
 		underlyingModal := noModal
@@ -6317,6 +6332,12 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "-", desc: "show or hide lines between the table's rows"},
 		{keys: "g", desc: "reset the table: automatic widths, source order, no row lines"},
 		{keys: "click · drag", desc: "click a header to sort.  Drag a divider to resize, or double-click it to fit.  Any mouse action elsewhere returns first"},
+	}, innerWidth}}, []helpGroup{{"Links", []helpItem{
+		{keys: "L · q/ESC", desc: "move to the next link and step through links from there · return.  L continues from where a search, the caret, or the last link stopped in the line; C-s/C-r search from the focused link"},
+		{keys: "↑/↓ · ←/→ · k/j · h/l · N/n · C-p/C-n · C-b/C-f", desc: "focus the previous or next link in the file"},
+		{keys: "RET · o", desc: "open the focused link and return"},
+		{keys: "M-w · M-W", desc: "copy the link's URL, path, or reference · copy its text"},
+		{keys: "click", desc: "the buttons on the pane's lower border do the same.  Any mouse action elsewhere returns first"},
 	}, innerWidth}}, []helpGroup{editing})
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
 		treeControls := helpGroup{"Tree controls", []helpItem{{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up or down one visible row"}}, innerWidth}
