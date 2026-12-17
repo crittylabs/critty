@@ -59,7 +59,7 @@ type childViewerRequest struct {
 func (m *AppModel) askChildViewer(link, path string, line int) tea.Cmd {
 	root := path
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
-		root, _ = FindFileBrowserRoot(path, false)
+		root, _ = FindFileBrowserRoot(path, false, m.rootMarkers)
 	}
 	home, _ := os.UserHomeDir()
 	root, _ = abbreviateHome(root, home)

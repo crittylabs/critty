@@ -4,6 +4,7 @@
 
 ### UI improvements
 
+- Set [`root_markers`](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-roots) to start Files and Search at the nearest folder containing a file or directory such as `.project` or `.svn`.
 - Spot open threads by the same bubble in both gutters, Files, and file tabs.  Resolved threads have a green checked bubble (✅ without Nerd Font) in the right gutter, Files, and file tabs.  The footer shows when you can press `j` to read one.
 
 ## 3.4.0

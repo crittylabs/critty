@@ -764,6 +764,13 @@ func TestProjectSearchRoot(t *testing.T) {
 	if app.browser.searchRoot != dir || app.browser.root.path != home {
 		t.Fatal("search should stay in the opened directory without limiting Files")
 	}
+	if err := os.WriteFile(filepath.Join(home, ".project"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	app = NewFileBrowser(filepath.Join(dir, "a.go"), home, false, AppConfig{RootMarkers: []string{".project"}})
+	if app.browser.searchRoot != home {
+		t.Fatal("expected search to include the marked project at home")
+	}
 	if err := os.Mkdir(filepath.Join(home, ".obsidian"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -771,7 +778,7 @@ func TestProjectSearchRoot(t *testing.T) {
 	if app.browser.searchRoot != home {
 		t.Fatal("expected vault-wide search")
 	}
-	root, _ := FindFileBrowserRoot(dir, true)
+	root, _ := FindFileBrowserRoot(dir, true, nil)
 	app = NewFileBrowser(dir, root, true, AppConfig{})
 	if app.browser.searchRoot != dir || app.browser.root.path != dir {
 		t.Fatal("opening a directory should root both Files and Search there")

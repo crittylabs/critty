@@ -18,6 +18,7 @@ max_wrap_width = 0 # unlimited document text wrapping width
 # pr_watch_interval_minutes = 3
 # line_numbers = true # overrides the mode default (view: false, review: true)
 # smart_case = false # start with searches that always match case
+# root_markers = [".svn", ".project"]
 
 [prompts]
 "on_finish_approved:diff" = "file:.critty/prompts/approved.md"
@@ -30,6 +31,8 @@ Resolve finish prompt errors using the hook and source named in the diagnostic. 
 `textconv_drivers` is an allowlist of Git diff driver names or glob patterns.  It defaults to `[]`.  A project array replaces the global array, including an empty list that disables inherited drivers.  See [Git text conversions](inputs.md#git-text-conversions) for the reviewed representation and comment metadata.
 
 `split` selects the initial diff layout.  Switching layouts preserves the reviewed source and comment coordinates.
+
+`root_markers` adds literal file or directory names to the built-in Git and Obsidian markers.  Entries accumulate across configuration files.  When opening a file directly, the nearest matching directory sets the root of Files and Search.  An explicit directory takes precedence.  Marker discovery leaves the location of `.critty.toml` unchanged.
 
 `max_wrap_width` limits document wrapping in terminal columns.  Use `0` for unlimited width or `--max-wrap-width N` to override the setting for one invocation.  `line_numbers` overrides the mode default (off in view, on in review).
 

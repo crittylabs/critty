@@ -476,7 +476,7 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, ".git"), []byte("gitdir: /fixture/git"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, git := fileBrowserRoot(nested, ""); got != project || !git {
+	if got, git := fileBrowserRoot(nested, "", nil); got != project || !git {
 		t.Fatalf("Git worktree starts at %q (Git: %t), want %q", got, git, project)
 	}
 	if err := os.Mkdir(filepath.Join(vault, ".obsidian"), 0o700); err != nil {
@@ -487,7 +487,7 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root, git := FindFileBrowserRoot(path, false)
+	root, git := FindFileBrowserRoot(path, false, nil)
 	if root != vault || git {
 		t.Fatalf("vault starts at %q (Git: %t), want %q", root, git, vault)
 	}
@@ -767,6 +767,35 @@ func TestBrowserPinAll(t *testing.T) {
 	}
 }
 
+func TestRootMarkers(t *testing.T) {
+	outer := t.TempDir()
+	project := filepath.Join(outer, "project")
+	nested := filepath.Join(project, "nested")
+	for _, dir := range []string{filepath.Join(outer, ".git"), filepath.Join(project, ".svn"), nested} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(nested, "notes.md")
+	markers := []string{".svn", ".project"}
+	check := func(want string, wantGit bool) {
+		t.Helper()
+		if root, git := FindFileBrowserRoot(path, false, markers); root != want || git != wantGit {
+			t.Fatalf("root = %q (Git: %t), want %q (Git: %t)", root, git, want, wantGit)
+		}
+	}
+	check(project, false)
+	if root, git := FindFileBrowserRoot(nested, true, markers); root != nested || git {
+		t.Fatalf("explicit directory = %q (Git: %t)", root, git)
+	}
+	for _, name := range []string{".project", ".git"} {
+		if err := os.WriteFile(filepath.Join(nested, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		check(nested, name == ".git")
+	}
+}
+
 func TestFileBrowserRootWithoutMarkers(t *testing.T) {
 	base := t.TempDir()
 	home := filepath.Join(base, "home")
@@ -774,14 +803,14 @@ func TestFileBrowserRootWithoutMarkers(t *testing.T) {
 	if err := os.MkdirAll(nested, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := fileBrowserRoot(nested, home); got != home {
+	if got, _ := fileBrowserRoot(nested, home, nil); got != home {
 		t.Fatalf("starts at %q, want home %q", got, home)
 	}
 	other := filepath.Join(base, "outside")
 	if err := os.Mkdir(other, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := fileBrowserRoot(other, home); got != filepath.VolumeName(other)+string(filepath.Separator) {
+	if got, _ := fileBrowserRoot(other, home, nil); got != filepath.VolumeName(other)+string(filepath.Separator) {
 		t.Fatalf("starts at %q, want filesystem root", got)
 	}
 }

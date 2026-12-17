@@ -66,6 +66,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		MaxWrapWidth:     configuredWrapWidth(cfg),
 		LineNumbers:      cfg.LineNumbers,
 		SmartCase:        cfg.SmartCase,
+		RootMarkers:      cfg.RootMarkers,
 		Syntax:           cfg.SyntaxRules,
 		NerdFonts:        nerdfont.Detect(cfg.NerdFonts).Supported,
 		MathRaTeX:        cfg.MathRaTeX,

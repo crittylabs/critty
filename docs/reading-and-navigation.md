@@ -14,7 +14,7 @@ The viewer hides line numbers by default and shows an outline when one is availa
 
 Open a directory with `critty DIR` or `critty view DIR` to start Files and Search there.  For example, `critty src` starts at `src`, while `critty --focus src .` expands and selects `src` in the current directory.  Select `..` to go up or use Tab and Shift+Tab to open adjacent files.
 
-Use `critty view --focus main.go:64 src` to open `src/main.go` at line 64 with `src` as the root.  Opening the file directly with `critty src/main.go:64` starts Files at the nearest Git or Obsidian root, falling back to your home directory or the filesystem root.
+Use `critty view --focus main.go:64 src` to open `src/main.go` at line 64 with `src` as the root.  Opening the file directly with `critty src/main.go:64` starts Files at the nearest Git repository, Obsidian vault, or [project root you mark](configuration.md#project-roots), falling back to your home directory or the filesystem root.
 
 To browse a file's parent directory, run `critty view --focus "$file" "$(dirname "$file")"`.  This works with absolute and relative paths.  For relative paths, Critty first looks for a match under the selected root from the working directory, then tries the path relative to the root.
 

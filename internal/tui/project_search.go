@@ -123,7 +123,7 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 			s.cancel()
 		}
 		*s = projectSearch{root: root, review: scope, request: s.request + 1, preview: s.preview + 1}
-		s.git, _ = browserProject(s.root)
+		s.git = hasGitMarker(s.root)
 		if m.treeReview() {
 			s.git = m.paths.repositoryRoot(s.root) != ""
 		}

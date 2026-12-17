@@ -117,7 +117,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	// search that entire tree when the caller opened a smaller directory.
 	home, _ := os.UserHomeDir()
 	if !directory && root != start && (root == home || root == filepath.Dir(root)) {
-		if _, project := browserProject(root); !project {
+		if _, project := browserProject(root, cfg.RootMarkers); !project {
 			browser.searchRoot = start
 		}
 	}
@@ -144,21 +144,20 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 }
 
 // FindFileBrowserRoot returns the starting tree root and whether it has a Git marker.
-func FindFileBrowserRoot(path string, directory bool) (string, bool) {
+func FindFileBrowserRoot(path string, directory bool, rootMarkers []string) (string, bool) {
 	if directory {
-		git, _ := browserProject(path)
-		return path, git
+		return path, hasGitMarker(path)
 	}
 	home, _ := os.UserHomeDir()
-	return fileBrowserRoot(filepath.Dir(path), home)
+	return fileBrowserRoot(filepath.Dir(path), home, rootMarkers)
 }
 
-func fileBrowserRoot(start, home string) (string, bool) {
+func fileBrowserRoot(start, home string, rootMarkers []string) (string, bool) {
 	if home != "" {
 		home = filepath.Clean(home)
 	}
 	for dir := start; ; dir = filepath.Dir(dir) {
-		if git, project := browserProject(dir); project {
+		if git, project := browserProject(dir, rootMarkers); project {
 			return dir, git
 		}
 		if dir == home || filepath.Dir(dir) == dir {
@@ -167,12 +166,19 @@ func fileBrowserRoot(start, home string) (string, bool) {
 	}
 }
 
-func browserProject(dir string) (git, project bool) {
-	if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && (info.IsDir() || info.Mode().IsRegular()) {
+func browserProject(dir string, rootMarkers []string) (git, project bool) {
+	if hasGitMarker(dir) {
 		return true, true
 	}
-	info, err := os.Stat(filepath.Join(dir, ".obsidian"))
-	return false, err == nil && info.IsDir()
+	if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
+		return false, true
+	}
+	for _, name := range rootMarkers {
+		if hasRootMarker(dir, name) {
+			return false, true
+		}
+	}
+	return false, false
 }
 
 func browserNode(path string, directory bool) *treeNode {
@@ -418,7 +424,7 @@ func gitBrowserEntryHasFiles(ctx context.Context, path string, info fs.FileInfo)
 	if !info.IsDir() {
 		return true
 	}
-	if isGit, _ := browserProject(path); !isGit {
+	if !hasGitMarker(path) {
 		return false
 	}
 	scope := projectScope{root: path, hidden: true}

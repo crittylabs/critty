@@ -916,6 +916,10 @@ def transient_views() -> None:
     (folder / "child.md").write_text("# Directory browser sample\n")
     (folder / "opaque.bin").write_bytes(b"\x00")
     (browser / "last.md").write_text("# Final browser file\n")
+    marked = work / "component"
+    (marked / "src").mkdir(parents=True)
+    (marked / ".project").touch()
+    (marked / "src" / "start.md").write_text("# Component notes\n")
     editor = root / "demo-editor"
     editor.write_text(
         "#!/bin/sh\n"
@@ -936,7 +940,9 @@ def transient_views() -> None:
         f'cat "$file" > {shlex.quote(str(editor_content))}\n'
     )
     source_editor.chmod(0o700)
-    (work / ".critty.toml").write_text('launchers = ["tmux-split"]\n')
+    (work / ".critty.toml").write_text(
+        'launchers = ["tmux-split"]\nroot_markers = [".project"]\n'
+    )
     before = snapshot()
     # CLI tests cover the flag matrix.  Check one rejected invocation per mode
     # here because the E2E contract is that startup does not mutate user files.
@@ -964,6 +970,7 @@ def transient_views() -> None:
         ("implicit-view-doc", ["notes.md:3", "--watch"]),
         ("browse-directory", ["browser", "--project=Sample Vault"]),
         ("browse-subdir", ["view", "browser/nested"]),
+        ("browse-marker", ["component/src/start.md"]),
         ("browse-focus-dir", ["--focus", str(folder.resolve()), "browser"]),
         ("browse-relative", ["view", "--focus", "browser/nested/child.md", "browser/nested"]),
         ("browse-absolute", ["view", "--focus", str(folder / "child.md"), str(folder)]),
@@ -1147,6 +1154,12 @@ def transient_views() -> None:
                     lambda: "Final browser file" in screen(),
                     "Tab returns to the pin across an unsupported file",
                 )
+            elif name == "browse-marker":
+                wait_until(
+                    lambda: "Component notes" in screen() and ".project" in screen(),
+                    "a marker inside a repository sets the file browser root",
+                )
+                assert "component" in header and "view-branch" not in header, screen()
             elif name == "browse-subdir":
                 wait_until(lambda: "child.md" in screen(), "open a directory inside a vault")
                 assert "last.md" not in screen(), screen()

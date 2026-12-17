@@ -24,6 +24,15 @@ func newPathDisplay() *pathDisplay {
 	return &pathDisplay{home: home, cwd: cwd, roots: make(map[string]bool)}
 }
 
+func hasRootMarker(dir, name string) bool {
+	info, err := os.Stat(filepath.Join(dir, name))
+	return err == nil && (info.IsDir() || info.Mode().IsRegular())
+}
+
+func hasGitMarker(dir string) bool {
+	return hasRootMarker(dir, ".git")
+}
+
 func (p *pathDisplay) isRoot(dir string) bool {
 	if p.roots == nil {
 		return false
@@ -31,8 +40,7 @@ func (p *pathDisplay) isRoot(dir string) bool {
 	if root, ok := p.roots[dir]; ok {
 		return root
 	}
-	info, err := os.Stat(filepath.Join(dir, ".git"))
-	root := err == nil && (info.IsDir() || info.Mode().IsRegular())
+	root := hasGitMarker(dir)
 	p.roots[dir] = root
 	return root
 }

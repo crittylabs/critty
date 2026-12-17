@@ -97,6 +97,7 @@ type AppConfig struct {
 	LineNumbers     *bool
 	// SmartCase sets the initial state of the SmartCase switch; nil keeps it.
 	SmartCase        *bool
+	RootMarkers      []string
 	Syntax           *syntax.Rules
 	NerdFonts        bool
 	Context          context.Context
@@ -154,6 +155,7 @@ type AppModel struct {
 	prCheck         prCheckState
 	hideLineNumbers bool
 	maxWrapWidth    int
+	rootMarkers     []string
 	icons           icons.Set
 	caretMode       bool
 	caretWords      caretWordMotion
@@ -488,6 +490,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 	m := AppModel{
 		hideLineNumbers:  cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
 		maxWrapWidth:     cfg.MaxWrapWidth,
+		rootMarkers:      cfg.RootMarkers,
 		syntax:           cfg.Syntax,
 		icons:            icons.Set(cfg.NerdFonts),
 		readOnly:         cfg.ReadOnly,
@@ -611,6 +614,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 	m := AppModel{
 		hideLineNumbers: cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
 		maxWrapWidth:    cfg.MaxWrapWidth,
+		rootMarkers:     cfg.RootMarkers,
 		syntax:          cfg.Syntax,
 		icons:           icons.Set(cfg.NerdFonts),
 		readOnly:        cfg.ReadOnly,

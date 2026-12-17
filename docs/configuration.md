@@ -56,6 +56,7 @@ files.  History fields merge individually.
 | `split` | Boolean enabling side-by-side diffs initially; defaults to `false` (unified). |
 | `nerd_fonts` | String selecting Nerd Font support: `auto` (default), `on`, or `off`. |
 | `ignore_patterns` | Array of glob strings excluded from review input. |
+| `root_markers` | Array of additional file or directory names that identify [project roots](#project-roots) when opening a file.  Defaults to `[]`. |
 | `launchers` | Ordered array of launcher names or custom launcher specifications. |
 | `textconv_drivers` | Array of Git diff driver names or glob patterns enabled for text conversion; defaults to `[]`. |
 | `quiet` | Boolean controlling finish-output verbosity. |
@@ -78,7 +79,7 @@ Global settings are applied first, followed by project settings.  Settings merge
 
 - Nonempty project `output` and `author` strings override global values.  Empty strings leave the inherited value in place.  An absent author falls back to Git's user name.
 - An explicitly supplied project boolean overrides the global boolean, including `false`.  Omission inherits the global value.
-- Ignore patterns form a union, preserving first occurrence order.  An empty array adds no patterns and does not clear inherited patterns.
+- Ignore patterns and extra root markers each form a union, preserving first occurrence order.  An empty array keeps inherited entries.
 - Project `launchers` replaces the global array.  `[]` clears that array; omission inherits it.  CLI launcher flags still take precedence, and the launcher resolver supplies its normal defaults.
 - Project `textconv_drivers` replaces the global array.  `[]` disables inherited conversions; omission inherits the global patterns.  For example, `["plist", "cp932"]` enables those Git diff drivers, `["plist*"]` matches names with that prefix, and `["*"]` enables all configured converters.  Patterns also support `?` and character classes such as `[12]`; invalid patterns are errors.  Unmatched drivers remain disabled, preserving inline image previews.
 - Prompt tables merge by key.  A project value replaces the corresponding global value and leaves other keys intact.
@@ -235,6 +236,28 @@ fence_filters = ["preset:obaq-base", "preset:obaq-dataviewjs"]
 
 To prefer the official CLI for Bases and use obaq as a fallback, put
 `preset:obsidian-base` before `preset:obaq-base` in `fence_filters`.
+
+## Project roots
+
+When you open a file directly, Critty starts Files and Search at the nearest
+directory containing a `.git` file or directory, an `.obsidian` directory, or
+one of your extra markers.  For example, add this top-level setting to
+`config.toml` to recognize Subversion working copies and projects you mark
+with an empty `.project` file.
+
+```toml
+root_markers = [".svn", ".project"]
+```
+
+Each name matches a regular file or a directory.  Names are literal and
+must be a single path component.  The nearest match wins regardless of list
+order, so a `.project` inside a Git repository can scope browsing and search
+to one component.  Opening a directory explicitly always uses that directory.
+
+With no match, Files starts at your home directory if it contains the file,
+or the filesystem root otherwise.  Search stays in the file's directory.
+Extra markers do not change where Critty loads [project settings](#paths-and-syntax)
+or how it identifies Git repositories and Obsidian vaults.
 
 ## Reading layout
 

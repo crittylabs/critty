@@ -192,6 +192,7 @@ func TestLoadMergesGlobalAndProject(t *testing.T) {
 		quiet = true
 		cleanup_on_approve = true
 		ignore_patterns = ["*.lock"]
+		root_markers = [".svn"]
 		[prompts]
 		on_finish_approved = "inline:global"
 		on_finish_unresolved = "inline:global"
@@ -200,6 +201,7 @@ func TestLoadMergesGlobalAndProject(t *testing.T) {
 		author = "Project Author"
 		quiet = false
 		ignore_patterns = ["*.min.js", "*.lock"]
+		root_markers = [".project", ".svn"]
 		[prompts]
 		on_finish_unresolved = "inline:project"
 	`)
@@ -222,11 +224,24 @@ func TestLoadMergesGlobalAndProject(t *testing.T) {
 	if len(cfg.IgnorePatterns) != len(want) {
 		t.Fatalf("IgnorePatterns = %v, want union %v", cfg.IgnorePatterns, want)
 	}
+	if !slices.Equal(cfg.RootMarkers, []string{".svn", ".project"}) {
+		t.Fatalf("RootMarkers = %v", cfg.RootMarkers)
+	}
 	if cfg.Prompts["on_finish_unresolved"] != "inline:project" {
 		t.Errorf("project prompt should win, got %q", cfg.Prompts["on_finish_unresolved"])
 	}
 	if cfg.Prompts["on_finish_approved"] != "inline:global" {
 		t.Errorf("global prompt should survive, got %q", cfg.Prompts["on_finish_approved"])
+	}
+}
+
+func TestRootMarkersRequireNames(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, name := range []string{"", ".", "..", "/absolute", "nested/file", `nested\file`} {
+		writeConfig(t, GlobalPath(), fmt.Sprintf("root_markers = [%q]", name))
+		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "root_markers") {
+			t.Errorf("marker %q: %v", name, err)
+		}
 	}
 }
 

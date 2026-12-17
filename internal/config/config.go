@@ -40,6 +40,7 @@ type Config struct {
 	Author           string            `json:"author,omitempty"`
 	Split            bool              `json:"split,omitempty"`
 	IgnorePatterns   []string          `json:"ignore_patterns,omitempty"`
+	RootMarkers      []string          `json:"root_markers,omitempty"`
 	Launchers        []string          `json:"launchers,omitempty"`
 	TextconvDrivers  []string          `json:"textconv_drivers,omitempty"`
 	Quiet            bool              `json:"quiet,omitempty"`
@@ -79,6 +80,7 @@ type fileConfig struct {
 	Author           string                           `toml:"author"`
 	Split            *bool                            `toml:"split"`
 	IgnorePatterns   []string                         `toml:"ignore_patterns"`
+	RootMarkers      []string                         `toml:"root_markers"`
 	Launchers        []string                         `toml:"launchers"`
 	TextconvDrivers  []string                         `toml:"textconv_drivers"`
 	Quiet            *bool                            `toml:"quiet"`
@@ -252,6 +254,11 @@ func readFile(path string) (*fileConfig, error) {
 	if fc.MaxWrapWidth != nil && *fc.MaxWrapWidth < 0 {
 		return nil, fmt.Errorf("max_wrap_width in %s must be nonnegative", path)
 	}
+	for _, name := range fc.RootMarkers {
+		if name == "." || !filepath.IsLocal(name) || strings.ContainsAny(name, "/\\\x00") {
+			return nil, fmt.Errorf("root_markers in %s: expected a single file or directory name, got %q", path, name)
+		}
+	}
 	if n := fc.PRWatchIntervalMinutes; n != nil && (*n <= 0 || int64(*n) > math.MaxInt64/int64(time.Minute)) {
 		return nil, fmt.Errorf("pr_watch_interval_minutes in %s must be a positive whole number of minutes within the supported duration range", path)
 	}
@@ -365,6 +372,7 @@ func apply(cfg *Config, fc *fileConfig) {
 	}
 	// Pattern lists are unioned across levels, like crit.
 	cfg.IgnorePatterns = appendUnique(cfg.IgnorePatterns, fc.IgnorePatterns)
+	cfg.RootMarkers = appendUnique(cfg.RootMarkers, fc.RootMarkers)
 	if fc.Launchers != nil {
 		cfg.Launchers = slices.Clone(fc.Launchers)
 	}

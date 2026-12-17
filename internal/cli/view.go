@@ -24,7 +24,7 @@ var reviewDemo bool
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When opening a file directly, Files starts at the nearest Git or Obsidian root, the home directory, or the filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When you open a file directly, Files starts at the nearest directory containing .git, .obsidian, or a name in root_markers.  It falls back to your home directory or the filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -92,7 +92,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 			return err
 		}
 		var gitRoot bool
-		browserRoot, gitRoot = tui.FindFileBrowserRoot(browserPath, mode.docDirectory)
+		browserRoot, gitRoot = tui.FindFileBrowserRoot(browserPath, mode.docDirectory, cfg.RootMarkers)
 		if mode.focusDir != "" {
 			browserPath = mode.focusDir
 		}
@@ -116,6 +116,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		MaxWrapWidth:     configuredWrapWidth(cfg),
 		LineNumbers:      cfg.LineNumbers,
 		SmartCase:        cfg.SmartCase,
+		RootMarkers:      cfg.RootMarkers,
 		Syntax:           cfg.SyntaxRules,
 		NerdFonts:        nerdfont.Detect(cfg.NerdFonts).Supported,
 		MathRaTeX:        cfg.MathRaTeX,
