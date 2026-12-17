@@ -44,7 +44,7 @@ Browse documents without starting a review.  Headings, highlighted code blocks, 
 
 ![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/1341eab7-b0d2-49db-90ab-25ce4b9fc4d7 "Captured with v3.4.0")
 
-Obsidian vaults support Wiki links, note and block embeds, highlights, foldable callouts, tags, and Tasks statuses.
+In an Obsidian vault, follow Wiki links and read embedded notes and blocks, highlights, foldable callouts, tags, and Tasks statuses.  See [Read an Obsidian vault in Critty](obsidian.md) for examples, community plugin support, and how to run Bases and DataviewJS queries.
 
 ![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/ee204aea-461d-49dc-a17b-7dee90a5755f "Captured with v3.4.0")
 
