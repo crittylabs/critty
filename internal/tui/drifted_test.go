@@ -36,9 +36,10 @@ func TestClickRenderedDriftedBubblePreservesResolution(t *testing.T) {
 			for step := range 10 {
 				rows := strings.Split(ansi.Strip(app.View().Content), "\n")
 				var bubbles []tea.Mouse
-				for y, row := range rows {
-					if x := strings.Index(row, "◉"); x >= 0 {
-						bubbles = append(bubbles, tea.Mouse{X: lipgloss.Width(row[:x]), Y: y})
+				_, top, right, bottom := app.contentBounds()
+				for y := top; y < bottom; y++ {
+					if mark := ansi.Cut(rows[y], right-2, right); mark == "💬" || mark == "✅" {
+						bubbles = append(bubbles, tea.Mouse{X: right - 1, Y: y})
 					}
 				}
 				if len(bubbles) == 0 {
@@ -144,7 +145,7 @@ func TestDriftedMarkersOpenAndCollapseAllThreads(t *testing.T) {
 	app.rebuildContent()
 	app.updateCommentSidebar()
 	view := ansi.Strip(app.contentViewport.View())
-	if !strings.Contains(view, "normal body") || !strings.Contains(view, "◉") || !strings.Contains(view, "first body") || strings.Contains(view, "second body") {
+	if !strings.Contains(view, "normal body") || !strings.Contains(view, "💬") || !strings.Contains(view, "first body") || strings.Contains(view, "second body") {
 		t.Fatalf("initial view = %q", view)
 	}
 	if len(app.contentLayout.markers) != 1 {
@@ -210,23 +211,26 @@ func TestDriftedMarkerResolution(t *testing.T) {
 		{ID: "open", StartLine: 1, EndLine: 1, Drifted: true},
 	}
 	app.rebuildContent()
-	color := func() string { return fgToAnsi(sourceWordStyle(t, app.contentViewport.View(), "◉").Fg) }
+	color := func(mark string) string {
+		row := strings.Split(app.contentViewport.GetContent(), "\n")[app.contentLayout.markers[0].rect.top]
+		return fgToAnsi(sourceWordStyle(t, ansi.Cut(row, app.contentViewport.Width()-2, app.contentViewport.Width()), mark).Fg)
+	}
 	yellow, green := fgToAnsi(quoteForeground(unreadDotStyle.GetForeground(), nil)), fgToAnsi(quoteForeground(textColors.green, nil))
-	if color() != yellow {
+	if color("💬") != yellow {
 		t.Fatal("mixed group should be yellow when unfocused")
 	}
 	app = pressKey(app, ']')
-	if app.selectedCommentID() != "done" || color() != green {
+	if app.selectedCommentID() != "done" || color("✅") != green {
 		t.Fatal("focused marker should show the selected thread's resolution")
 	}
 	app = pressKey(app, ']')
-	if app.selectedCommentID() != "open" || color() != yellow {
+	if app.selectedCommentID() != "open" || color("💬") != yellow {
 		t.Fatal("focused unresolved thread should be yellow")
 	}
 	app.toggleResolve("open")
 	app.releaseThreadFocus()
 	app.rebuildContent()
-	if color() != green {
+	if color("✅") != green {
 		t.Fatal("fully resolved group should be green when unfocused")
 	}
 }

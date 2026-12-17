@@ -139,7 +139,7 @@ type AppConfig struct {
 	FinishPromptWarning string
 }
 
-// gutterWidth is the total width of the left gutter: line number (5) + marker (1) + space (1).
+// gutterWidth is the base left gutter: marker (1), line number (5) and space (1).
 const gutterWidth = 7
 
 const displayTabWidth = 4

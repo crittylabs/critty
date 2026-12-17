@@ -38,11 +38,13 @@ critty review notes.md        # A document
 critty plan design.md         # A versioned plan
 ```
 
-The right gutter marks comment ranges in yellow for unresolved threads and green for resolved ones.  A yellow checkbox in the left gutter marks the last line of each unresolved range.  A gold dot marks unanswered fields.
+The right gutter marks comment ranges in yellow for unresolved threads and green for resolved ones.  A speech bubble in both gutters marks the last line of an unresolved range.  A gold dot in the left gutter takes priority for unanswered fields.
+
+To read a resolved thread, click the green checked bubble in the right gutter (✅ without Nerd Font) or move to its line and press <kbd>j</kbd> as shown in the footer.  If the thread stays folded, press <kbd>Enter</kbd> to unfold it.  Reading the thread keeps it resolved.
 
 Reviews support mouse and keyboard navigation, search, inline comments, and your preferred editor.  After deleting a comment or reply, the cursor lands on the last line it covered.  From there, press <kbd>M-z</kbd> to restore it and <kbd>M-Z</kbd> to delete it again.  The same shortcuts undo and redo resolutions.  During review navigation, <kbd>C-y</kbd> also redoes the action.  Open Keyboard Help and press <kbd>/</kbd> to find a shortcut by key or action.  Use `critty --help` for commands.  The [CLI reference](../internal/cli/skill/critty-cli/SKILL.md) covers review inputs, attachments, saved sessions, configuration, and scripted comments.
 
-Compact tabs leave two more rows for the document.  Each tab remembers your reading position in the document and Comments sidebar.  The Files tree shows pending comments and unanswered items.  In Files and Outline, fold branches to focus on a section or expand to a common depth to compare them.  Use <kbd>V</kbd> for full-width reading with all comments reduced to bubble markers.
+Compact tabs leave two more rows for the document.  Each tab remembers your reading position in the document and Comments sidebar.  The Files tree shows pending comments and unanswered items.  In Files and Outline, fold branches to focus on a section or expand to a common depth to compare them.  Use <kbd>V</kbd> for full-width reading with all comments reduced to gutter markers.
 
 Use **Viewed** to keep track of files you have finished reviewing.  Toggle it in the Files sidebar, or click **Viewed** in the lower-right corner of the file to mark it and continue to the next unviewed file.  Marks carry over when you resume.  They clear when the reviewed content or diff changes or a comment thread opens on the file.
 

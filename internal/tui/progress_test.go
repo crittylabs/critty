@@ -344,7 +344,7 @@ func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 				t.Fatalf("indicators = %q, want %q on the form tab only", indicators, step.want)
 			}
 			label := strings.TrimSuffix(ansi.Strip(app.renderTabWidth(app.tabLabels(), 0, 0)), app.icons.Edge(icons.TabRight))
-			want := "💬" + step.want + "💬✓"
+			want := "💬" + step.want + "✅"
 			if !strings.HasSuffix(label, want) {
 				t.Fatalf("indicators are not at the title's right end: %q", label)
 			}
@@ -367,7 +367,7 @@ func TestTabFormIndicatorsTrackPendingAndCompletedForms(t *testing.T) {
 		app.toggleResolve("pending")
 		for _, surface := range []string{app.renderTabBar(), app.fileTree.viewport.GetContent()} {
 			plain := ansi.Strip(surface)
-			if !strings.Contains(plain, "☑●💬✓") || strings.Count(plain, "💬") != 1 {
+			if !strings.Contains(plain, "☑●✅") || strings.Contains(plain, "💬") {
 				t.Fatalf("expected only the resolved thread mark beside the completed form: %q", plain)
 			}
 		}

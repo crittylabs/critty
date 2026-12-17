@@ -185,8 +185,13 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 	content := title + "\n"
 	regions := []modalMouseRegion{closeRegion}
 	if hasForms {
+		check := m.icons.Glyph(icons.Unchecked, "☐")
+		if m.formList.unansweredOnly {
+			check = m.icons.Glyph(icons.Checked, "☑︎")
+		}
+		style := resolutionStyle(m.formList.unansweredOnly).Background(buttonBackground)
 		filter, filterRegions := layoutModalButtonRow([]modalButtonSpec{{
-			rendered: renderResolution(m.formList.unansweredOnly, "Unanswered only", false, false, m.icons) + " " + modalBtnNormalKey.Render("u"),
+			rendered: style.Render(m.icons.Join(check, "Unanswered only")) + " " + modalBtnNormalKey.Render("u"),
 			action:   modalMouseAction{focus: 1},
 		}}, width, strings.Count(content, "\n"))
 		content += filter + "\n\n"

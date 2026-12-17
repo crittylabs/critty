@@ -2105,7 +2105,7 @@ def scenarios() -> None:
         resumed.keys("]", "R")
         wait_until(
             lambda: (
-                re.search(r"[☑\U000f0132]\ufe0e? Resolve", screen := resumed.screen())
+                re.search(r"[✅\U000f017f] Resolve", screen := resumed.screen())
                 and "Overall comment (optional)" not in screen
             ),
             "resolved thread is visible before the Submit dialog",

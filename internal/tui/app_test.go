@@ -122,7 +122,7 @@ func TestTabCommentMarkers(t *testing.T) {
 		{name: "no state"},
 		{name: "no comments", state: &fileReview{}},
 		{name: "line comment", state: &fileReview{Comments: []review.Comment{{Scope: "line"}}}, want: "💬"},
-		{name: "resolved", state: &fileReview{Comments: []review.Comment{{Resolved: true}}}, want: "💬✓"},
+		{name: "resolved", state: &fileReview{Comments: []review.Comment{{Resolved: true}}}, want: "✅"},
 		{name: "file comment", state: &fileReview{Comments: []review.Comment{{Scope: "file"}}}, want: "💬"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -928,7 +928,7 @@ func TestCommentSidebarCollapsesResolvedFileComments(t *testing.T) {
 		t.Fatalf("sidebar items = %+v, want the resolved file comment before the line comment", items)
 	}
 	rendered := ansi.Strip(app.commentViewport.View())
-	if !strings.Contains(rendered, "☑︎ Resolved") || strings.Contains(rendered, fileComment.Body) || !strings.Contains(rendered, lineComment.Body) {
+	if !strings.Contains(rendered, "✅ Resolved") || strings.Contains(rendered, fileComment.Body) || !strings.Contains(rendered, lineComment.Body) {
 		t.Fatalf("sidebar = %q, want a collapsed resolved header without the body beside the open thread", rendered)
 	}
 

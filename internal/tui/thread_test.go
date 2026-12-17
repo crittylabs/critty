@@ -394,9 +394,9 @@ func TestResolvedThreadsExpandWhileFocused(t *testing.T) {
 					}
 					return ansi.Strip(app.contentViewport.View())
 				}
-				resolvedLabel := "☑︎ Resolve"
+				resolvedLabel := "✅ Resolve"
 				if surface == "sidebar" {
-					resolvedLabel = "☑︎ Resolved"
+					resolvedLabel = "✅ Resolved"
 				}
 				if got := view(); strings.Contains(got, "latest reply") || !strings.Contains(got, resolvedLabel) {
 					t.Fatalf("unfocused resolved thread = %q", got)
@@ -496,7 +496,7 @@ func TestResolveThreadReleasesFocus(t *testing.T) {
 			if !app.tab().state.Comments[0].Resolved {
 				t.Fatal("R did not resolve the thread")
 			}
-			if app.modal != noModal || !strings.Contains(ansi.Strip(app.View().Content), "☑︎ Resolve") {
+			if app.modal != noModal || !strings.Contains(ansi.Strip(app.View().Content), "✅ Resolve") {
 				t.Fatal("the checked header did not appear before Submit")
 			}
 			app = finishCheckboxFeedback(app)

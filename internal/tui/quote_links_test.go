@@ -57,6 +57,8 @@ func TestQuotedCommentLinksToExactOccurrence(t *testing.T) {
 
 	screen, _ = app.renderReviewScreen()
 	points, _ = linkCells(screen, commentNavigationURI("comment", comment.ID))
+	// The first comment widens the gutter.  Measure the link in the new layout.
+	span = app.contentLayout.textSpans[0]
 	x, y = contentScreenPoint(app, span.left+ansi.StringWidth(span.text[:start]), span.row)
 	gutterX, _ := contentScreenPoint(app, app.diffContentWidth()-1, span.row)
 	if len(points) != 1+len("repeat") || points[0].X != x || points[0].Y != y ||

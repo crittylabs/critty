@@ -146,9 +146,9 @@ func (m *AppModel) bracketMarkdownProjection(content string) string {
 			gutter := m.previewBracketGutter(i-start, end-start)
 			if gutter == "" {
 				if m.hideLineNumbers {
-					gutter = lineNumStyle.Width(1).Render("⎜")
+					gutter = lineNumStyle.Width(m.sourceMarkerWidth()).Render("⎜")
 				} else {
-					gutter = " " + tab.renderLineNumber(origin.closing) + " "
+					gutter = m.sourceLinePrefix(" ", tab.renderLineNumber(origin.closing))
 				}
 			}
 			rows[i] = gutter + ansi.Cut(rows[i], layout.gutter, ansi.StringWidth(rows[i]))

@@ -177,7 +177,7 @@ var glyphs = [...]string{
 	C: "\ue649", CPP: "\ue646", Java: "\ue66d", HTML: "\ue60e", CSS: "\ue614",
 	Added: "\ueadc", Modified: "\ueade", Removed: "\ueadf", Renamed: "\ueae0",
 	Comment: "\uea6b", CommentDiscussion: "\ueac7", LocalDiscussion: "\U000f07f7", SwitchTabs: "\uf0ec",
-	CommentResolved: "\U000f0180",
+	CommentResolved: "\U000f017f",
 	Unchecked:       "\U000f0131", Checked: "\U000f0132", Warning: "\uea6c", Outline: "\ueb86",
 	Function: "\U000f0295", Method: "\uea8c", Class: "\ueb5b", Struct: "\uea91",
 	Interface: "\ueb61", Enum: "\uea95", Namespace: "\uea8b", Constant: "\ueb5d",
@@ -235,6 +235,14 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "
+}
+
+func (s Set) CommentBubble() string {
+	return s.Glyph(Comment, "💬")
+}
+
+func (s Set) ResolvedComment() string {
+	return s.Glyph(CommentResolved, "✅")
 }
 
 // Checkbox uses the same checked and unchecked marks in forms and menus.

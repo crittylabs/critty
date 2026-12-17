@@ -565,9 +565,9 @@ func TestMouseClickTogglesCommentResolution(t *testing.T) {
 					app.recalculateLayout()
 					app.updateCommentSidebar()
 					app.rebuildContent()
-					resolvedLabel := "☑︎ Resolved"
+					resolvedLabel := "✅ Resolved"
 					if location == "inline" {
-						resolvedLabel = "☑︎ Resolve"
+						resolvedLabel = "✅ Resolve"
 					}
 					for _, label := range []string{"☐ Resolve", resolvedLabel} {
 						left, top, right, bottom := app.contentBounds()
@@ -642,6 +642,7 @@ func TestResolveButtonPositionSurvivesCollapse(t *testing.T) {
 				for _, resolved := range []bool{false, true} {
 					comment.Resolved = resolved
 					comment.Scope = "line"
+					app.tab().state.Comments = []review.Comment{comment}
 					box, buttons := app.renderAnnotationBox(newAnnotation(comment), width, false)
 					button := buttons.resolve
 					if resolved {

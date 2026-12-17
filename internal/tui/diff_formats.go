@@ -761,7 +761,7 @@ func splitDiffWidth(width int) (left, right int) {
 }
 
 func (m *AppModel) diffGutter(t *FileTab) diffGutter {
-	g := diffGutter{markers: renderGutterMarkers(), comments: commentGutterLines(t)}
+	g := diffGutter{markers: renderGutterMarkers(m.icons), comments: commentGutterLines(t)}
 	g.selectedLine = m.selectedLineAt()
 	g.hlStart, g.hlEnd, g.hlSide = m.highlightedCommentLines()
 	return g

@@ -187,7 +187,7 @@ func (m *AppModel) tabIndicators() []fileIndicators {
 		}
 		marks.pending = append(pending, marks.pending...)
 		if ordinary.complete > 0 {
-			marks.complete = append(marks.complete, resolved.Render(m.icons.Glyph(icons.CommentResolved, "💬✓")))
+			marks.complete = append(marks.complete, resolved.Render(m.icons.ResolvedComment()))
 		}
 		if privateResolved {
 			marks.complete = append(marks.complete, purple.Render(m.icons.Glyph(icons.Check, "✓")))
@@ -245,7 +245,7 @@ func (k progressKind) symbol(complete bool, symbols icons.Set) string {
 	case progressAskAI:
 		return symbols.Glyph(icons.LocalDiscussion, "💭")
 	case progressThreads:
-		return symbols.Glyph(icons.Comment, "💬")
+		return symbols.CommentBubble()
 	case progressRequiredChoices, progressOptionalChoices:
 		if complete {
 			return symbols.Glyph(icons.RadioChecked, "●")

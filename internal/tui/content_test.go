@@ -433,7 +433,7 @@ func TestRenderAnnotationBoxCollapsesResolvedThread(t *testing.T) {
 	})
 
 	box, _ := app.renderAnnotationBox(ann, 40, false)
-	if !strings.Contains(ansi.Strip(box), "☑︎ Resolve") {
+	if !strings.Contains(ansi.Strip(box), "✅ Resolve") {
 		t.Fatalf("resolved annotation box = %q", box)
 	}
 	if strings.Contains(box, "please fix") || strings.Contains(box, "fixed") {

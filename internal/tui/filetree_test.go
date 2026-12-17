@@ -564,7 +564,7 @@ func TestFileTreePendingGutterWhileScrolling(t *testing.T) {
 	for _, tc := range []struct {
 		width int
 		marks string
-	}{{20, pending + "💬✓"}, {8, pending}, {6, pending}} {
+	}{{20, pending + "✅"}, {8, pending + "✅"}, {7, pending}, {6, pending}} {
 		width := tc.width
 		app.fileTree.viewport.SetWidth(width)
 		app.renderFileTree()
@@ -599,7 +599,7 @@ func TestFilesSidebarReservesCellAgainstBorder(t *testing.T) {
 		}
 		suffix := "… │"
 		if row.tabIndex == 0 {
-			suffix = "… 💬☐○☐○💬✓│"
+			suffix = "… 💬☐○☐○✅│"
 		}
 		if line := lines[i+1]; !strings.HasSuffix(line, suffix) || ansi.StringWidth(line) != app.commentPanelWidth() {
 			t.Errorf("row %q = %q, want suffix %q", row.path, line, suffix)

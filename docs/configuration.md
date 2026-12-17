@@ -261,8 +261,9 @@ text or dialog fields.  Tables retain their horizontal scrolling controls.
 Line numbers are hidden in `view` and shown in `review` by default.  Set
 `line_numbers = true` or `false` to override both modes.  Press `#` or click the
 footer's Lines button to toggle them across the open files.  Hidden numbers
-leave a one-column gutter for cursor and change markers.  Toggling changes only
-the display; source coordinates, copied text, and configuration files are unchanged.
+leave a one-column gutter for cursor and change markers.  In files with line comments,
+the gutter uses two columns to fit a speech bubble.  Toggling line numbers
+preserves source coordinates, copied text, and configuration files.
 
 Searches use smart case by default: a query in lowercase ignores case, and one
 with an uppercase letter matches case.  Set `smart_case = false` to start with

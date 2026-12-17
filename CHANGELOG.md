@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### UI improvements
+
+- Spot open threads by the same bubble in both gutters, Files, and file tabs.  Resolved threads have a green checked bubble (✅ without Nerd Font) in the right gutter, Files, and file tabs.  The footer shows when you can press `j` to read one.
+
 ## 3.4.0
 
 ### Step through and follow links

@@ -159,7 +159,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		textWidth = min(textWidth, m.maxWrapWidth)
 	}
 	embedWidth := max(1, contentWidth-m.sourceGutterWidth()-1)
-	markers := renderGutterMarkers()
+	markers := renderGutterMarkers(m.icons)
 
 	// Use cached syntax highlighting
 	isMarkdown := t.isMarkdown
@@ -911,7 +911,7 @@ func formLineBackground(focus *lipgloss.Style, highlighted bool, item *form.Item
 	return formChip.label
 }
 
-// renderResolution renders the resolution checkbox followed by label.  With
+// renderResolution renders the thread status followed by label.  With
 // accessKey, the first letter of label is underlined as the toggle key.
 func renderResolution(resolved bool, label string, accessKey, focused bool, symbols icons.Set) string {
 	return renderResolutionWithStyle(resolved, label, accessKey, focused, symbols, resolutionStyle(resolved).Background(buttonBackground))
@@ -925,25 +925,26 @@ func resolutionStyle(resolved bool) lipgloss.Style {
 }
 
 func renderResolutionWithStyle(resolved bool, label string, accessKey, focused bool, symbols icons.Set, style lipgloss.Style) string {
-	checkbox := symbols.Glyph(icons.Unchecked, "☐")
+	// Match the two-cell resolved mark so the button stays put when toggled.
+	mark := symbols.Glyph(icons.Unchecked, " ☐")
 	if resolved {
-		checkbox = symbols.Glyph(icons.Checked, "☑︎")
+		mark = symbols.ResolvedComment()
 	}
 	if accessKey {
 		style = style.Bold(focused)
 	}
 	switch {
 	case label == "":
-		return style.Render(checkbox)
+		return style.Render(mark)
 	case accessKey:
-		return style.Render(symbols.Join(checkbox, "")) + renderAccessKey(label, style)
+		return style.Render(symbols.Join(mark, "")) + renderAccessKey(label, style)
 	default:
-		return style.Render(symbols.Join(checkbox, label))
+		return style.Render(symbols.Join(mark, label))
 	}
 }
 
 // renderCommentHeader appends the right-aligned action group
-// "☐ Resolve  ↑ / ↓  x" to label.  Both resolution states reserve the same
+// "☐ Resolve ↑ / ↓ x" to label.  Both resolution states reserve the same
 // width, and the delete slot stays blank on comments that cannot be deleted, so
 // the buttons line up across threads.  When the label row is too narrow,
 // the arrows go first; the rest moves to its own row only when it does not
@@ -954,16 +955,16 @@ func renderCommentHeader(label string, resolved, deletable, focused bool, width 
 		resolveLabel = "Resolved"
 	}
 	resolve := renderResolution(resolved, resolveLabel, true, focused, symbols)
-	resolveWidth := max(lipgloss.Width(symbols.Join(symbols.Glyph(icons.Unchecked, "☐"), "Resolve")), lipgloss.Width(symbols.Join(symbols.Glyph(icons.Checked, "☑︎"), "Resolved")))
+	resolveWidth := lipgloss.Width(symbols.Join(symbols.ResolvedComment(), "Resolved"))
 	group := func(arrows bool) (string, commentHeaderRegion) {
 		actions := lipgloss.NewStyle().Width(resolveWidth).Render(resolve)
 		region := commentHeaderRegion{resolve: mouseRect{right: resolveWidth, bottom: 1}}
 		end := resolveWidth
 		if arrows {
-			actions += "  " + commentNavButtonStyle.Render("↑") + commentLineStyle.Render(" / ") + commentNavButtonStyle.Render("↓")
-			region.up = mouseRect{left: end + 2, right: end + 4, bottom: 1}
-			region.down = mouseRect{left: end + 5, right: end + 7, bottom: 1}
-			end += 7
+			actions += " " + commentNavButtonStyle.Render("↑") + commentLineStyle.Render(" / ") + commentNavButtonStyle.Render("↓")
+			region.up = mouseRect{left: end + 1, right: end + 3, bottom: 1}
+			region.down = mouseRect{left: end + 4, right: end + 6, bottom: 1}
+			end += 6
 		}
 		deleteButton := closeButtonStyle.Render(symbols.Trash())
 		if deletable {
@@ -1002,9 +1003,9 @@ func markdownHeadingStyle(level int) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-// gutterMarkers holds the one-column gutter markers rendered once per rebuild.
+// gutterMarkers holds the left gutter markers rendered once per rebuild.
 type gutterMarkers struct {
-	added, deleted, pending string
+	added, deleted, pending, comment string
 }
 
 func commentGutterLines(t *FileTab) map[lineRef]bool {
@@ -1024,7 +1025,7 @@ func (m gutterMarkers) forLine(unresolved, unanswered bool, fallback string) str
 		return m.pending
 	}
 	if unresolved {
-		return unreadDotStyle.Render("☐")
+		return m.comment
 	}
 	return fallback
 }
@@ -1033,11 +1034,12 @@ func unreadGutterDot() string {
 	return unreadDotStyle.Render("●")
 }
 
-func renderGutterMarkers() gutterMarkers {
+func renderGutterMarkers(symbols icons.Set) gutterMarkers {
 	return gutterMarkers{
 		added:   diffAddedGutter.Render("+"),
 		deleted: diffDeletedGutter.Render("-"),
 		pending: unreadGutterDot(),
+		comment: unreadDotStyle.Render(symbols.CommentBubble()),
 	}
 }
 

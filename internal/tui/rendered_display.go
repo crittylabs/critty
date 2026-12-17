@@ -108,7 +108,13 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 	rows := strings.Split(content, "\n")
 	if button != nil {
 		glyph := commentAddStyle.Render(m.icons.Glyph(icons.AddComment, "⊞"))
-		rows[button.Y] = replaceSourceCell(rows[button.Y], button.X, glyph)
+		row := rows[button.Y]
+		if m.hideLineNumbers && layout.gutter == 2 {
+			// Replace the whole bubble when the add button occupies its second cell.
+			rows[button.Y] = ansi.Cut(row, 0, button.X-1) + " " + glyph + ansi.Cut(row, button.X+1, ansi.StringWidth(row))
+		} else {
+			rows[button.Y] = replaceSourceCell(row, button.X, glyph)
+		}
 	}
 	if highlightAt == nil {
 		return strings.Join(rows, "\n")
@@ -120,9 +126,9 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 	markdownCursor := tab.isMarkdown && !tab.markdownSourceAt(tab.cursorLine, before) &&
 		(tab.displayDiff() != nil || m.formRows[tab.path][tab.cursorLine].item == nil && tab.markdownParsedLine(tab.cursorLine, before).hasInlineCode())
 	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int) string {
-		hasButton := button != nil && button.Y == y && button.X == x+gutterWidth-1
+		hasButton := button != nil && button.Y == y && button.X == x+layout.gutter-1
 		if selected && !m.hideLineNumbers && !hasButton {
-			row = replaceSourceCell(row, gutterWidth-1, divider)
+			row = replaceSourceCell(row, layout.gutter-1, divider)
 		}
 		if markdownCursor && style != nil && style.GetBackground() == buttonBackground {
 			return fillMarkdownCursor(row, width)
@@ -331,16 +337,23 @@ func (m *AppModel) sourceRowGutterBase(line int, before bool, row int, marker, n
 			}
 		}
 	}
-	if m.hideLineNumbers {
-		if row == 0 {
-			return marker
-		}
-		return lineNumStyle.Width(1).Render("↪")
-	}
 	if row == 0 {
-		return marker + number + " "
+		return m.sourceLinePrefix(marker, number)
 	}
-	return " " + continuationGutter
+	if m.hideLineNumbers {
+		return lineNumStyle.Width(m.sourceMarkerWidth()).Render("↪")
+	}
+	return strings.Repeat(" ", m.sourceMarkerWidth()) + continuationGutter
+}
+
+func (m *AppModel) sourceLinePrefix(marker, number string) string {
+	if m.sourceMarkerWidth() == 2 && ansi.StringWidth(marker) == 1 {
+		marker += " "
+	}
+	if m.hideLineNumbers {
+		return marker
+	}
+	return marker + number + " "
 }
 
 func (m *AppModel) previewBracketGutter(position, height int) string {
@@ -354,9 +367,9 @@ func (m *AppModel) previewBracketGutter(position, height int) string {
 		bracket = "⎝"
 	}
 	if m.hideLineNumbers {
-		return lineNumStyle.Width(1).Render(bracket)
+		return lineNumStyle.Width(m.sourceMarkerWidth()).Render(bracket)
 	}
-	return " " + lineNumStyle.Render(bracket) + " "
+	return m.sourceLinePrefix(" ", lineNumStyle.Render(bracket))
 }
 
 // Compose text and image boxes around the same center row.  Each image keeps

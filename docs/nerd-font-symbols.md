@@ -29,8 +29,8 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
-| Comment count or indicator | `` | `💬` | `U+EA6B` |
-| Resolved ordinary comment thread in Files or file tabs | `󰆀` | `💬✓` | `U+F0180` |
+| Comment count or open thread in either gutter, Files, or file tabs | `` | `💬` | `U+EA6B` |
+| Resolved thread in the right gutter or ordinary resolved thread in Files and file tabs | `󰅿` | `✅` | `U+F017F` |
 | PR thread or open Ask AI discussion in Files or file tabs (purple) | `󰟷` | `🗨︎` | `U+F07F7` |
 | Resolved Ask AI-only discussion in Files or file tabs (purple) | `` | `✓` | `U+EAB2` |
 | Inline comment thread | `` | `💬` | `U+EAC7` |
@@ -38,7 +38,7 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 | Your own comment or reply | ` Sam` | `✏️ Sam` | `U+EA73` |
 | Add a comment in the gutter | `` | `⊞` | `U+F0FE` |
 | Resolve an open thread | `󰄱 Resolve` | `☐ Resolve` | `U+F0131` |
-| Resolved thread | `󰄲 Resolved` | `☑︎ Resolved` | `U+F0132` |
+| Resolved thread | `󰅿 Resolved` | `✅ Resolved` | `U+F017F` |
 | Comment whose source has drifted | ` drifted` | `drifted` | `U+EA6C` |
 | Files tab | ` Files` | `Files` | `U+EAF7` |
 | Comments tab (open threads in the current file) | ` Comments (2)` | `Comments (2)` | `U+EA6B` |
@@ -53,7 +53,7 @@ A comment icon can stand for a count, introduce an author, or decorate a tab lab
 | Comment imported from GitHub, including pending comments | Purple bubble | Purple bubble |
 | PR draft comment | Purple bubble | Purple bubble |
 | Ask AI linked to a GitHub comment or PR draft | Purple bubble | Purple bubble |
-| Ordinary review comment | Comment bubble | Green resolved comment bubble |
+| Ordinary review comment | Comment bubble | Green checked bubble or checked box |
 
 In an Ask AI-only thread, Resolved means the reviewer considers the AI discussion settled.  Resolve changes the bubble to a check.  A normal agent reply to a resolved thread reopens it and restores the bubble so the reviewer can consider the new information.
 

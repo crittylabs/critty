@@ -550,18 +550,20 @@ func TestMarkdownHeadingCursorAlignsWithCommentGutter(t *testing.T) {
 			gutter := app.contentPaneWidth() - 2
 			bodyEnd := gutter
 			if tc.comment {
-				bodyEnd--
+				bodyEnd -= 2
 			}
 			at := top + app.contentLayout.lineRanges[1].start
-			_, heading := renderedCells(ansi.Cut(rows[at], left, left+gutter))
-			edgeGlyphs, edge := renderedCells(ansi.Cut(rows[at+1], left, left+gutter))
-			if !sameColor(heading[bodyEnd-1].Bg, buttonBackground) ||
-				!strings.ContainsRune("▂▀", edgeGlyphs[bodyEnd-1]) ||
-				!sameColor(edge[bodyEnd-1].Bg, buttonBackground) && !sameColor(edge[bodyEnd-1].Fg, buttonBackground) {
+			canvas := lipgloss.NewCanvas(app.width, 2)
+			canvas.Compose(lipgloss.NewLayer(strings.Join(rows[at:at+2], "\n")))
+			heading, edge := canvas.CellAt(left+bodyEnd-1, 0), canvas.CellAt(left+bodyEnd-1, 1)
+			if !sameColor(heading.Style.Bg, buttonBackground) ||
+				(edge.Content != "▂" && edge.Content != "▀") ||
+				!sameColor(edge.Style.Bg, buttonBackground) && !sameColor(edge.Style.Fg, buttonBackground) {
 				t.Errorf("heading and its lower edge do not both reach source column %d", bodyEnd)
 			}
 			if tc.comment {
-				if heading[gutter-1].Bg != nil || edge[gutter-1].Bg != nil || edgeGlyphs[gutter-1] != '◉' {
+				mark := canvas.CellAt(left+bodyEnd, 1)
+				if canvas.CellAt(left+bodyEnd, 0).Style.Bg != nil || mark.Style.Bg != nil || mark.Content != "💬" {
 					t.Error("the comment gutter is misplaced or covered by the cursor")
 				}
 				app = clickMouse(app, left+gutter-1, at+1)

@@ -467,6 +467,26 @@ func (m AppModel) footerFocusGuide() string {
 	if id := m.selectedCommentID(); id != "" {
 		return m.footerThreadGuide(id)
 	}
+	guide := m.footerLineGuide(t)
+	if m.focused != contentPane || m.caretMode || t.cursorOnAnnotation || t.doc == nil || t.cursorLine < 1 {
+		return guide
+	}
+	// Down enters the first visible thread on this side of the line.
+	anns := m.annotationsAfterLine(t.cursorLine, t.cursorSide)
+	if len(anns) == 0 || !anns[0].resolved {
+		return guide
+	}
+	hint := "`j` view resolved thread"
+	if m.threadCollapsed(anns[0].id, true, anns[0].drifted, true) {
+		hint = "`j` focus resolved thread"
+	}
+	if guide == footerHelpPrompt {
+		return hint
+	}
+	return hint + " · " + guide
+}
+
+func (m AppModel) footerLineGuide(t *FileTab) string {
 	if m.focused == contentPane && !m.readOnly && !t.markdownSourceView && t.cursorSide == "" && !t.cursorOnAnnotation {
 		if item := m.formRows[t.path][t.cursorLine].item; item != nil {
 			switch {

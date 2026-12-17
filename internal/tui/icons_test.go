@@ -421,7 +421,7 @@ func TestNerdFontCommentAndSidebarIcons(t *testing.T) {
 	}
 	app.tab().state.Comments[0].Resolved = true
 	app.updateCommentSidebar()
-	if !strings.Contains(ansi.Strip(app.commentViewport.GetContent()), icons.Nerd.Glyph(icons.Checked, "")) {
+	if !strings.Contains(ansi.Strip(app.commentViewport.GetContent()), icons.Nerd.ResolvedComment()) {
 		t.Fatal("resolved comment icon missing")
 	}
 }

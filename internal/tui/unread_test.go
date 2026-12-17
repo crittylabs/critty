@@ -66,15 +66,15 @@ func TestUnresolvedCommentGutter(t *testing.T) {
 				}
 				markers := 0
 				for _, row := range strings.Split(app.contentViewport.GetContent(), "\n") {
-					glyphs, cells := renderedCells(row)
+					glyphs, cells := renderedCells(ansi.Cut(row, 0, app.contentViewport.Width()-2))
 					for i, glyph := range glyphs {
-						if glyph == '☐' && sameColor(cells[i].Fg, unreadDotStyle.GetForeground()) {
+						if glyph == '💬' && sameColor(cells[i].Fg, unreadDotStyle.GetForeground()) {
 							markers++
 						}
 					}
 				}
 				if markers != want {
-					t.Errorf("split=%t reading=%t resolved=%t: %d unchecked markers, want %d", split, reading, resolved, markers, want)
+					t.Errorf("split=%t reading=%t resolved=%t: %d open markers, want %d", split, reading, resolved, markers, want)
 				}
 			}
 		}

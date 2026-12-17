@@ -125,7 +125,7 @@ func (m *AppModel) layoutThreadWithImages(comment review.Comment, editingID stri
 		}
 		layout.ids = append(layout.ids, id)
 		layout.starts = append(layout.starts, len(layout.lines))
-		mark := m.icons.Glyph(icons.Comment, "💬")
+		mark := m.icons.CommentBubble()
 		if author != "" && author == m.author {
 			mark = m.icons.Glyph(icons.Edit, "✏️")
 		}

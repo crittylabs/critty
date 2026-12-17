@@ -8,6 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
@@ -21,26 +23,114 @@ func TestCommentRangeGutters(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 32})
 	app.rebuildContent()
 	rows := strings.Split(app.contentViewport.GetContent(), "\n")
-	for i, left := range []string{" ", " ", "☐", "☐", " ", " "} {
+	for i, left := range []string{"  ", "  ", "💬", "💬", "  ", "  "} {
 		row := rows[app.contentLayout.lineRanges[i+1].start]
-		if got := ansi.Strip(ansi.Cut(row, 0, 1)); got != left {
+		if got := ansi.Strip(ansi.Cut(row, 0, 2)); got != left {
 			t.Errorf("line %d left gutter = %q, want %q", i+1, got, left)
 		}
-		right := []string{"┐", "┤", "◉", "◉", "│", "◉"}[i]
-		rail := app.contentViewport.Width() - 1
-		if got := ansi.Strip(ansi.Cut(row, rail, rail+1)); got != right {
+		right := []string{"┐", "┤", "💬", "💬", "│", "✅"}[i]
+		end := app.contentViewport.Width()
+		rail := ansi.Cut(row, end-2, end)
+		if got := strings.TrimRight(ansi.Strip(rail), " "); got != right {
 			t.Errorf("line %d right gutter = %q, want %q", i+1, got, right)
 		}
 		wantColor := textColors.green
 		if i < 4 {
 			wantColor = unreadDotStyle.GetForeground()
 		}
-		if got := sourceWordStyle(t, ansi.Cut(row, rail, rail+1), right).Fg; !sameColor(got, quoteForeground(wantColor, nil)) {
+		if got := sourceWordStyle(t, rail, right).Fg; !sameColor(got, quoteForeground(wantColor, nil)) {
 			t.Errorf("line %d right gutter color = %v", i+1, got)
 		}
 	}
 	if len(app.contentLayout.markers) != 3 {
 		t.Fatalf("expected all three comment bubbles, got %+v", app.contentLayout.markers)
+	}
+}
+
+func TestCommentBubblesWithoutLineNumbers(t *testing.T) {
+	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+		app := setupPrivateAppWithDoc(t, "source\nnext\n")
+		app.icons, app.hideLineNumbers = symbols, true
+		app.tab().state.Comments = []review.Comment{{ID: "open", StartLine: 1, Body: "Question"}}
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 90, Height: 24})
+		firstRow := func() string {
+			return ansi.Strip(strings.Split(app.contentViewport.GetContent(), "\n")[0])
+		}
+		bubble := symbols.CommentBubble()
+		if row := firstRow(); !strings.HasPrefix(row, bubble+"source") || !strings.HasSuffix(row, bubble) {
+			t.Fatalf("expected matching bubbles on both sides: %q", row)
+		}
+		x, y := contentScreenPoint(app, 0, 0)
+		app = hoverMouse(app, x, y)
+		if row := firstRow(); ansi.Cut(row, 2, 8) != "source" || ansi.StringWidth(row) != app.contentViewport.Width() {
+			t.Fatalf("hover shifted the source: %q", row)
+		}
+	}
+}
+
+func TestResolvedThreadGuide(t *testing.T) {
+	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
+		app := setupPrivateAppWithDoc(t, "start\n[link](note.md)\n")
+		app.icons = symbols
+		app.tab().cursorLine = 1
+		app.tab().state.Comments = []review.Comment{{
+			ID: "done", StartLine: 1, EndLine: 2, Resolved: true, Drifted: true, Body: "Previous discussion",
+		}}
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+		if strings.Contains(footerEchoText(app), "resolved thread") {
+			t.Fatal("guide appeared before the thread")
+		}
+		app = pressKey(app, 'j')
+		row := strings.Split(app.contentViewport.GetContent(), "\n")[app.contentLayout.markers[0].rect.top]
+		if ansi.StringWidth(row) != app.contentViewport.Width() || !strings.HasSuffix(ansi.Strip(row), symbols.ResolvedComment()) {
+			t.Fatalf("misplaced resolved marker: %q", row)
+		}
+		if got := footerEchoText(app); !strings.HasPrefix(got, "j view resolved thread · o ") {
+			t.Fatalf("missing thread or link guide: %q", got)
+		}
+		app = clickMouse(app, 0, app.height-1)
+		if app.selectedCommentID() != "done" || !strings.Contains(ansi.Strip(app.contentViewport.View()), "Previous discussion") {
+			t.Fatal("clicking the j hint did not reveal the thread")
+		}
+		if got := footerEchoText(app); !strings.Contains(got, "r reopen") || strings.Contains(got, "j view") {
+			t.Fatalf("focused thread guide: %q", got)
+		}
+	}
+}
+
+func TestResolvedThreadGuideFollowsNavigation(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "source\nnext\n")
+	app.tab().cursorLine = 1
+	app.tab().state.Comments = []review.Comment{{ID: "done", StartLine: 1, EndLine: 1, Resolved: true, Body: "Previous discussion"}}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	if got := footerEchoText(app); got != "j view resolved thread" {
+		t.Fatalf("source guide = %q", got)
+	}
+	app = pressKey(app, tea.KeyF7)
+	if got := footerEchoText(app); strings.Contains(got, "resolved thread") {
+		t.Fatalf("caret movement skips threads: %q", got)
+	}
+	app = pressKey(app, tea.KeyF7)
+	app = pressKey(app, 'V')
+	if got := footerEchoText(app); got != "j focus resolved thread" {
+		t.Fatalf("reading view guide = %q", got)
+	}
+	app = pressKey(app, 'j')
+	if app.selectedCommentID() != "done" || !strings.Contains(footerEchoText(app), "RET unfold") {
+		t.Fatal("reading view should focus the marker and offer to unfold the thread")
+	}
+}
+
+func TestResolvedMarkerClick(t *testing.T) {
+	for _, offset := range []int{2, 1} {
+		app := setupPrivateAppWithDoc(t, "source\nnext\n")
+		app.tab().state.Comments = []review.Comment{{ID: "done", StartLine: 1, EndLine: 1, Resolved: true, Body: "Previous discussion"}}
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+		_, top, right, _ := app.contentBounds()
+		app = clickMouse(app, right-offset, top)
+		if app.selectedCommentID() != "done" || !app.tab().state.Comments[0].Resolved {
+			t.Fatalf("click at offset %d did not select the resolved thread", offset)
+		}
 	}
 }
 

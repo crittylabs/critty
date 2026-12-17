@@ -6,7 +6,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
 	"github.com/crittylabs/critty/v3/internal/review"
 )
 
@@ -99,7 +98,8 @@ func (m AppModel) commentMarkerColumns(groups map[lineRef][]string) int {
 	if len(groups) == 0 || m.contentViewport.Width() <= m.sourceGutterWidth()+10 {
 		return 0
 	}
-	return 1
+	// Reserve both cells even for open threads so resolving one keeps the text in place.
+	return lipgloss.Width(m.icons.ResolvedComment())
 }
 
 type commentRangeRail struct {
@@ -127,9 +127,10 @@ func commentRangeRails(t *FileTab) map[lineRef]commentRangeRail {
 	return rails
 }
 
-// decorateCommentMarkers draws the range and its clickable endpoint in one column.
+// decorateCommentMarkers draws the range and its clickable endpoint at the right edge.
 func (m *AppModel) decorateCommentMarkers(content string, layout *renderedContentLayout, groups map[lineRef][]string) string {
-	if m.commentMarkerColumns(groups) == 0 {
+	columns := m.commentMarkerColumns(groups)
+	if columns == 0 {
 		return content
 	}
 	rows := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
@@ -178,8 +179,8 @@ func (m *AppModel) decorateCommentMarkers(content string, layout *renderedConten
 		row.unresolved = row.unresolved || rail.unresolved
 		marks[source.y] = row
 	}
-	x := m.contentViewport.Width() - 1
-	bubble := strings.TrimSpace(m.icons.Glyph(icons.Comment, "◉"))
+	x := m.contentViewport.Width() - columns
+	bubble := m.icons.CommentBubble()
 	selected := m.selectedCommentID()
 	for y := range rows {
 		row := marks[y]
@@ -196,8 +197,11 @@ func (m *AppModel) decorateCommentMarkers(content string, layout *renderedConten
 				c, _ := m.driftedComment(selected)
 				unresolved = !c.Resolved
 			}
+			if !unresolved {
+				glyph = m.icons.ResolvedComment()
+			}
 			layout.markers = append(layout.markers, commentMarker{
-				rect: mouseRect{left: x, right: x + 1, top: y, bottom: y + 1}, ids: row.ids,
+				rect: mouseRect{left: x, right: x + columns, top: y, bottom: y + 1}, ids: row.ids,
 			})
 		case row.start && row.continuation:
 			glyph = "┤"
@@ -211,7 +215,7 @@ func (m *AppModel) decorateCommentMarkers(content string, layout *renderedConten
 			if unresolved {
 				fg = unreadDotStyle.GetForeground()
 			}
-			rows[y] = fitDiffCell(rows[y], x) + lipgloss.NewStyle().Foreground(quoteForeground(fg, nil)).Render(glyph)
+			rows[y] = fitDiffCell(rows[y], x) + lipgloss.NewStyle().Width(columns).Foreground(quoteForeground(fg, nil)).Render(glyph)
 		}
 	}
 	return strings.Join(rows, "\n") + "\n"
