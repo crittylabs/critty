@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,16 @@ def wait_until(
         time.sleep(interval)
         interval = min(0.1, interval * 2)
     raise AssertionError(f"timeout: {description}")
+
+
+def mouse_column(prefix: str) -> int:
+    """Return the one-based tmux column after the fixture's text and gutter icons."""
+    cells = 0
+    for char in prefix:
+        if unicodedata.category(char) in ("Mn", "Me", "Cf"):
+            continue
+        cells += 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+    return cells + 1
 
 
 class Round:
@@ -173,8 +184,7 @@ class Round:
             rows = list(enumerate(self.screen().splitlines(), 1))
             for y, row in reversed(rows) if last else rows:
                 if match := re.search(pattern, row):
-                    # The frame and selector glyphs on these rows occupy one cell.
-                    return match.start() + 1, y
+                    return mouse_column(row[: match.start()]), y
             return None
 
         x, y = wait_until(target, f"mouse target {pattern}")
@@ -1423,7 +1433,7 @@ def transient_views() -> None:
                 y, row = next(
                     (y, row) for y, row in enumerate(rows, 1) if "Close" in row
                 )
-                x = row.index("Close") + 1
+                x = mouse_column(row[: row.index("Close")])
                 tmux("send-keys", "-l", "-t", pane, f"\x1b[<0;{x};{y}M\x1b[<0;{x};{y}m")
             else:
                 tmux("send-keys", "-t", pane, "q")
@@ -1535,7 +1545,7 @@ def scenarios() -> None:
             for y, row in enumerate(copying.screen().splitlines(), 1)
             if inline_code in row
         )
-        x = row.index("sample") + 1
+        x = mouse_column(row[: row.index("sample")])
         copying.text(f"\x1b[<0;{x};{y}M\x1b[<32;{x + 6};{y}M\x1b[<0;{x + 6};{y}m")
         copying.wait_screen("Copy text", "drag selected inline code")
         copying.keys("M-w")
@@ -1557,7 +1567,7 @@ def scenarios() -> None:
             for y, row in enumerate(copying.screen().splitlines(), 1)
             if "Link: long label" in row
         )
-        x = row.index("long") + 1
+        x = mouse_column(row[: row.index("long")])
         copying.text(f"\x1b[<0;{x};{y}M\x1b[<32;{x + 4};{y}M\x1b[<0;{x + 4};{y}m")
         try:
             copying.wait_screen("Copy text", "drag selected part of link label")
