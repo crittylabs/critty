@@ -28,6 +28,27 @@ Prompt keys with `:` or `.` must be quoted.  The name is a single map key; an un
 
 Critty checks both finish prompts for the current review mode at startup.  If the selected prompt fails at submission, the error identifies the hook and its source.  Correct the configuration or template and retry in the same review.  Comments and the overall draft are kept while the submission is pending.
 
+## Project trust
+
+Run `critty trust` to review the project path and record a decision.
+Choose **Trust** (`y`) or **Don't trust** (`n`).  Esc and Enter cancel
+without changing the saved decision.
+
+- `critty trust --show` prints the status and the physical directory path.
+  The status is `unknown` until you make a choice, then `trusted` or `untrusted`.
+- `critty untrust` marks the project as `untrusted` without a prompt.
+
+The commands look for the nearest Git or Obsidian marker or a
+[`root_markers`](#project-roots) entry from your user settings.  If there
+is no marker, they use the current directory.  They ignore project TOML
+and skip startup migration.  Symbolic links to the same directory share
+one record.  A nested project has a separate decision.
+
+Critty stores decisions under `$XDG_CONFIG_HOME/critty/trust/`, normally
+`~/.config/critty/trust/`.  A decision applies to the path even if the
+contents change.  These commands currently record decisions only.
+They do not yet restrict other commands.
+
 ## Split global settings across files
 
 Place extra TOML files directly in `$XDG_CONFIG_HOME/critty/config.d/`, usually

@@ -1,0 +1,70 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/tui"
+)
+
+func init() {
+	var show bool
+	trust := &cobra.Command{
+		Use:   "trust",
+		Short: "Choose whether to trust this project or show its status",
+		Long: `Choose whether to trust the displayed project directory.  The decision
+is saved for its physical path.  Use --show to check the current status
+without making a decision, or critty untrust to mark it untrusted.
+
+These commands record the decision only.  They do not yet limit what
+Critty can run.`,
+		Args: cobra.NoArgs,
+	}
+	trust.Flags().BoolVar(&show, "show", false, "show the trust status without changing it")
+	untrust := &cobra.Command{
+		Use:   "untrust",
+		Short: "Mark this project as untrusted",
+		Args:  cobra.NoArgs,
+	}
+	run := func(cmd *cobra.Command, args []string) error {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		root, err := config.LoadTrustRoot(cwd)
+		if err != nil {
+			return err
+		}
+		decision := config.Unknown
+		switch {
+		case cmd == untrust:
+			decision = config.Untrusted
+		case !show:
+			tty, err := openReviewTerminal()
+			if err != nil {
+				return fmt.Errorf("trust requires an interactive terminal: %w", err)
+			}
+			defer tty.Close()
+			decision, err = tui.ChooseProjectTrust(cmd.Context(), tty, root, tmuxColorOptions(tty)...)
+			if err != nil {
+				return err
+			}
+		}
+		if decision != config.Unknown {
+			if err := config.SetProjectTrust(root, decision); err != nil {
+				return err
+			}
+		}
+		status, err := config.ProjectTrust(root)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %q\n", status, root)
+		return err
+	}
+	trust.RunE, untrust.RunE = run, run
+	rootCmd.AddCommand(trust, untrust)
+}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Project trust
+
+- Record a [project trust decision](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) with `critty trust`, check it with `critty trust --show`, or revoke it with `critty untrust`.  These decisions do not yet restrict other commands.
+
 ### UI improvements
 
 - Set [`root_markers`](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-roots) to start Files and Search at the nearest folder containing a file or directory such as `.project` or `.svn`.

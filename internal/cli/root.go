@@ -132,8 +132,10 @@ func Execute() int {
 			if err := os.Setenv("GIT_OPTIONAL_LOCKS", "0"); err != nil {
 				return err
 			}
-		} else if err := runStartupMigration(); err != nil {
-			return err
+		} else if cmd.Name() != "trust" && cmd.Name() != "untrust" {
+			if err := runStartupMigration(); err != nil {
+				return err
+			}
 		}
 		if preRun != nil {
 			return preRun(cmd, args)
