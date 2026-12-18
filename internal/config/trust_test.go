@@ -70,6 +70,82 @@ func TestLoadTrustRootIgnoresProjectConfig(t *testing.T) {
 	}
 }
 
+func TestMiseTrust(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := TrustRoot(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	probe := filepath.Join(bin, "mise")
+	log := filepath.Join(bin, "calls")
+	t.Setenv("CALLS", log)
+	script := `#!/bin/sh
+printf x >> "$CALLS"
+test "$1" = -C && test "$3" = trust && test "$4" = --show && test "$#" = 4 || exit 2
+printf '%s: %s\n' "$2" "$DECISION"
+exit "$STATUS"
+`
+	if err := os.WriteFile(probe, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STATUS", "0")
+	t.Setenv("DECISION", "trusted")
+	check := func(want TrustStatus, inherited bool, calls int, probeFailed bool) {
+		t.Helper()
+		got, err := LookupProjectTrust(root)
+		if err != nil || got.Status != want || got.ViaMise != inherited || (got.ProbeError != nil) != probeFailed {
+			t.Fatalf("decision = %+v, error = %v, want %s (mise %t)", got, err, want, inherited)
+		}
+		if data, _ := os.ReadFile(log); len(data) != calls {
+			t.Fatalf("got %d probes, want %d", len(data), calls)
+		}
+	}
+	check(Unknown, false, 0, false)
+	writeConfig(t, GlobalPath(), "trust_mise = true")
+	check(Trusted, true, 1, false)
+	t.Setenv("DECISION", "untrusted")
+	check(Unknown, false, 2, false)
+	t.Setenv("DECISION", "trusted")
+	t.Setenv("STATUS", "1")
+	check(Unknown, false, 3, true)
+	t.Setenv("STATUS", "0")
+	if err := SetProjectTrust(root, Untrusted); err != nil {
+		t.Fatal(err)
+	}
+	check(Untrusted, false, 3, false)
+	if err := ResetProjectTrust(root); err != nil {
+		t.Fatal(err)
+	}
+	check(Trusted, true, 4, false)
+	if err := os.Rename(probe, filepath.Join(root, "mise")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "mise"), probe); err != nil {
+		t.Fatal(err)
+	}
+	check(Unknown, false, 4, true)
+	t.Setenv("PATH", root)
+	check(Unknown, false, 4, true)
+}
+
+func TestMiseTrustReport(t *testing.T) {
+	for report, want := range map[string]bool{
+		"~/work/project: trusted\n":                             true,
+		"/home/test/work/project: trusted\n~/work: untrusted\n": true,
+		"~/work: trusted\n":                                     false,
+		"~/work/project/mise.toml: trusted\n":                   false,
+		"~/work/project: trusted\n~/work/project: untrusted\n":  false,
+		"~/work/project: untrusted\n":                           false,
+		"":                                                      false,
+	} {
+		if got := miseTrustsRoot(report, "/home/test/work/project", "/home/test"); got != want {
+			t.Errorf("report %q: got %t, want %t", report, got, want)
+		}
+	}
+}
+
 func TestProjectTrustInvalidRecord(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root, err := TrustRoot(t.TempDir(), nil)

@@ -11,7 +11,7 @@ import (
 )
 
 func init() {
-	var show bool
+	var show, reset bool
 	trust := &cobra.Command{
 		Use:   "trust",
 		Short: "Choose whether to trust this project or show its status",
@@ -19,10 +19,15 @@ func init() {
 is saved for its physical path.  Use --show to check the current status
 without making a decision, or critty untrust to mark it untrusted.
 
+With trust_mise enabled, a trusted mise project is trusted here unless
+you saved a Critty decision.  Use --reset to remove that decision and
+return to automatic detection.  This never changes mise settings.
 Reopen existing viewers and reviews after changing this decision.`,
 		Args: cobra.NoArgs,
 	}
 	trust.Flags().BoolVar(&show, "show", false, "show the trust status without changing it")
+	trust.Flags().BoolVar(&reset, "reset", false, "forget the saved Critty decision for this project")
+	trust.MarkFlagsMutuallyExclusive("show", "reset")
 	untrust := &cobra.Command{
 		Use:   "untrust",
 		Short: "Mark this project as untrusted",
@@ -39,6 +44,10 @@ Reopen existing viewers and reviews after changing this decision.`,
 		}
 		decision := config.Unknown
 		switch {
+		case reset:
+			if err := config.ResetProjectTrust(root); err != nil {
+				return err
+			}
 		case cmd == untrust:
 			decision = config.Untrusted
 		case !show:
@@ -61,13 +70,24 @@ Reopen existing viewers and reviews after changing this decision.`,
 				return err
 			}
 		}
-		status, err := config.ProjectTrust(root)
+		status, err := config.LookupProjectTrust(root)
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %q\n", status, root)
+		if status.ProbeError != nil {
+			fmt.Fprintln(cmd.ErrOrStderr(), "critty: cannot check mise trust:", status.ProbeError)
+		}
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), formatProjectTrust(status, root))
 		return err
 	}
 	trust.RunE, untrust.RunE = run, run
 	rootCmd.AddCommand(trust, untrust)
+}
+
+func formatProjectTrust(decision config.TrustDecision, root string) string {
+	line := fmt.Sprintf("%s: %q", decision.Status, root)
+	if decision.ViaMise {
+		line += " (mise)"
+	}
+	return line
 }

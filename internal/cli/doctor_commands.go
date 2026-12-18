@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -67,13 +66,17 @@ func (r *doctorReport) checkProjectSettings(cwd string) {
 		r.add("project/trust", "warn", err.Error(), "Check the user settings and project directory.")
 		return
 	}
-	status, err := config.ProjectTrust(root)
+	decision, err := config.LookupProjectTrust(root)
 	if err != nil {
 		r.add("project/trust", "warn", err.Error(), "Project features are restricted.")
-	} else if status == config.Trusted {
-		r.add("project/trust", "ok", fmt.Sprintf("trusted: %q", root), "Use `critty untrust` to revoke trust.")
+	} else if decision.Status == config.Trusted {
+		r.add("project/trust", "ok", formatProjectTrust(decision, root), "Use `critty untrust` to revoke trust.")
 	} else {
-		r.add("project/trust", "info", fmt.Sprintf("%s: %q, Markdown filters and registered applications disabled", status, root), "Use `critty trust` to review this decision.")
+		message := formatProjectTrust(decision, root) + ", Markdown filters and registered applications disabled"
+		if decision.ProbeError != nil {
+			message += ".  Cannot check mise trust: " + decision.ProbeError.Error()
+		}
+		r.add("project/trust", "info", message, "Use `critty trust` to review this decision.")
 	}
 	if _, err := os.Lstat(filepath.Join(root, ".critty.toml")); err == nil {
 		r.add("project/config", "info", "Ignored .critty.toml.  Project TOML is no longer supported.", "Move only reviewed settings to your user configuration.")

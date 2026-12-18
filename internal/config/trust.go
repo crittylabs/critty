@@ -17,27 +17,40 @@ const (
 	Trusted   TrustStatus = "trusted"
 )
 
-// LoadTrustRoot uses only the user's root markers.  Resolving trust must
-// work without reading project configuration or invoking Git.
+// LoadTrustRoot resolves the project without invoking Git or mise.
 func LoadTrustRoot(dir string) (string, error) {
 	if !filepath.IsAbs(xdg.ConfigHome()) {
 		return "", fmt.Errorf("trust requires an absolute configuration directory")
 	}
-	paths, err := globalPaths()
+	cfg, err := loadTrustSettings()
 	if err != nil {
 		return "", err
 	}
-	var markers []string
+	return TrustRoot(dir, cfg.RootMarkers)
+}
+
+func (cfg *Config) applyTrustSettings(fc *fileConfig) {
+	cfg.RootMarkers = appendUnique(cfg.RootMarkers, fc.RootMarkers)
+	override(&cfg.TrustMise, fc.TrustMise)
+}
+
+// Only global settings can opt in to a trust provider.
+func loadTrustSettings() (*Config, error) {
+	paths, err := globalPaths()
+	if err != nil {
+		return nil, err
+	}
+	cfg := &Config{}
 	for _, path := range paths {
 		fc, err := readFile(path)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if fc != nil {
-			markers = appendUnique(markers, fc.RootMarkers)
+			cfg.applyTrustSettings(fc)
 		}
 	}
-	return TrustRoot(dir, markers)
+	return cfg, nil
 }
 
 // TrustRoot identifies a project by its physical directory.  Never inherit
@@ -87,8 +100,33 @@ func trustPath(root string) (string, error) {
 	return filepath.Join(dir, fmt.Sprintf("%x", sha256.Sum256([]byte(root)))), nil
 }
 
-// ProjectTrust returns the recorded decision for a physical project root.
+// ProjectTrust returns the effective decision for a physical project root.
 func ProjectTrust(root string) (TrustStatus, error) {
+	decision, err := LookupProjectTrust(root)
+	return decision.Status, err
+}
+
+type TrustDecision struct {
+	Status  TrustStatus
+	ViaMise bool
+	// A failed optional probe leaves the normal interactive decision available.
+	ProbeError error
+}
+
+// LookupProjectTrust never copies an inherited decision into Critty's records.
+func LookupProjectTrust(root string) (TrustDecision, error) {
+	status, err := recordedTrust(root)
+	if err != nil || status != Unknown {
+		return TrustDecision{Status: status}, err
+	}
+	cfg, err := loadTrustSettings()
+	if err != nil || !cfg.TrustMise {
+		return TrustDecision{Status: Unknown}, err
+	}
+	return miseTrust(root), nil
+}
+
+func recordedTrust(root string) (TrustStatus, error) {
 	path, err := trustPath(root)
 	if err != nil {
 		return Unknown, err
@@ -108,6 +146,18 @@ func ProjectTrust(root string) (TrustStatus, error) {
 	default:
 		return Unknown, fmt.Errorf("invalid trust record for %q", root)
 	}
+}
+
+// ResetProjectTrust removes only the Critty override for this root.
+func ResetProjectTrust(root string) error {
+	path, err := trustPath(root)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // SetProjectTrust atomically replaces one decision without rewriting others.

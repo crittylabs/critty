@@ -39,6 +39,7 @@ type Config struct {
 	Split            bool              `json:"split,omitempty"`
 	IgnorePatterns   []string          `json:"ignore_patterns,omitempty"`
 	RootMarkers      []string          `json:"root_markers,omitempty"`
+	TrustMise        bool              `json:"trust_mise,omitempty"`
 	Launchers        []string          `json:"launchers,omitempty"`
 	TextconvDrivers  []string          `json:"textconv_drivers,omitempty"`
 	Quiet            bool              `json:"quiet,omitempty"`
@@ -85,6 +86,7 @@ type fileConfig struct {
 	Split            *bool                            `toml:"split"`
 	IgnorePatterns   []string                         `toml:"ignore_patterns"`
 	RootMarkers      []string                         `toml:"root_markers"`
+	TrustMise        *bool                            `toml:"trust_mise"`
 	Applications     map[string]applicationDefinition `toml:"applications"`
 	Keybindings      Keybindings                      `toml:"keybindings"`
 	Launchers        []string                         `toml:"launchers"`
@@ -242,7 +244,7 @@ func LoadCurrent() (*Config, error) {
 		return nil, err
 	}
 	physical, err := filepath.EvalSymlinks(root)
-	if err != nil || physical != cfg.TrustRoot || !trustedProject(cfg.TrustRoot) {
+	if err != nil || physical != cfg.TrustRoot || len(cfg.TextconvDrivers) > 0 && !trustedProject(cfg.TrustRoot) {
 		cfg.TextconvDrivers = nil
 	}
 	return cfg, nil
@@ -333,7 +335,7 @@ func LoadPromptOverrides() (map[string]PromptOverride, error) {
 }
 
 func apply(cfg *Config, fc *fileConfig, path string) error {
-	cfg.RootMarkers = appendUnique(cfg.RootMarkers, fc.RootMarkers)
+	cfg.applyTrustSettings(fc)
 	override(&cfg.PRWatch, fc.PRWatch)
 	override(&cfg.PRWatchIntervalMinutes, fc.PRWatchIntervalMinutes)
 	if fc.Launchers != nil {

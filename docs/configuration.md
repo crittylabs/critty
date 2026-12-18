@@ -38,7 +38,8 @@ You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default 
 
 Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The nearest [project marker](#project-roots) identifies the directory.  Without a marker, Critty uses the starting directory or the file's parent.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
 
-- Run `critty trust --show` to check the current directory's status.
+- Run `critty trust --show` to check the project's status.  Both this command and `critty doctor` mark trust inherited from mise with `(mise)`.
+- Run `critty trust --reset` to forget the saved Critty decision and return to automatic detection.
 - Run `critty trust` to choose again or `critty untrust` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
 - Unknown and restricted projects skip Markdown filters, project prompt templates, remote images, LaTeX, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
 
@@ -47,6 +48,18 @@ Restrictions cover these Critty features.  Git, search tools and other programs 
 Local images, Mermaid diagrams and RaTeX previews work without trust.  Critty runs preview tools outside the restricted project and skips executables inside it.  When trust prevents a filter or LaTeX from running, the echo area explains why while the cursor is on the affected formula or anywhere in its code block.
 
 Critty ignores project TOML, including `.critty.toml`, even in trusted projects.  Existing files stay in place.  Review old settings individually before moving any into user settings, where they can affect every project.
+
+### Trust projects through mise
+
+To skip the prompt for projects you already trust in [mise](https://mise.jdx.dev/cli/trust.html), add this top-level setting to your user configuration.
+
+```toml
+trust_mise = true
+```
+
+A decision saved in Critty always takes precedence.  Otherwise, Critty runs `mise -C <project> trust --show` and accepts only a `trusted` result for the exact project directory.  Trust for a parent or an individual file does not qualify.  If mise reports the project as untrusted, is unavailable or gives no clear answer, the viewer asks as usual.  If the check fails, `critty doctor` and `critty trust --show` report the error.
+
+Critty checks again when you reopen the project.  It neither saves the inherited decision nor changes mise's trust records.  Enable this option only if you want mise's trust decisions to allow all the Critty features above.  Trusting a project in Critty does not enable its mise configuration.  A command launched through a mise shim can still fail.
 
 ## Split global settings across files
 
@@ -73,6 +86,7 @@ History fields merge individually across files.
 | `split` | Boolean enabling side-by-side diffs initially; defaults to `false` (unified). |
 | `nerd_fonts` | String selecting Nerd Font support: `auto` (default), `on`, or `off`. |
 | `ignore_patterns` | Array of glob strings excluded from review input. |
+| `trust_mise` | Accept [project trust from mise](#trust-projects-through-mise) unless you saved a decision in Critty.  Defaults to `false`. |
 | `root_markers` | Array of additional file or directory names that identify [project roots](#project-roots) when opening a file.  Defaults to `[]`. |
 | `applications` | Table of [custom application commands](#applications). |
 | `keybindings.applications` | Table mapping shortcut keys to application IDs. |
