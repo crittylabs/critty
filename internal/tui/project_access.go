@@ -1,26 +1,33 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/mathrender"
 	"github.com/crittylabs/critty/v3/internal/remoteimage"
+	"github.com/crittylabs/critty/v3/internal/renderexec"
 )
 
-const restrictedMessage = "Restricted project.  Use critty trust in the project and reopen it."
+const restrictedMessage = "Restricted project.  Press M-T to change project trust."
 
 type projectAccess struct {
 	root    string
 	trusted bool
 	markers []string
+	remote  *remoteimage.Client
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 // The initial model holds back AppModel.Init and all document processing
 // until the reviewer has decided.  The review socket is already available.
 func WithProjectTrust(app AppModel, dir string, filters config.MarkdownFilters) tea.Model {
+	app.trustFilters = filters
 	root, err := config.TrustRoot(dir, app.rootMarkers)
 	var status config.TrustStatus
 	if err == nil {
@@ -36,11 +43,93 @@ func WithProjectTrust(app AppModel, dir string, filters config.MarkdownFilters) 
 }
 
 func (m *AppModel) setProjectAccess(root string, status config.TrustStatus) {
-	m.access = &projectAccess{root: root, trusted: status == config.Trusted, markers: m.rootMarkers}
-	if !m.access.trusted {
-		m.markdownFilters = nil
+	if m.access != nil {
+		m.access.cancel()
+		m.remoteImages = m.access.remote
+	}
+	ctx, cancel := context.WithCancel(m.backgroundContext())
+	m.access = &projectAccess{root: root, trusted: status == config.Trusted, markers: m.rootMarkers,
+		remote: m.remoteImages, ctx: ctx, cancel: cancel}
+	if m.access.trusted {
+		m.math = mathrender.New(m.mathRaTeX)
+	} else {
+		m.math = mathrender.NewRestricted(m.mathRaTeX, root)
 		m.remoteImages = remoteimage.New(nil, 0)
 	}
+}
+
+func (m *AppModel) previewContext() context.Context {
+	if m.access == nil {
+		return m.backgroundContext()
+	}
+	if !m.access.trusted {
+		return renderexec.Restrict(m.access.ctx, m.access.root)
+	}
+	return m.access.ctx
+}
+
+// Keep the review and its annotations in place.  Only derived content and
+// jobs that depended on the previous decision need to be replaced.
+func (m *AppModel) changeProjectTrust(status config.TrustStatus) tea.Cmd {
+	review := m.reviewModel()
+	review.setProjectAccess(review.access.root, status)
+	var cmds []tea.Cmd
+	for _, view := range []*AppModel{m, m.comparison.review, m.folder.pane} {
+		if view == nil {
+			continue
+		}
+		view.access, view.remoteImages, view.math = review.access, review.remoteImages, review.math
+		cmds = append(cmds, view.resetProjectPreviews())
+	}
+	m.locationError = ""
+	m.recalculateLayout()
+	if len(m.tabs) > 0 && m.tab().state != nil {
+		m.rebuildContent()
+		m.updateCommentSidebar()
+		m.scrollToCursor()
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *AppModel) resetProjectPreviews() tea.Cmd {
+	m.linkRequest++
+	m.pendingImageLink = nil
+	m.markdownFilterPending = false
+	m.markdownFilterCache, m.markdownFilterTests = nil, nil
+	m.applicationTests = nil
+	if !m.access.trusted && m.source != nil {
+		source := *m.source
+		source.TextconvDrivers = nil
+		m.source = &source
+		m.commitRequest = nil
+		if m.reload.busy {
+			m.reload.request++
+			m.reload.busy, m.reload.pending = false, true
+		}
+	}
+	var deleted imageDeletions
+	reset := func(t *FileTab) {
+		if t.markdownProjection != nil {
+			t.cursorLine = t.markdownOrigin(t.cursorLine).source
+			t.doc = t.originalMarkdownDocument()
+			t.markdown, t.markdownProjection = nil, nil
+			t.markdownLineOverride = lineRef{}
+		}
+		t.markdownFilterState = nil
+		for i := range t.markdownImages {
+			deleted.drop(&t.markdownImages[i].previewSide)
+		}
+		t.markdownImages, t.markdownImagesPending = nil, false
+	}
+	for i := range m.tabs {
+		reset(&m.tabs[i])
+	}
+	for _, history := range [][]viewVisit{m.browsing.back, m.browsing.forward} {
+		for i := range history {
+			reset(&history[i].tab)
+		}
+	}
+	return tea.Batch(m.images.delete(&deleted), m.releaseCommentImages())
 }
 
 // Check physical destinations as well as the opening project.  Browsers
@@ -53,11 +142,15 @@ func (m *AppModel) allowsProjectPath(path string) bool {
 }
 
 func (a *projectAccess) allows(path string) bool {
+	return a == nil || a.trusted && a.contains(path)
+}
+
+func (a *projectAccess) contains(path string) bool {
 	if a == nil {
 		return true
 	}
-	if !a.trusted || path == "" {
-		return a.trusted
+	if a.root == "" || path == "" {
+		return a.root != ""
 	}
 	path, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -87,18 +180,69 @@ func (a *projectAccess) containsDirectory(path string) bool {
 }
 
 func (m *AppModel) allowsCurrentDocument() bool {
+	return m.access.allows("") && m.allowsPreviewDocument()
+}
+
+func (m *AppModel) allowsPreviewDocument() bool {
 	if len(m.tabs) == 0 {
-		return m.allowsProjectPath("")
+		return m.access.contains("")
 	}
 	tab := m.tab()
+	path := tab.path
 	if tab.attachment != nil {
 		if tab.attachment.Image != "" {
-			return m.allowsProjectPath("")
+			return m.access.contains("")
 		}
-		return m.allowsProjectPath(tab.attachment.Source)
+		path = tab.attachment.Source
+	} else if tab.isDeleted || path == overallCommentsPath {
+		return m.access.contains("")
 	}
-	if tab.isDeleted || tab.path == overallCommentsPath {
-		return m.allowsProjectPath("")
+	if path != "" {
+		path = m.sourcePath(path)
 	}
-	return m.allowsProjectPath(tab.path)
+	return m.access.contains(path)
+}
+
+// Git blobs and supplied images do not follow working tree links.
+func (m *AppModel) allowsPreviewFile(path string, before bool) bool {
+	if m.access == nil {
+		return true
+	}
+	if _, attached := m.attachments[path]; attached {
+		return m.access.contains("")
+	}
+	source := m.imageFileSource(path)
+	if filepath.IsLocal(path) && (before || source.Scope == "staged" || source.Scope == "range") {
+		return m.access.contains("")
+	}
+	return m.allowsLocalImage(path)
+}
+
+func (m *AppModel) allowsLocalImage(path string) bool {
+	if m.access == nil {
+		return true
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	if m.access.contains(abs) {
+		return true
+	}
+	if m.session == nil || m.session.Dir == "" {
+		return false
+	}
+	dir, err := filepath.EvalSymlinks(m.session.Dir)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	return err == nil && within(filepath.Join(dir, "attachments"), real)
+}
+
+func (m *AppModel) allowsImageTarget(target imageTarget) bool {
+	if target.url != "" {
+		return m.allowsCurrentDocument()
+	}
+	return m.allowsPreviewDocument() && m.allowsPreviewFile(target.path, target.before)
 }

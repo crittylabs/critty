@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"image"
 	"net/url"
 	"os"
@@ -34,6 +35,7 @@ type markdownImage struct {
 	renderOffset                          int
 	renderInline                          bool
 	renderBelow                           bool
+	latexRestricted                       bool
 	renderFirst, renderColumn, renderStop int
 	renderSource                          string
 	// start and end bound the reference text on its line.
@@ -76,6 +78,7 @@ func (ref markdownImage) target() imageTarget {
 }
 
 type markdownImagesMsg struct {
+	access *projectAccess
 	path   string
 	doc    *document.Document
 	images []markdownImage
@@ -215,7 +218,7 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 	t := *m.tab()
 	source := m.imageSource()
 	return func() tea.Msg {
-		msg := markdownImagesMsg{path: t.path, doc: t.doc, images: []markdownImage{}}
+		msg := markdownImagesMsg{access: m.access, path: t.path, doc: t.doc, images: []markdownImage{}}
 		local := t.attachment != nil || !m.multiFile || t.viewDocument
 		docPath := t.path
 		if t.attachment != nil {
@@ -275,6 +278,9 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 					break
 				}
 				ref.before, ref.local = before, true
+				if ref.renderKind == renderedMath && m.math.SkipsLaTeX(ref.renderBody) {
+					ref.latexRestricted, ref.failed = true, true
+				}
 				msg.images = append(msg.images, ref)
 			}
 		}
@@ -330,7 +336,7 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 	tab := m.tab()
 	ref := tab.markdownImages[index]
 	path := tab.path
-	msg := imageLoadForTab(imageLoadedMsg{path: path, markdown: index + 1, before: ref.before, remoteURL: ref.url}, tab, &ref.previewSide)
+	msg := imageLoadForTab(imageLoadedMsg{access: m.access, path: path, markdown: index + 1, before: ref.before, remoteURL: ref.url}, tab, &ref.previewSide)
 	if ref.renderBody != "" {
 		msg.rendered, msg.renderDark = true, terminalIsDark
 		msg.renderKind, msg.renderInline = ref.renderKind, ref.renderInline
@@ -338,20 +344,23 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 	source := m.imageSource()
 	return func() tea.Msg {
 		if msg.rendered {
-			ctx := m.backgroundContext()
-			image, err := m.renderSource(ctx, ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
+			image, err := m.renderSource(ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
 			msg.err = err
 			return m.images.encodeGenerated(image, msg)
 		}
 		if ref.url != "" {
 			if !ref.remoteChecked {
-				ctx := m.backgroundContext()
+				ctx := m.previewContext()
 				return markdownVideoProbeMsg{msg, m.remoteImages.IsVideo(ctx, ref.url)}
 			}
 			return m.loadRemotePreview(ref.url, msg)
 		}
 		if ref.local {
 			source = gitpkg.ReviewSource{}
+		}
+		if !m.allowsPreviewFile(ref.path, ref.before && !ref.local) {
+			msg.err = fmt.Errorf("%s", restrictedMessage)
+			return msg
 		}
 		data, err := source.PreviewContent(ref.path, ref.before && !ref.local, maxPreviewBytes)
 		msg.err = err
@@ -365,6 +374,9 @@ type markdownVideoProbeMsg struct {
 }
 
 func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) tea.Cmd {
+	if msg.access != m.access {
+		return nil
+	}
 	if msg.remoteURL == "" {
 		return nil
 	}
@@ -499,6 +511,9 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 	}
 	for i := range t.markdownImages {
 		ref := &t.markdownImages[i]
+		if ref.latexRestricted && !ref.attempted {
+			continue
+		}
 		if !m.markdownImageVisible(*ref) {
 			ref.resetPlacementFailure()
 			continue
@@ -721,6 +736,9 @@ func (m AppModel) imagesButton() string {
 }
 
 func (m AppModel) finishMarkdownImages(msg markdownImagesMsg) (tea.Model, tea.Cmd) {
+	if msg.access != m.access {
+		return m, nil
+	}
 	var retired []FileTab
 	for i := range m.tabs {
 		if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {

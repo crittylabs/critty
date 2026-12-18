@@ -71,9 +71,6 @@ func (m AppModel) editorImagesActive() bool {
 // scheduleEditorImages reads image references when the editor opens and,
 // after edits, once typing pauses.
 func (m *AppModel) scheduleEditorImages() tea.Cmd {
-	if !m.allowsProjectPath("") {
-		return nil
-	}
 	if m.editorModal() == noModal {
 		if m.editorImages.active {
 			m.editorImages = editorImageState{}

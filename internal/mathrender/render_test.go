@@ -3,6 +3,7 @@ package mathrender
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -72,9 +73,12 @@ func TestRendererFallback(t *testing.T) {
 	for _, tc := range []struct {
 		name, formula                     string
 		ratexFailure, invalidPNG, noLatex bool
-		display                           bool
+		display, restricted, skipped      bool
 		want                              []string
 	}{
+		{name: "restricted single line", formula: "x", restricted: true, want: []string{"ratex"}},
+		{name: "restricted multiline", formula: "x\n+y", restricted: true, skipped: true},
+		{name: "restricted fallback", formula: "x", restricted: true, skipped: true, ratexFailure: true, want: []string{"ratex"}},
 		{name: "single line", formula: `\frac{1}{2}`, want: []string{"ratex"}},
 		{name: "multiline", formula: "a% comment\n+b", want: []string{"latex", "dvipng"}},
 		{name: "display environment", formula: " \\begin{eqnarray*}\na &=& b \\\\\n&=& c\n\\end{eqnarray*} ", display: true, want: []string{"latex", "dvipng"}},
@@ -94,7 +98,7 @@ func TestRendererFallback(t *testing.T) {
 			if err := png.Encode(&imageData, im); err != nil {
 				t.Fatal(err)
 			}
-			r := &Renderer{ratex: "ratex", latex: "latex", dvipng: "dvipng"}
+			r := &Renderer{ratex: "ratex", latex: "latex", dvipng: "dvipng", restricted: tc.restricted}
 			if tc.noLatex {
 				r.latex, r.dvipng = "", ""
 			}
@@ -138,7 +142,7 @@ func TestRendererFallback(t *testing.T) {
 			}
 			for _, refresh := range []bool{false, false, true, false} {
 				image, err := r.Render(t.Context(), tc.formula, false, false, refresh)
-				if (err != nil) != tc.noLatex {
+				if (err != nil) != (tc.noLatex || tc.skipped) || errors.Is(err, ErrLaTeXRestricted) != tc.skipped {
 					t.Fatalf("data=%d err=%v", len(image.Data), err)
 				}
 			}

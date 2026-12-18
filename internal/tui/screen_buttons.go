@@ -14,6 +14,7 @@ const (
 	buttonBack screenButton = iota
 	buttonForward
 	buttonWatch
+	buttonTrust
 	buttonFinish
 	buttonWhitespace
 	buttonSplit
@@ -109,6 +110,8 @@ func (m *AppModel) pressScreenButton(id screenButton) (tea.Cmd, bool) {
 		return m.stepViewHistory(true), true
 	case buttonWatch:
 		return m.toggleWatch(), true
+	case buttonTrust:
+		m.openTrustDialog()
 	case buttonFinish:
 		m.leaveCommit()
 		if m.readOnly {

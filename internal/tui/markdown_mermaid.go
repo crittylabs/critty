@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"sort"
 	"strings"
 
@@ -119,7 +118,8 @@ func (m AppModel) renderedRefs(source string, suggestionLexer chroma.Lexer) []ma
 	return refs[:min(64, len(refs))]
 }
 
-func (m AppModel) renderSource(ctx context.Context, kind renderedKind, body string, inline, dark, refresh bool) (rendercache.Image, error) {
+func (m AppModel) renderSource(kind renderedKind, body string, inline, dark, refresh bool) (rendercache.Image, error) {
+	ctx := m.previewContext()
 	if kind == renderedMermaid {
 		return m.mermaid.Render(ctx, body, dark, refresh)
 	}

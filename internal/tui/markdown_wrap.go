@@ -344,7 +344,14 @@ func (layout proseLayout) indentedRows(content string, width, indent int, contin
 }
 
 func (t *FileTab) markdownParsedLine(line int, before bool) *markdownLine {
-	if t.markdownSourceAt(line, before) || t.markdown == nil {
+	if t.markdownSourceAt(line, before) {
+		return nil
+	}
+	return t.markdownSourceLine(line, before)
+}
+
+func (t *FileTab) markdownSourceLine(line int, before bool) *markdownLine {
+	if t.markdown == nil {
 		return nil
 	}
 	source := t.markdown.after

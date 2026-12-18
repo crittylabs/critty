@@ -753,7 +753,7 @@ func (m AppModel) renderDocumentPane(body string, thumbs ...scrollThumb) (string
 	screen = lipgloss.JoinVertical(lipgloss.Left, screen, footer)
 	layout := renderedScreenLayout{footerKeys: regions.keys}
 	layout.placeAll(regions.buttons)
-	m.locateBarButton(&layout.screenButtons, buttonFinish, title, m.submitButton())
+	m.locateBarButtons(&layout, title, true)
 	screen = m.renderISearchFrame(screen, footerTop, &layout)
 	if m.modal != noModal {
 		screen, layout.modalRegions = m.renderWithModalLayout(screen, footerTop)

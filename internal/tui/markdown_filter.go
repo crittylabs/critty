@@ -42,6 +42,7 @@ type markdownFilterState struct {
 	source      *document.Document
 	split       int
 	fences      []markdownFilterFence
+	restricted  map[int]bool
 	projection  *markdownFilterProjection
 	raw         map[int]string
 	digest      rendercache.Digest
@@ -51,8 +52,10 @@ type markdownFilterState struct {
 }
 
 type markdownFiltersLoaded struct {
-	state   *markdownFilterState
-	changed bool
+	access     *projectAccess
+	state      *markdownFilterState
+	restricted map[int]bool
+	changed    bool
 	markdownFilterOutputs
 }
 
@@ -178,7 +181,7 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 		// The rendered document also contains the generated directory index.
 		doc = m.folder.note
 	}
-	ctx, rules, path := m.backgroundContext(), m.markdownFilters, tab.path
+	ctx, rules, path := m.previewContext(), m.markdownFilters, tab.path
 	access := m.access
 	if m.markdownFilterTests == nil {
 		m.markdownFilterTests = make(markdownFilterTests)
@@ -191,10 +194,24 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 	m.markdownFilterPending = true
 	return func() tea.Msg {
 		root, relative, filters := rules.ForFile(path)
-		result := markdownFiltersLoaded{state: state}
-		if len(filters) > 0 && access.allows(path) && filterDocumentMatches(root, relative, doc.Content) {
-			evaluation.root, evaluation.relative = root, relative
-			result.markdownFilterOutputs = evaluation.run(ctx, filters, fences)
+		result := markdownFiltersLoaded{access: access, state: state}
+		if len(filters) > 0 && access.allows(path) {
+			if filterDocumentMatches(root, relative, doc.Content) {
+				evaluation.root, evaluation.relative = root, relative
+				result.markdownFilterOutputs = evaluation.run(ctx, filters, fences)
+			}
+		} else if len(filters) > 0 {
+			// Match assignments and exclusions without running even a filter's test.
+			result.restricted = make(map[int]bool)
+			for _, fence := range fences {
+				if len(filters[fence.language]) == 0 {
+					continue
+				}
+				result.restricted[fence.line] = true
+				if len(result.restricted) == maxFilterFences {
+					break
+				}
+			}
 		}
 		result.changed = result.digest != previous
 		return result
@@ -372,9 +389,13 @@ func runMarkdownFilter(ctx context.Context, root, relative string, argv []string
 }
 
 func (m *AppModel) finishMarkdownFilters(msg markdownFiltersLoaded) {
+	if msg.access != m.access {
+		return
+	}
 	m.markdownFilterPending = false
 	state := msg.state
 	state.eligible = msg.eligible
+	state.restricted = msg.restricted
 	if !msg.changed {
 		return
 	}

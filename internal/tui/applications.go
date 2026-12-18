@@ -246,7 +246,7 @@ func (m *AppModel) openApplications(location sourceLocation, directory bool) tea
 		}
 		seen[app.ID] = true
 		if _, known := m.applicationTests[applicationTestKey{root, app.ID}]; !known {
-			checks = append(checks, target.check(m.backgroundContext(), app))
+			checks = append(checks, target.check(m.previewContext(), app))
 		}
 	}
 	target.pending = len(checks)

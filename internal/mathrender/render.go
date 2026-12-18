@@ -4,6 +4,7 @@ package mathrender
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -25,6 +26,7 @@ type command func(context.Context, string, string, string, ...string) error
 // Renderer caches a bounded set of results for one viewer session.
 type Renderer struct {
 	ratex, latex, dvipng string
+	restricted           bool
 	run                  command
 	cache                rendercache.ImageCache[renderKey]
 }
@@ -36,20 +38,33 @@ type renderKey struct {
 
 // New detects optional renderers on PATH unless RaTeX is disabled or overridden.
 func New(ratex string) *Renderer {
+	return newRenderer(context.Background(), ratex, false)
+}
+
+// NewRestricted probes RaTeX outside the project and disables the TeX toolchain.
+func NewRestricted(ratex, root string) *Renderer {
+	return newRenderer(renderexec.Restrict(context.Background(), root), ratex, true)
+}
+
+func newRenderer(ctx context.Context, ratex string, restricted bool) *Renderer {
 	switch ratex {
 	case "", "auto":
-		ratex, _ = FindRaTeX("")
+		ratex, _ = findRaTeX(ctx, "")
 	case "off":
 		ratex = ""
 	}
 	latex, _ := exec.LookPath("latex")
 	dvipng, _ := exec.LookPath("dvipng")
-	return &Renderer{ratex: ratex, latex: latex, dvipng: dvipng, run: runCommand}
+	return &Renderer{ratex: ratex, latex: latex, dvipng: dvipng, restricted: restricted, run: runCommand}
 }
 
 // FindRaTeX resolves an override or verifies the PNG CLI advertised by render.
 // The help check distinguishes its generic command name from unrelated tools.
 func FindRaTeX(setting string) (string, error) {
+	return findRaTeX(context.Background(), setting)
+}
+
+func findRaTeX(ctx context.Context, setting string) (string, error) {
 	if setting == "off" {
 		return "", nil
 	}
@@ -60,7 +75,7 @@ func FindRaTeX(setting string) (string, error) {
 	if err != nil {
 		return "", nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	data, err := renderexec.Command{}.Output(ctx, path, "--help")
 	if err != nil {
@@ -76,6 +91,17 @@ func FindRaTeX(setting string) (string, error) {
 
 func (r *Renderer) Available() bool {
 	return r != nil && (r.ratex != "" || r.latex != "" && r.dvipng != "")
+}
+
+var ErrLaTeXRestricted = errors.New("LaTeX requires project trust")
+
+func (r *Renderer) canUseRaTeX(formula string) bool {
+	return r.ratex != "" && !strings.ContainsAny(formula, "\r\n")
+}
+
+// SkipsLaTeX reports a known restriction even before the terminal requests pixels.
+func (r *Renderer) SkipsLaTeX(formula string) bool {
+	return r != nil && r.restricted && r.latex != "" && r.dvipng != "" && !r.canUseRaTeX(formula)
 }
 
 // Render preserves physical newlines and uses LaTeX when RaTeX is inapplicable
@@ -100,7 +126,7 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 	if dark {
 		color, rgb = "#ffffff", "1 1 1"
 	}
-	if r.ratex != "" && !strings.ContainsAny(formula, "\r\n") {
+	if r.canUseRaTeX(formula) {
 		out := filepath.Join(dir, "ratex")
 		args := []string{"--output-dir", out, "--font-size", "32", "--dpr", "4", "--padding", "6", "--color", color, "--background-color", "transparent"}
 		if inline {
@@ -119,6 +145,9 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 	}
 	if r.latex == "" || r.dvipng == "" {
 		return nil, fmt.Errorf("math renderer unavailable")
+	}
+	if r.restricted {
+		return nil, ErrLaTeXRestricted
 	}
 	style := "\\displaystyle "
 	if inline {

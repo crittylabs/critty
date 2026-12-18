@@ -146,6 +146,7 @@ func (m *AppModel) finishCommitLoad(msg commitLoadedMsg) tea.Cmd {
 	next := msg.model
 	next.width, next.height = m.width, m.height
 	next.paneSizes = m.paneSizes
+	next.access = m.access
 	next.remoteImages, next.math, next.mermaid, next.svg = m.remoteImages, m.math, m.mermaid, m.svg
 	next.images = m.images
 	next.searchHistory = m.searchHistory

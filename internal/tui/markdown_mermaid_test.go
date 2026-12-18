@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
+	"github.com/crittylabs/critty/v3/internal/config"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/mermaidrender"
 	"github.com/crittylabs/critty/v3/internal/review"
@@ -310,6 +311,7 @@ func TestNativeRenderersInDocumentAndGitReview(t *testing.T) {
 	}
 	cfg := AppConfig{MathRaTeX: "/missing/ratex", MermaidMerman: exe, MermaidMmdr: "off"}
 	for _, app := range []AppModel{NewApp("notes.md", cfg), NewCodeReviewApp(nil, "HEAD", cfg)} {
+		app.setProjectAccess(t.TempDir(), config.Trusted)
 		if !app.math.Available() || !app.mermaid.Available() {
 			t.Fatal("native renderers not initialized")
 		}

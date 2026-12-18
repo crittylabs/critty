@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"net/url"
 	"os"
@@ -313,13 +314,16 @@ func (m *AppModel) commentImageBlock(target imageTarget, uri string, width int) 
 func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 	return func() tea.Msg {
 		if key.renderBody != "" {
-			ctx := m.backgroundContext()
-			image, err := m.renderSource(ctx, key.renderKind, key.renderBody, key.inline, key.dark, false)
-			return m.images.encodeGenerated(image, imageLoadedMsg{comment: &key, rendered: true, renderDark: key.dark, renderKind: key.renderKind, renderInline: key.inline && !key.editor, err: err})
+			image, err := m.renderSource(key.renderKind, key.renderBody, key.inline, key.dark, false)
+			return m.images.encodeGenerated(image, imageLoadedMsg{access: m.access, comment: &key, rendered: true, renderDark: key.dark, renderKind: key.renderKind, renderInline: key.inline && !key.editor, err: err})
 		}
-		msg := imageLoadedMsg{comment: &key}
+		msg := imageLoadedMsg{access: m.access, comment: &key}
 		if key.target.url != "" {
 			return m.loadRemotePreview(key.target.url, msg)
+		}
+		if !m.allowsLocalImage(key.target.path) {
+			msg.err = fmt.Errorf("%s", restrictedMessage)
+			return msg
 		}
 		data, err := (gitpkg.ReviewSource{}).PreviewContent(key.target.path, false, maxPreviewBytes)
 		msg.err = err
@@ -328,9 +332,6 @@ func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 }
 
 func (m *AppModel) prepareCommentImages() tea.Cmd {
-	if !m.allowsProjectPath("") {
-		return nil
-	}
 	if m.session != nil && m.session.CJ.RoundState.Finished {
 		return nil
 	}
@@ -399,7 +400,7 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 			}
 			msg := imageReadyMsg{comment: &key, columns: cols, rows: rows}
 			cmds = append(cmds, m.images.place(*img, msg))
-		} else if !side.attempted && loading < 2 && m.allowsCurrentDocument() {
+		} else if !side.attempted && loading < 2 && m.allowsPreviewDocument() {
 			side.attempted = true
 			loading++
 			cmds = append(cmds, m.loadCommentImage(key))

@@ -592,7 +592,14 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	table := m.currentSortableTable() != nil
 	block := m.horizontalBlockAtLine(line)
 	scroll := t.cursorSide == "" && block != nil && block.window.maxOffset() > 0
-	var preview bool
+	var preview, skippedFilter, skippedLaTeX bool
+	var opening int
+	if parsed := t.markdownSourceLine(line, before); parsed != nil {
+		opening = parsed.fenceOpening
+		if state := t.markdownFilterState; state != nil && !before {
+			skippedFilter = state.restricted[opening]
+		}
+	}
 	// Distinct destinations decide between "link" and "links" in the guide.
 	linkURIs := map[string]bool{}
 	if parsed := t.markdownParsedLine(line, before); parsed != nil {
@@ -611,7 +618,14 @@ func (m AppModel) footerSourceGuide(links bool) string {
 			continue
 		}
 		if ref.renderBody != "" {
-			preview = preview || line >= ref.renderFirst && line <= ref.line
+			onFormula := line >= ref.renderFirst && line <= ref.line
+			preview = preview || onFormula
+			if ref.latexRestricted {
+				start := t.markdownSourceLine(ref.renderFirst, before)
+				if onFormula || opening > 0 && start != nil && start.fenceOpening == opening {
+					skippedLaTeX = true
+				}
+			}
 		} else if line == ref.line {
 			preview = true
 			linkURIs[ref.target().uri()] = true
@@ -625,6 +639,14 @@ func (m AppModel) footerSourceGuide(links bool) string {
 	}
 	link := links && len(linkURIs) > 0
 	var hints []string
+	switch {
+	case skippedFilter && skippedLaTeX:
+		hints = append(hints, "Filter and LaTeX skipped (untrusted project)")
+	case skippedFilter:
+		hints = append(hints, "Filter skipped (untrusted project)")
+	case skippedLaTeX:
+		hints = append(hints, "LaTeX skipped (untrusted project)")
+	}
 	if parsed := t.markdownParsedLine(line, before); parsed != nil && parsed.fold != nil && parsed.fold.first == line {
 		if t.foldOpen(parsed.fold) {
 			hints = append(hints, "`RET` fold")

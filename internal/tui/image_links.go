@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"image"
 	"net/url"
 	"slices"
@@ -296,7 +295,7 @@ func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bo
 }
 
 func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
-	if !m.allowsCurrentDocument() || !m.allowsProjectPath(r.path) {
+	if !m.allowsImageTarget(r.imageTarget) {
 		return m.reportLocationError(restrictedMessage)
 	}
 	if r.url == "" {
@@ -308,10 +307,7 @@ func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
 	if !m.images.enabled {
 		return openExternalLink(r.url, r.url)
 	}
-	ctx, client := m.reload.context, m.remoteImages
-	if ctx == nil {
-		ctx = context.Background()
-	}
+	ctx, client := m.previewContext(), m.remoteImages
 	return func() tea.Msg {
 		return remoteLinkProbeMsg{r, client.IsPreviewable(ctx, r.url)}
 	}

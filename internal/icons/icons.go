@@ -81,6 +81,7 @@ const (
 	Check
 	TabLeft
 	TabRight
+	RestrictedLeft
 	Info
 	Flame
 	Question
@@ -186,7 +187,7 @@ var glyphs = [...]string{
 	Copy: "\uebcc", Edit: "\uea73", Back: "\uea9b", Forward: "\uea9c", Close: "\uea76",
 	Send: "\uec0f", Save: "\ueb4b", External: "\ueb14", GoTo: "\uea94", Delete: "\uea81", Suggest: "\uea61",
 	RadioUnchecked: "\U000f0130", RadioChecked: "\U000f043e", Mixed: "\U000f0856", Check: "\ueab2",
-	TabLeft: "\ue0b2", TabRight: "\ue0b0",
+	TabLeft: "\ue0b2", TabRight: "\ue0b0", RestrictedLeft: "\ue0d7",
 	Info: "\uea74", Flame: "\ueaf2", Question: "\ueb32", Error: "\uea87",
 	Bug: "\ueaaf", List: "\ueb17", Quote: "\ueb33", Clipboard: "\ueac0",
 	Report: "\uf50a", Bolt: "\U000f140b", Stop: "\uf46e",
@@ -231,7 +232,7 @@ func (s Set) Glyph(kind Kind, fallback string) string {
 		return fallback
 	}
 	switch kind {
-	case Close, AddComment, TabLeft, TabRight, DividerLeft, DividerRight, DividerSlash, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned, SortAscending, SortDescending:
+	case Close, AddComment, TabLeft, TabRight, RestrictedLeft, DividerLeft, DividerRight, DividerSlash, PillLeft, PillRight, Lock, MoveVertical, MoveFourDirections, FenceCopy, MarkdownImage, EndOfFile, QuoteBacklink, ExpandUp, ExpandDown, BookmarkEnd, Pin, Unpinned, SortAscending, SortDescending:
 		return glyphs[kind]
 	}
 	return glyphs[kind] + " "
@@ -256,7 +257,7 @@ func (s Set) Checkbox(checked bool) string {
 // Edge returns a single cell with its fill on the side facing the label.
 func (s Set) Edge(kind Kind) string {
 	switch kind {
-	case TabLeft, PillLeft:
+	case TabLeft, PillLeft, RestrictedLeft:
 		return s.Glyph(kind, "▐")
 	case TabRight, PillRight:
 		return s.Glyph(kind, "▌")

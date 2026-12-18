@@ -148,6 +148,8 @@ const displayTabWidth = 4
 
 type AppModel struct {
 	access                *projectAccess
+	trustDialog           *trustPrompt
+	trustFilters          config.MarkdownFilters
 	markdownFilters       config.MarkdownFilters
 	markdownFilterTests   markdownFilterTests
 	markdownFilterCache   *markdownFilterCache
@@ -176,6 +178,7 @@ type AppModel struct {
 	reload          reloadState
 	images          imageDisplay
 	remoteImages    *remoteimage.Client
+	mathRaTeX       string
 	math            *mathrender.Renderer
 	mermaid         *mermaidrender.Renderer
 	svg             svgRenderer
@@ -506,7 +509,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		reload:           reloadState{watch: cfg.Watch, context: cfg.Context},
 		images:           newImageDisplay(),
 		remoteImages:     remoteimage.New(cfg.RemoteImageHosts, cfg.RemoteImageCacheMaxBytes),
-		math:             mathrender.New(cfg.MathRaTeX),
+		mathRaTeX:        cfg.MathRaTeX,
 		mermaid:          mermaidrender.New(cfg.MermaidMerman, cfg.MermaidMmdr, cfg.MermaidFonts),
 		svg:              svgrender.New(),
 		project:          cfg.Project,
@@ -630,7 +633,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		reload:          reloadState{watch: cfg.Watch, context: cfg.Context},
 		images:          newImageDisplay(),
 		remoteImages:    remoteimage.New(cfg.RemoteImageHosts, cfg.RemoteImageCacheMaxBytes),
-		math:            mathrender.New(cfg.MathRaTeX),
+		mathRaTeX:       cfg.MathRaTeX,
 		mermaid:         mermaidrender.New(cfg.MermaidMerman, cfg.MermaidMmdr, cfg.MermaidFonts),
 		svg:             svgrender.New(),
 		project:         cfg.Project,
@@ -1017,6 +1020,17 @@ func (m AppModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if p := m.trustDialog; p != nil {
+		switch input := msg.(type) {
+		case tea.WindowSizeMsg:
+			p.size = input
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseWheelMsg:
+			cmd := m.updateTrustDialog(msg)
+			return m, cmd
+		case tea.PasteMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg:
+			return m, nil
+		}
+	}
 	m.forgetMovedColumn()
 	switch input := msg.(type) {
 	case tea.MouseClickMsg:
@@ -1577,6 +1591,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.openFocusedSource(false)
 		case "alt+e":
 			return m, m.openFocusedSource(true)
+		case "alt+T", "alt+shift+t", "alt+shift+T":
+			m.openTrustDialog()
+			return m, nil
 		}
 		if search {
 			cmd := m.projectKey(msg)
@@ -4038,6 +4055,21 @@ func (m AppModel) headerRightDivider(from, to lipgloss.Style) string {
 	return m.edge(icons.TabRight, from.GetBackground(), to)
 }
 
+func (m AppModel) projectLabel() string {
+	if m.project == "" {
+		return ""
+	}
+	return m.icons.Join(m.icons.Glyph(icons.Project, "▱"), headerLabel(m.project))
+}
+
+func (m AppModel) restrictedLabel() string {
+	if m.access == nil || m.access.trusted {
+		return ""
+	}
+	style := modalBtnFocusedLabel.Padding(0).Foreground(reviewBarStyle.GetBackground())
+	return m.edge(icons.RestrictedLeft, style.GetBackground(), reviewBarStyle) + style.Render(" Restricted")
+}
+
 func (m AppModel) reviewBarItems() (left, right []headerItem) {
 	compact := m.width > 0 && m.width < 24
 	ld := lipgloss.LightDark(terminalIsDark)
@@ -4077,8 +4109,14 @@ func (m AppModel) reviewBarItems() (left, right []headerItem) {
 		previous = style
 		previousSpace = space
 	}
-	if m.project != "" {
-		addIdentity(m.icons.Join(m.icons.Glyph(icons.Project, "▱"), headerLabel(m.project)), reviewBarStyle)
+	addIdentity(m.projectLabel(), reviewBarStyle)
+	if badge := m.restrictedLabel(); badge != "" {
+		previous = modalBtnFocusedLabel.Padding(0)
+		left = append(left, headerItem{
+			text: badge, separator: previousSpace,
+			trailing: previous.Render(" ") + divider(previous, reviewBarStyle),
+		})
+		previousSpace = previous.Render(" ")
 	}
 	if m.topic != "" {
 		addIdentity(m.icons.Join(m.icons.Glyph(icons.Topic, "◇"), headerLabel(m.topic)), topic)
@@ -4203,6 +4241,9 @@ func (c *cachedView) render(m *AppModel) tea.View {
 }
 
 func (m AppModel) View() tea.View {
+	if m.trustDialog != nil {
+		return m.trustDialog.View()
+	}
 	if m.actionFlash != nil && m.err == nil {
 		v := tea.NewView(m.actionFlash.frame)
 		v.AltScreen, v.ReportFocus, v.MouseMode = true, true, tea.MouseModeAllMotion
@@ -4553,8 +4594,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if len(m.tabs) == 0 && m.modal != referenceMenuModal {
 		if m.browser != nil && m.modal == noModal {
-			if close, ok := buttonRect(m.emptyBrowserHeader(), 0, m.submitButton()); ok && close.contains(mouse) {
-				return m, tea.Quit
+			var layout renderedScreenLayout
+			m.locateBarButtons(&layout, m.renderReviewBar(), true)
+			if id, ok := layout.at(mouse); ok {
+				cmd, _ := m.pressScreenButton(id)
+				return m, cmd
 			}
 			return m, m.handleEmptyBrowserMouse(mouse)
 		}
@@ -6036,6 +6080,13 @@ func (m *AppModel) renderTabBar() string {
 // locateBarButtons records the review bar's controls other than view history.
 // A line selection in progress turns off finish.
 func (m AppModel) locateBarButtons(layout *renderedScreenLayout, bar string, finish bool) {
+	if m.access != nil {
+		if badge := m.restrictedLabel(); badge != "" {
+			layout.locate(buttonTrust, bar, 0, badge)
+		} else if m.project != "" {
+			layout.locate(buttonTrust, bar, 0, m.projectLabel())
+		}
+	}
 	m.locateBarButton(&layout.screenButtons, buttonWatch, bar, m.watchIndicator())
 	m.layoutDiffControls(bar, layout)
 	if finish {
@@ -6298,6 +6349,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: keys.Reload.Help().Key, desc: reloadHelp},
 		{keys: "a · M-a", desc: "open with an app from Files, content or Outline (M-a also serves Ask AI)"},
 		{keys: "M-e", desc: "open in the external editor.  Snapshots use a temporary file"},
+		{keys: "M-T", desc: "change project trust (click Restricted or the trusted project name)"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},

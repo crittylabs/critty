@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -25,6 +26,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/document"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/imageinfo"
+	"github.com/crittylabs/critty/v3/internal/mathrender"
 	"github.com/crittylabs/critty/v3/internal/rendercache"
 	_ "golang.org/x/image/webp"
 )
@@ -214,6 +216,7 @@ func (t *FileTab) previewSides() []bool {
 }
 
 type imageLoadedMsg struct {
+	access                             *projectAccess
 	previewDoc                         *document.Document
 	digest, previousDigest             rendercache.Digest
 	refresh, unchanged                 bool
@@ -498,9 +501,6 @@ func (t *FileTab) hasLivePreviews() bool {
 }
 
 func (m *AppModel) prepareImage() tea.Cmd {
-	if !m.allowsProjectPath("") {
-		return nil
-	}
 	return tea.Batch(m.releaseHiddenMarkdownImages(), m.prepareVisibleImage())
 }
 
@@ -519,7 +519,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 			return nil
 		}
 		if !t.markdownImagesPending {
-			if !m.allowsCurrentDocument() {
+			if !m.allowsPreviewDocument() {
 				return nil
 			}
 			t.markdownImagesPending = true
@@ -594,6 +594,9 @@ func (m AppModel) loadImageInfo(before bool) tea.Cmd {
 }
 
 func (m AppModel) readImageInfo(path string, before bool) imageinfo.Info {
+	if !m.allowsPreviewFile(path, before) {
+		return imageinfo.Info{}
+	}
 	if _, attached := m.attachments[path]; attached || imageinfo.SVGPath(path) {
 		data, err := m.imageContent(path, before)
 		if err != nil {
@@ -706,7 +709,7 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 }
 
 func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) imageLoadedMsg {
-	if !m.allowsCurrentDocument() {
+	if !m.allowsPreviewDocument() || !m.allowsPreviewFile(path, msg.before) {
 		msg.err = fmt.Errorf("%s", restrictedMessage)
 		return msg
 	}
@@ -725,8 +728,7 @@ func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) im
 	if msg.err != nil {
 		return msg
 	}
-	ctx := m.backgroundContext()
-	raster, err := m.renderSource(ctx, renderedMermaid, string(data), false, dark, msg.refresh)
+	raster, err := m.renderSource(renderedMermaid, string(data), false, dark, msg.refresh)
 	msg.err = err
 	return m.images.encodeGenerated(raster, msg)
 }
@@ -807,7 +809,7 @@ func (d imageDisplay) encodeGenerated(image rendercache.Image, msg imageLoadedMs
 }
 
 func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoadedMsg {
-	ctx := m.backgroundContext()
+	ctx := m.previewContext()
 	remote, err := m.remoteImages.Fetch(ctx, rawURL)
 	msg.err = err
 	msg = m.encodePreview(remote.Data, remote.SVG, msg)
@@ -854,6 +856,9 @@ func (m *AppModel) storeImageInfo(t *FileTab, before bool, info imageinfo.Info) 
 }
 
 func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
+	if msg.access != nil && msg.access != m.access {
+		return m, nil
+	}
 	if msg.rendered && msg.renderDark != terminalIsDark {
 		return m, nil
 	}
@@ -867,6 +872,13 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 		}
 		if !matched {
 			return m, nil
+		}
+	}
+	if msg.markdown > 0 && msg.rendered && msg.renderKind == renderedMath {
+		for i := range m.tabs {
+			if m.tabs[i].matchesImageLoad(msg) {
+				m.tabs[i].markdownImages[msg.markdown-1].latexRestricted = errors.Is(msg.err, mathrender.ErrLaTeXRestricted)
+			}
 		}
 	}
 	if msg.managesPreview() && (msg.unchanged || msg.err != nil) {
@@ -1226,6 +1238,11 @@ func (m AppModel) finishImageInfo(msg imageInfoMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) finishImageTransmission(msg imageTransmittedMsg) (tea.Model, tea.Cmd) {
+	if msg.access != nil && msg.access != m.access {
+		var deleted imageDeletions
+		deleted.add(msg.id)
+		return m, m.images.delete(&deleted)
+	}
 	if msg.rendered && msg.renderDark != terminalIsDark {
 		return m, nil
 	}

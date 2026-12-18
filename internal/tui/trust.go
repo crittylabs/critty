@@ -37,6 +37,7 @@ type trustPrompt struct {
 	examples []string
 	size     tea.WindowSizeMsg
 	decision config.TrustStatus
+	current  config.TrustStatus
 	offset   int
 }
 
@@ -69,6 +70,16 @@ func newTrustPrompt(root string, markers []string, filters config.MarkdownFilter
 func (p *trustPrompt) Init() tea.Cmd { return tea.RequestBackgroundColor }
 
 func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
+		return p, tea.Quit
+	}
+	if choice, ok := p.input(msg); ok {
+		return p.choose(choice)
+	}
+	return p, nil
+}
+
+func (p *trustPrompt) input(msg tea.Msg) (int, bool) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		p.size = msg
@@ -77,13 +88,11 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "y":
-			return p.choose(grantTrust)
+			return grantTrust, true
 		case "n":
-			return p.choose(denyTrust)
-		case "esc", "enter":
-			return p.choose(cancelTrust)
-		case "ctrl+c":
-			return p, tea.Quit
+			return denyTrust, true
+		case "esc", "enter", "ctrl+c", "ctrl+g":
+			return cancelTrust, true
 		case "down", "j":
 			p.offset++
 		case "up", "k":
@@ -101,12 +110,12 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			_, regions := p.layout()
 			for _, r := range regions {
 				if r.rect.contains(msg.Mouse()) {
-					return p.choose(r.action.focus)
+					return r.action.focus, true
 				}
 			}
 		}
 	}
-	return p, nil
+	return cancelTrust, false
 }
 
 func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
@@ -131,6 +140,44 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 	return *p.app, tea.Batch(p.app.Init(), tea.RequestWindowSize)
 }
 
+func (m *AppModel) openTrustDialog() {
+	if m.access == nil {
+		return
+	}
+	p := newTrustPrompt(m.access.root, m.rootMarkers, m.reviewModel().trustFilters)
+	p.size = tea.WindowSizeMsg{Width: m.width, Height: m.height}
+	p.current = config.Untrusted
+	if m.access.trusted {
+		p.current = config.Trusted
+	}
+	m.trustDialog = p
+}
+
+func (m *AppModel) updateTrustDialog(msg tea.Msg) tea.Cmd {
+	p := m.trustDialog
+	choice, ok := p.input(msg)
+	if !ok {
+		return nil
+	}
+	if choice == cancelTrust {
+		m.trustDialog = nil
+		return nil
+	}
+	status := config.Untrusted
+	if choice == grantTrust {
+		status = config.Trusted
+	}
+	if err := config.SetProjectTrust(p.root, status); err != nil {
+		p.err, p.offset = err, 0
+		return tea.Raw("\a")
+	}
+	m.trustDialog = nil
+	if status == p.current {
+		return nil
+	}
+	return m.changeProjectTrust(status)
+}
+
 func (p *trustPrompt) View() tea.View {
 	view, _ := p.layout()
 	return view
@@ -151,17 +198,28 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	if p.app != nil {
 		cancel = "Restrict once"
 	}
+	deny := "Don't trust"
+	if p.current == config.Trusted {
+		deny = "Untrust"
+	}
 	buttons, regions := layoutModalActions([]modalButtonSpec{
 		{rendered: renderButton(cancel, "esc", modalBtnPrimaryLabel, modalBtnNormalKey), action: modalMouseAction{focus: cancelTrust}},
 		{rendered: renderButton("Trust", "y", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrust}},
-		{rendered: renderButton("Don't trust", "n", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: denyTrust}},
+		{rendered: renderButton(deny, "n", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: denyTrust}},
 	}, width, 0)
 	pathStyle := lipgloss.NewStyle().Foreground(lipgloss.LightDark(terminalIsDark)(headerPathCyan, textColors.cyan))
 	code := func(text string) string {
 		return inlineCodeEdgeStyle(mdCodeStyle, true).Render(inlineCodeOpenBlock) +
 			mdCodeStyle.Render(text) + inlineCodeEdgeStyle(mdCodeStyle, false).Render(inlineCodeCloseBlock)
 	}
-	body := modalTitleStyle.Render("Trust this project?") + "\n" + pathStyle.Render(trustLabel(p.root)) +
+	title := "Trust this project?"
+	switch p.current {
+	case config.Trusted:
+		title = "Change project trust (currently trusted)"
+	case config.Untrusted:
+		title = "Change project trust (currently restricted)"
+	}
+	body := modalTitleStyle.Render(title) + "\n" + pathStyle.Render(trustLabel(p.root)) +
 		"\n\nTrust lets Critty run filter commands automatically when you view matching Markdown code blocks.  This includes filters you enable later."
 	if len(p.examples) > 0 {
 		body += "\n\n" + mdBoldStyle.Render("Examples of filters enabled here")
@@ -169,8 +227,8 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 			body += "\n  " + mdListMarkerStyle.Render("-") + " " + code(trustLabel(name))
 		}
 	}
-	body += "\n\nTrust also allows project prompts and registered applications.  You can use " + code("$EDITOR") + " either way." +
-		"\n\nCritty remembers your choice for this directory.\nChange it with " + code("critty trust") + " or " + code("critty untrust") + "."
+	body += "\n\nTrust also allows LaTeX, remote images, project prompts and registered applications.  You can use " + code("$EDITOR") + " either way." +
+		"\n\nCritty remembers your choice for this directory.  Change it with " + code("M-T") + " in the viewer, " + code("critty trust") + " or " + code("critty untrust") + "."
 	if p.err != nil {
 		body = footerErrorStyle.Render("Trust error: "+trustLabel(p.err.Error())) + "\n" + body
 	}

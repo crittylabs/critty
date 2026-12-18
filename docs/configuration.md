@@ -32,15 +32,19 @@ Critty checks both finish prompts for the current review mode at startup.  If th
 
 When you first open a project in a viewer or review, check the directory shown in **Trust this project?**  Trust lets Critty run [filter commands](#markdown-fence-filters) automatically when you view matching Markdown code blocks.  The dialog shows up to three examples from your current settings.  Trust covers all filters you enable for this project, including those you add later.  It also lets you launch registered applications.  Choose **Don't trust** to read and review without these features.  Press Esc to restrict this visit without saving a choice.
 
+The header shows **Restricted** after the project name while restrictions apply.  Press <kbd>M-T</kbd> (Alt+Shift+T), click **Restricted**, or click the project name in a trusted project to change the decision.  Esc cancels.  The change applies to the current viewer or review and future visits.  Revoking trust restores the original Markdown in place of filter output.
+
 You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.
 
 Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The nearest [project marker](#project-roots) identifies the directory.  Without a marker, Critty uses the starting directory or the file's parent.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
 
 - Run `critty trust --show` to check the current directory's status.
-- Run `critty trust` to choose again or `critty untrust` to revoke trust.  Reopen existing viewers and reviews after changing a decision.
-- Unknown and restricted projects skip Markdown filters, project prompt templates, automatic image and diagram previews, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
+- Run `critty trust` to choose again or `critty untrust` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
+- Unknown and restricted projects skip Markdown filters, project prompt templates, remote images, LaTeX, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
 
 Restrictions cover these Critty features.  Git, search tools and other programs on your PATH still run with your user permissions.  Review the tools and configuration you use.
+
+Local images, Mermaid diagrams and RaTeX previews work without trust.  Critty runs preview tools outside the restricted project and skips executables inside it.  When trust prevents a filter or LaTeX from running, the echo area explains why while the cursor is on the affected formula or anywhere in its code block.
 
 Critty ignores project TOML, including `.critty.toml`, even in trusted projects.  Existing files stay in place.  Review old settings individually before moving any into user settings, where they can affect every project.
 
@@ -542,7 +546,7 @@ reevaluating it renews its lifetime.
 ## Remote image previews
 
 To preview remote images in Markdown documents, attachments, and comments,
-add their hosts to the top level of your global `config.toml`.
+[trust the project](#project-trust) and add their hosts to the top level of your global `config.toml`.
 
 ```toml
 remote_image_hosts = ["img.shields.io", ".cdn.example.org"]
@@ -619,7 +623,7 @@ Converters receive validated SVG on stdin in a temporary directory.  External re
 
 In terminals supporting image previews, Markdown `$...$` and `$$...$$` expressions in documents and comments can be replaced by PNG images.  Inline images share a row with surrounding text and move as a whole when wrapping.  Multiline display expressions hide their source lines while retaining their navigation and review coordinates.  Copying an image keeps its original TeX.  Searching, selecting source lines, or turning Images off reveals the source; comments retain image previews until Images is turned off.  Code blocks and inline code keep dollar signs visible.  Inside a fence labeled `md` or `markdown`, a formula preview appears below the source line where its closing delimiter appears.  Suggestions for Markdown files follow the same preview rules as Markdown prose.  Multiline display expressions must remain in one Markdown paragraph, without blank lines.  Missing tools or rendering failures leave the source visible.  The comment editor keeps editable source and shows previews below it after a typing pause.  Math previews do not implement MathJax extensions.
 
-Critty tries RaTeX for expressions without physical newlines, then falls back to `latex` and `dvipng` on PATH.  Expressions containing newlines go directly to LaTeX.  Line breaks between display delimiters and the expression are excluded; internal line breaks and TeX comments are preserved.  LaTeX needs `amsmath` and `amssymb`.  No renderer is installed or downloaded automatically.  Run `critty doctor` to check executable availability; RaTeX autodetection reads CLI help, but no formulas are rendered and TeX packages are not verified.  Missing optional tools are informational; an unavailable configured RaTeX executable produces a warning.
+Critty tries RaTeX for expressions without physical newlines.  In [trusted projects](#project-trust), it falls back to `latex` and `dvipng` on PATH when RaTeX is unavailable or fails.  Expressions containing newlines go directly to LaTeX in trusted projects and stay as source elsewhere.  Line breaks between display delimiters and the expression are excluded; internal line breaks and TeX comments are preserved.  LaTeX needs `amsmath` and `amssymb`.  No renderer is installed or downloaded automatically.  Run `critty doctor` to check executable availability; RaTeX autodetection reads CLI help, but no formulas are rendered and TeX packages are not verified.  Missing optional tools are informational; an unavailable configured RaTeX executable produces a warning.
 
 Inline formulas follow the surrounding text size.  Block formulas in document views keep their size when the pane narrows; use the horizontal scrolling controls in Help to read the rest.  Diff and comment previews fit the available area.  LaTeX display environments such as `eqnarray*` and `align*` can appear inside `$$...$$`; inner environments such as `aligned` also work.
 
@@ -680,7 +684,7 @@ Use `auto` (or omit the setting) for automatic discovery.  To select a wrapper o
 
 ## Mermaid previews
 
-Standalone `.mmd` and `.mermaid` files show a diagram above the source, with Before/After diagrams in a Git diff when both versions are available.  Click a diagram to open the lightbox.  Comments stay on the original source lines.  A supplied patch can show a diagram when it contains the complete source.
+Mermaid previews work with or without [project trust](#project-trust).  Standalone `.mmd` and `.mermaid` files show a diagram above the source, with Before/After diagrams in a Git diff when both versions are available.  Click a diagram to open the lightbox.  Comments stay on the original source lines.  A supplied patch can show a diagram when it contains the complete source.
 
 In terminals supporting image previews, fenced `mermaid` blocks in documents and comments can appear as diagrams.  Copying keeps the original fence and Mermaid source, and review coordinates stay attached to the source lines.  The comment editor retains editable source and shows the diagram below its closing fence after a typing pause.  Press `I` or `M-i` (`Alt+i`) outside input, use `M-i` in the comment editor, or click **Images** to show or hide images, math, and Mermaid previews together.  Turning previews off does not change the document or editor text.  Searching or selecting document source also reveals its text.
 

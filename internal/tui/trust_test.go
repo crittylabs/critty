@@ -126,12 +126,15 @@ func TestProjectTrustGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	note := filepath.Join(dir, "note.md")
-	if err := os.WriteFile(note, []byte("```base\nquery\n```\n"), 0600); err != nil {
+	if err := os.WriteFile(note, []byte("```base\nquery\n```\n\n```other\nplain\n```\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	open := func() tea.Model {
 		app := NewFileBrowser(note, dir, false, AppConfig{MarkdownFilters: config.MarkdownFilters{
-			dir: {{Lang: "base", Filter: []string{"cat"}}},
+			dir: {
+				{Lang: "base", Test: []string{"touch", "tested"}, Filter: []string{"touch", "filtered"}},
+				{Lang: "other", Filter: []string{"cat"}, Exclude: []string{"note.md"}},
+			},
 		}})
 		return WithProjectTrust(app, dir, app.markdownFilters)
 	}
@@ -148,8 +151,22 @@ func TestProjectTrustGate(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	loaded, _ := app.updateMessage(app.loadDocuments()())
 	app = loaded.(AppModel)
-	if app.prepareMarkdownFilters() != nil || app.prepareImage() != nil {
-		t.Fatal("restricted view started automatic processing")
+	app.finishMarkdownFilters(app.prepareMarkdownFilters()().(markdownFiltersLoaded))
+	if app.prepareMarkdownFilters() != nil || app.tab().markdownFilterState.eligible {
+		t.Fatal("restricted filters scheduled a refresh")
+	}
+	for _, name := range []string{"tested", "filtered"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("ran a restricted command: %s", name)
+		}
+	}
+	app.focused = contentPane
+	for line := 1; line <= 7; line++ {
+		app.tab().cursorLine = line
+		footer := ansi.Strip(app.renderFooter())
+		if strings.Contains(footer, "Filter skipped (untrusted project)") != (line <= 3) {
+			t.Fatalf("line %d: %s", line, footer)
+		}
 	}
 	app.openFocusedSource(false)
 	if !strings.Contains(app.locationError, "Restricted project") || app.linkChoices.application != nil {
@@ -181,6 +198,158 @@ func TestProjectTrustGate(t *testing.T) {
 	}
 }
 
+func TestChangeProjectTrust(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	path := filepath.Join(dir, "note.md")
+	const source = "```list\n- Pear\n- Apple\n```\n"
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	filters := config.MarkdownFilters{dir: {{Name: "sort", Lang: "list", Filter: []string{"sort"}}}}
+	app := NewFileBrowser(path, dir, false, AppConfig{
+		NerdFonts: true, Project: "Sample", Topic: "Review", MarkdownFilters: filters,
+		RemoteImageHosts: []string{"example.org"}, MathRaTeX: "off",
+	})
+	p := WithProjectTrust(app, dir, filters).(*trustPrompt)
+	model, _ := p.choose(cancelTrust)
+	app = model.(AppModel)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 124, Height: 28})
+	loaded, _ := app.updateMessage(app.loadDocuments()())
+	app = loaded.(AppModel)
+	app.focused = contentPane
+	app.tab().cursorLine = 2
+	app.finishMarkdownFilters(app.prepareMarkdownFilters()().(markdownFiltersLoaded))
+	bar := ansi.Strip(app.renderReviewBar())
+	if !strings.Contains(bar, app.project+" \ue0d7 Restricted \ue0b0") || strings.Index(bar, "Review") < strings.Index(bar, "Restricted") {
+		t.Fatal(bar)
+	}
+	click := func(label string) {
+		t.Helper()
+		rect, ok := buttonRect(app.renderReviewBar(), 0, label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		app, _ = updateApp(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: rect.left, Y: rect.top})
+		if app.trustDialog == nil || !strings.Contains(ansi.Strip(app.View().Content), "sort") {
+			t.Fatalf("missing trust prompt or filter examples for %q in %q", label, ansi.Strip(app.renderReviewBar()))
+		}
+	}
+	click("Restricted")
+	app, _ = pressKeyCmd(app, tea.KeyEscape)
+	if status, err := config.ProjectTrust(p.root); err != nil || status != config.Unknown || app.trustDialog != nil {
+		t.Fatalf("cancel saved a decision: %s, %v", status, err)
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 't', Mod: tea.ModAlt | tea.ModShift})
+	if app.trustDialog == nil {
+		t.Fatal("M-S-t did not open trust dialog")
+	}
+	old := app.access
+	// Deliver jobs explicitly to verify that a late result cannot reinstate a preview.
+	next, _ := app.updateMessage(tea.KeyPressMsg{Code: 'y'})
+	app = next.(AppModel)
+	if old.ctx.Err() == nil || !app.allowsProjectPath(path) || strings.Contains(app.renderReviewBar(), "Restricted") ||
+		!app.remoteImages.Allows("https://example.org/image.png") {
+		t.Fatal("trust did not update the current view")
+	}
+	result := app.prepareMarkdownFilters()().(markdownFiltersLoaded)
+	app.finishMarkdownFilters(result)
+	if !strings.HasPrefix(app.tab().doc.Content, "- Apple") {
+		t.Fatalf("filter not applied: %q", app.tab().doc.Content)
+	}
+	click(app.project)
+	_, regions := app.trustDialog.layout()
+	for _, region := range regions {
+		if region.action.focus == denyTrust {
+			app, _ = updateApp(app, tea.MouseClickMsg{Button: tea.MouseLeft, X: region.rect.left, Y: region.rect.top})
+			break
+		}
+	}
+	if status, err := config.ProjectTrust(p.root); err != nil || status != config.Untrusted {
+		t.Fatalf("untrust not saved: %s, %v", status, err)
+	}
+	app.finishMarkdownFilters(result)
+	if app.allowsProjectPath(path) || app.tab().doc.Content != source || app.remoteImages.Allows("https://example.org/image.png") ||
+		!app.markdownFilterPending {
+		t.Fatal("revocation retained trusted results or accepted a stale job")
+	}
+	app = pressAltKey(app, 'T')
+	if app.trustDialog == nil {
+		t.Fatal("M-T did not reopen trust dialog")
+	}
+}
+
+func TestRestrictedPreviews(t *testing.T) {
+	dir, bin := t.TempDir(), t.TempDir()
+	note := filepath.Join(dir, "note.md")
+	const source = "Before\n\n```md\n$$\nx\n+y\n$$\n```\n\n$x$\n\n![Local](image.png)\n\n```mermaid\ngraph LR\nA-->B\n```\n"
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(note, []byte(source))
+	write(filepath.Join(dir, "image.png"), previewPNG(t, 10, 10))
+	t.Setenv("PATH", bin)
+	for _, name := range []string{"latex", "dvipng", "ratex", "merman-cli"} {
+		write(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"))
+	}
+	app := NewFileBrowser(note, dir, false, AppConfig{MathRaTeX: "ratex", RemoteImageHosts: []string{"example.org"}})
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.setProjectAccess(root, config.Untrusted)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	loaded, _ := app.updateMessage(app.loadDocuments()())
+	app = loaded.(AppModel)
+	app.focused = contentPane
+	loaded, _ = app.updateMessage(app.prepareImage()())
+	app = loaded.(AppModel)
+	refs := app.tab().markdownImages
+	if len(refs) != 4 || refs[3].renderKind != renderedMermaid || app.remoteImages.Allows("https://example.org/image.png") {
+		t.Fatalf("unexpected previews: %+v", refs)
+	}
+	if msg := app.loadMarkdownImage(2)().(imageLoadedMsg); msg.err != nil {
+		t.Fatal(msg.err)
+	}
+	for line := 1; line <= 10; line++ {
+		app.tab().cursorLine = line
+		footer := ansi.Strip(app.renderFooter())
+		if strings.Contains(footer, "LaTeX skipped (untrusted project)") != (line >= 3 && line <= 8) {
+			t.Fatalf("line %d: %s", line, footer)
+		}
+	}
+	// RaTeX failed on the single-line expression, so the fallback now matters.
+	app.finishImageLoad(app.loadMarkdownImage(1)().(imageLoadedMsg))
+	if footer := ansi.Strip(app.renderFooter()); !strings.Contains(footer, "LaTeX skipped") {
+		t.Fatal(footer)
+	}
+}
+
+func TestRestrictedRendererDiscovery(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	t.Setenv("PROBE_MARKER", filepath.Join(root, "probed"))
+	script := "#!/bin/sh\n: > \"$PROBE_MARKER\"\n"
+	if err := os.WriteFile(filepath.Join(root, "render"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "render"), filepath.Join(bin, "render")); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp(filepath.Join(root, "note.md"), AppConfig{})
+	app.setProjectAccess(root, config.Untrusted)
+	if _, err := os.Stat(os.Getenv("PROBE_MARKER")); !os.IsNotExist(err) {
+		t.Fatal("ran project renderer before or without trust")
+	}
+}
+
 func TestTrustedProjectBoundaries(t *testing.T) {
 	dir, other := t.TempDir(), t.TempDir()
 	root, err := filepath.EvalSymlinks(dir)
@@ -200,6 +369,9 @@ func TestTrustedProjectBoundaries(t *testing.T) {
 	for _, name := range []string{"nested", "marked", "vault", "link", "normal"} {
 		if got := app.allowsProjectPath(filepath.Join(dir, name)); got != (name == "normal") {
 			t.Errorf("allowed %s: %v", name, got)
+		}
+		if got := app.allowsLocalImage(filepath.Join(dir, name)); got != (name == "normal") {
+			t.Errorf("allowed preview in %s: %v", name, got)
 		}
 	}
 }

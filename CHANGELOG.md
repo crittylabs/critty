@@ -4,7 +4,7 @@
 
 ### Project trust and configuration
 
-- Choose whether to [trust a project](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) on first opening it.  The prompt shows example filters.  Trust covers filters enabled later too.  Restricted projects skip Markdown filters, registered applications, automatic previews, project prompts and Git text conversion.  You can still open files in `$EDITOR` with `M-e`.  Revisit your decision with `critty trust` or revoke it with `critty untrust`.
+- Choose whether to [trust a project](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) on first opening it.  The prompt shows example filters.  Trust covers filters enabled later too.  Restricted projects skip Markdown filters, registered applications, remote images, LaTeX, project prompts and Git text conversion.  Local images, Mermaid and RaTeX still work.  The echo area identifies skipped filters and LaTeX at the cursor.  You can still open files in `$EDITOR` with `M-e`.  Press `M-T` or click **Restricted** to change trust in place.  The CLI also offers `critty trust` and `critty untrust`.
 - **Breaking change.**  Critty ignores `.critty.toml` even in trusted projects.  Move settings you want to apply across projects to `~/.config/critty/config.toml` or `config.d/*.toml`.  Relative `file:` prompt paths now start in the user configuration directory.
 
 ### UI improvements
