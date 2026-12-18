@@ -71,6 +71,38 @@ func TestRootShellCompletion(t *testing.T) {
 	}
 }
 
+func TestUntrustDirectory(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if err := os.MkdirAll("project/sub", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("project/.git", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd, _, err := rootCmd.Find([]string{"untrust"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	t.Cleanup(func() { cmd.SetOut(nil) })
+	if err := cmd.RunE(cmd, []string{"project/.git"}); err == nil {
+		t.Fatal("accepted a file as a project directory")
+	}
+	if err := cmd.RunE(cmd, []string{"project/sub"}); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "project")
+	if want := fmt.Sprintf("untrusted: %q\n", root); out.String() != want {
+		t.Fatalf("status = %q, want %q", out.String(), want)
+	}
+}
+
 func TestTransientCommandSelection(t *testing.T) {
 	oldSession, oldDemo := rootSession, reviewDemo
 	oldDiff, oldCode := reviewDiff, reviewCode

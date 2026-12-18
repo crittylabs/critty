@@ -13,32 +13,37 @@ import (
 func init() {
 	var show, reset bool
 	trust := &cobra.Command{
-		Use:   "trust",
-		Short: "Choose whether to trust this project or show its status",
-		Long: `Choose whether to trust the displayed project directory.  The decision
-is saved for its physical path.  Use --show to check the current status
-without making a decision, or critty untrust to mark it untrusted.
+		Use:   "trust [DIR]",
+		Short: "Choose whether to trust a project or show its status",
+		Long: `Choose whether to trust the project containing DIR (default: current
+directory).  The decision is saved for the physical project root.
+Use --show to check its status or critty untrust [DIR] to revoke trust.
 
 With trust_mise enabled, a trusted mise project is trusted here unless
 you saved a Critty decision.  Use --reset to remove that decision and
 return to automatic detection.  This never changes mise settings.
 Reopen existing viewers and reviews after changing this decision.`,
-		Args: cobra.NoArgs,
 	}
 	trust.Flags().BoolVar(&show, "show", false, "show the trust status without changing it")
 	trust.Flags().BoolVar(&reset, "reset", false, "forget the saved Critty decision for this project")
 	trust.MarkFlagsMutuallyExclusive("show", "reset")
 	untrust := &cobra.Command{
-		Use:   "untrust",
-		Short: "Mark this project as untrusted",
-		Args:  cobra.NoArgs,
+		Use:   "untrust [DIR]",
+		Short: "Mark the project containing DIR or the current directory as untrusted",
 	}
 	run := func(cmd *cobra.Command, args []string) error {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return err
+		dir := "."
+		if len(args) > 0 {
+			dir = args[0]
+			info, err := os.Stat(dir)
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() {
+				return fmt.Errorf("not a directory: %s", dir)
+			}
 		}
-		root, err := config.LoadTrustRoot(cwd)
+		root, err := config.LoadTrustRoot(dir)
 		if err != nil {
 			return err
 		}
@@ -80,7 +85,11 @@ Reopen existing viewers and reviews after changing this decision.`,
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), formatProjectTrust(status, root))
 		return err
 	}
-	trust.RunE, untrust.RunE = run, run
+	for _, cmd := range []*cobra.Command{trust, untrust} {
+		cmd.Args = cobra.MaximumNArgs(1)
+		cmd.ValidArgsFunction = cobra.FixedCompletions(nil, cobra.ShellCompDirectiveFilterDirs)
+		cmd.RunE = run
+	}
 	rootCmd.AddCommand(trust, untrust)
 }
 

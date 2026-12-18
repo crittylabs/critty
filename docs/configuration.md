@@ -38,9 +38,11 @@ You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default 
 
 Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The nearest [project marker](#project-roots) identifies the directory.  Without a marker, Critty uses the starting directory or the file's parent.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
 
-- Run `critty trust --show` to check the project's status.  Both this command and `critty doctor` mark trust inherited from mise with `(mise)`.
-- Run `critty trust --reset` to forget the saved Critty decision and return to automatic detection.
-- Run `critty trust` to choose again or `critty untrust` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
+`critty trust` and `critty untrust` accept an optional directory.  For example, `critty trust ../project` asks about the project containing `../project`.  Omit the directory to use the current one.
+
+- Run `critty trust --show [DIR]` to check the project's status.  Both this command and `critty doctor` mark trust inherited from mise with `(mise)`.
+- Run `critty trust --reset [DIR]` to forget the saved Critty decision and return to automatic detection.
+- Run `critty trust [DIR]` to choose again or `critty untrust [DIR]` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
 - Unknown and restricted projects skip Markdown filters, project prompt templates, remote images, LaTeX, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
 
 Restrictions cover these Critty features.  Git, search tools and other programs on your PATH still run with your user permissions.  Review the tools and configuration you use.
