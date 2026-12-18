@@ -14,9 +14,9 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/github"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/github"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 const prTestDiff = "diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1,2 +1,2 @@\n-original\n+updated\n context\n"

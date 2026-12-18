@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 type externalOpenMsg struct{ status string }

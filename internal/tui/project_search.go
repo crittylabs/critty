@@ -21,8 +21,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/crittylabs/critty/v3/internal/document"
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/document"
+	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
 const (

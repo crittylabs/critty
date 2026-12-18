@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 var resumeCmd = &cobra.Command{

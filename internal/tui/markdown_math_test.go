@@ -13,8 +13,8 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/mathrender"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/mathrender"
 )
 
 func TestInlineMathCenteredOnTextRow(t *testing.T) {

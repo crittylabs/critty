@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/util"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
 const (

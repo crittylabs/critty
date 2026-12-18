@@ -17,8 +17,8 @@ import (
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/parser"
 
-	"github.com/crittylabs/critty/v3/internal/form"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/form"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func testStore(t *testing.T) *Store {

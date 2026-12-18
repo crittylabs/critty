@@ -17,8 +17,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dlclark/regexp2/v2"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
-	"github.com/crittylabs/critty/v3/internal/searchhistory"
+	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/searchhistory"
 )
 
 // isearchMatchTimeout bounds one match attempt.  Backtracking lets queries

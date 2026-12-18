@@ -17,11 +17,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/imageinfo"
-	"github.com/crittylabs/critty/v3/internal/rendercache"
-	"github.com/crittylabs/critty/v3/internal/renderexec"
-	"github.com/crittylabs/critty/v3/internal/renderfont"
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/imageinfo"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/renderexec"
+	"github.com/crittylabs/critty/v4/internal/renderfont"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 const maxBytes = 5 << 20

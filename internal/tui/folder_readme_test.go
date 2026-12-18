@@ -9,7 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
 func TestReadmeName(t *testing.T) {

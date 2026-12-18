@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 // Ask mise for its effective decision, including worktree and paranoid-mode

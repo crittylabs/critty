@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/imageinfo"
-	"github.com/crittylabs/critty/v3/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/imageinfo"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
 )
 
 type svgRenderer interface {

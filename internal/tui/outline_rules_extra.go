@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
 var outlineZig = regexp.MustCompile(`^(?:(?:pub|export|extern|inline|noinline)\s+)*(fn)\s+(` + outlineIdentifier + `)`)

@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 const addedPatch = "diff --git a/a.txt b/a.txt\nnew file mode 100644\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1 @@\n+snapshot\n"

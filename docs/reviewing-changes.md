@@ -12,7 +12,7 @@ When a change needs explanation, your agent can add a **Story** beside the diff.
 
 The agent's Story explains the retry budget.  Its link takes you to the exact value in the diff, and the orange backlink in the margin returns you to the explanation.
 
-![Story beside the diff with the digit 5 highlighted on line 13](https://github.com/user-attachments/assets/37e0270b-4727-4fac-98d6-8df575646360 "Captured with v3.4.0")
+![Story beside the diff with the digit 5 highlighted on line 13](https://github.com/user-attachments/assets/5fefc74c-cd01-4de5-88d8-332100974f95 "Captured with v4.0.0-pre1")
 
 ## Compare rounds and commits
 
@@ -22,7 +22,7 @@ The header shows the current round, and comments and replies show the round when
 
 For a Git range such as `HEAD~3..HEAD`, choose **commit** to inspect one commit or the combined changes from several consecutive commits.  Open one with Enter, or press Space to start selecting a range.  The panel above the file tabs lists each selected commit's author, date, and message.  Use <kbd>M-n</kbd> and <kbd>M-p</kbd> in the panel to move to the next older or newer commit.  You can also search the log or copy text from it.  Comments retain the Git revisions your agent needs to find the original lines.  See [Selecting commits in a Git range](commit-selection.md) for the controls and an example.
 
-![Reviewing one commit with its message and the changes to the retry policy](https://github.com/user-attachments/assets/d4899420-ce43-4f2c-a45d-fd5519170d6d "Captured with v3.4.0")
+![Reviewing one commit with its message and the changes to the retry policy](https://github.com/user-attachments/assets/e4fe884a-738e-4e17-8b08-b4a2a73856c4 "Captured with v4.0.0-pre1")
 
 Watch a review through to the commit with [Claude Code](#review-round-trips-with-claude-code) or [Codex](#review-round-trips-with-codex).
 
@@ -54,15 +54,15 @@ Word-level highlights estimate corresponding lines even when a change also adds 
 
 ## Side-by-side code review
 
-![Split diff view in Ghostty with a Markdown table in an inline reply](https://github.com/user-attachments/assets/72e21347-6030-41ea-8e60-c77bdba19108 "Captured with v3.4.0")
+![Split diff view in Ghostty with a Markdown table in an inline reply](https://github.com/user-attachments/assets/1b9a0487-b27f-457c-aa18-879c883a4ec7 "Captured with v4.0.0-pre1")
 
 ## Review round trips with Claude Code
 
-https://github.com/user-attachments/assets/4fa7c24c-7185-4c3d-a372-536d42386b24
+https://github.com/user-attachments/assets/119275b9-8602-4fef-a14b-50c14a5c8297
 
 ## Review round trips with Codex
 
-https://github.com/user-attachments/assets/6c828a09-40a6-4b92-8fe4-e2997e14c619
+https://github.com/user-attachments/assets/ada352d3-279b-409a-838a-37afaf6b8e9f
 
 ## Resume a saved review
 

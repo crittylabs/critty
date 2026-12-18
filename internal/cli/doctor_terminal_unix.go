@@ -9,8 +9,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
-	"github.com/crittylabs/critty/v3/internal/tui"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/tui"
 	"github.com/tklauser/ps"
 	"golang.org/x/sys/unix"
 )

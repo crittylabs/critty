@@ -12,8 +12,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestNerdFontTabFrames(t *testing.T) {

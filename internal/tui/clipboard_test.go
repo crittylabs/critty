@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestClipboardImageInTextModals(t *testing.T) {

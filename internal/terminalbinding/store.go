@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/xdg"
+	"github.com/crittylabs/critty/v4/internal/xdg"
 	"github.com/gofrs/flock"
 )
 

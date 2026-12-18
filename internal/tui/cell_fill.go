@@ -5,7 +5,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
 // fillCell paints a cell with a feedback fill and reports whether the cell

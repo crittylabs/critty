@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v4/internal/git"
 )
 
 // ListedComment is a comment flattened for CLI output, matching crit's

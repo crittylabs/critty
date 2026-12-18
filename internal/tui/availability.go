@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 // CheckCommand looks up a program and runs only its optional availability test.

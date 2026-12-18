@@ -15,22 +15,22 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
 
-https://github.com/user-attachments/assets/81a9fc24-b472-4f92-b6d5-d3ac0cdbb1d6
+https://github.com/user-attachments/assets/7b5cd470-19b9-4ae2-8985-dec2f499045c
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
 ## Install
 
-Install the binary with [mise](https://mise.jdx.dev/):
+Install the latest stable release with [mise](https://mise.jdx.dev/):
 
 ```bash
 mise install github:crittylabs/critty
 ```
 
-Or with Go, with `$GOPATH/bin` on your `PATH`:
+To try the v4 prerelease, install `github:crittylabs/critty@v4.0.0-pre1` with mise.  Or use Go with `$GOPATH/bin` on your `PATH`.
 
 ```bash
-go install github.com/crittylabs/critty/v3/cmd/critty@latest
+go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1
 ```
 
 Release binaries are available for macOS and Linux on amd64 and arm64.  Building from source requires Go 1.27.2 or later.
@@ -59,7 +59,11 @@ Rerun the installer with `--force` after upgrading to refresh the bundled skills
 
 After installing or upgrading the skills, run `critty doctor` from your project to check for missing or outdated integration files.
 
-Use `~/.config/critty/config.toml` for shared user settings, `~/.config/critty/config.d/*.toml` for machine-specific settings, and `.critty.toml` for project settings.  See the [configuration reference](docs/configuration.md).
+### Upgrading to v4
+
+Critty no longer reads project `.critty.toml` files.  Review any settings you want to keep before moving them to `~/.config/critty/config.toml` or `~/.config/critty/config.d/*.toml`.  These files apply across projects.  See the [configuration reference](docs/configuration.md).
+
+When you first open a project, check the directory and decide whether to trust it.  In **Restricted** mode you can read files, review changes and open your editor with `M-e`.  Trust enables features such as automatic Markdown filters and application shortcuts.  Click **Restricted** or press `M-T` to change your decision.  You can also [use mise's trust decisions](docs/configuration.md#trust-projects-through-mise).
 
 ### Terminals and multiplexers
 
@@ -83,6 +87,8 @@ critty sessions resume <id>  # Continue a saved review
 ## Browse files and read Markdown
 
 Run `critty DIR` to browse and search just that directory.  Use `critty --focus src .` to expand `src` while keeping the rest of the project in view.  Select a folder to read its README or Obsidian folder note alongside a linked index.
+
+Set [additional project markers](docs/configuration.md#project-roots) such as `.svn` or `.project` to choose where browsing starts when you open a file.  In a trusted project, press `a` and a shortcut to open the selection in a [configured application](docs/configuration.md#applications).
 
 Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
 

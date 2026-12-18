@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/ipc"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/ipc"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func loadReviewSession(key string) (*review.Session, *reviewMode, error) {

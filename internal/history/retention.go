@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 type Maintenance struct {

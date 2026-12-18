@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/form"
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/history"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/form"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/history"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestResumeProjectWorkspaces(t *testing.T) {

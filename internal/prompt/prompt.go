@@ -12,8 +12,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/xdg"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/xdg"
 )
 
 //go:embed stock/*.md

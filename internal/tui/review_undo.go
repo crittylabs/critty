@@ -3,7 +3,7 @@ package tui
 import (
 	"slices"
 
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 // reviewEditKind names a review action that can be undone.

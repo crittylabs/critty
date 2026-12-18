@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/crittylabs/critty/v3/internal/codexwrapper"
+	"github.com/crittylabs/critty/v4/internal/codexwrapper"
 )
 
 func main() {

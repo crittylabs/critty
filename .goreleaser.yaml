@@ -6,7 +6,7 @@ builds:
     main: ./cmd/critty/
     binary: critty
     ldflags:
-      - -s -w -X github.com/crittylabs/critty/v3/internal/cli.version=v{{.Version}}
+      - -s -w -X github.com/crittylabs/critty/v4/internal/cli.version=v{{.Version}}
     goos:
       - darwin
       - linux
@@ -31,5 +31,7 @@ archives:
 
 # The release workflow supplies the matching CHANGELOG.md section with --release-notes.
 release:
+  prerelease: auto
+  make_latest: '{{ if .Prerelease }}false{{ else }}true{{ end }}'
   use_existing_draft: true
   mode: replace

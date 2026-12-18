@@ -4,7 +4,7 @@ You can ask a question at a changed line, read the answer beside the code, and d
 
 ## Open the PR and check its context
 
-Install the Critty v3 agent skills and sign in with GitHub CLI 2.48.0 or later (`gh auth login`).  Choose an open PR, for example with `gh pr list` in your repository.  Give your agent its URL or, in the same repository, its number.  Replace `<URL>` below with your PR:
+Install the Critty v4 agent skills and sign in with GitHub CLI 2.48.0 or later (`gh auth login`).  Choose an open PR, for example with `gh pr list` in your repository.  Give your agent its URL or, in the same repository, its number.  Replace `<URL>` below with your PR:
 
 > Use critty-pr to walk me through <URL>.  Show me how a question on a changed line becomes a comment I can submit.
 
@@ -12,11 +12,11 @@ The agent fetches the PR and its commits.  Your checkout stays on its current br
 
 1. Open **PR_OVERVIEW.md** to read the author's description and see what the PR changes.  The frontmatter links to the PR and shows its state, author, base and head branches, change counts, requested reviewers, latest reviews, and a summary of the checks.  Use the description to understand the author's intent before inspecting the diff.
 
-   ![PR_OVERVIEW.md shows the PR link, draft state, branches, change counts, check summary, and description](https://github.com/user-attachments/assets/7eb16f7f-3ba0-4d3e-95a4-7a5ec170d107)
+   ![PR_OVERVIEW.md shows the PR link, draft state, branches, change counts, check summary, and description](https://github.com/user-attachments/assets/c62d4032-c8ec-45ce-a6c3-6bcfc8f3d1af)
 
 2. Open **CI_OVERVIEW.md** to see which checks ran on the head commit you are reviewing.  The list shows each check's state, marks required checks, and links to details when GitHub provides a URL.  If a check failed or is still running, follow its link to see what happened.
 
-   ![CI_OVERVIEW.md lists check states, a required check, and links to individual results for the same head commit](https://github.com/user-attachments/assets/188cd4b4-f9ea-4d0b-9051-49791146b224)
+   ![CI_OVERVIEW.md lists check states, a required check, and links to individual results for the same head commit](https://github.com/user-attachments/assets/833db51e-c552-4836-8f47-27619ba394b7)
 
 The screenshots show PR #91 before it was merged.  The overviews show the PR as it was when you opened or reloaded the review.  Match the `head_sha` in the two files to see which commit the results belong to.
 
@@ -24,7 +24,7 @@ The screenshots show PR #91 before it was merged.  The overviews show the PR as 
 
 Open **Story** in the sidebar and select a link to jump to the lines it explains.  In this example, **Choose what to publish** leads to the loop that collects comments for GitHub.  Press `C` to inspect an individual commit.
 
-![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/e3d7158a-dcb0-4c6b-8c80-0497f84c8a17)
+![The Story links “Choose what to publish” to the highlighted line in the submission loop](https://github.com/user-attachments/assets/3f0690a3-f81d-4fbf-898c-ece683e1a2a4)
 
 ## Ask about a line
 
@@ -34,25 +34,25 @@ Select the line and choose **Ask AI**.  You can also ask from a focused thread o
 
 **Save** queues the question.  Files and file tabs show a purple bubble for the discussion.  Resolving a private Ask AI thread replaces the bubble with a purple check.  A thread containing a GitHub comment or a PR draft keeps its bubble even after you resolve it.  Asking for a draft explicitly gives the agent something to prepare for the PR author.  You can also ask a question just to understand the code.  Comments on attachments, including the Story, go to the agent by default.  See the [file indicator reference](nerd-font-symbols.md#thread-marks-in-the-files-gutter-and-file-tabs) for both font modes.
 
-![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/d3f71d4e-6ec2-4d81-b999-0b2b1922f48e)
+![The Ask AI editor shows the selected source line and the request for an explanation and a draft](https://github.com/user-attachments/assets/917993b1-6043-417c-be27-e71331e67933)
 
 ## Send your questions to the agent
 
 You can collect questions on several lines before returning to the agent.  Open **Submit** and choose **Ask AI**, the default action when questions are waiting.  Here **Ask AI (1)** shows one question for the agent, while **Changes to submit** shows no GitHub changes.
 
-![The Submit dialog has Ask AI (1) selected and an empty list of GitHub changes](https://github.com/user-attachments/assets/cf219b5b-a16c-481d-94e6-e4c1be640774)
+![The Submit dialog has Ask AI (1) selected and an empty list of GitHub changes](https://github.com/user-attachments/assets/8c0900c6-bc03-44e3-99a7-279fdc18ee4e)
 
 ## Read the answer and revise the draft
 
 The agent replies and reopens the same review.  In round two, its **Local** reply explains that the submission loop skips the private discussion.  The separate **Pending** comment beneath it is the wording the agent proposes for GitHub.  Read it in context, edit it, or ask the agent to revise it before submitting.
 
-![A Local answer and a separate Pending PR comment appear beneath the same changed line in round two](https://github.com/user-attachments/assets/18eae70d-9bb1-4df7-ac75-feb372cacada)
+![A Local answer and a separate Pending PR comment appear beneath the same changed line in round two](https://github.com/user-attachments/assets/be2faca8-b072-46c5-bc14-b46360987c5f)
 
 ## Decide what reaches GitHub
 
 Open **Submit** again and inspect **Changes to submit**.  The preview now lists one comment on `internal/cli/pr_submit.go:246`.  Your question and the agent's answer stay in your local review.  The screenshot ends at this preview.
 
-![The GitHub preview lists just the draft comment on line 246, with Comment selected](https://github.com/user-attachments/assets/523bc1c4-df9e-42ca-8612-ac5b517d5901)
+![The GitHub preview lists just the draft comment on line 246, with Comment selected](https://github.com/user-attachments/assets/c3a4857c-ac58-4fac-aa99-1b5e8616dc76)
 
 | What you want to do | What to choose |
 | --- | --- |

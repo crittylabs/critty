@@ -9,10 +9,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
-	"github.com/crittylabs/critty/v3/internal/config"
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/mermaidrender"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/config"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/mermaidrender"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func enableMermaid(t *testing.T, app *AppModel) {

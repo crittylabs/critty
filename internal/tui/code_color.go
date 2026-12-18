@@ -11,8 +11,8 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
-	"github.com/crittylabs/critty/v3/internal/syntax"
+	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/syntax"
 )
 
 var cssDeclarationPrefix = regexp.MustCompile(`^[ \t]*[-a-zA-Z][a-zA-Z0-9_-]*[ \t]*:`)

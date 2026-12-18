@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 type Selector struct {

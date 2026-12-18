@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/crittylabs/critty/v3/internal/xdg"
+	"github.com/crittylabs/critty/v4/internal/xdg"
 )
 
 type TrustStatus string

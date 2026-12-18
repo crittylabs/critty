@@ -6,9 +6,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/icons"
 
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 )
 
 func TestMarkdownKeyboard(t *testing.T) {

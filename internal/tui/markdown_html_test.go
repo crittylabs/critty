@@ -9,7 +9,7 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
 func TestMarkdownHTMLHighlightsSyntaxAndPreservesSource(t *testing.T) {

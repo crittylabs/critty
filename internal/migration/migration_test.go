@@ -11,9 +11,9 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/ipc"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/ipc"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func setup(t *testing.T) (string, string, string) {

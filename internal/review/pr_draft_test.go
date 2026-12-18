@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/crittylabs/critty/v3/internal/github"
+	"github.com/crittylabs/critty/v4/internal/github"
 )
 
 func TestPRDraftSaveAndDiscard(t *testing.T) {

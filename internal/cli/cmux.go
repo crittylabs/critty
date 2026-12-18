@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
 )
 
 type cmuxContext struct {

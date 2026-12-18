@@ -15,8 +15,8 @@ import (
 	"github.com/yuin/goldmark/v2/util"
 	"golang.org/x/net/html"
 
-	"github.com/crittylabs/critty/v3/internal/icons"
-	"github.com/crittylabs/critty/v3/internal/syntax"
+	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/syntax"
 )
 
 type markdownStyle uint32

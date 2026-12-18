@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v4/internal/git"
 )
 
 func (s *Session) DiffPath() string {

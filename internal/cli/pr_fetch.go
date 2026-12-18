@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/github"
-	"github.com/crittylabs/critty/v3/internal/xdg"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/github"
+	"github.com/crittylabs/critty/v4/internal/xdg"
 )
 
 // A snapshot ID selects the exact metadata and diff even after another fetch.

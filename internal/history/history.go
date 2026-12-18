@@ -16,9 +16,9 @@ import (
 
 	"github.com/gofrs/flock"
 
-	"github.com/crittylabs/critty/v3/internal/ipc"
-	"github.com/crittylabs/critty/v3/internal/review"
-	"github.com/crittylabs/critty/v3/internal/xdg"
+	"github.com/crittylabs/critty/v4/internal/ipc"
+	"github.com/crittylabs/critty/v4/internal/review"
+	"github.com/crittylabs/critty/v4/internal/xdg"
 )
 
 // Policy applies at explicit task boundaries, never at individual review exits.

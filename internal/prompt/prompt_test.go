@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v4/internal/config"
 )
 
 func TestFinishPromptDirectoryPrecedence(t *testing.T) {

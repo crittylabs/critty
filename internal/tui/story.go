@@ -12,8 +12,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/document"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/document"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 const storyGutterWidth = 1

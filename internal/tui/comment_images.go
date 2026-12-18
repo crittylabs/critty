@@ -16,7 +16,7 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 )
 
 type commentImageKey struct {

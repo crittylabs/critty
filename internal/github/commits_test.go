@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v3/internal/git"
+	"github.com/crittylabs/critty/v4/internal/git"
 )
 
 func TestPRCommitsMatchSavedSnapshot(t *testing.T) {

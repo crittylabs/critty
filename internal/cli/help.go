@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 
-	"github.com/crittylabs/critty/v3/internal/tui"
+	"github.com/crittylabs/critty/v4/internal/tui"
 )
 
 // helpWidth bounds the styled help so long descriptions stay readable on

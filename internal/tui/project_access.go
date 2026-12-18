@@ -7,10 +7,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/mathrender"
-	"github.com/crittylabs/critty/v3/internal/remoteimage"
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/mathrender"
+	"github.com/crittylabs/critty/v4/internal/remoteimage"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 const restrictedMessage = "Restricted project.  Press M-T to change project trust."

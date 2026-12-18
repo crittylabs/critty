@@ -7,10 +7,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/history"
-	"github.com/crittylabs/critty/v3/internal/ipc"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/history"
+	"github.com/crittylabs/critty/v4/internal/ipc"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 var clearCode bool

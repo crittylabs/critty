@@ -18,10 +18,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/document"
-	"github.com/crittylabs/critty/v3/internal/rendercache"
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/document"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 )
 
 const (

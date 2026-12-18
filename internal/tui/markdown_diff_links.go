@@ -3,7 +3,7 @@ package tui
 import (
 	"sort"
 
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 )
 
 func (cache *markdownCache) markLinkChanges(info *gitpkg.DiffInfo) {

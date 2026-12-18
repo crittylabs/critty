@@ -3,9 +3,9 @@ package cli
 import (
 	"fmt"
 
-	"github.com/crittylabs/critty/v3/internal/ipc"
-	"github.com/crittylabs/critty/v3/internal/review"
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/ipc"
+	"github.com/crittylabs/critty/v4/internal/review"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
 )
 
 type summaryAttachment struct {

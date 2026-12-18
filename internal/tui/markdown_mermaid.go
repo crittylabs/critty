@@ -9,7 +9,7 @@ import (
 	"github.com/yuin/goldmark/v2/parser"
 	"github.com/yuin/goldmark/v2/text"
 
-	"github.com/crittylabs/critty/v3/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
 )
 
 type renderedKind uint8

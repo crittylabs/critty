@@ -1,22 +1,33 @@
 # Changelog
 
-## Unreleased
+## 4.0.0-pre1
 
-### Project trust and configuration
+This is the first preview of Critty 4.  To try it with Go, run `go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1`.  Rerun the skill installer with `--force` to refresh your agent's instructions.
 
-- Choose whether to [trust a project](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) on first opening it.  The prompt shows example filters.  Trust covers filters enabled later too.  Restricted projects skip Markdown filters, registered applications, remote images, LaTeX, project prompts and Git text conversion.  Local images, Mermaid and RaTeX still work.  The echo area identifies skipped filters and LaTeX at the cursor.  You can still open files in `$EDITOR` with `M-e`.  Press `M-T` or click **Restricted** to change trust in place.  Set `trust_mise = true` to accept trust from mise for the same project directory.  Decisions saved with the prompt, `critty trust [DIR]` or `critty untrust [DIR]` take precedence until you run `critty trust --reset [DIR]`.
-- **Breaking change.**  Critty ignores `.critty.toml` even in trusted projects.  Move settings you want to apply across projects to `~/.config/critty/config.toml` or `config.d/*.toml`.  Relative `file:` prompt paths now start in the user configuration directory.
+### Project trust
 
-### UI improvements
+Critty 4 introduces [project trust](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/configuration.md#project-trust) so you can inspect unfamiliar files before allowing external commands to run.  When you first open a project, check the directory in **Trust this project?**  Critty remembers your choice for that directory.  Press Esc to stay restricted for this visit without saving a decision.
 
-- Assign keys to [application presets or custom commands](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#applications) in `keybindings.applications`.  Press `a` and the assigned key to open a file or directory from Files, a content tab, or Outline.  `M-e` now follows the selection in Files and Outline too.
-- Set [`root_markers`](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-roots) to start Files and Search at the nearest folder containing a file or directory such as `.project` or `.svn`.
-- Spot open threads by the same bubble in both gutters, Files, and file tabs.  Resolved threads have a green checked bubble (✅ without Nerd Font) in the right gutter, Files, and file tabs.  The footer shows when you can press `j` to read one.
+- **Trust** lets Critty run your filters automatically when you view matching Markdown blocks.  This includes filters you enable later.  You can also launch registered applications.
+- **Restricted** lets you read files, review changes and open your editor with `M-e`.  Local images, Mermaid and RaTeX still work.  Critty skips filters, registered applications, external link openers, remote images, LaTeX, project prompts and Git text conversion.
+- Click **Restricted** or press `M-T` to change your decision in place.  From the command line, use `critty trust [DIR]` or `critty untrust [DIR]`.
+- Set `trust_mise = true` to accept mise's trust for the same directory.  A saved Critty decision takes precedence until you run `critty trust --reset [DIR]`.
 
-### Diagnostics
+### Migrating project settings
 
-- See why a filter, preview converter or application failed, including a short excerpt from standard error when available.  Move to the affected source to see filter and preview errors.
-- Run `critty doctor` to check which Markdown fence filters and applications are available, including unused presets.  It reports project trust without prompting.  Both `doctor` and its `check` alias skip startup migration, isolate Python imports and run availability tests in a private temporary directory.
+**Breaking change.**  Critty ignores project `.critty.toml` files, even in trusted projects.  Review the settings you want to keep before moving them to `~/.config/critty/config.toml` or `config.d/*.toml`, where they apply across projects.  Relative `file:` prompt paths now start in the user configuration directory.
+
+### Browse and review files
+
+- Assign keys to [application presets or custom commands](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/configuration.md#applications) in `keybindings.applications`.  Press `a` and the assigned key to open a file or directory from Files, a content tab or Outline.  `M-e` now follows the selection in Files and Outline too.
+- Set [`root_markers`](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/configuration.md#project-roots) to start Files and Search at the nearest folder containing a file or directory such as `.project` or `.svn`.
+- Look for the same speech bubble in both gutters, Files and file tabs to find open threads.  A green checked bubble (✅ without Nerd Font) marks resolved threads in the right gutter, Files and file tabs.  The footer shows when you can press `j` to read a resolved thread.
+- See the [Obsidian guide](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/obsidian.md) for supported Markdown extensions, community plugins and ways to display Bases and DataviewJS results.
+
+### Diagnose missing output
+
+- Move to the affected source to see why a filter or preview command failed, or why Critty skipped a filter or LaTeX in a restricted project.  Command failures, including application launches, show a short excerpt from standard error when available.
+- Run `critty doctor` to check Markdown fence filters and applications, including unused presets.  It reports project trust without prompting.  Both `doctor` and its `check` alias skip startup migration, isolate Python imports and run availability tests in a private temporary directory.
 
 ## 3.4.0
 

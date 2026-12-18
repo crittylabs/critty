@@ -8,8 +8,8 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/crittylabs/critty/v3/internal/document"
-	"github.com/crittylabs/critty/v3/internal/form"
+	"github.com/crittylabs/critty/v4/internal/document"
+	"github.com/crittylabs/critty/v4/internal/form"
 )
 
 type blockLineSelection struct {

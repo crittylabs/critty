@@ -8,8 +8,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/document"
-	"github.com/crittylabs/critty/v3/internal/syntax"
+	"github.com/crittylabs/critty/v4/internal/document"
+	"github.com/crittylabs/critty/v4/internal/syntax"
 )
 
 func TestPatchSourceHighlight(t *testing.T) {

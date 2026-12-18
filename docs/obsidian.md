@@ -41,7 +41,7 @@ Critty looks for a `.obsidian` directory to locate the vault.  Click a link or p
 
 ## Read Obsidian Markdown
 
-![Highlights, a Wiki link, a callout, task statuses, and an embedded block in Critty](https://github.com/user-attachments/assets/ee204aea-461d-49dc-a17b-7dee90a5755f "Captured with v3.4.0")
+![Highlights, a Wiki link, a callout, task statuses, and an embedded block in Critty](https://github.com/user-attachments/assets/daba735b-a116-46e2-9e06-e62232cb00df "Captured with v4.0.0-pre1")
 
 ### Callouts
 

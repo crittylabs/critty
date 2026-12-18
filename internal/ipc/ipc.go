@@ -12,7 +12,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 // Request is a client-to-TUI message.

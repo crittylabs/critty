@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
 )
 
 func TestDoctorTerminalMarker(t *testing.T) {

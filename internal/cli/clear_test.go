@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestRunClearAll(t *testing.T) {

@@ -23,7 +23,14 @@ Hide
 
 # Detach from the recording host's multiplexer, use the demo build and an
 # isolated review state, and start a private tmux server for the recording.
-Type "unset TMUX TMUX_PANE NO_COLOR; export COLORTERM=truecolor; unset -m 'HERDR_*' 'HC_TERMINAL_*'; export TAPE_DIR=$PWD DEMO_DIR=${DEMO_DIR:-${${TMPDIR:-/tmp}%/}/critty-demo}; export XDG_STATE_HOME=$DEMO_DIR/state PATH=$DEMO_DIR/bin:$PATH; cd $DEMO_DIR/doc; clear"
+Type "unset NO_COLOR; export COLORTERM=truecolor; unset -m 'TMUX*' 'HERDR_*' 'HC_TERMINAL_*' 'CRITTY_*'; export TAPE_DIR=$PWD DEMO_DIR=${DEMO_DIR:-${${TMPDIR:-/tmp}%/}/critty-demo}; export XDG_STATE_HOME=$DEMO_DIR/state XDG_CONFIG_HOME=$DEMO_DIR/state/config PATH=$DEMO_DIR/bin:$PATH; cd $DEMO_DIR/doc; clear"
+Enter
+Type `"$DEMO_DIR/bin/critty" trust "$DEMO_DIR/doc"`
+Enter
+Wait+Screen@30s /Trust this project/
+Type "y"
+Wait+Screen@30s /\btrusted: /
+Type "clear"
 Enter
 Type "tmux -L demo -f $TAPE_DIR/tmux.conf new -s demo"
 Enter

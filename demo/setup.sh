@@ -4,7 +4,7 @@
 #   bin/critty  the critty build to record
 #   work        a Git repository with staged changes (code-review.tape)
 #   doc         a Markdown document to review (demo.tape)
-#   state       an isolated XDG_STATE_HOME for review sessions
+#   state       isolated review sessions and Critty configuration
 # The fixture contents live in assets/: go.mod, CLAUDE.md, and the base/
 # tree form the first commit, and the staged/ tree is copied on top and
 # staged.  The directory
@@ -22,8 +22,12 @@ work=$demo/work
 tmux -L demo kill-server 2>/dev/null || true
 rm -rf "$work" "$demo/doc" "$demo/state"
 mkdir -p "$demo/bin" "$work" "$demo/doc" "$demo/state"
-go build -ldflags "-X github.com/crittylabs/critty/v3/internal/cli.version=${DEMO_VERSION:-}" -o "$demo/bin/critty" "$root/cmd/critty"
+go build -ldflags "-X github.com/crittylabs/critty/v4/internal/cli.version=${DEMO_VERSION:-}" -o "$demo/bin/critty" "$root/cmd/critty"
 
+export XDG_CONFIG_HOME="$demo/state/config"
+mkdir -p "$XDG_CONFIG_HOME/critty"
+printf '%s\n' 'root_markers = [".project"]' >"$XDG_CONFIG_HOME/critty/config.toml"
+touch "$demo/doc/.project"
 cp "$assets/plan.md" "$demo/doc/plan.md"
 
 cd "$work"

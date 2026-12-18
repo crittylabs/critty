@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/github"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/github"
 )
 
 // The types in this file mirror the review.json ("CritJSON") format of

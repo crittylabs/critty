@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/github"
-	"github.com/crittylabs/critty/v3/internal/review"
+	"github.com/crittylabs/critty/v4/internal/github"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 type prPendingEdit struct {

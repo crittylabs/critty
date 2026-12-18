@@ -15,14 +15,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/github"
-	"github.com/crittylabs/critty/v3/internal/ipc"
-	"github.com/crittylabs/critty/v3/internal/nerdfont"
-	"github.com/crittylabs/critty/v3/internal/prompt"
-	"github.com/crittylabs/critty/v3/internal/review"
-	"github.com/crittylabs/critty/v3/internal/tui"
+	"github.com/crittylabs/critty/v4/internal/config"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/github"
+	"github.com/crittylabs/critty/v4/internal/ipc"
+	"github.com/crittylabs/critty/v4/internal/nerdfont"
+	"github.com/crittylabs/critty/v4/internal/prompt"
+	"github.com/crittylabs/critty/v4/internal/review"
+	"github.com/crittylabs/critty/v4/internal/tui"
 )
 
 // runTUISession runs the review TUI in this process.  When serving, it

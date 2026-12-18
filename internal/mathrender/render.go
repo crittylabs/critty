@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/rendercache"
-	"github.com/crittylabs/critty/v3/internal/renderexec"
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/renderexec"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 
 	"golang.org/x/image/draw"
 )

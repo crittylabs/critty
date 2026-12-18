@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v4/internal/config"
 )
 
 func TestViewMarkdownFilterRendersTablesAndKeepsSource(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
 )
 
 // Run keeps Codex arguments, environment, working directory and exit status unchanged.

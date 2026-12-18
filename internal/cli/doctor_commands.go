@@ -8,8 +8,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/crittylabs/critty/v3/internal/config"
-	"github.com/crittylabs/critty/v3/internal/tui"
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/tui"
 )
 
 func (r *doctorReport) checkCommands(ctx context.Context) {

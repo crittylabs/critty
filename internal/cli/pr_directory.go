@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/github"
-	"github.com/crittylabs/critty/v3/internal/tui"
+	"github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/github"
+	"github.com/crittylabs/critty/v4/internal/tui"
 )
 
 func choosePRDirectory(ctx context.Context, cwd string, ref github.Ref, allowClone bool) (string, error) {

@@ -24,12 +24,12 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
-	"github.com/crittylabs/critty/v3/internal/document"
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/imageinfo"
-	"github.com/crittylabs/critty/v3/internal/mathrender"
-	"github.com/crittylabs/critty/v3/internal/rendercache"
-	"github.com/crittylabs/critty/v3/internal/toolexec"
+	"github.com/crittylabs/critty/v4/internal/document"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/imageinfo"
+	"github.com/crittylabs/critty/v4/internal/mathrender"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/toolexec"
 	_ "golang.org/x/image/webp"
 )
 

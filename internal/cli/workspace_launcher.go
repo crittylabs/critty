@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v4/internal/terminalbinding"
 )
 
 type workspaceContext struct{ place terminalbinding.Target }

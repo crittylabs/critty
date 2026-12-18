@@ -14,10 +14,10 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
-	gitpkg "github.com/crittylabs/critty/v3/internal/git"
-	"github.com/crittylabs/critty/v3/internal/icons"
-	"github.com/crittylabs/critty/v3/internal/remoteimage"
-	"github.com/crittylabs/critty/v3/internal/review"
+	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/remoteimage"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestMarkdownImageRefs(t *testing.T) {

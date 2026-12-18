@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/review"
-	"github.com/crittylabs/critty/v3/internal/xdg"
+	"github.com/crittylabs/critty/v4/internal/review"
+	"github.com/crittylabs/critty/v4/internal/xdg"
 )
 
 type ArchiveInfo struct {
