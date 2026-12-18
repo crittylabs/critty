@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/crittylabs/critty/v3/internal/renderexec"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 type Selector struct {
@@ -69,5 +69,5 @@ func pattern(source string) string {
 }
 
 func query(ctx context.Context, path, format, pattern string) ([]byte, error) {
-	return renderexec.Command{}.Output(ctx, path, "--format", format, pattern)
+	return toolexec.Command{}.Output(ctx, path, "--format", format, pattern)
 }

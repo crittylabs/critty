@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	gitpkg "github.com/crittylabs/critty/v3/internal/git"
 	"github.com/crittylabs/critty/v3/internal/terminalbinding"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 type externalOpenMsg struct{ status string }
@@ -38,12 +40,7 @@ var remoteSession = func() bool {
 }
 
 var startOpener = func(name, arg string) error {
-	cmd := exec.Command(name, arg)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
+	return toolexec.Run(context.Background(), exec.Command(name, arg))
 }
 
 // openImageExternally opens an image, linked video, or web URL with the desktop's

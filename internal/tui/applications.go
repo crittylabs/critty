@@ -17,6 +17,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/crittylabs/critty/v3/internal/config"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 // A tree row can point to an unopened file or a directory.  Keep the tab
@@ -158,15 +159,15 @@ type applicationTarget struct {
 type applicationTestKey struct{ root, id string }
 
 type applicationTestResult struct {
-	target    *applicationTarget
-	key       applicationTestKey
-	available bool
+	target *applicationTarget
+	key    applicationTestKey
+	err    error
 }
 
 func (appTarget *applicationTarget) check(ctx context.Context, app config.Application) tea.Cmd {
 	key := applicationTestKey{appTarget.root, app.ID}
 	return func() tea.Msg {
-		return applicationTestResult{appTarget, key, CheckApplication(ctx, key.root, app) == nil}
+		return applicationTestResult{appTarget, key, CheckApplication(ctx, key.root, app)}
 	}
 }
 
@@ -258,9 +259,9 @@ func (m *AppModel) openApplications(location sourceLocation, directory bool) tea
 
 func (m *AppModel) finishApplicationTest(result applicationTestResult) tea.Cmd {
 	if m.applicationTests == nil {
-		m.applicationTests = make(map[applicationTestKey]bool)
+		m.applicationTests = make(map[applicationTestKey]error)
 	}
-	m.applicationTests[result.key] = result.available
+	m.applicationTests[result.key] = result.err
 	if m.modal != referenceMenuModal || m.linkChoices.application != result.target {
 		return nil
 	}
@@ -273,9 +274,13 @@ func (m *AppModel) finishApplicationTest(result applicationTestResult) tea.Cmd {
 
 func (m *AppModel) showApplications(target *applicationTarget) tea.Cmd {
 	menu := &m.linkChoices
+	var problem string
 	for _, key := range slices.Sorted(maps.Keys(target.bindings)) {
 		app := target.bindings[key]
-		if enabled, known := m.applicationTests[applicationTestKey{target.root, app.ID}]; known && !enabled {
+		if err := m.applicationTests[applicationTestKey{target.root, app.ID}]; err != nil {
+			if problem == "" || key == target.shortcut {
+				problem = fmt.Sprintf("%s: %v", app.Name, err)
+			}
 			continue
 		}
 		menu.rows = append(menu.rows, referenceChoice{shortcut: key, destination: app.Name})
@@ -285,10 +290,10 @@ func (m *AppModel) showApplications(target *applicationTarget) tea.Cmd {
 	}
 	if len(menu.rows) == 0 {
 		m.chooseReference(-1)
-		return m.reportLocationError("No matching applications are available.")
+		return m.reportLocationError(problem)
 	}
 	if target.shortcut != "" {
-		return m.reportLocationError(target.bindings[target.shortcut].Name + " is unavailable.")
+		return m.reportLocationError(problem)
 	}
 	return nil
 }
@@ -323,7 +328,7 @@ func (t applicationTarget) launch(key string) tea.Cmd {
 		if app.Terminal {
 			return sourceEditorReadyMsg{cmd: cmd}
 		}
-		if err := cmd.Run(); err != nil {
+		if err := toolexec.Run(context.Background(), cmd); err != nil {
 			return linkOpenErrorMsg(fmt.Sprintf("%s: %v", app.Name, err))
 		}
 		return externalOpenMsg{"Opened with " + app.Name}

@@ -17,6 +17,7 @@ import (
 
 	"github.com/crittylabs/critty/v3/internal/rendercache"
 	"github.com/crittylabs/critty/v3/internal/renderexec"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 
 	"golang.org/x/image/draw"
 )
@@ -43,7 +44,7 @@ func New(ratex string) *Renderer {
 
 // NewRestricted probes RaTeX outside the project and disables the TeX toolchain.
 func NewRestricted(ratex, root string) *Renderer {
-	return newRenderer(renderexec.Restrict(context.Background(), root), ratex, true)
+	return newRenderer(toolexec.Restrict(context.Background(), root), ratex, true)
 }
 
 func newRenderer(ctx context.Context, ratex string, restricted bool) *Renderer {
@@ -77,7 +78,7 @@ func findRaTeX(ctx context.Context, setting string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	data, err := renderexec.Command{}.Output(ctx, path, "--help")
+	data, err := toolexec.Command{}.Output(ctx, path, "--help")
 	if err != nil {
 		return "", fmt.Errorf("render help: %w", err)
 	}
@@ -126,13 +127,14 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 	if dark {
 		color, rgb = "#ffffff", "1 1 1"
 	}
+	var ratexErr error
 	if r.canUseRaTeX(formula) {
 		out := filepath.Join(dir, "ratex")
 		args := []string{"--output-dir", out, "--font-size", "32", "--dpr", "4", "--padding", "6", "--color", color, "--background-color", "transparent"}
 		if inline {
 			args = append(args, "--inline")
 		}
-		if err := r.run(ctx, r.ratex, dir, formula+"\n", args...); err == nil {
+		if ratexErr = r.run(ctx, r.ratex, dir, formula+"\n", args...); ratexErr == nil {
 			entries, err := os.ReadDir(out)
 			if err == nil && len(entries) == 1 && !entries[0].IsDir() {
 				if data, err := readPNG(filepath.Join(out, entries[0].Name())); err == nil {
@@ -144,6 +146,9 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 		}
 	}
 	if r.latex == "" || r.dvipng == "" {
+		if ratexErr != nil {
+			return nil, ratexErr
+		}
 		return nil, fmt.Errorf("math renderer unavailable")
 	}
 	if r.restricted {
@@ -162,10 +167,10 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 		return nil, err
 	}
 	if err := r.run(ctx, r.latex, dir, "", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "formula.tex"); err != nil {
-		return nil, fmt.Errorf("latex: %w", err)
+		return nil, err
 	}
 	if err := r.run(ctx, r.dvipng, dir, "", "--nogs", "-D", "920", "--gamma", "1", "-T", "tight", "-bg", "Transparent", "-fg", "rgb "+rgb, "-o", "formula.png", "formula.dvi"); err != nil {
-		return nil, fmt.Errorf("dvipng: %w", err)
+		return nil, err
 	}
 	data, err := readPNG(filepath.Join(dir, "formula.png"))
 	if err != nil {
@@ -236,5 +241,5 @@ func readPNG(path string) ([]byte, error) {
 
 func runCommand(ctx context.Context, executable, dir, input string, args ...string) error {
 	env := []string{"openin_any=p", "openout_any=p", "TEXMFOUTPUT=" + dir, "TEXMFVAR=" + dir, "MKTEXPK=0", "MKTEXTFM=0"}
-	return renderexec.Command{Dir: dir, Stdin: strings.NewReader(input), Env: env}.Run(ctx, executable, args...)
+	return toolexec.Command{Dir: dir, Stdin: strings.NewReader(input), Env: env}.Run(ctx, executable, args...)
 }

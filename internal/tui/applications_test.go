@@ -225,7 +225,7 @@ func TestApplicationAvailability(t *testing.T) {
 	app = pressKey(app, 'a')
 	result := check().(applicationTestResult)
 	app, _ = updateApp(app, result)
-	if len(app.linkChoices.rows) != 1 || app.linkChoices.rows[0].shortcut != "b" || app.locationError == "" {
+	if len(app.linkChoices.rows) != 1 || app.linkChoices.rows[0].shortcut != "b" || !strings.Contains(app.locationError, "Unavailable: test failed") {
 		t.Fatal("a failed test should hide its entry without launching another one")
 	}
 	app = pressKey(app, tea.KeyEscape)
@@ -249,6 +249,15 @@ func loadApplicationConfig(t *testing.T, root, settings string) *config.Config {
 		t.Fatal(err)
 	}
 	return cfg
+}
+
+func TestApplicationFailure(t *testing.T) {
+	target := applicationTarget{root: t.TempDir(), bindings: config.ApplicationBindings{
+		"a": {Name: "Example", Command: []string{"sh", "-c", "echo 'cannot open file' >&2; exit 3"}},
+	}}
+	if msg := target.launch("a")(); msg != linkOpenErrorMsg("Example: exit status 3: cannot open file") {
+		t.Fatalf("launch error = %v", msg)
+	}
 }
 
 func TestApplicationObsidian(t *testing.T) {

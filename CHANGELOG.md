@@ -15,6 +15,7 @@
 
 ### Diagnostics
 
+- See why a filter, preview converter or application failed, including a short excerpt from standard error when available.  Move to the affected source to see filter and preview errors.
 - Run `critty doctor` to check which Markdown fence filters and applications are available, including unused presets.  It reports project trust without prompting.  Both `doctor` and its `check` alias skip startup migration, isolate Python imports and run availability tests in a private temporary directory.
 
 ## 3.4.0

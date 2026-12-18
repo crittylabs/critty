@@ -187,7 +187,8 @@ document.
 Use `M-u` to switch to the original Markdown.  If a command exits with a
 nonzero status, fails to start, or times out, Critty tries the next enabled
 filter within the time limit.  If none succeeds, the original fence remains
-visible.  A successful command can replace a fence with empty output.
+visible.  Move to the affected block to see the failure in the echo area.
+A successful command can replace a fence with empty output.
 Critty filters up to 32 closed fences per fully loaded document, each with up
 to 64 KiB of input.  Tests and filter commands share a five-second deadline,
 with up to three seconds per invocation.  Filter output has a 256 KiB budget.
@@ -402,6 +403,11 @@ local path even when you are viewing a snapshot.  Use <kbd>M-e</kbd> to
 inspect a temporary copy of a revision in your editor.
 
 ## Check filter and application availability
+
+When a filter, preview converter or application fails, Critty shows a short
+excerpt from standard error when available.  For previews, move the cursor
+to the affected source.  A successful fallback suppresses earlier failures.
+Interactive programs such as `$EDITOR` write directly to the terminal.
 
 Run `critty doctor` to see every named filter and application, including
 presets, filters without a project and applications without a key.  Critty

@@ -73,7 +73,7 @@ with literal arguments and empty stdin.  A zero exit enables the filter.
 Commands receive the source fence body on stdin and produce
 Markdown on stdout.  In an argument array, use `{file}` for the source document path.  Use
 `{input.EXT}` for a temporary file containing the fence body.  The original
-fence remains visible if all candidates fail.
+fence remains visible if all candidates fail.  The echo area shows the error at the affected fence.
 To render `base` fences with the official Obsidian CLI, set
 `fence_filters = ["preset:obsidian-base"]` on the vault root.  The preset
 requires the CLI socket at `${XDG_RUNTIME_DIR-$HOME}/.obsidian-cli.sock` and

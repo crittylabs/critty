@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/config"
 	"github.com/crittylabs/critty/v3/internal/document"
 	"github.com/crittylabs/critty/v3/internal/rendercache"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 const (
@@ -43,6 +45,7 @@ type markdownFilterState struct {
 	split       int
 	fences      []markdownFilterFence
 	restricted  map[int]bool
+	problems    map[int]string
 	projection  *markdownFilterProjection
 	raw         map[int]string
 	digest      rendercache.Digest
@@ -60,6 +63,7 @@ type markdownFiltersLoaded struct {
 }
 
 type markdownFilterOutputs struct {
+	problems map[int]string
 	output   map[int]string
 	eligible bool
 	digest   rendercache.Digest
@@ -94,7 +98,7 @@ type markdownFilterTestKey struct {
 }
 
 // Filter jobs run one at a time, so the viewer can share results across tabs.
-type markdownFilterTests map[markdownFilterTestKey]bool
+type markdownFilterTests map[markdownFilterTestKey]error
 
 func (m *AppModel) markdownFilterView() *AppModel {
 	if m.folder.pane != nil {
@@ -250,7 +254,13 @@ func (e markdownFilterEvaluation) run(ctx context.Context, filters map[string][]
 		if count == maxFilterFences || remaining == 0 || ctx.Err() != nil {
 			break
 		}
-		result, ok, attempted := e.evaluate(ctx, filters[fence.language], fence, remaining)
+		result, ok, attempted, problem := e.evaluate(ctx, filters[fence.language], fence, remaining)
+		if problem != "" {
+			if results.problems == nil {
+				results.problems = make(map[int]string)
+			}
+			results.problems[fence.line] = problem
+		}
 		if ok {
 			results.output[fence.line] = result.output
 			// Include the source position so identical text in a different
@@ -270,9 +280,9 @@ func (e markdownFilterEvaluation) run(ctx context.Context, filters map[string][]
 	return results
 }
 
-func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config.MarkdownFilter, fence markdownFilterFence, limit int) (result markdownFilterResult, ok, attempted bool) {
+func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config.MarkdownFilter, fence markdownFilterFence, limit int) (result markdownFilterResult, ok, attempted bool, problem string) {
 	if len(filters) == 0 {
-		return result, false, false
+		return result, false, false, ""
 	}
 	key := markdownFilterCacheKey{e.root, e.relative, e.hash, fence.line}
 	var previous markdownFilterResult
@@ -281,19 +291,27 @@ func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config
 		previous, cached = e.cache.Get(key)
 		cached = cached && previous.size <= limit
 		if e.useCache && cached {
-			return previous, true, true
+			return previous, true, true, ""
 		}
 	}
 	for _, filter := range filters {
 		if ctx.Err() != nil {
 			break
 		}
-		if !e.tests.enabled(ctx, e.root, filter) {
+		name := filter.Name
+		if name == "" {
+			name = fence.language
+		}
+		if err := e.tests.check(ctx, e.root, filter); err != nil {
+			if problem == "" {
+				problem = fmt.Sprintf("Filter %s: %v", name, err)
+			}
 			continue
 		}
 		attempted = true
-		output, size, ok := runMarkdownFilter(ctx, e.root, e.relative, filter.Filter, fence.body, limit)
-		if !ok {
+		output, size, err := runMarkdownFilter(ctx, e.root, e.relative, filter.Filter, fence.body, limit)
+		if err != nil {
+			problem = fmt.Sprintf("Filter %s: %v", name, err)
 			continue
 		}
 		output = strings.TrimRight(output, "\r\n")
@@ -306,25 +324,25 @@ func (e markdownFilterEvaluation) evaluate(ctx context.Context, filters []config
 			cost := len(key.root) + len(key.relative) + len(key.hash) + len(result.output)
 			e.cache.Store(key, result, cost, ttl, func(stored markdownFilterResult) bool { return stored == result })
 		}
-		return result, true, true
+		return result, true, true, ""
 	}
 	if cached {
 		e.cache.Delete(key)
 	}
-	return result, false, attempted
+	return result, false, attempted, problem
 }
 
-func (tests markdownFilterTests) enabled(ctx context.Context, root string, filter config.MarkdownFilter) bool {
+func (tests markdownFilterTests) check(ctx context.Context, root string, filter config.MarkdownFilter) error {
 	if len(filter.Test) == 0 {
-		return true
+		return nil
 	}
 	key := markdownFilterTestKey{root: root, name: filter.Name}
-	if enabled, known := tests[key]; known {
-		return enabled
+	if err, known := tests[key]; known {
+		return err
 	}
-	enabled := runCommandTest(ctx, root, filter.Test) == nil
-	tests[key] = enabled
-	return enabled
+	err := runCommandTest(ctx, root, filter.Test)
+	tests[key] = err
+	return err
 }
 
 type filterOutput struct {
@@ -339,7 +357,7 @@ func (out *filterOutput) Write(data []byte) (int, error) {
 	return out.Buffer.Write(data)
 }
 
-func runMarkdownFilter(ctx context.Context, root, relative string, argv []string, body string, limit int) (string, int, bool) {
+func runMarkdownFilter(ctx context.Context, root, relative string, argv []string, body string, limit int) (string, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	args := append([]string(nil), argv[1:]...)
@@ -354,17 +372,17 @@ func runMarkdownFilter(ctx context.Context, root, relative string, argv []string
 				inputToken = match[0]
 				input, err := os.CreateTemp(root, "critty-filter-*"+match[1])
 				if err != nil {
-					return "", 0, false
+					return "", 0, err
 				}
 				defer os.Remove(input.Name())
 				_, writeErr := io.WriteString(input, body)
-				if closeErr := input.Close(); writeErr != nil || closeErr != nil {
-					return "", 0, false
+				if err := errors.Join(writeErr, input.Close()); err != nil {
+					return "", 0, err
 				}
 				inputPath = filepath.Base(input.Name())
 			}
 			if match[0] != inputToken {
-				return "", 0, false
+				return "", 0, errors.New("conflicting input placeholders")
 			}
 		}
 		if inputToken != "" {
@@ -374,18 +392,20 @@ func runMarkdownFilter(ctx context.Context, root, relative string, argv []string
 	cmd := exec.CommandContext(ctx, argv[0], args...)
 	cmd.Dir = root
 	cmd.Stdin = strings.NewReader(body)
-	cmd.WaitDelay = 100 * time.Millisecond
 	out := &filterOutput{limit: limit}
 	cmd.Stdout = out
-	if err := cmd.Run(); err != nil || !utf8.Valid(out.Bytes()) {
-		return "", 0, false
+	if err := toolexec.Run(ctx, cmd); err != nil {
+		return "", 0, err
+	}
+	if !utf8.Valid(out.Bytes()) {
+		return "", 0, errors.New("output is not valid UTF-8")
 	}
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\r' && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
-	}, out.String()), out.Len(), true
+	}, out.String()), out.Len(), nil
 }
 
 func (m *AppModel) finishMarkdownFilters(msg markdownFiltersLoaded) {
@@ -396,6 +416,7 @@ func (m *AppModel) finishMarkdownFilters(msg markdownFiltersLoaded) {
 	state := msg.state
 	state.eligible = msg.eligible
 	state.restricted = msg.restricted
+	state.problems = msg.problems
 	if !msg.changed {
 		return
 	}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -28,6 +29,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/imageinfo"
 	"github.com/crittylabs/critty/v3/internal/mathrender"
 	"github.com/crittylabs/critty/v3/internal/rendercache"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 	_ "golang.org/x/image/webp"
 )
 
@@ -119,6 +121,7 @@ type previewSide struct {
 	image     *inlineImage
 	attempted bool
 	failed    bool
+	problem   string
 	info      imageinfo.Info
 	infoRead  bool
 	// lost counts the times the terminal reported this side's image missing.
@@ -874,10 +877,20 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	if msg.markdown > 0 && msg.rendered && msg.renderKind == renderedMath {
+	if msg.comment == nil {
+		var failure *toolexec.Error
+		var problem string
+		if errors.As(msg.err, &failure) && !errors.Is(msg.err, context.Canceled) {
+			problem = failure.Error()
+		}
 		for i := range m.tabs {
-			if m.tabs[i].matchesImageLoad(msg) {
-				m.tabs[i].markdownImages[msg.markdown-1].latexRestricted = errors.Is(msg.err, mathrender.ErrLaTeXRestricted)
+			t := &m.tabs[i]
+			if !t.matchesImageLoad(msg) {
+				continue
+			}
+			t.imageSide(msg.before, msg.markdown).problem = problem
+			if msg.markdown > 0 && msg.rendered && msg.renderKind == renderedMath {
+				t.markdownImages[msg.markdown-1].latexRestricted = errors.Is(msg.err, mathrender.ErrLaTeXRestricted)
 			}
 		}
 	}

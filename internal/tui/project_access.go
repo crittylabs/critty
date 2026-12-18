@@ -10,7 +10,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/config"
 	"github.com/crittylabs/critty/v3/internal/mathrender"
 	"github.com/crittylabs/critty/v3/internal/remoteimage"
-	"github.com/crittylabs/critty/v3/internal/renderexec"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 const restrictedMessage = "Restricted project.  Press M-T to change project trust."
@@ -63,7 +63,7 @@ func (m *AppModel) previewContext() context.Context {
 		return m.backgroundContext()
 	}
 	if !m.access.trusted {
-		return renderexec.Restrict(m.access.ctx, m.access.root)
+		return toolexec.Restrict(m.access.ctx, m.access.root)
 	}
 	return m.access.ctx
 }

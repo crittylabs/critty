@@ -123,6 +123,9 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 				actions = " · `a` applications · `M-e` edit"
 			}
 			if m.focused == contentPane {
+				if problem := p.currentCommandProblem(); problem != "" {
+					return renderFooterEcho(headerLabel(problem), footerErrorStyle, m.width, true), nil, nil
+				}
 				if guide := p.footerSourceGuide(false); guide != "" {
 					footer, keys := renderFooterKeys(guide+actions+" · `Esc` close", footerStyle, m.width, top)
 					return footer, keys, nil
@@ -428,6 +431,9 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 	case m.modal != noModal:
 		return footerHelpPrompt, footerStyle, false, false
 	}
+	if problem := m.currentCommandProblem(); problem != "" {
+		return headerLabel(problem), footerErrorStyle, true, false
+	}
 	guide := m.footerFocusGuide()
 	if len(m.applications) > 0 && (m.focused == contentPane || m.focused == commentPane && m.sidebarView == filesView) {
 		if guide == footerHelpPrompt {
@@ -437,6 +443,45 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		}
 	}
 	return guide, footerStyle, false, true
+}
+
+// Keep command diagnostics out of the key guide parser.
+func (m AppModel) currentCommandProblem() string {
+	if m.focused != contentPane || m.viewedFocused || len(m.tabs) == 0 || m.hasTextSelection() {
+		return ""
+	}
+	t := m.tab()
+	if t.selecting || t.cursorOnAnnotation || t.cursorOnForm || contextSide(t.cursorSide) {
+		return ""
+	}
+	line, before := t.cursorLine, t.cursorSide == "old"
+	if problem := t.preview.side(before).problem; problem != "" || !t.isMarkdown {
+		return problem
+	}
+	var opening int
+	if parsed := t.markdownSourceLine(line, before); parsed != nil {
+		opening = parsed.fenceOpening
+	}
+	if state := t.markdownFilterState; state != nil && !before && opening > 0 {
+		if problem := state.problems[t.markdownOrigin(opening).source]; problem != "" {
+			return problem
+		}
+	}
+	for i := range t.markdownImages {
+		ref := &t.markdownImages[i]
+		if ref.before != before || ref.problem == "" {
+			continue
+		}
+		if line == ref.line || ref.renderFirst > 0 && line >= ref.renderFirst && line <= ref.line {
+			return ref.problem
+		}
+		if opening > 0 && ref.renderFirst > 0 {
+			if start := t.markdownSourceLine(ref.renderFirst, before); start != nil && start.fenceOpening == opening {
+				return ref.problem
+			}
+		}
+	}
+	return ""
 }
 
 func (m AppModel) footerFocusGuide() string {

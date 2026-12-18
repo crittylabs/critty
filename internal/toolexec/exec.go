@@ -1,11 +1,9 @@
-// Package renderexec runs optional preview converters within shared limits.
-package renderexec
+// Package toolexec runs optional tools within shared limits.
+package toolexec
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -17,13 +15,12 @@ import (
 const (
 	timeout        = 3 * time.Second
 	maxOutputBytes = 16 << 10
-	maxPNGBytes    = 5 << 20
 )
 
 type restrictedRoot struct{}
 
-// Restrict keeps converters and their helper search paths outside a physical
-// project root.  An unknown root disables external converters.
+// Restrict keeps tools and their helper search paths outside a physical
+// project root.  An unknown root disables external tools.
 func Restrict(ctx context.Context, root string) context.Context {
 	return context.WithValue(ctx, restrictedRoot{}, root)
 }
@@ -43,20 +40,28 @@ func outside(root, path string) bool {
 	return err == nil && !filepath.IsLocal(rel)
 }
 
-// Command describes how to start a converter. Env adds to the environment of
-// the viewer.
+// Error identifies a failed tool invocation in a chain of preview errors.
+type Error struct {
+	Name string
+	Err  error
+}
+
+func (e *Error) Error() string { return e.Name + ": " + e.Err.Error() }
+func (e *Error) Unwrap() error { return e.Err }
+
+// Command describes how to start a tool.  Env adds to the viewer's environment.
 type Command struct {
 	Dir   string
 	Stdin io.Reader
 	Env   []string
 }
 
-// Run gives the converter three seconds and discards what it prints.
+// Run gives the tool three seconds and discards what it prints.
 func (c Command) Run(ctx context.Context, executable string, args ...string) error {
 	return c.run(ctx, nil, executable, args)
 }
 
-// Output is Run that returns standard output. A converter that prints more
+// Output is Run that returns standard output. A tool that prints more
 // than 16 KiB fails.
 func (c Command) Output(ctx context.Context, executable string, args ...string) ([]byte, error) {
 	var out boundedOutput
@@ -68,13 +73,16 @@ func (c Command) run(ctx context.Context, stdout io.Writer, executable string, a
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, executable, args...)
+	if cmd.Err != nil {
+		return &Error{filepath.Base(executable), cmd.Err}
+	}
 	cmd.Dir, cmd.Stdin = c.Dir, c.Stdin
 	if stdout != nil {
 		cmd.Stdout = stdout
 	}
 	if root, restricted := ctx.Value(restrictedRoot{}).(string); restricted {
 		if !outside(root, cmd.Path) {
-			return fmt.Errorf("preview command requires project trust")
+			return fmt.Errorf("command requires project trust")
 		}
 		// Probes such as render --help and fc-match have no output directory.
 		if cmd.Dir == "" {
@@ -86,7 +94,7 @@ func (c Command) run(ctx context.Context, stdout io.Writer, executable string, a
 			cmd.Dir = dir
 		}
 		if !outside(root, cmd.Dir) {
-			return fmt.Errorf("preview directory requires project trust")
+			return fmt.Errorf("working directory requires project trust")
 		}
 		var dirs []string
 		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
@@ -99,9 +107,10 @@ func (c Command) run(ctx context.Context, stdout io.Writer, executable string, a
 	if len(c.Env) > 0 {
 		cmd.Env = append(cmd.Environ(), c.Env...)
 	}
-	// Do not wait for descendants that keep the pipes open after the deadline.
-	cmd.WaitDelay = 100 * time.Millisecond
-	return cmd.Run()
+	if err := Run(ctx, cmd); err != nil {
+		return &Error{filepath.Base(executable), err}
+	}
+	return nil
 }
 
 type boundedOutput []byte
@@ -113,33 +122,4 @@ func (out *boundedOutput) Write(data []byte) (int, error) {
 		return n, io.ErrShortWrite
 	}
 	return n, nil
-}
-
-// ReadPNG returns a generated file only if it is at most 5 MiB, its dimensions
-// pass check before any pixels are allocated, and it decodes completely. The
-// label names the preview in size errors.
-func ReadPNG(path, label string, check func(width, height int) error) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, maxPNGBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxPNGBytes {
-		return nil, fmt.Errorf("%s exceeds 5 MiB", label)
-	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if err := check(cfg.Width, cfg.Height); err != nil {
-		return nil, err
-	}
-	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
-		return nil, err
-	}
-	return data, nil
 }

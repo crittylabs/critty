@@ -157,7 +157,7 @@ type AppModel struct {
 	previewRefreshTimer   bool
 
 	applications     config.ApplicationBindings
-	applicationTests map[applicationTestKey]bool
+	applicationTests map[applicationTestKey]error
 
 	prCheck         prCheckState
 	hideLineNumbers bool
@@ -1357,6 +1357,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.ExecProcess(msg.cmd, func(err error) tea.Msg {
 			if msg.cleanup != nil {
 				msg.cleanup()
+			}
+			if err != nil {
+				err = fmt.Errorf("%s: %w", filepath.Base(msg.cmd.Path), err)
 			}
 			return sourceEditorFinishedMsg{err: err, reload: msg.reload}
 		})

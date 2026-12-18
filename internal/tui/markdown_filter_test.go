@@ -246,6 +246,42 @@ func TestMarkdownFilterCacheOnFileRevisit(t *testing.T) {
 	check("Third", "Third")
 }
 
+func TestMarkdownFilterFailureAtCursor(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "note.md")
+	source := "```first\ntext\n```\n\n```second\nquery\n```\n"
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(path, root, false, AppConfig{MarkdownFilters: config.MarkdownFilters{
+		root: {
+			{Lang: "first", Filter: []string{"cat"}},
+			{Lang: "second", Name: "Example", Filter: []string{"sh", "-c", `printf '\033[31mmissing\ninput\033[0m' >&2; exit 7`}},
+		},
+	}})
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 140, Height: 26})
+	loaded, _ := app.updateMessage(app.loadDocuments()())
+	app = loaded.(AppModel)
+	app.focused = contentPane
+	run := app.prepareMarkdownFilters()
+	if run == nil {
+		t.Fatal("expected a Markdown filter command")
+	}
+	app, _ = updateApp(app, run())
+	tab := app.tab()
+	for line := 5; line <= 7; line++ {
+		tab.cursorLine = tab.markdownDisplayLineAt(markdownLineOrigin{source: line})
+		echo, _, _, guide := app.footerEcho()
+		if guide || echo != "Filter Example: exit status 7: missing input" {
+			t.Fatalf("line %d: echo = %q, guide = %t", line, echo, guide)
+		}
+	}
+	tab.cursorLine = 1
+	if problem := app.currentCommandProblem(); problem != "" {
+		t.Fatalf("unrelated line: %q", problem)
+	}
+}
+
 func TestMarkdownFilterFallsBackAfterCommandFailure(t *testing.T) {
 	root := t.TempDir()
 	failure := config.MarkdownFilter{Filter: []string{"sh", "-c", "printf 'partial output'; exit 7"}}
@@ -331,6 +367,9 @@ if read -r input; then exit 1; fi
 	root := t.TempDir()
 	for _, file := range []string{"note.md", "note.md", "other.md"} {
 		result := (markdownFilterEvaluation{root: root, relative: file, tests: tests}).run(t.Context(), filters, fences)
+		if len(result.problems) != 1 || !strings.Contains(result.problems[7], "test failed") {
+			t.Fatalf("filter diagnostics = %v", result.problems)
+		}
 		output, eligible := result.output, result.eligible
 		if !eligible || len(output) != 2 || output[1] != "first" || output[4] != "second" {
 			t.Fatalf("output = %v, eligible = %t", output, eligible)

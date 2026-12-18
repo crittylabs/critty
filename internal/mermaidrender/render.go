@@ -14,6 +14,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/rendercache"
 	"github.com/crittylabs/critty/v3/internal/renderexec"
 	"github.com/crittylabs/critty/v3/internal/renderfont"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 type command func(context.Context, string, string, string, ...string) ([]byte, error)
@@ -77,12 +78,13 @@ func (r *Renderer) render(ctx context.Context, source string, dark bool) ([]byte
 	}
 	fonts := r.selectFonts(ctx, source)
 	out := filepath.Join(dir, "diagram.png")
+	var mermanErr error
 	if r.merman != "" {
 		args := []string{"render", "-", "--format", "png", "--output", out, "--theme", theme, "--background", "transparent", "--quiet", "--operation-timeout-ms", "3000", "--raster-max-width", "4096", "--raster-max-height", "4096", "--raster-max-pixels", "16777216"}
 		for _, font := range fonts {
 			args = append(args, "--font-file", font)
 		}
-		if _, err := r.run(ctx, r.merman, dir, source, args...); err == nil {
+		if _, mermanErr = r.run(ctx, r.merman, dir, source, args...); mermanErr == nil {
 			if data, err := readPNG(out); err == nil {
 				return data, nil
 			}
@@ -95,6 +97,9 @@ func (r *Renderer) render(ctx context.Context, source string, dark bool) ([]byte
 		return nil, err
 	}
 	if r.mmdr == "" {
+		if mermanErr != nil {
+			return nil, mermanErr
+		}
 		return nil, fmt.Errorf("Mermaid renderer unavailable or failed")
 	}
 	// mmdr has no raster budget flags. Check its natural dimensions before
@@ -150,5 +155,5 @@ func readPNG(path string) ([]byte, error) {
 }
 
 func runCommand(ctx context.Context, executable, dir, input string, args ...string) ([]byte, error) {
-	return renderexec.Command{Dir: dir, Stdin: strings.NewReader(input)}.Output(ctx, executable, args...)
+	return toolexec.Command{Dir: dir, Stdin: strings.NewReader(input)}.Output(ctx, executable, args...)
 }

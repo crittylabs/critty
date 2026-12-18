@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os/exec"
 	"time"
+
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 // CheckCommand looks up a program and runs only its optional availability test.
@@ -23,7 +25,7 @@ func runCommandTest(ctx context.Context, root string, args []string) error {
 	defer cancel()
 	cmd := exec.CommandContext(testCtx, args[0], args[1:]...)
 	cmd.Dir = root
-	if err := cmd.Run(); err != nil {
+	if err := toolexec.Run(testCtx, cmd); err != nil {
 		if testCtx.Err() == context.DeadlineExceeded {
 			return fmt.Errorf("test timed out after 3 seconds")
 		}

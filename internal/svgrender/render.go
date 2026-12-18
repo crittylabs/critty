@@ -21,6 +21,7 @@ import (
 	"github.com/crittylabs/critty/v3/internal/rendercache"
 	"github.com/crittylabs/critty/v3/internal/renderexec"
 	"github.com/crittylabs/critty/v3/internal/renderfont"
+	"github.com/crittylabs/critty/v3/internal/toolexec"
 )
 
 const maxBytes = 5 << 20
@@ -66,6 +67,7 @@ func (r *Renderer) render(ctx context.Context, source []byte) ([]byte, error) {
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "preview.png")
 	w, h := strconv.Itoa(width), strconv.Itoa(height)
+	var toolErr error
 	for _, tool := range r.tools {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -85,12 +87,15 @@ func (r *Renderer) render(ctx context.Context, source []byte) ([]byte, error) {
 		case "resvg":
 			args = []string{"--width", w, "--height", h, "-", out}
 		}
-		if err := r.run(ctx, tool, dir, source, args...); err != nil {
+		if toolErr = r.run(ctx, tool, dir, source, args...); toolErr != nil {
 			continue
 		}
 		if data, err := readPNG(out); err == nil {
 			return data, nil
 		}
+	}
+	if toolErr != nil {
+		return nil, toolErr
 	}
 	return nil, fmt.Errorf("SVG converters unavailable or failed")
 }
@@ -259,5 +264,5 @@ func readPNG(path string) ([]byte, error) {
 }
 
 func runCommand(ctx context.Context, executable, dir string, input []byte, args ...string) error {
-	return renderexec.Command{Dir: dir, Stdin: bytes.NewReader(input)}.Run(ctx, executable, args...)
+	return toolexec.Command{Dir: dir, Stdin: bytes.NewReader(input)}.Run(ctx, executable, args...)
 }
