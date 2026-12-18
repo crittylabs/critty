@@ -60,7 +60,7 @@ func (m *AppModel) selectCommitSpan(span commitSpan) tea.Cmd {
 	m.commitRequest = request
 	showLines := !m.hideLineNumbers
 	cfg := AppConfig{ReadOnly: true, Syntax: m.syntax, NerdFonts: bool(m.icons),
-		LineNumbers: &showLines, RootMarkers: m.rootMarkers,
+		LineNumbers: &showLines, RootMarkers: m.rootMarkers, Applications: m.applications,
 		Project: m.project, GitProject: m.gitProject, Branch: m.branch,
 		HideBranch: m.hideBranch, Topic: m.topic, Version: m.version, MaxWrapWidth: m.maxWrapWidth, Split: m.split}
 	return func() tea.Msg {

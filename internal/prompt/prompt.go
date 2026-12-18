@@ -121,15 +121,13 @@ func CheckFinish(prompts map[string]config.PromptOverride, projectRoot string, c
 	return problems
 }
 
-// resolveTemplateText applies crit's precedence: config prompts entry
-// (mode-specific, then generic; project entries already win in the merged
-// map), then project and global prompt directories, then the stock template.
-// Project prompts take precedence over global prompts.
+// Explicit overrides take precedence over trusted project templates,
+// user templates and the bundled defaults, in that order.
 func resolveTemplateText(prompts map[string]config.PromptOverride, projectRoot, hook, mode string) (text, source string, err error) {
 	for _, key := range []string{hook + ":" + mode, hook} {
 		if override, ok := prompts[key]; ok {
 			source := fmt.Sprintf("%s [prompts.%q]", override.Source, key)
-			return loadTemplateValue(override.Value, projectRoot, source)
+			return loadTemplateValue(override.Value, source)
 		}
 	}
 
@@ -138,7 +136,7 @@ func resolveTemplateText(prompts map[string]config.PromptOverride, projectRoot, 
 		hook + ".md",
 	}
 	var dirs []string
-	if projectRoot != "" {
+	if status, err := config.ProjectTrust(projectRoot); err == nil && status == config.Trusted {
 		dirs = append(dirs, filepath.Join(projectRoot, ".critty", "prompts"))
 	}
 	dirs = append(dirs, filepath.Join(xdg.ConfigHome(), "prompts"))
@@ -158,14 +156,14 @@ func resolveTemplateText(prompts map[string]config.PromptOverride, projectRoot, 
 }
 
 // loadTemplateValue interprets crit's "inline:" and "file:" value forms.
-func loadTemplateValue(v, projectRoot, source string) (string, string, error) {
+func loadTemplateValue(v, source string) (string, string, error) {
 	switch {
 	case strings.HasPrefix(v, "inline:"):
 		return strings.TrimPrefix(v, "inline:"), source, nil
 	case strings.HasPrefix(v, "file:"):
 		path := strings.TrimPrefix(v, "file:")
-		if !filepath.IsAbs(path) && projectRoot != "" {
-			path = filepath.Join(projectRoot, path)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(xdg.ConfigHome(), path)
 		}
 		data, err := os.ReadFile(path)
 		return string(data), path + " via " + source, err

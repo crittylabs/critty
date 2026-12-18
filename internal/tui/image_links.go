@@ -296,6 +296,9 @@ func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bo
 }
 
 func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
+	if !m.allowsCurrentDocument() || !m.allowsProjectPath(r.path) {
+		return m.reportLocationError(restrictedMessage)
+	}
 	if r.url == "" {
 		if !m.images.enabled {
 			return m.reportLocationError("Image previews are unavailable in this terminal.")

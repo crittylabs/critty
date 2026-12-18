@@ -1,6 +1,4 @@
-// Package config loads Critty configuration from the XDG config directory
-// (global) and the project root (.critty.toml), mirroring crit's
-// two-level merge semantics for the subset of keys Critty supports.
+// Package config loads global Critty settings.
 package config
 
 import (
@@ -48,19 +46,25 @@ type Config struct {
 	DisableStats     bool              `json:"disable_stats,omitempty"`
 	Prompts          map[string]string `json:"prompts,omitempty"`
 
+	Applications        map[string]Application `json:"applications,omitempty"`
+	Keybindings         Keybindings            `json:"keybindings,omitzero"`
+	ApplicationBindings ApplicationBindings    `json:"-"`
+
 	PRWatch                bool `json:"pr_watch"`
 	PRWatchIntervalMinutes int  `json:"pr_watch_interval_minutes"`
 
 	RemoteImageCacheMaxBytes int64 `json:"remote_image_cache_max_bytes"`
 
-	MarkdownFilters MarkdownFilters `json:"-"`
+	MarkdownFilters   MarkdownFilters           `json:"-"`
+	FilterDefinitions map[string]MarkdownFilter `json:"-"`
 
-	// ProjectRoot is the directory the project-level config was resolved
+	// ProjectRoot is the directory project-relative paths are resolved
 	// against (git top level or cwd).  Not part of the file format.
 	ProjectRoot string `json:"-"`
+	TrustRoot   string `json:"-"`
 }
 
-// fileConfig is the on-disk shape; booleans are pointers so a project file
+// fileConfig is the on-disk shape; booleans are pointers so a later file
 // can explicitly override a global true with false.
 type fileConfig struct {
 	Filters          map[string]fenceFilterDefinition `toml:"filters"`
@@ -81,6 +85,8 @@ type fileConfig struct {
 	Split            *bool                            `toml:"split"`
 	IgnorePatterns   []string                         `toml:"ignore_patterns"`
 	RootMarkers      []string                         `toml:"root_markers"`
+	Applications     map[string]applicationDefinition `toml:"applications"`
+	Keybindings      Keybindings                      `toml:"keybindings"`
 	Launchers        []string                         `toml:"launchers"`
 	TextconvDrivers  []string                         `toml:"textconv_drivers"`
 	Quiet            *bool                            `toml:"quiet"`
@@ -130,13 +136,7 @@ func GlobalPath() string {
 	return filepath.Join(xdg.ConfigHome(), "config.toml")
 }
 
-// ProjectPath returns the project config file path under root.
-func ProjectPath(root string) string {
-	return filepath.Join(root, ".critty.toml")
-}
-
-// Load merges global and project configuration.  projectRoot may be empty
-// to skip the project level.  Missing files are not errors.
+// Load merges the global settings and resolves syntax patterns against projectRoot.
 func Load(projectRoot string) (*Config, error) {
 	cfg := &Config{PRWatchIntervalMinutes: 3, NerdFonts: "auto", RemoteImageCacheMaxBytes: remoteimage.DefaultCacheMaxBytes}
 
@@ -169,25 +169,23 @@ func Load(projectRoot string) (*Config, error) {
 		if global == nil {
 			continue
 		}
-		apply(cfg, global)
-		if err := applyGlobal(cfg, global, path); err != nil {
+		if err := apply(cfg, global, path); err != nil {
 			return nil, err
 		}
 		if err := filters.merge(global); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	cfg.MarkdownFilters, err = filters.resolve()
+	if err := cfg.bindApplications(); err != nil {
+		return nil, err
+	}
+	cfg.FilterDefinitions, err = filters.resolveDefinitions()
 	if err != nil {
 		return nil, err
 	}
-
-	if projectRoot != "" {
-		project, err := readFile(ProjectPath(projectRoot))
-		if err != nil {
-			return nil, err
-		}
-		apply(cfg, project)
+	cfg.MarkdownFilters, err = filters.resolveProjects(cfg.FilterDefinitions)
+	if err != nil {
+		return nil, err
 	}
 
 	cfg.SyntaxRules, err = syntax.Compile(cfg.Syntax, projectRoot)
@@ -219,7 +217,7 @@ func Load(projectRoot string) (*Config, error) {
 			return nil, fmt.Errorf("mermaid_fonts requires absolute paths")
 		}
 	}
-	if cfg.Author == "" {
+	if cfg.Author == "" && projectRoot != "" {
 		cfg.Author = gitUserName()
 	}
 
@@ -229,24 +227,55 @@ func Load(projectRoot string) (*Config, error) {
 // LoadCurrent loads configuration for the current directory, using the git
 // top-level directory as the project root when inside a repository.
 func LoadCurrent() (*Config, error) {
-	root := ""
-	if out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output(); err == nil {
-		root = strings.TrimSpace(string(out))
-	} else if cwd, err := os.Getwd(); err == nil {
-		root = cwd
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, err
 	}
+	root := projectRoot(cwd)
 	cfg, err := Load(root)
 	if err != nil {
 		return nil, err
 	}
 	cfg.ProjectRoot = root
+	cfg.TrustRoot, err = TrustRoot(cwd, cfg.RootMarkers)
+	if err != nil {
+		return nil, err
+	}
+	physical, err := filepath.EvalSymlinks(root)
+	if err != nil || physical != cfg.TrustRoot || !trustedProject(cfg.TrustRoot) {
+		cfg.TextconvDrivers = nil
+	}
 	return cfg, nil
 }
 
+func trustedProject(root string) bool {
+	status, err := ProjectTrust(root)
+	return err == nil && status == Trusted
+}
+
+// projectRoot returns the Git root or the original directory.
+func projectRoot(cwd string) string {
+	if out, err := exec.Command("git", "-C", cwd, "rev-parse", "--show-toplevel").Output(); err == nil {
+		return strings.TrimSpace(string(out))
+	}
+	return cwd
+}
+
 func readFile(path string) (*fileConfig, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading config %s: %w", path, err)
+	}
+	return parseFile(path, data)
+}
+
+func parseFile(path string, data []byte) (*fileConfig, error) {
 	var fc fileConfig
-	if found, err := readTOML(path, &fc); !found || err != nil {
-		return nil, err
+	if err := toml.Unmarshal(data, &fc); err != nil {
+		return nil, fmt.Errorf("parsing config %s: %w", path, err)
 	}
 	if fc.NerdFonts != nil && !slices.Contains([]string{"auto", "on", "off"}, *fc.NerdFonts) {
 		return nil, fmt.Errorf("nerd_fonts in %s must be auto, on, or off", path)
@@ -268,20 +297,6 @@ func readFile(path string) (*fileConfig, error) {
 	return &fc, nil
 }
 
-func readTOML(path string, value any) (bool, error) {
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("reading config %s: %w", path, err)
-	}
-	if err := toml.Unmarshal(data, value); err != nil {
-		return false, fmt.Errorf("parsing config %s: %w", path, err)
-	}
-	return true, nil
-}
-
 type PromptOverride struct {
 	Value  string
 	Source string
@@ -289,21 +304,26 @@ type PromptOverride struct {
 
 // LoadPromptOverrides rereads only the prompt settings so a reviewer can
 // correct a finish template without restarting the current review.
-func LoadPromptOverrides(projectRoot string) (map[string]PromptOverride, error) {
+func LoadPromptOverrides() (map[string]PromptOverride, error) {
 	paths, err := globalPaths()
 	if err != nil {
 		return nil, err
 	}
-	if projectRoot != "" {
-		paths = append(paths, ProjectPath(projectRoot))
-	}
 	overrides := make(map[string]PromptOverride)
 	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+
 		var cfg struct {
 			Prompts map[string]string `toml:"prompts"`
 		}
-		if _, err := readTOML(path, &cfg); err != nil {
-			return nil, err
+		if err := toml.Unmarshal(data, &cfg); err != nil {
+			return nil, fmt.Errorf("parsing config %s: %w", path, err)
 		}
 		for key, value := range cfg.Prompts {
 			overrides[key] = PromptOverride{Value: value, Source: path}
@@ -312,8 +332,37 @@ func LoadPromptOverrides(projectRoot string) (map[string]PromptOverride, error) 
 	return overrides, nil
 }
 
-// Executable selection, network requests, and retention are user settings.
-func applyGlobal(cfg *Config, fc *fileConfig, path string) error {
+func apply(cfg *Config, fc *fileConfig, path string) error {
+	cfg.RootMarkers = appendUnique(cfg.RootMarkers, fc.RootMarkers)
+	override(&cfg.PRWatch, fc.PRWatch)
+	override(&cfg.PRWatchIntervalMinutes, fc.PRWatchIntervalMinutes)
+	if fc.Launchers != nil {
+		cfg.Launchers = slices.Clone(fc.Launchers)
+	}
+	if fc.TextconvDrivers != nil {
+		cfg.TextconvDrivers = slices.Clone(fc.TextconvDrivers)
+	}
+	if len(fc.Applications) > 0 {
+		if cfg.Applications == nil {
+			cfg.Applications = make(map[string]Application)
+		}
+		for id, def := range fc.Applications {
+			test, err := parseCommandTest(def.Test)
+			if err != nil {
+				return fmt.Errorf("applications.%s.test in %s: %w", id, path, err)
+			}
+			def.Application.Test = test
+			cfg.Applications[id] = def.Application
+		}
+	}
+	if len(fc.Keybindings.Applications) > 0 {
+		if cfg.Keybindings.Applications == nil {
+			cfg.Keybindings.Applications = make(map[string]string)
+		}
+		for key, id := range fc.Keybindings.Applications {
+			cfg.Keybindings.Applications[key] = id
+		}
+	}
 	override(&cfg.MathRaTeX, fc.MathRaTeX)
 	override(&cfg.MermaidMerman, fc.MermaidMerman)
 	override(&cfg.MermaidMmdr, fc.MermaidMmdr)
@@ -335,19 +384,6 @@ func applyGlobal(cfg *Config, fc *fileConfig, path string) error {
 	override(&cfg.History.KeepDays, fc.History.KeepDays)
 	override(&cfg.History.ArchiveDir, fc.History.ArchiveDir)
 	override(&cfg.History.MaxBytes, fc.History.MaxBytes)
-	return nil
-}
-
-func apply(cfg *Config, fc *fileConfig) {
-	if fc == nil {
-		return
-	}
-	if fc.PRWatch != nil {
-		cfg.PRWatch = *fc.PRWatch
-	}
-	if fc.PRWatchIntervalMinutes != nil {
-		cfg.PRWatchIntervalMinutes = *fc.PRWatchIntervalMinutes
-	}
 	if fc.MaxWrapWidth != nil {
 		cfg.MaxWrapWidth = *fc.MaxWrapWidth
 	}
@@ -372,13 +408,6 @@ func apply(cfg *Config, fc *fileConfig) {
 	}
 	// Pattern lists are unioned across levels, like crit.
 	cfg.IgnorePatterns = appendUnique(cfg.IgnorePatterns, fc.IgnorePatterns)
-	cfg.RootMarkers = appendUnique(cfg.RootMarkers, fc.RootMarkers)
-	if fc.Launchers != nil {
-		cfg.Launchers = slices.Clone(fc.Launchers)
-	}
-	if fc.TextconvDrivers != nil {
-		cfg.TextconvDrivers = slices.Clone(fc.TextconvDrivers)
-	}
 	if fc.Quiet != nil {
 		cfg.Quiet = *fc.Quiet
 	}
@@ -394,6 +423,7 @@ func apply(cfg *Config, fc *fileConfig) {
 		}
 		cfg.Prompts[k] = v
 	}
+	return nil
 }
 
 func appendUnique(dst, src []string) []string {

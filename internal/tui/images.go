@@ -498,6 +498,9 @@ func (t *FileTab) hasLivePreviews() bool {
 }
 
 func (m *AppModel) prepareImage() tea.Cmd {
+	if !m.allowsProjectPath("") {
+		return nil
+	}
 	return tea.Batch(m.releaseHiddenMarkdownImages(), m.prepareVisibleImage())
 }
 
@@ -516,6 +519,9 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 			return nil
 		}
 		if !t.markdownImagesPending {
+			if !m.allowsCurrentDocument() {
+				return nil
+			}
 			t.markdownImagesPending = true
 			return m.findMarkdownImages()
 		}
@@ -700,6 +706,10 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 }
 
 func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) imageLoadedMsg {
+	if !m.allowsCurrentDocument() {
+		msg.err = fmt.Errorf("%s", restrictedMessage)
+		return msg
+	}
 	data, err := m.imageContent(path, msg.before)
 	msg.err = err
 	if !mermaidFilePath(path) {

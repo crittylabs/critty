@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -133,18 +134,24 @@ func helpScrollControls(app AppModel) (thumbRow, controls int) {
 
 func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		readOnly      bool
-		fit, overflow tea.WindowSizeMsg
+		name     string
+		readOnly bool
+		overflow tea.WindowSizeMsg
 	}{
-		{"view", true, tea.WindowSizeMsg{Width: 120, Height: 86}, tea.WindowSizeMsg{Width: 40, Height: 12}},
-		{"review", false, tea.WindowSizeMsg{Width: 120, Height: 144}, tea.WindowSizeMsg{Width: 80, Height: 24}},
+		{"view", true, tea.WindowSizeMsg{Width: 40, Height: 12}},
+		{"review", false, tea.WindowSizeMsg{Width: 80, Height: 24}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "text\n")
 			app.readOnly = tc.readOnly
-			app, _ = updateApp(app, tc.fit)
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 24})
 			app = pressAltKey(app, '?')
+			width := app.modalInnerWidth()
+			header, _ := app.helpHeader(width)
+			footer, _ := app.helpFooter(width, 0, 0)
+			height := modalStyle.GetVerticalFrameSize() + lipgloss.Height(header) + len(app.helpRows()) + lipgloss.Height(footer)
+			fit := tea.WindowSizeMsg{Width: app.width, Height: height}
+			app, _ = updateApp(app, fit)
 			checkControls := func(want int) {
 				t.Helper()
 				thumb, controls := helpScrollControls(app)
@@ -167,7 +174,7 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 			if app.helpOffset == 0 {
 				t.Fatal("End did not move when Help overflows")
 			}
-			app, _ = updateApp(app, tc.fit)
+			app, _ = updateApp(app, fit)
 			checkControls(0)
 		})
 	}

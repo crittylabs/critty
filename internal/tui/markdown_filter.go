@@ -179,6 +179,7 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 		doc = m.folder.note
 	}
 	ctx, rules, path := m.backgroundContext(), m.markdownFilters, tab.path
+	access := m.access
 	if m.markdownFilterTests == nil {
 		m.markdownFilterTests = make(markdownFilterTests)
 	}
@@ -191,7 +192,7 @@ func (m *AppModel) prepareMarkdownFilters() tea.Cmd {
 	return func() tea.Msg {
 		root, relative, filters := rules.ForFile(path)
 		result := markdownFiltersLoaded{state: state}
-		if len(filters) > 0 && filterDocumentMatches(root, relative, doc.Content) {
+		if len(filters) > 0 && access.allows(path) && filterDocumentMatches(root, relative, doc.Content) {
 			evaluation.root, evaluation.relative = root, relative
 			result.markdownFilterOutputs = evaluation.run(ctx, filters, fences)
 		}
@@ -304,11 +305,7 @@ func (tests markdownFilterTests) enabled(ctx context.Context, root string, filte
 	if enabled, known := tests[key]; known {
 		return enabled
 	}
-	testCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(testCtx, filter.Test[0], filter.Test[1:]...)
-	cmd.Dir = root
-	enabled := cmd.Run() == nil
+	enabled := runCommandTest(ctx, root, filter.Test) == nil
 	tests[key] = enabled
 	return enabled
 }

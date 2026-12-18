@@ -63,7 +63,7 @@ Open **Submit** again and inspect **Changes to submit**.  The preview now lists 
 
 ## When the PR changes during review
 
-Turn on Watch with `W` to check the head and base every three minutes.  To start with Watch enabled or change its interval, set `pr_watch = true` or `pr_watch_interval_minutes = 5` in your global or project [configuration](configuration.md).  You can keep typing while Critty checks.  When the footer asks whether to reload, press `M-r` or click **Reload PR** to confirm.  You can also press `M-r` or `F5` to check manually.  The footer shows when Critty is checking GitHub or loading the updated diff.  Submit and Save on GitHub also check the revision before closing the review window.
+Turn on Watch with `W` to check the head and base every three minutes.  To start with Watch enabled or change its interval, set `pr_watch = true` or `pr_watch_interval_minutes = 5` in your global [configuration](configuration.md).  You can keep typing while Critty checks.  When the footer asks whether to reload, press `M-r` or click **Reload PR** to confirm.  You can also press `M-r` or `F5` to check manually.  The footer shows when Critty is checking GitHub or loading the updated diff.  Submit and Save on GitHub also check the revision before closing the review window.
 
 Reload opens a new session at `DRAFT_CHANGES.md`.  Read the old and new line positions before submitting carried drafts.  An inline draft follows matching text only when it has a unique position on the same side of both diffs.  The report keeps feedback that needs manual placement, including edits to GitHub threads.  Your previous session keeps its private conversations.  Check the Story and choose a verdict for the updated diff.  For a saved session, run `critty pr refresh <id>`.
 

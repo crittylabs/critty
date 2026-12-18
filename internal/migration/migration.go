@@ -19,10 +19,9 @@ import (
 )
 
 type move struct {
-	from, to  string
-	preferred string
-	state     bool
-	toml      bool
+	from, to string
+	state    bool
+	toml     bool
 }
 
 // Run migrates absent destinations only.  Existing Critty paths short-circuit
@@ -36,7 +35,6 @@ func Run(project string, report io.Writer) error {
 	}
 	if project != "" {
 		moves = append(moves,
-			move{from: filepath.Join(project, ".tcrit.config.json"), to: filepath.Join(project, ".critty.config.json"), preferred: filepath.Join(project, ".critty.toml")},
 			move{from: filepath.Join(project, ".tcrit"), to: filepath.Join(project, ".critty")},
 		)
 	}
@@ -44,9 +42,6 @@ func Run(project string, report io.Writer) error {
 		return err
 	}
 	formats := []move{{from: filepath.Join(config, "config.json"), to: filepath.Join(config, "config.toml"), toml: true}}
-	if project != "" {
-		formats = append(formats, move{from: filepath.Join(project, ".critty.config.json"), to: filepath.Join(project, ".critty.toml"), toml: true})
-	}
 	if err := migrate(formats, filepath.Dir(state), report); err != nil {
 		return err
 	}
@@ -83,13 +78,6 @@ func migrate(moves []move, base string, report io.Writer) error {
 }
 
 func (m move) needed() (bool, error) {
-	if m.preferred != "" {
-		if _, err := os.Lstat(m.preferred); err == nil {
-			return false, nil
-		} else if !os.IsNotExist(err) {
-			return false, err
-		}
-	}
 	if _, err := os.Lstat(m.to); err == nil {
 		return false, nil
 	} else if !os.IsNotExist(err) {

@@ -49,7 +49,7 @@ lang = "base"
 filter = ["local"]
 exclude = ["skip/**"]
 `)
-	writeConfig(t, ProjectPath(vault), fmt.Sprintf("[[projects.%q]]\nlang = 'base'\nfilter = ['project']", nested))
+	writeConfig(t, filepath.Join(vault, ".critty.toml"), fmt.Sprintf("[[projects.%q]]\nlang = 'base'\nfilter = ['project']", nested))
 
 	cfg, err := Load(vault)
 	if err != nil {
@@ -117,7 +117,7 @@ lang = ["example"]
 command = ["added"]
 `)
 	project := filepath.Join(home, "vault")
-	writeConfig(t, ProjectPath(project), `
+	writeConfig(t, filepath.Join(project, ".critty.toml"), `
 [filters.obaq]
 command = ["ignored"]
 

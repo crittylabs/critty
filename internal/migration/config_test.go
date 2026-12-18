@@ -41,13 +41,14 @@ func TestConfigConversionPreservesValuesAndRereadsTOML(t *testing.T) {
 	if err := Run(project, &output); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(output.String(), "critty: migrated ") != 2 {
+	if strings.Count(output.String(), "critty: migrated ") != 1 {
 		t.Fatal(output.String())
 	}
-	for _, path := range []string{global, local} {
-		if _, err := os.Lstat(path); !os.IsNotExist(err) {
-			t.Fatalf("JSON source remains: %s: %v", path, err)
-		}
+	if _, err := os.Lstat(global); !os.IsNotExist(err) {
+		t.Fatalf("global JSON source remains: %v", err)
+	}
+	if _, err := os.Lstat(local); err != nil {
+		t.Fatalf("project JSON should be untouched: %v", err)
 	}
 	info, err := os.Stat(config.GlobalPath())
 	if err != nil {
@@ -77,10 +78,10 @@ func TestConfigConversionPreservesValuesAndRereadsTOML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Author != "Project 日本語" || cfg.Quiet || cfg.CleanupOnApprove || cfg.Launchers == nil || len(cfg.Launchers) != 0 {
+	if cfg.Author != "Global" || !cfg.Quiet || cfg.CleanupOnApprove || strings.Join(cfg.Launchers, ",") != "mux" {
 		t.Fatalf("merged configuration changed: %+v", cfg)
 	}
-	if strings.Join(cfg.IgnorePatterns, ",") != "*.lock,*.min.js" || cfg.Prompts["on_finish_approved:diff"] != "inline:line one\nline two\\tail" {
+	if strings.Join(cfg.IgnorePatterns, ",") != "*.lock" || cfg.Prompts["on_finish_approved:diff"] != "inline:line one\nline two\\tail" {
 		t.Fatalf("patterns or prompt changed: %+v", cfg)
 	}
 	output.Reset()

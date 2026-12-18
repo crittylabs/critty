@@ -16,7 +16,7 @@ func TestNerdFontsConfig(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
 			writeConfig(t, GlobalPath(), tc.global)
-			writeConfig(t, ProjectPath(project), tc.project)
+			writeConfig(t, configDropIn(), tc.project)
 			cfg, err := Load(project)
 			if err != nil {
 				t.Fatal(err)

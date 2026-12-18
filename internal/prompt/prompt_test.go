@@ -12,7 +12,10 @@ import (
 func TestFinishPromptDirectoryPrecedence(t *testing.T) {
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)
-	project := t.TempDir()
+	project, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	dirs := []string{
 		filepath.Join(configHome, "critty", "prompts"),
 		filepath.Join(project, ".critty", "prompts"),
@@ -24,7 +27,12 @@ func TestFinishPromptDirectoryPrecedence(t *testing.T) {
 			t.Fatalf("prompt = %q, %v; want %q", got, err, want)
 		}
 	}
-	for _, dir := range dirs {
+	for i, dir := range dirs {
+		if i == 1 {
+			if err := config.SetProjectTrust(project, config.Trusted); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -44,13 +52,17 @@ func TestFinishPromptDirectoryPrecedence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := config.SetProjectTrust(project, config.Untrusted); err != nil {
+		t.Fatal(err)
+	}
+	assertPrompt(nil, "older mode-specific")
 	assertPrompt(map[string]config.PromptOverride{"on_finish_approved": {Value: "inline:configured"}}, "configured")
 }
 
 func TestCheckFinishPrompts(t *testing.T) {
 	project := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	source := config.ProjectPath(project)
+	source := config.GlobalPath()
 	for _, tc := range []struct{ name, value, want string }{
 		{"missing file", "file:missing.md", "missing.md"},
 		{"syntax", "inline:{{", "unclosed action"},

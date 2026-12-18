@@ -10,9 +10,9 @@ import (
 var findMermaid = mermaidrender.Find
 
 func (r *doctorReport) checkMermaid() {
-	cfg, err := config.LoadCurrent()
+	cfg, err := config.Load("")
 	if err != nil {
-		r.add("mermaid/config", "warn", err.Error(), "Check the global and project configuration.")
+		r.add("mermaid/config", "warn", err.Error(), "Check the global configuration.")
 		return
 	}
 	available, missing := false, -1

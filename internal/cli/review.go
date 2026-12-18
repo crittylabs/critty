@@ -385,7 +385,7 @@ func runOneReview(cfg *config.Config, sess *review.Session, mode *reviewMode) (r
 	}
 
 	warnHistory(os.Stderr, sess.Meta.CWD, cfg.History)
-	for _, problem := range checkFinishPrompts(cfg.ProjectRoot, sess, mode) {
+	for _, problem := range checkFinishPrompts(cfg.TrustRoot, sess, mode) {
 		fmt.Fprintf(os.Stderr, "critty: warning: %v\n", problem)
 	}
 

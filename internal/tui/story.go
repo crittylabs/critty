@@ -75,6 +75,7 @@ func (m *AppModel) layoutStory() {
 	// Give the document renderer its own viewport and tab state. The other
 	// tabs are available for reference lookup while the diff stays in place.
 	pane := AppModel{
+		access: m.access, rootMarkers: m.rootMarkers,
 		tabs: slices.Clone(m.tabs), activeTab: index, focused: commentPane,
 		contentViewport: viewport.New(), hideLineNumbers: true, readOnly: true,
 		session: m.session, attachments: m.attachments, icons: m.icons,

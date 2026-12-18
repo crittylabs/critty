@@ -3,19 +3,20 @@ package tui
 import (
 	"context"
 	"io"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v3/internal/config"
 )
 
 // ChooseProjectTrust returns Unknown when the user cancels.
-func ChooseProjectTrust(ctx context.Context, tty io.ReadWriter, root string, opts ...tea.ProgramOption) (config.TrustStatus, error) {
-	p := &trustPrompt{root: root, decision: config.Unknown}
+func ChooseProjectTrust(ctx context.Context, tty io.ReadWriter, root string, cfg *config.Config, opts ...tea.ProgramOption) (config.TrustStatus, error) {
+	p := newTrustPrompt(root, cfg.RootMarkers, cfg.MarkdownFilters)
 	opts = append(opts, tea.WithContext(ctx), tea.WithInput(tty), tea.WithOutput(tty))
 	if _, err := tea.NewProgram(p, opts...).Run(); err != nil {
 		return config.Unknown, err
@@ -30,10 +31,39 @@ const (
 )
 
 type trustPrompt struct {
+	app      *AppModel
+	err      error
 	root     string
+	examples []string
 	size     tea.WindowSizeMsg
 	decision config.TrustStatus
 	offset   int
+}
+
+// Trust persists across visits, including modes that do not run filters.
+// Show examples from the project configuration without probing any commands.
+func newTrustPrompt(root string, markers []string, filters config.MarkdownFilters) *trustPrompt {
+	p := &trustPrompt{root: root, decision: config.Unknown}
+	if root == "" || len(filters) == 0 {
+		return p
+	}
+	project := projectAccess{root: root, markers: markers}
+	assignments := filters.ForTree(root)
+	for _, dir := range slices.Sorted(maps.Keys(assignments)) {
+		if !project.containsDirectory(dir) {
+			continue
+		}
+		for _, filter := range assignments[dir] {
+			if filter.Name == "" || slices.Contains(p.examples, filter.Name) {
+				continue
+			}
+			p.examples = append(p.examples, filter.Name)
+			if len(p.examples) == 3 {
+				return p
+			}
+		}
+	}
+	return p
 }
 
 func (p *trustPrompt) Init() tea.Cmd { return tea.RequestBackgroundColor }
@@ -50,7 +80,9 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return p.choose(grantTrust)
 		case "n":
 			return p.choose(denyTrust)
-		case "esc", "enter", "ctrl+c":
+		case "esc", "enter":
+			return p.choose(cancelTrust)
+		case "ctrl+c":
 			return p, tea.Quit
 		case "down", "j":
 			p.offset++
@@ -84,12 +116,29 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 	case denyTrust:
 		p.decision = config.Untrusted
 	}
-	return p, tea.Quit
+	if p.app == nil {
+		return p, tea.Quit
+	}
+	if choice != cancelTrust {
+		if err := config.SetProjectTrust(p.root, p.decision); err != nil {
+			p.err, p.offset = err, 0
+			return p, tea.Raw("\a")
+		}
+	} else {
+		p.decision = config.Untrusted
+	}
+	p.app.setProjectAccess(p.root, p.decision)
+	return *p.app, tea.Batch(p.app.Init(), tea.RequestWindowSize)
 }
 
 func (p *trustPrompt) View() tea.View {
 	view, _ := p.layout()
 	return view
+}
+
+func trustLabel(text string) string {
+	quoted := strconv.Quote(text)
+	return quoted[1 : len(quoted)-1]
 }
 
 func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
@@ -98,19 +147,47 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 		return tea.NewView(""), nil
 	}
 	width := min(72, w)
+	cancel := "Cancel"
+	if p.app != nil {
+		cancel = "Restrict once"
+	}
 	buttons, regions := layoutModalActions([]modalButtonSpec{
-		{rendered: renderButton("Cancel", "esc", modalBtnPrimaryLabel, modalBtnNormalKey), action: modalMouseAction{focus: cancelTrust}},
+		{rendered: renderButton(cancel, "esc", modalBtnPrimaryLabel, modalBtnNormalKey), action: modalMouseAction{focus: cancelTrust}},
 		{rendered: renderButton("Trust", "y", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrust}},
 		{rendered: renderButton("Don't trust", "n", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: denyTrust}},
 	}, width, 0)
-	body := "Trust this project?\n" + strconv.Quote(p.root) + "\n\nCritty remembers your choice for this directory.  Cancel to keep the current decision."
-	lines := strings.Split(ansi.Wrap(body, width, ""), "\n")
+	pathStyle := lipgloss.NewStyle().Foreground(lipgloss.LightDark(terminalIsDark)(headerPathCyan, textColors.cyan))
+	code := func(text string) string {
+		return inlineCodeEdgeStyle(mdCodeStyle, true).Render(inlineCodeOpenBlock) +
+			mdCodeStyle.Render(text) + inlineCodeEdgeStyle(mdCodeStyle, false).Render(inlineCodeCloseBlock)
+	}
+	body := modalTitleStyle.Render("Trust this project?") + "\n" + pathStyle.Render(trustLabel(p.root)) +
+		"\n\nTrust lets Critty run filter commands automatically when you view matching Markdown code blocks.  This includes filters you enable later."
+	if len(p.examples) > 0 {
+		body += "\n\n" + mdBoldStyle.Render("Examples of filters enabled here")
+		for _, name := range p.examples {
+			body += "\n  " + mdListMarkerStyle.Render("-") + " " + code(trustLabel(name))
+		}
+	}
+	body += "\n\nTrust also allows project prompts and registered applications.  You can use " + code("$EDITOR") + " either way." +
+		"\n\nCritty remembers your choice for this directory.\nChange it with " + code("critty trust") + " or " + code("critty untrust") + "."
+	if p.err != nil {
+		body = footerErrorStyle.Render("Trust error: "+trustLabel(p.err.Error())) + "\n" + body
+	}
+	lines := strings.Split(lipgloss.Wrap(body, width, ""), "\n")
 	available := max(0, h-lipgloss.Height(buttons))
+	gap := available > 1
+	if gap {
+		available--
+	}
 	if len(lines) > available {
 		p.offset = min(max(0, p.offset), len(lines)-available)
 		lines = lines[p.offset : p.offset+available]
 	} else {
 		p.offset = 0
+	}
+	if gap {
+		lines = append(lines, "")
 	}
 	box := lipgloss.NewStyle().Width(width).Render(strings.Join(append(lines, buttons), "\n"))
 	x, y := max(0, (w-lipgloss.Width(box))/2), max(0, (h-lipgloss.Height(box))/2)+len(lines)

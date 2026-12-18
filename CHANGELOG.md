@@ -2,14 +2,20 @@
 
 ## Unreleased
 
-### Project trust
+### Project trust and configuration
 
-- Record a [project trust decision](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) with `critty trust`, check it with `critty trust --show`, or revoke it with `critty untrust`.  These decisions do not yet restrict other commands.
+- Choose whether to [trust a project](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) on first opening it.  The prompt shows example filters.  Trust covers filters enabled later too.  Restricted projects skip Markdown filters, registered applications, automatic previews, project prompts and Git text conversion.  You can still open files in `$EDITOR` with `M-e`.  Revisit your decision with `critty trust` or revoke it with `critty untrust`.
+- **Breaking change.**  Critty ignores `.critty.toml` even in trusted projects.  Move settings you want to apply across projects to `~/.config/critty/config.toml` or `config.d/*.toml`.  Relative `file:` prompt paths now start in the user configuration directory.
 
 ### UI improvements
 
+- Assign keys to [application presets or custom commands](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#applications) in `keybindings.applications`.  Press `a` and the assigned key to open a file or directory from Files, a content tab, or Outline.  `M-e` now follows the selection in Files and Outline too.
 - Set [`root_markers`](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-roots) to start Files and Search at the nearest folder containing a file or directory such as `.project` or `.svn`.
 - Spot open threads by the same bubble in both gutters, Files, and file tabs.  Resolved threads have a green checked bubble (✅ without Nerd Font) in the right gutter, Files, and file tabs.  The footer shows when you can press `j` to read one.
+
+### Diagnostics
+
+- Run `critty doctor` to check which Markdown fence filters and applications are available, including unused presets.  It reports project trust without prompting.  Both `doctor` and its `check` alias skip startup migration, isolate Python imports and run availability tests in a private temporary directory.
 
 ## 3.4.0
 

@@ -227,6 +227,7 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		}
 	}
 	m.folder.pane = &AppModel{
+		access: m.access, rootMarkers: m.rootMarkers,
 		tabs: []FileTab{tab}, readOnly: true, viewMode: true, embedded: true,
 		contentViewport: viewport.New(), hideLineNumbers: true,
 		icons: m.icons, paths: m.paths, maxWrapWidth: m.maxWrapWidth,

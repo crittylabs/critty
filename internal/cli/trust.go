@@ -19,8 +19,7 @@ func init() {
 is saved for its physical path.  Use --show to check the current status
 without making a decision, or critty untrust to mark it untrusted.
 
-These commands record the decision only.  They do not yet limit what
-Critty can run.`,
+Reopen existing viewers and reviews after changing this decision.`,
 		Args: cobra.NoArgs,
 	}
 	trust.Flags().BoolVar(&show, "show", false, "show the trust status without changing it")
@@ -48,7 +47,11 @@ Critty can run.`,
 				return fmt.Errorf("trust requires an interactive terminal: %w", err)
 			}
 			defer tty.Close()
-			decision, err = tui.ChooseProjectTrust(cmd.Context(), tty, root, tmuxColorOptions(tty)...)
+			cfg, err := config.Load("")
+			if err != nil {
+				return err
+			}
+			decision, err = tui.ChooseProjectTrust(cmd.Context(), tty, root, cfg, tmuxColorOptions(tty)...)
 			if err != nil {
 				return err
 			}

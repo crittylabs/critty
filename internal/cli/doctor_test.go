@@ -303,7 +303,7 @@ func TestDoctorPythonRequirements(t *testing.T) {
 		{15, "2.3.0", false, "ok", "ok", "warn"},
 	} {
 		commandOutput = func(cmd *exec.Cmd) ([]byte, error) {
-			if cmd.Path != "/review/venv/python" || len(cmd.Args) != 4 || cmd.Args[1] != "-B" || cmd.Stdin != nil {
+			if cmd.Path != "/review/venv/python" || len(cmd.Args) != 5 || cmd.Args[1] != "-I" || cmd.Args[2] != "-B" || cmd.Stdin != nil {
 				t.Fatalf("unexpected probe: %+v", cmd)
 			}
 			return []byte(fmt.Sprintf(`{"major":3,"minor":%d,"mcp":%q,"sdk":%t}`, tt.minor, tt.mcp, tt.sdk)), nil
@@ -319,6 +319,11 @@ func TestDoctorPythonRequirements(t *testing.T) {
 }
 
 func TestDoctorPythonProbeRuns(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("PYTHONPATH", ".")
+	if err := os.WriteFile("json.py", []byte("raise RuntimeError('local module imported')"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	bin, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 not installed")

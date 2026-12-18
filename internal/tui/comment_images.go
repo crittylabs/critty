@@ -328,6 +328,9 @@ func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 }
 
 func (m *AppModel) prepareCommentImages() tea.Cmd {
+	if !m.allowsProjectPath("") {
+		return nil
+	}
 	if m.session != nil && m.session.CJ.RoundState.Finished {
 		return nil
 	}
@@ -396,7 +399,7 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 			}
 			msg := imageReadyMsg{comment: &key, columns: cols, rows: rows}
 			cmds = append(cmds, m.images.place(*img, msg))
-		} else if !side.attempted && loading < 2 {
+		} else if !side.attempted && loading < 2 && m.allowsCurrentDocument() {
 			side.attempted = true
 			loading++
 			cmds = append(cmds, m.loadCommentImage(key))

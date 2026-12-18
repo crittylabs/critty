@@ -356,14 +356,6 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 func (m *AppModel) projectResultKey(msg tea.KeyPressMsg) tea.Cmd {
 	s := m.search
 	switch msg.String() {
-	case "alt+e":
-		if s.review != nil && len(s.hits) > 0 {
-			hit := s.hits[s.selected]
-			path := filepath.Join(s.root, hit.path)
-			tab := FileTab{path: path, cursorLine: hit.line, searchFile: true, searchScope: *s.review}
-			return m.openFocusedSourceEditor(&tab)
-		}
-		return nil
 	case "u":
 		return m.toggleMarkdownLine()
 	case "A", "shift+a", "shift+A":

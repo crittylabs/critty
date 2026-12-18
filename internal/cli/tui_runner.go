@@ -67,6 +67,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		LineNumbers:      cfg.LineNumbers,
 		SmartCase:        cfg.SmartCase,
 		RootMarkers:      cfg.RootMarkers,
+		Applications:     cfg.ApplicationBindings,
 		Syntax:           cfg.SyntaxRules,
 		NerdFonts:        nerdfont.Detect(cfg.NerdFonts).Supported,
 		MathRaTeX:        cfg.MathRaTeX,
@@ -100,14 +101,14 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		RemoteImageCacheMaxBytes: cfg.RemoteImageCacheMaxBytes,
 
 		RenderFinishPrompt: func(candidate *review.Session, approved bool) (string, error) {
-			overrides, err := config.LoadPromptOverrides(cfg.ProjectRoot)
+			overrides, err := config.LoadPromptOverrides()
 			if err != nil {
 				return "", fmt.Errorf("checking finish prompts: %w", err)
 			}
-			return prompt.RenderFinish(overrides, cfg.ProjectRoot, finishPromptContext(candidate, mode, approved))
+			return prompt.RenderFinish(overrides, cfg.TrustRoot, finishPromptContext(candidate, mode, approved))
 		},
 	}
-	if problems := checkFinishPrompts(cfg.ProjectRoot, sess, mode); len(problems) != 0 {
+	if problems := checkFinishPrompts(cfg.TrustRoot, sess, mode); len(problems) != 0 {
 		appCfg.FinishPromptWarning = problems[0].Error()
 	}
 	if pr := workingSession.CJ.GitHub; pr != nil {
@@ -173,7 +174,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		output = tty
 	}
 	options = append(options, tmuxColorOptions(output)...)
-	p := tea.NewProgram(model, options...)
+	p := tea.NewProgram(tui.WithProjectTrust(model, sess.Meta.WorkingDirectory(), cfg.MarkdownFilters), options...)
 
 	srv := &tuiServer{cfg: cfg, sess: sess, mode: mode, program: p, done: make(chan struct{}), connected: make(chan struct{}), delivered: make(chan struct{})}
 
@@ -371,7 +372,7 @@ func (s *tuiServer) handleFinish(event tui.FinishEvent) {
 }
 
 func checkFinishPrompts(projectRoot string, sess *review.Session, mode *reviewMode) []error {
-	overrides, err := config.LoadPromptOverrides(projectRoot)
+	overrides, err := config.LoadPromptOverrides()
 	if err != nil {
 		return []error{fmt.Errorf("checking finish prompts: %w", err)}
 	}

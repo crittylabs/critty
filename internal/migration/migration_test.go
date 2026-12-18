@@ -63,16 +63,19 @@ func TestRenamedDataIsReadUnderCurrentNames(t *testing.T) {
 	if err := Run(project, &output); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(output.String(), "critty: migrated ") != 6 {
+	if strings.Count(output.String(), "critty: migrated ") != 4 {
 		t.Fatal(output.String())
 	}
-	for _, path := range []string{old, filepath.Join(configRoot, "tcrit"), filepath.Join(project, ".tcrit.config.json"), filepath.Join(project, ".tcrit"), filepath.Join(configRoot, "critty", "config.json"), filepath.Join(project, ".critty.config.json")} {
+	for _, path := range []string{old, filepath.Join(configRoot, "tcrit"), filepath.Join(project, ".tcrit"), filepath.Join(configRoot, "critty", "config.json"), filepath.Join(project, ".critty.config.json")} {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			t.Fatalf("old name remains: %s: %v", path, err)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(project, ".tcrit.config.json")); err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := config.Load(project)
-	if err != nil || cfg.Author != "Migrated" || !cfg.Quiet || cfg.CleanupOnApprove {
+	if err != nil || cfg.Author != "Migrated" || cfg.Quiet || cfg.CleanupOnApprove {
 		t.Fatalf("config was not reread: %+v %v", cfg, err)
 	}
 	entry, err := review.ReadSessionEntry(id)

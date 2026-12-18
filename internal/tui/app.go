@@ -98,6 +98,7 @@ type AppConfig struct {
 	// SmartCase sets the initial state of the SmartCase switch; nil keeps it.
 	SmartCase        *bool
 	RootMarkers      []string
+	Applications     config.ApplicationBindings
 	Syntax           *syntax.Rules
 	NerdFonts        bool
 	Context          context.Context
@@ -146,11 +147,15 @@ const gutterWidth = 7
 const displayTabWidth = 4
 
 type AppModel struct {
+	access                *projectAccess
 	markdownFilters       config.MarkdownFilters
 	markdownFilterTests   markdownFilterTests
 	markdownFilterCache   *markdownFilterCache
 	markdownFilterPending bool
 	previewRefreshTimer   bool
+
+	applications     config.ApplicationBindings
+	applicationTests map[applicationTestKey]bool
 
 	prCheck         prCheckState
 	hideLineNumbers bool
@@ -491,6 +496,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		hideLineNumbers:  cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
 		maxWrapWidth:     cfg.MaxWrapWidth,
 		rootMarkers:      cfg.RootMarkers,
+		applications:     cfg.Applications,
 		syntax:           cfg.Syntax,
 		icons:            icons.Set(cfg.NerdFonts),
 		readOnly:         cfg.ReadOnly,
@@ -615,6 +621,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		hideLineNumbers: cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
 		maxWrapWidth:    cfg.MaxWrapWidth,
 		rootMarkers:     cfg.RootMarkers,
+		applications:    cfg.Applications,
 		syntax:          cfg.Syntax,
 		icons:           icons.Set(cfg.NerdFonts),
 		readOnly:        cfg.ReadOnly,
@@ -1215,6 +1222,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd := m.previewInLightbox(imageTarget{url: msg.url}, nil)
 			return m, cmd
 		}
+		if !m.allowsCurrentDocument() {
+			return m, m.reportLocationError(restrictedMessage)
+		}
 		return m, openExternalLink(msg.url, msg.url)
 	case linkOpenErrorMsg:
 		return m, m.reportLocationError(string(msg))
@@ -1324,6 +1334,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case expandedContextMsg:
 		return m, m.finishContext(msg)
 
+	case applicationTestResult:
+		return m, m.finishApplicationTest(msg)
 	case sourceEditorReadyMsg:
 		if msg.err != nil {
 			return m, m.reportLocationError(msg.err.Error())
@@ -1550,7 +1562,23 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		if m.projectSearchFocused() {
+	}
+	if m.modal == noModal && !m.isearch.active {
+		search := m.projectSearchFocused()
+		switch msg.String() {
+		case "a":
+			if !search || m.search.field == hitsField {
+				return m, m.openFocusedSource(false)
+			}
+		case "alt+a":
+			if m.canAskAI() {
+				return m, m.beginAskAI()
+			}
+			return m, m.openFocusedSource(false)
+		case "alt+e":
+			return m, m.openFocusedSource(true)
+		}
+		if search {
 			cmd := m.projectKey(msg)
 			return m, cmd
 		}
@@ -1718,9 +1746,6 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	if msg.String() == "alt+a" && m.canAskAI() {
-		return m, m.beginAskAI()
-	}
 	// Scrolling a block must also preserve a selection when it reaches an edge.
 	if m.modal == noModal && !m.isearch.active && m.focused == contentPane && key.Matches(msg, keys.ScrollLeft, keys.ScrollRight) {
 		m.handleHorizontalScrollKey(msg)
@@ -1831,9 +1856,6 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "enter":
 			return m, m.expandContext(lineRef{line: t.cursorLine, side: t.cursorSide})
 		}
-	}
-	if msg.String() == "alt+e" {
-		return m, m.openFocusedSourceEditor(t)
 	}
 	if msg.String() == "alt+g" {
 		return m, m.openGotoLine()
@@ -4529,7 +4551,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if handled, cmd := m.projectMouse(mouse); handled {
 		return m, cmd
 	}
-	if len(m.tabs) == 0 {
+	if len(m.tabs) == 0 && m.modal != referenceMenuModal {
 		if m.browser != nil && m.modal == noModal {
 			if close, ok := buttonRect(m.emptyBrowserHeader(), 0, m.submitButton()); ok && close.contains(mouse) {
 				return m, tea.Quit
@@ -5839,7 +5861,7 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 	if m.scrollCommitControl(msg.Mouse()) {
 		return m, nil
 	}
-	if len(m.tabs) == 0 {
+	if len(m.tabs) == 0 && m.modal != referenceMenuModal {
 		if m.browser != nil && m.modal == noModal {
 			return m, m.handleEmptyBrowserMouse(msg.Mouse())
 		}
@@ -6274,7 +6296,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "SPC/BS · M-o · RET (image)", desc: "zoom in/out · next image · open externally"},
 		{keys: keys.Watch.Help().Key, desc: watchHelp},
 		{keys: keys.Reload.Help().Key, desc: reloadHelp},
-		{keys: "M-e", desc: "open in the external editor; snapshots open in a temporary file"},
+		{keys: "a · M-a", desc: "open with an app from Files, content or Outline (M-a also serves Ask AI)"},
+		{keys: "M-e", desc: "open in the external editor.  Snapshots use a temporary file"},
 		{keys: "u · M-u", desc: "toggle Markdown source for the current line · whole file"},
 		{keys: "← → · click a tab", desc: "switch panels on a Markdown tab bar"},
 		{keys: keys.CaretMode.Help().Key, desc: "toggle caret browsing"},

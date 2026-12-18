@@ -19,7 +19,7 @@ func TestDoctorHistoryBypassesNoticeThrottleWithoutChangingRecords(t *testing.T)
 	cwd := t.TempDir()
 	t.Chdir(cwd)
 	clean := doctorReport{}
-	clean.checkHistory()
+	clean.checkHistory(cwd)
 	for _, name := range []string{"capacity", "age", "recovery", "incomplete"} {
 		if got := diagnosticFor(t, clean, "history/"+name); got.Status != "ok" {
 			t.Fatalf("empty history is not healthy: %+v", got)
@@ -73,7 +73,7 @@ func TestDoctorHistoryBypassesNoticeThrottleWithoutChangingRecords(t *testing.T)
 	}
 	for range 2 {
 		report := doctorReport{}
-		report.checkHistory()
+		report.checkHistory(cwd)
 		for _, name := range []string{"capacity", "age"} {
 			d := diagnosticFor(t, report, "history/"+name)
 			if d.Status != "warn" || !strings.Contains(d.Advice, "critty history") {
@@ -92,7 +92,7 @@ func TestDoctorHistoryBypassesNoticeThrottleWithoutChangingRecords(t *testing.T)
 		t.Fatal(err)
 	}
 	resolved := doctorReport{}
-	resolved.checkHistory()
+	resolved.checkHistory(cwd)
 	if d := diagnosticFor(t, resolved, "history/capacity"); d.Status != "ok" {
 		t.Fatalf("doctor used stale capacity after cleanup: %+v", d)
 	}

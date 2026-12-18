@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -60,6 +61,9 @@ func (r doctorReport) write(w io.Writer, asJSON bool) error {
 // names; other groups use the name itself.
 var doctorSections = map[string]string{
 	"integrations": "Integrations",
+	"project":      "Project trust",
+	"filters":      "Markdown fence filters",
+	"applications": "Applications",
 	"git":          "Git",
 	"search":       "Project search",
 	"github":       "GitHub pull requests",
@@ -208,6 +212,11 @@ packages are not checked. History checks report backup capacity, idle records, a
 cleanup with suggested commands. They inspect saved records without deleting data.
 Desktop checks inspect installed applications and commands without
 opening windows or testing automation permission.
+Doctor reads global settings and runs probes from a private temporary
+directory.  It checks executables and runs optional availability tests
+for all named filters and applications, including unused presets.
+It does not run filter or application commands.  Only use trusted tools,
+global tests and environment settings.  Probes run with your permissions.
 In a foreground terminal, doctor also tests a local marker round trip with a
 three-second wait, without launching an agent. It writes the marker to the TTY,
 keeping redirected JSON clean. Terminals without a readable multiplexer pane
@@ -223,14 +232,25 @@ support is probed on the current foreground TTY; without one, the check is skipp
 Errors return exit status 1; optional features and unverified settings produce
 warnings or informational results. The former check command remains an alias.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			if notifyOnly && request == "" {
 				return fmt.Errorf("--terminal-notify-only requires --terminal-request")
 			}
 			r := doctorReport{Version: versionString()}
 			r.checkIntegrations(integrations())
+			cwd, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+			restore, err := enterDoctorDirectory(cwd)
+			if err != nil {
+				return err
+			}
+			defer func() { err = errors.Join(err, restore()) }()
+			r.checkProjectSettings(cwd)
 			r.checkGit()
 			r.checkProjectSearch()
+			r.checkCommands(cmd.Context())
 			r.checkGitHubCLI()
 			r.checkGHQ()
 			r.checkAI(python)
@@ -239,7 +259,7 @@ warnings or informational results. The former check command remains an alias.`,
 			r.checkMath()
 			r.checkMermaid()
 			r.checkNerdFonts()
-			r.checkHistory()
+			r.checkHistory(cwd)
 			r.checkTerminalBinding(request, notifyOnly)
 			origin := terminalbinding.CaptureOrigin(os.Getpid())
 			r.checkDesktopLaunchers(runtime.GOOS, origin, func(name string) error {
@@ -364,15 +384,12 @@ func (r *doctorReport) checkIntegrations(reg map[string][]integrationFile) {
 					}
 					checked[absolute] = true
 				}
-				existing, err := os.ReadFile(dest)
-				if err != nil {
-					r.add("integrations", "error", "missing or unreadable: "+dest, fix)
-					continue
-				}
 				want, err := f.content()
 				if err != nil {
 					r.add("integrations", "error", "cannot read bundled resource: "+dest, "")
-				} else if !bytes.Equal(existing, want) {
+				} else if match, err := matchesIntegration(dest, want); err != nil {
+					r.add("integrations", "error", "missing or unreadable: "+dest, fix)
+				} else if !match {
 					r.add("integrations", "error", "stale: "+dest, fix)
 				} else {
 					r.add("integrations", "ok", dest, "")
@@ -383,6 +400,24 @@ func (r *doctorReport) checkIntegrations(reg map[string][]integrationFile) {
 	if installed == 0 {
 		r.add("integrations", "info", "no bundled integrations found", "Use `critty install <agent>` to install them.")
 	}
+}
+
+// Project integration paths can point to special files or very large files.
+func matchesIntegration(path string, want []byte) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("not a regular file")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, int64(len(want))+1))
+	return bytes.Equal(data, want), err
 }
 
 // All probes are local, have closed stdin and a bounded execution time.
@@ -422,7 +457,7 @@ try:
 except Exception:
     pass
 print(json.dumps({"major": sys.version_info.major, "minor": sys.version_info.minor, "mcp": mcp, "sdk": sdk}))`
-	out, err := doctorOutput(bin, "-B", "-c", probe)
+	out, err := doctorOutput(bin, "-I", "-B", "-c", probe)
 	var env struct {
 		Major int    `json:"major"`
 		Minor int    `json:"minor"`
@@ -481,8 +516,7 @@ func mcpInstallAdvice(python, version string, requirements []byte) string {
 				if err != nil {
 					continue
 				}
-				data, err := os.ReadFile(path)
-				if err != nil || !bytes.Equal(data, requirements) {
+				if match, err := matchesIntegration(path, requirements); err != nil || !match {
 					continue
 				}
 				path, err = filepath.Abs(path)

@@ -117,6 +117,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		LineNumbers:      cfg.LineNumbers,
 		SmartCase:        cfg.SmartCase,
 		RootMarkers:      cfg.RootMarkers,
+		Applications:     cfg.ApplicationBindings,
 		Syntax:           cfg.SyntaxRules,
 		NerdFonts:        nerdfont.Detect(cfg.NerdFonts).Supported,
 		MathRaTeX:        cfg.MathRaTeX,
@@ -175,7 +176,14 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		return fmt.Errorf("--watch requires a live document, Git scope, or file-backed attachment")
 	}
 	options := append([]tea.ProgramOption{tea.WithInput(tty), tea.WithOutput(tty)}, tmuxColorOptions(tty)...)
-	final, err := tea.NewProgram(model, options...).Run()
+	trustDir := cfg.TrustRoot
+	if browserPath != "" {
+		trustDir = browserRoot
+		if !mode.docDirectory {
+			trustDir = filepath.Dir(browserPath)
+		}
+	}
+	final, err := tea.NewProgram(tui.WithProjectTrust(model, trustDir, cfg.MarkdownFilters), options...).Run()
 	_, _ = io.WriteString(tty, tui.ReleaseImages(final))
 	if reviewDemo {
 		_, _ = io.WriteString(tty, tui.ProgramStatusClear())

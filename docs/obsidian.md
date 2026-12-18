@@ -118,7 +118,7 @@ If a Base uses `this.file.folder` to list neighboring notes, put obaq first so t
 
 ### Enable filters for a trusted vault
 
-**Filters run with your user permissions.**  Enabling DataviewJS lets a note run JavaScript when you open it.  Only enable filters for directories you trust.  Omit `preset:obaq-dataviewjs` if you only need Bases.
+**Filters run with your user permissions.**  Enabling DataviewJS lets a note run JavaScript when you open it.  Choose **Trust** when first opening the vault or run `critty trust` in the vault and reopen it.  [Restricted projects](configuration.md#project-trust) skip filters.  Omit `preset:obaq-dataviewjs` if you only need Bases.
 
 Install the tools you want on `PATH`.  Add the following to your [global configuration](configuration.md#paths-and-syntax), usually `~/.config/critty/config.toml`, replacing the example path with your vault root.  A project file cannot enable filters.
 

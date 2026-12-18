@@ -8,10 +8,10 @@ import (
 var findMathRaTeX = mathrender.FindRaTeX
 
 func (r *doctorReport) checkMath() {
-	cfg, err := config.LoadCurrent()
+	cfg, err := config.Load("")
 	switch {
 	case err != nil:
-		r.add("math/ratex", "warn", err.Error(), "Check the global and project configuration.")
+		r.add("math/ratex", "warn", err.Error(), "Check the global configuration.")
 	case cfg.MathRaTeX == "off":
 		r.add("math/ratex", "info", "disabled by math_ratex", "")
 	default:

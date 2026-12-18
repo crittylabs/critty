@@ -49,6 +49,9 @@ var startOpener = func(name, arg string) error {
 // openImageExternally opens an image, linked video, or web URL with the desktop's
 // default application, except in remote sessions.
 func (m *AppModel) openImageExternally(target imageTarget) tea.Cmd {
+	if !m.allowsCurrentDocument() || !m.allowsProjectPath(target.path) {
+		return m.flashWarning(restrictedMessage)
+	}
 	source := m.imageSource()
 	if doc, ok := m.attachments[target.path]; ok && doc.Image != "" && m.session != nil {
 		path, err := doc.ImagePath(m.session.Dir)

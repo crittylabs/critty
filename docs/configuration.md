@@ -9,7 +9,7 @@ The loader is [internal/config](../internal/config).  The [agent configuration r
 | Scope | Canonical file |
 | --- | --- |
 | Global | `$XDG_CONFIG_HOME/critty/config.toml`, usually `~/.config/critty/config.toml` |
-| Project | `.critty.toml` at the Git repository root, or the current directory outside a repository |
+| Drop-ins | `$XDG_CONFIG_HOME/critty/config.d/*.toml` |
 
 Missing settings files are allowed.  An empty TOML file supplies no overrides.
 
@@ -21,47 +21,39 @@ ignore_patterns = ["*.lock", "vendor/**"]
 cleanup_on_approve = false
 
 [prompts]
-"on_finish_approved:diff" = "file:.critty/prompts/approved.md"
+"on_finish_approved:diff" = "file:prompts/approved.md"
 ```
 
-Prompt keys with `:` or `.` must be quoted.  The name is a single map key; an unquoted dot defines nested TOML tables.  Custom prompt files use project `.critty/prompts/` and global `critty/prompts/` directories.
+Prompt keys with `:` or `.` must be quoted.  The name is a single map key; an unquoted dot defines nested TOML tables.  Relative `file:` paths resolve from the user configuration directory (`~/.config/critty` by default).  Critty also looks for named templates under `.critty/prompts/` in trusted projects, then under `prompts/` in the user configuration directory.
 
 Critty checks both finish prompts for the current review mode at startup.  If the selected prompt fails at submission, the error identifies the hook and its source.  Correct the configuration or template and retry in the same review.  Comments and the overall draft are kept while the submission is pending.
 
 ## Project trust
 
-Run `critty trust` to review the project path and record a decision.
-Choose **Trust** (`y`) or **Don't trust** (`n`).  Esc and Enter cancel
-without changing the saved decision.
+When you first open a project in a viewer or review, check the directory shown in **Trust this project?**  Trust lets Critty run [filter commands](#markdown-fence-filters) automatically when you view matching Markdown code blocks.  The dialog shows up to three examples from your current settings.  Trust covers all filters you enable for this project, including those you add later.  It also lets you launch registered applications.  Choose **Don't trust** to read and review without these features.  Press Esc to restrict this visit without saving a choice.
 
-- `critty trust --show` prints the status and the physical directory path.
-  The status is `unknown` until you make a choice, then `trusted` or `untrusted`.
-- `critty untrust` marks the project as `untrusted` without a prompt.
+You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.
 
-The commands look for the nearest Git or Obsidian marker or a
-[`root_markers`](#project-roots) entry from your user settings.  If there
-is no marker, they use the current directory.  They ignore project TOML
-and skip startup migration.  Symbolic links to the same directory share
-one record.  A nested project has a separate decision.
+Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The nearest [project marker](#project-roots) identifies the directory.  Without a marker, Critty uses the starting directory or the file's parent.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
 
-Critty stores decisions under `$XDG_CONFIG_HOME/critty/trust/`, normally
-`~/.config/critty/trust/`.  A decision applies to the path even if the
-contents change.  These commands currently record decisions only.
-They do not yet restrict other commands.
+- Run `critty trust --show` to check the current directory's status.
+- Run `critty trust` to choose again or `critty untrust` to revoke trust.  Reopen existing viewers and reviews after changing a decision.
+- Unknown and restricted projects skip Markdown filters, project prompt templates, automatic image and diagram previews, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
+
+Restrictions cover these Critty features.  Git, search tools and other programs on your PATH still run with your user permissions.  Review the tools and configuration you use.
+
+Critty ignores project TOML, including `.critty.toml`, even in trusted projects.  Existing files stay in place.  Review old settings individually before moving any into user settings, where they can affect every project.
 
 ## Split global settings across files
 
 Place extra TOML files directly in `$XDG_CONFIG_HOME/critty/config.d/`, usually
 `~/.config/critty/config.d/`.  Critty loads `config.toml` first, then the
-`*.toml` files in filename order, then the project's `.critty.toml`.  You can
+`*.toml` files in filename order.  You can
 use drop-ins without a main file.  For example, track `config.toml` and
 `config.d/10-shared.toml` in your dotfiles and keep machine-specific settings in
 an untracked `config.d/90-local.toml`.  Symlinks to TOML files are supported.
 
-Drop-ins have the same global permissions as `config.toml`.  The merge rules
-below also apply between drop-ins, with the later file taking the role of the
-project file.  Global-only options follow the same precedence across global
-files.  History fields merge individually.
+History fields merge individually across files.
 
 ## Supported settings and precedence
 
@@ -78,6 +70,8 @@ files.  History fields merge individually.
 | `nerd_fonts` | String selecting Nerd Font support: `auto` (default), `on`, or `off`. |
 | `ignore_patterns` | Array of glob strings excluded from review input. |
 | `root_markers` | Array of additional file or directory names that identify [project roots](#project-roots) when opening a file.  Defaults to `[]`. |
+| `applications` | Table of [custom application commands](#applications). |
+| `keybindings.applications` | Table mapping shortcut keys to application IDs. |
 | `launchers` | Ordered array of launcher names or custom launcher specifications. |
 | `textconv_drivers` | Array of Git diff driver names or glob patterns enabled for text conversion; defaults to `[]`. |
 | `quiet` | Boolean controlling finish-output verbosity. |
@@ -87,30 +81,32 @@ files.  History fields merge individually.
 | `syntax.aliases` | Table mapping code-fence language names to supported syntax languages. |
 | `syntax.files` | Ordered array of filename or project-relative path patterns and syntax languages. |
 | `syntax.trim_suffixes` | Ordered array of suffixes to remove for language detection. |
-| `filters` | Global-only table of named Markdown filter commands. |
-| `projects` | Global-only table assigning filters to trusted directories. |
-| `history` | Global-only table controlling task retention. |
-| `math_ratex` | Global-only RaTeX selection: `auto` (default), `off`, a command name, or an absolute executable path. |
-| `mermaid_merman`, `mermaid_mmdr` | Global-only Mermaid CLI selections with the same `auto`, `off`, command, or absolute path values. |
-| `mermaid_fonts` | Global-only array of up to eight absolute font-file paths for Merman; omission enables automatic font selection. |
-| `remote_image_hosts` | Global-only allowlist of exact hostnames, subdomain suffixes, and wildcard patterns for remote image previews.  Defaults to `[]`. |
-| `remote_image_cache_max_bytes` | Global-only disk cache limit in bytes for remote images.  Defaults to 256 MiB.  Set to `0` to disable the cache. |
+| `filters` | Table of named Markdown filter commands. |
+| `projects` | Table assigning filters to trusted directories. |
+| `history` | Table controlling task retention. |
+| `math_ratex` | RaTeX selection: `auto` (default), `off`, a command name, or an absolute executable path. |
+| `mermaid_merman`, `mermaid_mmdr` | Mermaid CLI selections with the same `auto`, `off`, command, or absolute path values. |
+| `mermaid_fonts` | Array of up to eight absolute font-file paths for Merman; omission enables automatic font selection. |
+| `remote_image_hosts` | Allowlist of exact hostnames, subdomain suffixes, and wildcard patterns for remote image previews.  Defaults to `[]`. |
+| `remote_image_cache_max_bytes` | Disk cache limit in bytes for remote images.  Defaults to 256 MiB.  Set to `0` to disable the cache. |
 
-Global settings are applied first, followed by project settings.  Settings merge as follows:
+Later files override earlier files according to these rules.
 
-- Nonempty project `output` and `author` strings override global values.  Empty strings leave the inherited value in place.  An absent author falls back to Git's user name.
-- An explicitly supplied project boolean overrides the global boolean, including `false`.  Omission inherits the global value.
+- Nonempty `output` and `author` strings override earlier values.  Empty strings leave the inherited value in place.  An absent author falls back to Git's user name.
+- An explicitly supplied boolean overrides the previous value, including `false`.  Omission inherits the global value.
 - Ignore patterns and extra root markers each form a union, preserving first occurrence order.  An empty array keeps inherited entries.
-- Project `launchers` replaces the global array.  `[]` clears that array; omission inherits it.  CLI launcher flags still take precedence, and the launcher resolver supplies its normal defaults.
-- Project `textconv_drivers` replaces the global array.  `[]` disables inherited conversions; omission inherits the global patterns.  For example, `["plist", "cp932"]` enables those Git diff drivers, `["plist*"]` matches names with that prefix, and `["*"]` enables all configured converters.  Patterns also support `?` and character classes such as `[12]`; invalid patterns are errors.  Unmatched drivers remain disabled, preserving inline image previews.
-- Prompt tables merge by key.  A project value replaces the corresponding global value and leaves other keys intact.
-- Syntax aliases merge by case-insensitive name.  Project filename rules precede global rules; the first matching rule wins.  An empty rule array adds no rules and retains inherited rules.
+- `launchers` replaces the previous array.  `[]` clears that array; omission inherits it.  CLI launcher flags still take precedence, and the launcher resolver supplies its normal defaults.
+- `textconv_drivers` replaces the previous array.  `[]` disables inherited conversions; omission inherits the global patterns.  For example, `["plist", "cp932"]` enables those Git diff drivers, `["plist*"]` matches names with that prefix, and `["*"]` enables all configured converters.  Patterns also support `?` and character classes such as `[12]`; invalid patterns are errors.  Unmatched drivers remain disabled, preserving inline image previews.
+- Prompt tables merge by key.  A later value replaces the corresponding earlier value and leaves other keys intact.
+- Syntax aliases merge by case-insensitive name.  Later files add filename rules before earlier rules; the first matching rule wins.  An empty rule array adds no rules and retains inherited rules.
 
 Unknown keys are ignored by the current loader.  Omit a key when no override is intended; TOML has no `null`.
 
 Press `DS` or click the layout icon next to `Diff:` in the header to switch between unified and side-by-side diffs.  Press `DW` or click `Diff:` to toggle whitespace filtering.  Runtime changes do not edit settings or comment coordinates.  Split views show all available source lines, including unchanged lines outside diff hunks.  Narrow panes temporarily use unified rendering and return to two columns when widened.  Both views support supplied unified patches without source files; missing context remains unavailable.
 
 ## Markdown fence filters
+
+[Trust the project](#project-trust) before enabling filters.  A filter assignment alone does not grant trust.
 
 In `critty view`, a filter replaces a code fence with the Markdown produced
 by a command.  Add this rule to a global TOML file to sort lines in `sort`
@@ -174,6 +170,9 @@ and empty stdin.  Critty passes placeholders literally and uses only the exit
 status.  A zero exit enables the filter, and a failure lets Critty try the
 next matching filter.  Critty remembers the result for the filter and directory
 until the viewer exits, including across refreshes.
+
+Run [`critty doctor`](#check-filter-and-application-availability) to check
+filters before assigning them to a project.
 
 Critty shades the result and shows the closing fence's
 line number in the middle of a bracket.  Move through the result with the
@@ -277,8 +276,149 @@ to one component.  Opening a directory explicitly always uses that directory.
 
 With no match, Files starts at your home directory if it contains the file,
 or the filesystem root otherwise.  Search stays in the file's directory.
-Extra markers do not change where Critty loads [project settings](#paths-and-syntax)
-or how it identifies Git repositories and Obsidian vaults.
+Extra markers also define [project trust](#project-trust) boundaries.  Git repositories and Obsidian vaults retain their own markers.
+
+## Applications
+
+All application shortcuts, including presets, require a [trusted project](#project-trust).  The separate <kbd>M-e</kbd> shortcut for `$EDITOR` works in restricted projects too.
+
+Assign keys to the applications you want in the menu.  Put this table in
+the global `config.toml` or a `config.d/*.toml` file.
+
+```toml
+[keybindings.applications]
+a = "preset:obsidian"
+c = "preset:vscode"
+e = "preset:emacsclient"
+o = "preset:open"
+```
+
+Press <kbd>a</kbd> to see the applications for the selected file or
+directory.  Press the key beside a name or click its row to launch it.
+With these bindings, <kbd>a</kbd> <kbd>a</kbd> opens a note in Obsidian.
+No shortcuts are assigned by default.
+
+| Preset ID | Opens | Requirements |
+| --- | --- | --- |
+| `preset:obsidian` | File in a vault | [Obsidian URI handler](https://obsidian.md/help/uri) |
+| `preset:open` | File or directory in its default application | `open` on macOS or `xdg-open` on Linux and BSD |
+| `preset:vscode` | File at line and column, or directory | [VS Code CLI](https://code.visualstudio.com/docs/configure/command-line) (`code`) |
+| `preset:zed` | File at line and column, or directory | [Zed CLI](https://zed.dev/docs/reference/cli) (`zed`) |
+| `preset:emacsclient` | File at line and column, or directory | `emacsclient` and a running Emacs server |
+| `preset:vim`, `preset:nvim` | File at the current line in the terminal | `vim` or `nvim` |
+
+Critty hides applications whose programs it cannot find.  For
+`preset:obsidian` and `preset:open`, it checks the desktop opener and
+hides both over SSH.  On macOS it looks for `Obsidian.app` in
+`/Applications` or `~/Applications`.  On Linux and BSD it asks `xdg-mime`
+for the Obsidian URI handler.  Other commands run on the machine running Critty.
+
+### Define your own applications
+
+An application definition describes the command.  Bind its ID separately
+to put it in the menu.  For example, add `f = "reveal"` to the
+`[keybindings.applications]` table above and define this command on macOS.
+
+```toml
+[applications.reveal]
+name = "Show in Finder"
+directory = true
+command = ["open", "-R", "{file}"]
+test = 'test "$(uname)" = Darwin'
+```
+
+- `name` defaults to the application ID.
+- `file` defaults to `true` and `directory` to `false`.  The example above
+  accepts both.  For folders only, set `file = false` and `directory = true`.
+- Start `command` with a program name or absolute executable path.  Critty
+  passes each remaining string as one argument, including paths with
+  spaces.  No shell is involved.
+- `chdir` sets the working directory for the command.  It defaults to
+  `"{root}"`.  Relative directories start at that root.  For example,
+  use `chdir = "{file:dirname}"` with `command = ["edit", "{file:basename}"]`
+  to run an editor in the file's directory.
+- Optional `test` accepts an argument array such as `["tool", "--version"]`
+  or a script run with `$SHELL -ec` (default `/bin/sh -ec`).  Critty checks
+  for the program and runs the test in the project root with empty stdin
+  and literal arguments.  A missing program, nonzero exit or three-second
+  timeout hides the entry.  Checks run on first use and Critty remembers
+  the result for that project until you exit.
+- Commands run in the background by default.  Set `terminal = true` for
+  interactive programs that need the current terminal.  Critty resumes when
+  the program exits.
+
+Each key is one visible character.  Keys and IDs are case-sensitive.
+The `preset:` prefix is reserved.  A later definition replaces the entire
+custom application with the same ID.  Bindings merge by key.  Set a key to
+`""` to remove an inherited binding.
+
+### Limit an application to matching paths
+
+Use `targets` to narrow the selection further.  For example, this command
+appears for Markdown files or files with one of the listed JPEG extensions.
+Bind a key to `preview` to use it.
+
+```toml
+[applications.preview]
+command = ["preview", "{file}"]
+targets = ["language:md", "glob:*.{jpg,jpeg,JPG}"]
+```
+
+Critty checks `file` or `directory` first.  If you omit `targets`, every
+path of an enabled kind qualifies.  Otherwise, at least one entry must
+match.  Critty tests availability only for matching applications.
+
+- `language:` matches files by [syntax](#syntax-associations), including
+  aliases and filename rules.  Directories have no language.
+- `glob:` matches the name of a file or directory.  A pattern containing
+  `/` matches the project-relative path instead.  Matching is case-sensitive.
+  Use `glob:docs/**` to include paths under `docs` at any depth.
+- `regexp:` uses [Go regular expressions](https://pkg.go.dev/regexp/syntax)
+  with the same name or path rule.  It matches a substring unless you add
+  anchors.  For example, `targets = ['regexp:(?i)\.jpe?g$']` accepts JPEG
+  extensions in any case.  TOML single quotes preserve backslashes.
+
+### Command placeholders
+
+| Placeholder | Value |
+| --- | --- |
+| `{file}` | Absolute path to the selected file or directory on disk. |
+| `{file:url}` | The same path encoded as a URL query value. |
+| `{root}` | Project root of the viewer or working directory of the review. |
+| `{file:relative}` | Path from that root to the target, or `.` for the root itself. |
+| `{file:basename}` | Last path component, including any extension. |
+| `{file:dirname}` | Absolute path to the target's parent directory. |
+| `{line}`, `{line:1}`, `{line:0}` | Source line, starting at 1 unless you specify `:0`. |
+| `{col}`, `{col:1}`, `{col:0}` | Source column in grapheme clusters, with the same numbering options. |
+
+Combine placeholders in an argument such as `"{file}:{line}:{col}"` or in
+`chdir`.  Changing `chdir` leaves `{root}` and `{file:relative}` unchanged.
+Missing positions use the first line and column.  Applications open the
+local path even when you are viewing a snapshot.  Use <kbd>M-e</kbd> to
+inspect a temporary copy of a revision in your editor.
+
+## Check filter and application availability
+
+Run `critty doctor` to see every named filter and application, including
+presets, filters without a project and applications without a key.  Critty
+looks up each executable and runs its optional `test` with a three-second
+timeout.  It does not run the filter or open a file.
+
+`doctor` and its alias `check` use global settings only.  They skip startup
+migration and run probes in a private temporary directory.  They omit
+relative PATH entries and directories inside the current checkout.
+The integration and history checks still inspect the original directory.
+The Python probe uses isolated mode.  Pass an absolute path to `--python`
+to check a specific environment.
+
+Use trusted global tests and tools.  They run with your permissions and
+can access files outside the temporary directory.  Tests that rely on
+project files or project-local tools may give different results in the viewer.
+
+Without a test, a successful check only confirms that the executable
+exists.  For a shell script this checks the shell.  Add a `test` to check
+other requirements.  Unavailable entries are informational and do not
+affect the exit status.
 
 ## Reading layout
 
@@ -317,7 +457,7 @@ SmartCase switch to change it for the session; the configuration file is unchang
 ## Syntax associations
 
 Define custom code-fence language names and associate filenames with supported
-languages in either settings file:
+languages in your user settings.
 
 ```toml
 [syntax]
@@ -356,14 +496,14 @@ is checked.  The first matching rule overrides built-in detection.  Put
 specific patterns before broad ones.  The selected language also controls
 outlines where supported.  Mapping a file to `markdown` enables Markdown
 rendering, and mapping it to `text` keeps it plain.  To disable an inherited
-association, add a project rule mapping that pattern to `text`.
+association, add a rule in a later file mapping that pattern to `text`.
 
 When no file rule matches the original name, Critty removes the first matching
 suffix once and tries language detection on the remaining name.  The default
 suffixes are `.tmpl`, `.tpl`, and `.template`, matched case-sensitively.  For
 example, `main.py.tmpl` uses Python.  If the trimmed name is unrecognized, Critty
-tries the original name, then its usual shebang detection.  A project list
-replaces the global list.  Set `trim_suffixes = []` to disable trimming.
+tries the original name, then its usual shebang detection.  A later list
+replaces the inherited list.  Set `trim_suffixes = []` to disable trimming.
 
 Unknown languages, alias cycles, duplicate alias names differing only in case,
 and invalid patterns are configuration errors.  Associations select existing
@@ -373,7 +513,7 @@ formats; they do not define new syntax grammars or change source text.
 
 For a side-by-side comparison of icons, plain symbols, and text labels, see [Nerd Font and plain symbols](nerd-font-symbols.md).
 
-Set `nerd_fonts = "on"` or `nerd_fonts = "off"` to force glyph support.  Project settings override global settings; `"auto"` restores detection.  When enabled, file-tree folders and file types use Nerd Font icons, and file status indicators use matching added, modified, deleted, and renamed symbols.  Comments, replies, resolution states, and sidebar section labels also use icons.  Unread markers and line counts remain visible.  `"off"` retains portable symbols and labels.  Use a Nerd Font Mono variant for consistent icon cell widths.
+Set `nerd_fonts = "on"` or `nerd_fonts = "off"` to force glyph support.  Use `"auto"` to restore detection.  When enabled, file-tree folders and file types use Nerd Font icons, and file status indicators use matching added, modified, deleted, and renamed symbols.  Comments, replies, resolution states, and sidebar section labels also use icons.  Unread markers and line counts remain visible.  `"off"` retains portable symbols and labels.  Use a Nerd Font Mono variant for consistent icon cell widths.
 
 Automatic detection runs once in the process displaying the TUI.  It uses [`charm.land/x/nerdfont`](https://github.com/charmbracelet/x/tree/nerdfont/v0.1.0/nerdfont): the `NERDFONT` environment override, Ghostty or kitty's bundled symbols, then installed font names from Fontconfig's optional `fc-list` and standard font directories.  The Fontconfig probe has a 500 ms deadline.  No fonts or tools are installed.  Explicit `on` and `off` settings take precedence over `NERDFONT`.
 

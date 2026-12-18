@@ -448,12 +448,7 @@ func (m *AppModel) openUnreviewedLink(destination, path string) tea.Cmd {
 // source code, or other text, judging by its name and first bytes.  Such a
 // file is read in Critty or an editor; an application opens anything else.
 func (t *FileTab) readableOnDisk() (bool, error) {
-	file, err := os.Open(t.path)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = file.Close() }()
-	data, err := io.ReadAll(io.LimitReader(file, maxShebangLineBytes+1))
+	data, err := readSourcePrefix(t.path)
 	if err != nil {
 		return false, err
 	}
@@ -463,10 +458,22 @@ func (t *FileTab) readableOnDisk() (bool, error) {
 		strings.HasPrefix(http.DetectContentType(data), "text/"), nil
 }
 
+func readSourcePrefix(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	return io.ReadAll(io.LimitReader(file, maxShebangLineBytes+1))
+}
+
 func (m AppModel) openLink(destination string, editor bool) tea.Cmd {
 	arg, ok := m.linkArgument(destination, editor)
 	if !ok {
 		return nil
+	}
+	if !m.allowsCurrentDocument() || filepath.IsAbs(arg) && !m.allowsProjectPath(arg) {
+		return func() tea.Msg { return linkOpenErrorMsg(restrictedMessage) }
 	}
 	return openExternalLink(arg, destination)
 }

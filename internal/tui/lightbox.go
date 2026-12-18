@@ -86,6 +86,9 @@ func (s *lightboxState) shows(target imageTarget) bool {
 // fit the screen, returning to the current dialog when it closes.  siblings
 // lists file revisions or images referenced on the same line.
 func (m *AppModel) openLightbox(target imageTarget, siblings []imageTarget) tea.Cmd {
+	if !m.allowsCurrentDocument() || !m.allowsProjectPath(target.path) {
+		return m.reportLocationError(restrictedMessage)
+	}
 	m.lightbox = lightboxState{returnTo: m.modal, returnFocus: m.modalFocus, siblings: siblings}
 	for i, sibling := range siblings {
 		if sibling == target {

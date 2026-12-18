@@ -120,6 +120,7 @@ class Round:
         tmux("new-window", "-t", "scenario", "-n", name, "-c", str(WORK), command)
         self.session = wait_until(self.session_id, f"{name} session")
         self.pane = wait_until(self.tui_pane, f"{name} TUI")
+        accept_fixture(self.pane, self.screen, "Comments")
         wait_until(lambda: "Comments" in self.screen(), f"{name} rendered TUI")
 
     def session_id(self) -> str | None:
@@ -245,6 +246,20 @@ class Round:
         return Path(
             next(e["review_path"] for e in entries if e["key"] == self.session)
         ).parent
+
+
+def accept_fixture(pane: str, screen: Callable[[], str], ready: str) -> None:
+    page = wait_until(
+        lambda: (
+            visible
+            if "Trust this project?" in (visible := screen()) or ready in visible
+            else ""
+        ),
+        "project decision or saved trust",
+    )
+    if "Trust this project?" in page:
+        assert str(WORK.resolve()) in page.replace("\n", ""), page
+        tmux("send-keys", "-t", pane, "y")
 
 
 def child(path: str) -> None:
@@ -427,6 +442,7 @@ def directory_view_to_tree_review() -> None:
     def focused_third_line(visible: str) -> bool:
         return bool(re.search(r"\b3:\d+\b", visible.splitlines()[1]))
 
+    accept_fixture(pane, screen, "Initial document.")
     wait_until(lambda: "Initial document." in screen(), "directory view opens the file")
     assert "Tree review" not in screen()
     tmux("send-keys", "-t", pane, "P", "C-x", "/")
@@ -482,7 +498,8 @@ def finish_prompt_errors() -> None:
     project = WORK / "finish-prompts"
     project.mkdir()
     (project / "guide.md").write_text("# Guide\n\nReview this paragraph.\n")
-    settings = project / ".critty.toml"
+    settings = CONFIG / "critty" / "config.d" / "prompts.toml"
+    settings.parent.mkdir(parents=True, exist_ok=True)
     settings.write_text(
         'cleanup_on_approve = false\n'
         '[prompts]\n'
@@ -531,6 +548,7 @@ def finish_prompt_errors() -> None:
     output = round.out.read_text()
     assert "Approved with 2 comments." in output
     assert "Keep the overall draft too." in output
+    settings.unlink()
     report("finish prompt diagnostics and BEL preserve the review until a corrected prompt is submitted")
 
 
@@ -940,9 +958,131 @@ def transient_views() -> None:
         f'cat "$file" > {shlex.quote(str(editor_content))}\n'
     )
     source_editor.chmod(0o700)
-    (work / ".critty.toml").write_text(
+    (config / "critty").mkdir()
+    command = [
+        str(source_editor),
+        "{root}",
+        "{file:relative}:{line:0}:{col:1}",
+        "{file:basename}",
+    ]
+    (config / "critty" / "config.toml").write_text(
         'launchers = ["tmux-split"]\nroot_markers = [".project"]\n'
+        '[filters.sort-lines]\nlang = ["lines"]\ncommand = ["sort"]\n'
+        f'[projects.{json.dumps(str(work))}]\nfence_filters = ["sort-lines"]\n'
+        '[keybindings.applications]\na = "Reader"\n'
+        f'[applications.Reader]\ncommand = {json.dumps(command)}\ntest = ["true"]\n'
+        'chdir = "{file:dirname}"\n'
+        'targets = ["language:md", "glob:*.{jpg,jpeg,JPG}"]\n'
     )
+
+    def trust_status(directory: Path) -> str:
+        return subprocess.run(
+            [str(BINARY), "trust", "--show"],
+            cwd=directory,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        ).stdout
+
+    assert trust_status(work).startswith("unknown:")
+    for directory, decision in [
+        (work, "n"),
+        (work, "y"),
+        (marked, "y"),
+        (browser, "y"),
+    ]:
+        command_line = shlex.join(
+            [
+                "env",
+                f"XDG_CONFIG_HOME={config}",
+                f"XDG_STATE_HOME={state}",
+                str(BINARY),
+                "trust",
+            ]
+        )
+        pane = tmux(
+            "new-window",
+            "-d",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "-t",
+            "scenario",
+            "-c",
+            str(directory),
+            command_line,
+        )
+        wait_until(
+            lambda pane=pane: (
+                "Trust this project?" in tmux("capture-pane", "-p", "-t", pane)
+            ),
+            "explicit project trust confirmation",
+        )
+        page = tmux("capture-pane", "-p", "-t", pane)
+        assert "sort-lines" in page and "preset:obaq" not in page, page
+        tmux("send-keys", "-t", pane, decision)
+        expected = "trusted:" if decision == "y" else "untrusted:"
+        wait_until(
+            lambda expected=expected, directory=directory: trust_status(
+                directory
+            ).startswith(expected),
+            "saved trust decision",
+        )
+        if decision == "n":
+            view = shlex.join(
+                [
+                    "env",
+                    f"EDITOR={shlex.quote(str(source_editor))}",
+                    f"XDG_CONFIG_HOME={config}",
+                    f"XDG_STATE_HOME={state}",
+                    str(BINARY),
+                    "view",
+                    "notes.md",
+                ]
+            )
+            restricted = tmux(
+                "new-window",
+                "-d",
+                "-P",
+                "-F",
+                "#{pane_id}",
+                "-t",
+                "scenario",
+                "-c",
+                str(work),
+                view,
+            )
+
+            def restricted_screen(pane: str = restricted) -> str:
+                return tmux("capture-pane", "-p", "-t", pane)
+
+            wait_until(
+                lambda: "Changed content." in restricted_screen(), "restricted view"
+            )
+            tmux("send-keys", "-t", restricted, "a")
+            wait_until(
+                lambda: "Restricted project" in restricted_screen(),
+                "application blocked",
+            )
+            assert not editor_args.exists()
+            tmux("send-keys", "-l", "-t", restricted, "\x1be")
+            wait_until(
+                lambda: editor_content.exists() and editor_content.read_text() == note.read_text(),
+                "restricted view opens the source in EDITOR",
+            )
+            assert Path(editor_args.read_text().splitlines()[-1]).resolve() == note.resolve()
+            wait_until(lambda: "Close" in restricted_screen(), "restricted viewer restored")
+            tmux("send-keys", "-t", restricted, "q")
+            wait_until(
+                lambda pane=restricted: (
+                    pane
+                    not in tmux("list-panes", "-a", "-F", "#{pane_id}").splitlines()
+                ),
+                "restricted view closed",
+            )
+
     before = snapshot()
     # CLI tests cover the flag matrix.  Check one rejected invocation per mode
     # here because the E2E contract is that startup does not mutate user files.
@@ -970,7 +1110,7 @@ def transient_views() -> None:
         ("implicit-view-doc", ["notes.md:3", "--watch"]),
         ("browse-directory", ["browser", "--project=Sample Vault"]),
         ("browse-subdir", ["view", "browser/nested"]),
-        ("browse-marker", ["component/src/start.md"]),
+        ("browse-marker", ["component/src/start.md:1:3"]),
         ("browse-focus-dir", ["--focus", str(folder.resolve()), "browser"]),
         ("browse-relative", ["view", "--focus", "browser/nested/child.md", "browser/nested"]),
         ("browse-absolute", ["view", "--focus", str(folder / "child.md"), str(folder)]),
@@ -1033,6 +1173,14 @@ def transient_views() -> None:
 
         demo = name.startswith("demo")
         control = "Submit" if demo else "Close"
+        wait_until(
+            lambda control=control: (
+                control in (visible := screen()) or "Trust this project?" in visible
+            ),
+            "trust prompt or transient UI",
+        )
+        if "Trust this project?" in screen():
+            tmux("send-keys", "-t", pane, "Escape")
         wait_until(lambda control=control: control in screen(), "transient UI rendered")
         header = screen().partition(control)[0]
         if launched:
@@ -1160,6 +1308,20 @@ def transient_views() -> None:
                     "a marker inside a repository sets the file browser root",
                 )
                 assert "component" in header and "view-branch" not in header, screen()
+                editor_args.unlink(missing_ok=True)
+                tmux("send-keys", "-t", pane, "a")
+                wait_until(lambda: "a Reader" in screen(), "show the application key")
+                assert not editor_args.exists()
+                tmux("send-keys", "-t", pane, "a")
+                wait_until(
+                    lambda: "Opened with Reader" in screen(),
+                    "launch the application without Enter",
+                )
+                assert editor_args.read_text().splitlines() == [
+                    str(marked.resolve()),
+                    "src/start.md:0:3",
+                    "start.md",
+                ]
             elif name == "browse-subdir":
                 wait_until(lambda: "child.md" in screen(), "open a directory inside a vault")
                 assert "last.md" not in screen(), screen()
@@ -2547,8 +2709,9 @@ elif operation == "close":
         assert (
             custom.pane not in tmux("list-panes", "-a", "-F", "#{pane_id}").splitlines()
         )
-        project_config = WORK / ".critty.toml"
-        project_config.write_text(
+        drop_in = CONFIG / "critty" / "config.d" / "launchers.toml"
+        drop_in.parent.mkdir(exist_ok=True)
+        drop_in.write_text(
             "launchers = "
             + json.dumps([f"custom:{launcher}"], ensure_ascii=False)
             + "\n"
@@ -2580,7 +2743,7 @@ elif operation == "close":
                 assert launch["launcher"] == f"custom:{launcher}"
                 assert len(launch["failures"]) == (name == "launcher-config-fallback")
         finally:
-            project_config.unlink()
+            drop_in.unlink()
         report("configured launchers follow CLI choices and precede implicit mux")
         fallback = Round(
             "launcher-fallback",

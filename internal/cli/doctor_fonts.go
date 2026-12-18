@@ -8,9 +8,9 @@ import (
 )
 
 func (r *doctorReport) checkNerdFonts() {
-	cfg, err := config.LoadCurrent()
+	cfg, err := config.Load("")
 	if err != nil {
-		r.add("fonts/nerd", "warn", err.Error(), "Check the global and project configuration.")
+		r.add("fonts/nerd", "warn", err.Error(), "Check the global configuration.")
 		return
 	}
 	result := nerdfont.Detect(cfg.NerdFonts)

@@ -148,23 +148,20 @@ func expandFilterRoot(path string) (string, error) {
 	return filepath.Clean(root), nil
 }
 
-func (c *markdownFilterConfig) resolve() (MarkdownFilters, error) {
+func (c *markdownFilterConfig) resolveDefinitions() (map[string]MarkdownFilter, error) {
 	filters := make(map[string]MarkdownFilter, len(c.definitions))
 	for name, definition := range c.definitions {
 		if strings.TrimSpace(name) == "" {
 			return nil, fmt.Errorf("filter name must not be empty")
 		}
-		command, err := fenceFilterCommand(definition.Command)
+		command, err := parseCommand(definition.Command)
 		if err != nil {
 			return nil, fmt.Errorf("filter %q: %w", name, err)
 		}
 		if err := validateFenceFilter(definition.Languages, command); err != nil {
 			return nil, fmt.Errorf("filter %q: %w", name, err)
 		}
-		test, err := fenceFilterCommand(definition.Test)
-		if err == nil && definition.Test != nil {
-			err = validateFilterCommand(test)
-		}
+		test, err := parseCommandTest(definition.Test)
 		if err != nil {
 			return nil, fmt.Errorf("filter %q test: %w", name, err)
 		}
@@ -178,6 +175,10 @@ func (c *markdownFilterConfig) resolve() (MarkdownFilters, error) {
 		}
 		filters[name] = filter
 	}
+	return filters, nil
+}
+
+func (c *markdownFilterConfig) resolveProjects(filters map[string]MarkdownFilter) (MarkdownFilters, error) {
 	rules := make(MarkdownFilters)
 	for root, project := range c.projects {
 		if err := validateFilterExcludes(project.Exclude); err != nil {
@@ -207,7 +208,15 @@ func (c *markdownFilterConfig) resolve() (MarkdownFilters, error) {
 	return rules, nil
 }
 
-func fenceFilterCommand(value any) ([]string, error) {
+func parseCommandTest(value any) ([]string, error) {
+	command, err := parseCommand(value)
+	if err == nil && value != nil {
+		err = validateCommand(command)
+	}
+	return command, err
+}
+
+func parseCommand(value any) ([]string, error) {
 	switch value := value.(type) {
 	case nil:
 		return nil, nil
@@ -251,10 +260,10 @@ func validateFenceFilter(languages, command []string) error {
 		}
 		seen[lang] = true
 	}
-	return validateFilterCommand(command)
+	return validateCommand(command)
 }
 
-func validateFilterCommand(command []string) error {
+func validateCommand(command []string) error {
 	if len(command) == 0 || strings.TrimSpace(command[0]) == "" {
 		return fmt.Errorf("requires a command")
 	}
@@ -298,8 +307,51 @@ func mergeLegacyFilters(current, next []MarkdownFilter) ([]MarkdownFilter, error
 	return current, nil
 }
 
+// Conflicting aliases disable a directory, including inherited filters.
+func (rules MarkdownFilters) resolved() MarkdownFilters {
+	real := make(MarkdownFilters, len(rules))
+	for dir, filters := range rules {
+		path, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			continue
+		}
+		if _, exists := real[path]; exists {
+			filters = nil
+		}
+		real[path] = filters
+	}
+	return real
+}
+
+func (real MarkdownFilters) nearest(dir string) string {
+	for {
+		if _, ok := real[dir]; ok {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
+}
+
+// ForTree returns the assignments at a physical directory and below it,
+// including any filters inherited by the directory itself.
+func (rules MarkdownFilters) ForTree(root string) MarkdownFilters {
+	real := rules.resolved()
+	inherited := real[real.nearest(root)]
+	for dir := range real {
+		if rel, err := filepath.Rel(root, dir); err != nil || !filepath.IsLocal(rel) {
+			delete(real, dir)
+		}
+	}
+	real[root] = inherited
+	return real
+}
+
 // ForFile selects the most specific real root before considering any language
-// or exclusion. Conflicting aliases for the same real root disable that root.
+// or exclusion.
 func (rules MarkdownFilters) ForFile(path string) (root, relative string, filters map[string][]MarkdownFilter) {
 	if len(rules) == 0 {
 		return "", "", nil
@@ -312,25 +364,17 @@ func (rules MarkdownFilters) ForFile(path string) (root, relative string, filter
 	if err != nil {
 		return "", "", nil
 	}
-	var selected []MarkdownFilter
-	conflicting := false
-	for dir, list := range rules {
-		resolved, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			continue
-		}
-		rel, err := filepath.Rel(resolved, path)
-		if err != nil || rel == "." || !filepath.IsLocal(rel) {
-			continue
-		}
-		if len(resolved) > len(root) {
-			root, relative, selected = resolved, rel, list
-			conflicting = false
-		} else if resolved == root {
-			conflicting = true
-		}
+	real := rules.resolved()
+	root = real.nearest(filepath.Dir(path))
+	if root == "" {
+		return "", "", nil
 	}
-	if conflicting || len(selected) == 0 {
+	relative, err = filepath.Rel(root, path)
+	if err != nil || relative == "." || !filepath.IsLocal(relative) {
+		return "", "", nil
+	}
+	selected := real[root]
+	if len(selected) == 0 {
 		return root, relative, nil
 	}
 	filters = make(map[string][]MarkdownFilter)

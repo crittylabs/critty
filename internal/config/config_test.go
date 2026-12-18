@@ -16,14 +16,14 @@ func TestLauncherConfigPrecedence(t *testing.T) {
 		want          []string
 	}{
 		{"inherit", "", []string{"mux", "custom:global"}},
-		{"override", `launchers = ["custom:project", "mux"]`, []string{"custom:project", "mux"}},
-		{"clear", `launchers = []`, []string{}},
+		{"override", `launchers = ["custom:project", "mux"]`, []string{"mux", "custom:global"}},
+		{"clear", `launchers = []`, []string{"mux", "custom:global"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, project := t.TempDir(), t.TempDir()
 			t.Setenv("XDG_CONFIG_HOME", home)
 			writeConfig(t, GlobalPath(), `launchers = ["mux", "custom:global"]`)
-			writeConfig(t, ProjectPath(project), tc.project)
+			writeConfig(t, filepath.Join(project, ".critty.toml"), tc.project)
 			cfg, err := Load(project)
 			if err != nil {
 				t.Fatal(err)
@@ -44,14 +44,15 @@ func TestPRWatchConfig(t *testing.T) {
 	}{
 		{"default", "", "", false, 3},
 		{"inherit", enabled, "", true, 5},
-		{"disable in project", enabled, "pr_watch = false", false, 5},
-		{"shorter interval", enabled, "pr_watch_interval_minutes = 1", true, 1},
+		{"enable in project", "", enabled, false, 3},
+		{"disable in project", enabled, "pr_watch = false", true, 5},
+		{"shorter interval", enabled, "pr_watch_interval_minutes = 1", true, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
 			writeConfig(t, GlobalPath(), tc.global)
-			writeConfig(t, ProjectPath(project), tc.project)
+			writeConfig(t, filepath.Join(project, ".critty.toml"), tc.project)
 			cfg, err := Load(project)
 			if err != nil || cfg.PRWatch != tc.watch || cfg.PRWatchIntervalMinutes != tc.minutes {
 				t.Fatalf("watch config = %+v, err = %v", cfg, err)
@@ -74,15 +75,15 @@ func TestTextconvConfigPrecedence(t *testing.T) {
 	}{
 		{"default", "", "", nil},
 		{"inherit", `textconv_drivers = ["plist", "cp932"]`, "", []string{"plist", "cp932"}},
-		{"replace", `textconv_drivers = ["image"]`, `textconv_drivers = ["plist"]`, []string{"plist"}},
-		{"disable", `textconv_drivers = ["plist"]`, `textconv_drivers = []`, []string{}},
-		{"wildcards", `textconv_drivers = ["*"]`, `textconv_drivers = ["plist*", "cp93?"]`, []string{"plist*", "cp93?"}},
+		{"replace", `textconv_drivers = ["image"]`, `textconv_drivers = ["plist"]`, []string{"image"}},
+		{"disable", `textconv_drivers = ["plist"]`, `textconv_drivers = []`, []string{"plist"}},
+		{"wildcards", `textconv_drivers = ["plist*", "cp93?"]`, `textconv_drivers = ["*"]`, []string{"plist*", "cp93?"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
 			writeConfig(t, GlobalPath(), tc.global)
-			writeConfig(t, ProjectPath(project), tc.project)
+			writeConfig(t, filepath.Join(project, ".critty.toml"), tc.project)
 			cfg, err := Load(project)
 			if err != nil {
 				t.Fatal(err)
@@ -106,7 +107,7 @@ func TestMathExecutableIsGlobalOnly(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
 	writeConfig(t, GlobalPath(), `math_ratex = '/opt/ratex/render'`)
-	writeConfig(t, ProjectPath(project), `math_ratex = '/untrusted/render'`)
+	writeConfig(t, filepath.Join(project, ".critty.toml"), `math_ratex = '/untrusted/render'`)
 	cfg, err := Load(project)
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +131,7 @@ func TestMathExecutableIsGlobalOnly(t *testing.T) {
 func TestRemoteImageHostsAreGlobalOnly(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
-	writeConfig(t, ProjectPath(project), `remote_image_hosts = ["project.example.org"]`)
+	writeConfig(t, filepath.Join(project, ".critty.toml"), `remote_image_hosts = ["project.example.org"]`)
 	cfg, err := Load(project)
 	if err != nil || len(cfg.RemoteImageHosts) != 0 {
 		t.Fatalf("repository enabled image fetches: config=%+v, err=%v", cfg, err)
@@ -149,7 +150,7 @@ func TestRemoteImageHostsAreGlobalOnly(t *testing.T) {
 func TestRemoteImageCacheLimitIsGlobalOnly(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
-	writeConfig(t, ProjectPath(project), "remote_image_cache_max_bytes = 1")
+	writeConfig(t, filepath.Join(project, ".critty.toml"), "remote_image_cache_max_bytes = 1")
 	for _, tc := range []struct {
 		name, global string
 		want         int64
@@ -182,7 +183,31 @@ func writeConfig(t *testing.T, path, content string) {
 	}
 }
 
-func TestLoadMergesGlobalAndProject(t *testing.T) {
+func configDropIn() string {
+	return filepath.Join(filepath.Dir(GlobalPath()), "config.d", "local.toml")
+}
+
+func TestIgnoresProjectSettingsEvenWhenTrusted(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	project, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{".critty.toml", ".critty/config.toml", ".critty/config.d/local.toml"} {
+		writeConfig(t, filepath.Join(project, path), "invalid [")
+	}
+	if err := SetProjectTrust(project, Trusted); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadPromptOverrides(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadMergesGlobalAndDropIn(t *testing.T) {
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 	project := t.TempDir()
@@ -197,8 +222,8 @@ func TestLoadMergesGlobalAndProject(t *testing.T) {
 		on_finish_approved = "inline:global"
 		on_finish_unresolved = "inline:global"
 	`)
-	writeConfig(t, ProjectPath(project), `
-		author = "Project Author"
+	writeConfig(t, configDropIn(), `
+		author = "Local Author"
 		quiet = false
 		ignore_patterns = ["*.min.js", "*.lock"]
 		root_markers = [".project", ".svn"]
@@ -211,11 +236,11 @@ func TestLoadMergesGlobalAndProject(t *testing.T) {
 		t.Fatalf("loading: %v", err)
 	}
 
-	if cfg.Author != "Project Author" {
-		t.Errorf("Author = %q, want project override", cfg.Author)
+	if cfg.Author != "Local Author" {
+		t.Errorf("Author = %q, want drop-in override", cfg.Author)
 	}
 	if cfg.Quiet {
-		t.Error("project quiet=false should override global true")
+		t.Error("drop-in quiet=false should override global true")
 	}
 	if !cfg.CleanupOnApprove {
 		t.Error("global cleanup_on_approve=true should enable cleanup")
@@ -228,10 +253,82 @@ func TestLoadMergesGlobalAndProject(t *testing.T) {
 		t.Fatalf("RootMarkers = %v", cfg.RootMarkers)
 	}
 	if cfg.Prompts["on_finish_unresolved"] != "inline:project" {
-		t.Errorf("project prompt should win, got %q", cfg.Prompts["on_finish_unresolved"])
+		t.Errorf("drop-in prompt should win, got %q", cfg.Prompts["on_finish_unresolved"])
 	}
 	if cfg.Prompts["on_finish_approved"] != "inline:global" {
 		t.Errorf("global prompt should survive, got %q", cfg.Prompts["on_finish_approved"])
+	}
+}
+
+func TestApplications(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	project := t.TempDir()
+	writeConfig(t, GlobalPath(), `
+		[keybindings.applications]
+		a = "preset:obsidian"
+		b = "preset:vscode"
+		e = "editor"
+		r = "preset:vim"
+		[applications.editor]
+		command = ["old"]
+		[applications.Unbound]
+		command = ["unused"]
+	`)
+	writeConfig(t, filepath.Join(filepath.Dir(GlobalPath()), "config.d", "apps.toml"), `
+		[keybindings.applications]
+		b = "Tree"
+		r = ""
+		c = "preset:vscode"
+		[applications.editor]
+		name = "Editor"
+		terminal = true
+		command = ["edit", "{file}"]
+		test = "command -v edit"
+		[applications.Tree]
+		file = false
+		directory = true
+		command = ["tree", "{file}"]
+		test = ["tree", "--version"]
+	`)
+	writeConfig(t, filepath.Join(project, ".critty.toml"), `
+		[keybindings.applications]
+		a = "editor"
+		[applications.editor]
+		command = ["untrusted"]
+	`)
+	cfg, err := Load(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := cfg.ApplicationBindings.ForTarget(false, nil)
+	dirs := cfg.ApplicationBindings.ForTarget(true, nil)
+	if len(files) != 3 || files["a"].Name != "Obsidian" || !files["e"].Terminal || files["e"].Command[0] != "edit" ||
+		len(files["e"].Test) != 3 || files["e"].Test[2] != "command -v edit" || !slices.Equal(dirs["b"].Test, []string{"tree", "--version"}) ||
+		len(dirs) != 2 || dirs["b"].Name != "Tree" || !slices.Equal(dirs["c"].Command, []string{"code", "{file}"}) ||
+		!slices.Contains(files["c"].Command, "--goto") {
+		t.Fatalf("files = %#v, directories = %#v", files, dirs)
+	}
+}
+
+func TestInvalidApplications(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, bad := range []string{
+		`keybindings.applications.ab = "preset:vim"`,
+		`applications."preset:vim".command = ["other"]`,
+		`applications.Editor = { command = ["open"], test = [] }`,
+		`keybindings.applications.a = "unknown"`,
+		`applications.Editor.command = []`,
+		`applications.Editor.command = ["./local"]`,
+		`applications.Editor = { command = ["open"], targets = [] }`,
+		`applications.Editor = { command = ["open"], targets = ["other"] }`,
+		`applications.Editor = { command = ["open"], targets = ["language:"] }`,
+		`applications.Editor = { command = ["open"], targets = ["glob:["] }`,
+		`applications.Editor = { command = ["open"], targets = ["regexp:("] }`,
+	} {
+		writeConfig(t, GlobalPath(), bad)
+		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "applications") {
+			t.Errorf("configuration %q: %v", bad, err)
+		}
 	}
 }
 
@@ -268,14 +365,14 @@ func TestSplitConfig(t *testing.T) {
 		want                  bool
 	}{
 		{"global", "split = true", "", true},
-		{"project disables", "split = true", "split = false", false},
-		{"project enables", "split = false", "split = true", true},
+		{"drop-in disables", "split = true", "split = false", false},
+		{"drop-in enables", "split = false", "split = true", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
 			writeConfig(t, GlobalPath(), tc.global)
-			writeConfig(t, ProjectPath(project), tc.project)
+			writeConfig(t, configDropIn(), tc.project)
 			cfg, err := Load(project)
 			if err != nil {
 				t.Fatal(err)
@@ -290,7 +387,7 @@ func TestSplitConfig(t *testing.T) {
 func TestHistoryPolicyIsGlobalOnly(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
-	writeConfig(t, ProjectPath(project), `[history]
+	writeConfig(t, filepath.Join(project, ".critty.toml"), `[history]
 start = "delete"
 end = "delete"
 keep_days = 1
@@ -328,7 +425,7 @@ func TestMermaidConfigurationIsGlobalOnly(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
 	writeConfig(t, GlobalPath(), "mermaid_merman='wrapper'\nmermaid_mmdr='off'\nmermaid_fonts=['/fonts/sans.ttf']")
-	writeConfig(t, ProjectPath(project), "mermaid_merman='/untrusted/renderer'\nmermaid_mmdr='/untrusted/fallback'\nmermaid_fonts=['/untrusted/font.ttf']")
+	writeConfig(t, filepath.Join(project, ".critty.toml"), "mermaid_merman='/untrusted/renderer'\nmermaid_mmdr='/untrusted/fallback'\nmermaid_fonts=['/untrusted/font.ttf']")
 	cfg, err := Load(project)
 	if err != nil {
 		t.Fatal(err)
@@ -359,7 +456,7 @@ func TestReadingSettingsPrecedence(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
 			writeConfig(t, GlobalPath(), "max_wrap_width = 80\nline_numbers = true\nsmart_case = false")
-			writeConfig(t, ProjectPath(project), tc.project)
+			writeConfig(t, configDropIn(), tc.project)
 			cfg, err := Load(project)
 			if err != nil {
 				t.Fatal(err)
@@ -380,28 +477,28 @@ func TestReadingSettingsPrecedence(t *testing.T) {
 func TestGlobalDropIns(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := filepath.Join(filepath.Dir(GlobalPath()), "config.d")
-	writeConfig(t, GlobalPath(), "quiet = true\nlaunchers = ['mux']\n[history]\nkeep_days = 12")
+	writeConfig(t, GlobalPath(), "author = 'Global'\nquiet = true\nlaunchers = ['mux']\n[history]\nkeep_days = 12")
 	writeConfig(t, filepath.Join(dir, "90-local.toml"), "quiet = false\nlaunchers = []\n[history]\narchive_dir = '/archive'\n[prompts]\nfinish = 'local'")
 	writeConfig(t, filepath.Join(dir, "10-shared.toml"), "[prompts]\nfinish = 'shared'\nother = 'kept'")
 	writeConfig(t, filepath.Join(dir, "ignore.txt"), "invalid [")
 	project := t.TempDir()
-	writeConfig(t, ProjectPath(project), "author = 'Project'\n[history]\nkeep_days = 99\n[prompts]\nother = 'project'")
+	writeConfig(t, filepath.Join(project, ".critty.toml"), "author = 'Project'\n[history]\nkeep_days = 99\n[prompts]\nother = 'project'")
 
 	cfg, err := Load(project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Quiet || cfg.Launchers == nil || len(cfg.Launchers) != 0 || cfg.History.KeepDays != 12 ||
-		cfg.History.ArchiveDir != "/archive" || cfg.Author != "Project" {
+		cfg.History.ArchiveDir != "/archive" || cfg.Author != "Global" {
 		t.Fatalf("unexpected merged configuration: %+v", cfg)
 	}
-	prompts, err := LoadPromptOverrides(project)
+	prompts, err := LoadPromptOverrides()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]PromptOverride{
 		"finish": {Value: "local", Source: filepath.Join(dir, "90-local.toml")},
-		"other":  {Value: "project", Source: ProjectPath(project)},
+		"other":  {Value: "kept", Source: filepath.Join(dir, "10-shared.toml")},
 	}
 	if !reflect.DeepEqual(prompts, want) {
 		t.Fatalf("prompt overrides = %+v, want %+v", prompts, want)

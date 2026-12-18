@@ -16,7 +16,7 @@ func TestSyntaxConfigErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			project := t.TempDir()
-			writeConfig(t, ProjectPath(project), tc.body)
+			writeConfig(t, configDropIn(), tc.body)
 			if _, err := Load(project); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
@@ -28,19 +28,19 @@ func TestSyntaxTrimSuffixes(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
 	writeConfig(t, GlobalPath(), "[syntax]\ntrim_suffixes = ['.j2']")
-	for _, tc := range []struct{ projectConfig, jinja, template string }{
+	for _, tc := range []struct{ dropIn, jinja, template string }{
 		{"", "config.yaml", "main.py.tmpl"},
 		{"[syntax]\ntrim_suffixes = ['.tmpl']", "config.yaml.j2", "main.py"},
 		{"[syntax]\ntrim_suffixes = []", "config.yaml.j2", "main.py.tmpl"},
 	} {
-		writeConfig(t, ProjectPath(project), tc.projectConfig)
+		writeConfig(t, configDropIn(), tc.dropIn)
 		cfg, err := Load(project)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for original, want := range map[string]string{"config.yaml.j2": tc.jinja, "main.py.tmpl": tc.template} {
 			if got := cfg.SyntaxRules.DetectionFilename(original); got != want {
-				t.Errorf("%q: detection filename for %q = %q, want %q", tc.projectConfig, original, got, want)
+				t.Errorf("%q: detection filename for %q = %q, want %q", tc.dropIn, original, got, want)
 			}
 		}
 	}
@@ -61,7 +61,7 @@ language = "custom"
 pattern = "*.note"
 language = "markdown"
 `)
-	writeConfig(t, ProjectPath(project), `
+	writeConfig(t, configDropIn(), `
 [syntax.aliases]
 CUSTOM = "ruby"
 [[syntax.files]]

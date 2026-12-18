@@ -201,6 +201,14 @@ def verify(binary: Path, tmux_binary: Path) -> None:
                     pane = wait(review_pane, "review pane")
                     wait(
                         lambda pane=pane: (
+                            "Trust this project?"
+                            in tmux("capture-pane", "-p", "-t", pane)
+                        ),
+                        "trust prompt",
+                    )
+                    tmux("send-keys", "-t", pane, "Escape")
+                    wait(
+                        lambda pane=pane: (
                             "Comments" in tmux("capture-pane", "-p", "-t", pane)
                         ),
                         "rendered TUI",

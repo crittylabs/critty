@@ -14,6 +14,7 @@ import (
 )
 
 type referenceChoice struct {
+	shortcut                string
 	uri, label, destination string
 	heading                 string
 	copyCode                string
@@ -25,11 +26,12 @@ type referenceChoice struct {
 }
 
 type referenceMenu struct {
-	rows     []referenceChoice
-	selected int
-	story    bool
-	title    string
-	wiki     *wikiLinkResolvedMsg
+	rows        []referenceChoice
+	selected    int
+	story       bool
+	title       string
+	wiki        *wikiLinkResolvedMsg
+	application *applicationTarget
 }
 
 func quotedThreadsURI(ids []string) string {
@@ -333,6 +335,12 @@ func (m *AppModel) chooseReference(index int) tea.Cmd {
 	m.linkChoices = referenceMenu{}
 	m.modal = noModal
 	if index >= 0 && index < len(menu.rows) {
+		if menu.application != nil {
+			if !m.allowsProjectPath(menu.application.path) {
+				return m.reportLocationError(restrictedMessage)
+			}
+			return menu.application.launch(menu.rows[index].shortcut)
+		}
 		if menu.wiki != nil {
 			return m.chooseWikiFile(*menu.wiki, index)
 		}
@@ -343,6 +351,29 @@ func (m *AppModel) chooseReference(index int) tea.Cmd {
 }
 
 func (m *AppModel) handleReferenceMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if menu := &m.linkChoices; menu.application != nil {
+		key := msg.String()
+		if msg.Text != "" && msg.Mod & ^tea.ModShift == 0 {
+			key = msg.Text
+		}
+		if target := menu.application; target.pending > 0 {
+			// Keep a fast second keystroke until the chosen application passes.
+			if _, bound := target.bindings[key]; bound {
+				if target.shortcut == "" {
+					target.shortcut = key
+				}
+				return m, nil
+			}
+			if key != "esc" && key != "ctrl+c" && key != "q" {
+				return m, nil
+			}
+		}
+		for i, row := range menu.rows {
+			if row.shortcut == key {
+				return m, m.chooseReference(i)
+			}
+		}
+	}
 	switch msg.String() {
 	case "esc", "q", "ctrl+c":
 		m.chooseReference(-1)
@@ -350,7 +381,7 @@ func (m *AppModel) handleReferenceMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 		return m, m.chooseReference(m.linkChoices.selected)
 	case "alt+w":
 		menu := m.linkChoices
-		if menu.selected < 0 || menu.selected >= len(menu.rows) {
+		if menu.application != nil || menu.selected < 0 || menu.selected >= len(menu.rows) {
 			return m, nil
 		}
 		text := referenceChoiceText(menu.rows[menu.selected])
@@ -410,6 +441,15 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 	rows := []string{title, "", ""}
 	regions := []modalMouseRegion{closeRegion}
 	menu := m.linkChoices
+	guideText := referenceMenuGuide
+	if menu.application != nil {
+		rows[1] = ansi.Truncate(headerLabel(menu.application.relative), width, "…")
+		guideText = "Press a key or click · `↑`/`↓` choose · `RET` open · `ESC` close"
+		if menu.application.pending > 0 {
+			rows[2] = ansi.Truncate("Checking applications…", width, "…")
+			guideText = "`ESC` cancel"
+		}
+	}
 	type entry struct {
 		text string
 		pick int
@@ -419,6 +459,13 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 	lastLabel := ""
 	const arrow = " ↳ "
 	for i, row := range menu.rows {
+		if row.shortcut != "" {
+			label := ansi.Truncate(row.shortcut+" "+row.destination, width, "…")
+			style := lipgloss.NewStyle().Foreground(textPrimary).Reverse(i == menu.selected)
+			entries = append(entries, entry{text: style.Render(label), pick: i})
+			selected = menu.selected
+			continue
+		}
 		if row.label != "" && row.label != lastLabel {
 			heading := row.heading
 			if heading == "" {
@@ -469,7 +516,7 @@ func (m AppModel) referenceMenuContent(width, height int) (string, []modalMouseR
 		}
 		rows = append(rows, entry.text)
 	}
-	guide, keys := renderFooterKeyLine(referenceMenuGuide, footerStyle, width, len(rows)+1)
+	guide, keys := renderFooterKeyLine(guideText, footerStyle, width, len(rows)+1)
 	for _, key := range keys {
 		regions = append(regions, modalMouseRegion{rect: key.rect, action: modalMouseAction{key: &key.key}})
 	}

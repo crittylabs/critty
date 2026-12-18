@@ -100,7 +100,7 @@ Add this rule to `.gitattributes` to select it for plist files:
 *.plist diff=plist
 ```
 
-Then enable the driver in Critty's project `.critty.toml` or global `~/.config/critty/config.toml`:
+Then enable the driver in your global `~/.config/critty/config.toml`.
 
 ```toml
 textconv_drivers = ["plist"]
