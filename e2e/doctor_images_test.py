@@ -34,6 +34,9 @@ class DoctorImagesTest(unittest.TestCase):
                 check=True,
             )
         (cls.root / "home").mkdir()
+        # doctor excludes programs inside the directory it is inspecting.
+        cls.project = cls.root / "project"
+        cls.project.mkdir()
         cls.tmux_bin = cls.root / "bin"
         cls.tmux_bin.mkdir()
         fake_tmux = cls.tmux_bin / "tmux"
@@ -61,7 +64,7 @@ class DoctorImagesTest(unittest.TestCase):
     def test_no_tty_skips_without_error(self) -> None:
         result = subprocess.run(
             self.argv,
-            cwd=self.root,
+            cwd=self.project,
             env=self.env,
             start_new_session=True,
             stdin=subprocess.DEVNULL,
@@ -104,7 +107,7 @@ class DoctorImagesTest(unittest.TestCase):
             fd = os.open(report, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             os.dup2(fd, 1)
             os.close(fd)
-            os.chdir(self.root)
+            os.chdir(self.project)
             if mode == "background":
                 child = os.fork()
                 if child:
