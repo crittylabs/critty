@@ -54,25 +54,25 @@ type projectPreview struct {
 }
 type projectSearch struct {
 	isearchOptions
-	inputs                  [3]lineEditor
-	field, selected, layout int
-	prefix                  bool
-	git, hidden             bool
-	types                   projectTypes
-	menu                    completionState
-	labels                  []string
-	labelFocus              int // One-based index, or zero for the text input.
-	hits                    []projectHit
-	paths                   []string
-	entries                 []resultEntry
-	status                  string
-	request, preview        int
-	automatic               bool
-	cancel                  context.CancelFunc
-	root                    string
-	review                  *reviewSearchScope
-	reviewOpen              bool
-	reviewFilesDirty        bool
+	inputs                   [3]lineEditor
+	field, selected, layout  int
+	prefix                   bool
+	git, hidden, independent bool
+	types                    projectTypes
+	menu                     completionState
+	labels                   []string
+	labelFocus               int // One-based index, or zero for the text input.
+	hits                     []projectHit
+	paths                    []string
+	entries                  []resultEntry
+	status                   string
+	request, preview         int
+	automatic                bool
+	cancel                   context.CancelFunc
+	root                     string
+	review                   *reviewSearchScope
+	reviewOpen               bool
+	reviewFilesDirty         bool
 }
 
 func (m AppModel) projectSearchFocused() bool {
@@ -124,8 +124,9 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 		}
 		*s = projectSearch{root: root, review: scope, request: s.request + 1, preview: s.preview + 1}
 		s.git = hasGitMarker(s.root)
-		if m.treeReview() {
-			s.git = m.paths.repositoryRoot(s.root) != ""
+		if m.browser != nil {
+			s.git = m.browser.searchGit
+			s.independent = m.browser.independent
 		}
 		s.hidden = s.git
 		for i := range s.inputs {
@@ -469,7 +470,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		s.status = "Invalid glob"
 		return nil
 	}
-	scope := projectScope{root: root, glob: glob, hidden: s.hidden, git: s.git, labels: slices.Clone(s.labels)}
+	scope := projectScope{root: root, glob: glob, hidden: s.hidden, git: s.git, labels: slices.Clone(s.labels), independent: s.independent}
 	if s.review != nil {
 		return s.gitReviewSearch(ctx, cancel, query, scope)
 	}
@@ -493,6 +494,9 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		// rgBatch checks the query glob. Passing it as a positive -g here
 		// would override ripgrep's ignore rules.
 		args = append(args, rgVisibilityArgs(scope.hidden)...)
+		if scope.independent {
+			args = append(args, "--no-ignore-vcs")
+		}
 	}
 	args = append(args, "-e", query, "--")
 	return func() tea.Msg {

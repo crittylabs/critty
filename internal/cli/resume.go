@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
 
@@ -63,12 +64,48 @@ func withSessionDirectory(key string, args []string, run func([]string) error) (
 	}
 	directory := entry.WorkingDirectory()
 	if sameSessionDirectory(cwd, directory) || entry.Mode != "tree" && sameSessionProject(*entry, cwd) {
+		if entry.Mode == "git" {
+			if root, err := git.WorktreeRoot(cwd); err == nil && !sameSessionDirectory(cwd, root) {
+				return withGitReviewDirectory(root, args, run)
+			}
+		}
 		return run(args)
 	}
 	if _, err := os.Stat(directory); os.IsNotExist(err) && entry.Workdir != "" {
 		directory = entry.CWD
 	}
+	if entry.Mode == "git" {
+		if root, err := git.WorktreeRoot(directory); err == nil {
+			directory = root
+		}
+	}
 	return withReviewDirectory(directory, args, run)
+}
+
+// Git diffs and their source paths are relative to the worktree root.
+// A focus naming an existing file relative to the invocation directory
+// should continue to refer to that file after entering the root.
+func withGitReviewDirectory(root string, args []string, run func([]string) error) error {
+	oldFocus := reviewFocus
+	defer func() { reviewFocus = oldFocus }()
+	if reviewFocus != "" {
+		if path, line, column, err := documentFocus([]string{reviewFocus}); err == nil && !filepath.IsAbs(path) {
+			if _, err := os.Stat(path); err == nil {
+				path, err = filepath.Abs(path)
+				if err != nil {
+					return err
+				}
+				reviewFocus = path
+				if line > 0 {
+					reviewFocus += fmt.Sprintf(":%d", line)
+				}
+				if column > 0 {
+					reviewFocus += fmt.Sprintf(":%d", column)
+				}
+			}
+		}
+	}
+	return withReviewDirectory(root, args, run)
 }
 
 func withReviewDirectory(directory string, args []string, run func([]string) error) (err error) {

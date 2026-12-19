@@ -18,7 +18,7 @@ const (
 	Trusted   TrustStatus = "trusted"
 )
 
-// LoadTrustRoot resolves the project without invoking Git or mise.
+// LoadTrustRoot resolves the project without evaluating project configuration or trust providers.
 func LoadTrustRoot(dir string) (string, error) {
 	if !filepath.IsAbs(xdg.ConfigHome()) {
 		return "", fmt.Errorf("trust requires an absolute configuration directory")
@@ -73,20 +73,12 @@ func TrustRoot(dir string, markers []string) (string, error) {
 	}
 	home, _ := os.UserHomeDir()
 	home, _ = filepath.EvalSymlinks(home)
-	names := append([]string{".git", ".obsidian"}, markers...)
-	for path := start; path != home && path != filepath.Dir(path); path = filepath.Dir(path) {
-		for _, name := range names {
-			fi, err := os.Stat(filepath.Join(path, name))
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil {
-				return "", err
-			}
-			if fi.IsDir() || name != ".obsidian" && fi.Mode().IsRegular() {
-				return path, nil
-			}
-		}
+	project, err := LocateProject(start, markers)
+	if err != nil {
+		return "", err
+	}
+	if project.Root != "" && project.Root != home && project.Root != filepath.Dir(project.Root) {
+		return project.Root, nil
 	}
 	return start, nil
 }

@@ -18,6 +18,7 @@ const restrictedMessage = "Restricted project.  Press M-T to change project trus
 type projectAccess struct {
 	root    string
 	trusted bool
+	git     bool
 	markers []string
 	remote  *remoteimage.Client
 	ctx     context.Context
@@ -49,7 +50,8 @@ func (m *AppModel) setProjectAccess(root string, status config.TrustStatus) {
 		m.remoteImages = m.access.remote
 	}
 	ctx, cancel := context.WithCancel(m.backgroundContext())
-	m.access = &projectAccess{root: root, trusted: status == config.Trusted, markers: m.rootMarkers,
+	project, _ := config.LocateProject(root, m.rootMarkers)
+	m.access = &projectAccess{root: root, trusted: status == config.Trusted, markers: m.rootMarkers, git: project.Git,
 		remote: m.remoteImages, ctx: ctx, cancel: cancel}
 	if m.access.trusted {
 		m.math = mathrender.New(m.mathRaTeX)
@@ -170,6 +172,12 @@ func (a *projectAccess) contains(path string) bool {
 func (a *projectAccess) containsDirectory(path string) bool {
 	if !within(a.root, path) {
 		return false
+	}
+	if a.git && path != a.root {
+		project, err := config.LocateProject(path, a.markers)
+		if err != nil || project.Independent {
+			return false
+		}
 	}
 	for path != a.root {
 		if _, project := browserProject(path, a.markers); project {

@@ -292,3 +292,63 @@ func TestWrapWidthOverrideAndLaunch(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewProjectRoots(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(config.GlobalPath(), `root_markers = [".project"]`)
+	component := filepath.Join(root, "component")
+	scratch := filepath.Join(component, "scratch")
+	write(filepath.Join(component, "tracked.md"), "tracked\n")
+	write(filepath.Join(component, ".project"), "")
+	write(filepath.Join(scratch, "note.md"), "independent\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "component/tracked.md"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	t.Chdir(component)
+	for _, tc := range []struct {
+		name, want string
+		mode       reviewMode
+	}{
+		{name: "Git diff", want: root, mode: reviewMode{source: &git.ReviewSource{Scope: "staged"}}},
+		{name: "tracked component document", want: component, mode: reviewMode{docPath: "tracked.md"}},
+		{name: "independent document", want: scratch, mode: reviewMode{docPath: "scratch/note.md"}},
+		{name: "independent tree", want: scratch, mode: reviewMode{docPath: "scratch", docDirectory: true, tree: true}},
+		{name: "attachment review", want: component, mode: reviewMode{patch: &git.Patch{}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := loadReviewConfig(&tc.mode)
+			if err != nil || cfg.ProjectRoot != tc.want || cfg.TrustRoot != tc.want {
+				t.Fatalf("configuration = %+v, err = %v, want project %q", cfg, err, tc.want)
+			}
+		})
+	}
+	oldFocus := reviewFocus
+	t.Cleanup(func() { reviewFocus = oldFocus })
+	reviewFocus = "tracked.md:1"
+	if err := withGitReviewDirectory(root, nil, func([]string) error {
+		cwd, err := os.Getwd()
+		if err != nil || cwd != root || reviewFocus != filepath.Join(component, "tracked.md")+":1" {
+			t.Fatalf("cwd = %q, focus = %q, err = %v", cwd, reviewFocus, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

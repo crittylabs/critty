@@ -141,6 +141,59 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 	}
 }
 
+func TestIndependentDirectoryInWorktree(t *testing.T) {
+	root := newGitRepo(t)
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip(err)
+	}
+	for name, body := range map[string]string{
+		".gitignore":        "scratch/**\n",
+		"tracked.md":        "tracked\n",
+		"scratch/.ignore":   "local.tmp\n",
+		"scratch/README.md": "# Scratch\n",
+		"scratch/note.md":   "needle visible\n",
+		"scratch/local.tmp": "needle excluded\n",
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGitIn(t, root, "add", ".gitignore", "tracked.md")
+	scratch := filepath.Join(root, "scratch")
+	if dir, git := FindFileBrowserRoot(filepath.Join(scratch, "note.md"), false, nil); dir != scratch || git {
+		t.Fatalf("independent file view starts at %q (Git %t)", dir, git)
+	}
+	app := NewFileBrowser(scratch, scratch, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.note == nil || !strings.Contains(app.folder.pane.tab().doc.Content, "note.md") || strings.Contains(app.folder.pane.tab().doc.Content, "local.tmp") {
+		t.Fatal("folder preview should show ignored worktree files and respect its own .ignore")
+	}
+	app, cmd = pressKeyCmd(ctrlKey(app, 'x'), '/')
+	app, _ = updateApp(app, browserTestMessage[projectTypes](t, cmd))
+	app, cmd = pressKeyCmd(typeSearch(app, "needle"), tea.KeyEnter)
+	app, _ = updateApp(app, browserTestMessage[projectResults](t, cmd))
+	if len(app.search.hits) != 1 || app.search.hits[0].path != "note.md" {
+		t.Fatalf("independent search hits = %+v", app.search.hits)
+	}
+	app.closeProjectSearch()
+	app.openBrowserRow(treeRow{up: true, path: root}, false)
+	if !app.browser.searchGit || app.browser.independent || app.browser.searchRoot != root || app.browser.projectRoot != root {
+		t.Fatal("parent should restore Git project search")
+	}
+	parent := browserTestMessage[browserDirectoryLoaded](t, app.browser.readDirectory(root))
+	if slices.ContainsFunc(parent.entries, func(entry os.DirEntry) bool { return entry.Name() == "scratch" }) {
+		t.Fatal("parent should respect Git ignore rules")
+	}
+	if files := app.browser.rgFileList(scratch); files == nil || !files.independent {
+		t.Fatal("explicitly opened independent directory should remain reachable")
+	}
+}
+
 func TestViewFilesUseRipgrepOutsideWorktrees(t *testing.T) {
 	rg, err := exec.LookPath("rg")
 	if err != nil {
@@ -473,9 +526,11 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 	if err := os.MkdirAll(nested, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(project, ".git"), []byte("gitdir: /fixture/git"), 0o600); err != nil {
+	runGitIn(t, project, "init", "-q")
+	if err := os.WriteFile(filepath.Join(nested, "tracked.md"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	runGitIn(t, project, "add", "vault/notes/tracked.md")
 	if got, git := fileBrowserRoot(nested, "", nil); got != project || !git {
 		t.Fatalf("Git worktree starts at %q (Git: %t), want %q", got, git, project)
 	}

@@ -23,8 +23,12 @@ func physicalFile(path string) string {
 // projectDirectory is the root of the files this review or viewer covers.
 func (m *AppModel) projectDirectory() string {
 	switch {
+	case m.treeReview():
+		return m.browser.root.path
 	case m.browser != nil:
 		return m.browser.projectRoot
+	case m.access != nil && m.access.root != "":
+		return m.access.root
 	case m.session != nil:
 		return m.session.Meta.WorkingDirectory()
 	}

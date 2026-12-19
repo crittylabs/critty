@@ -47,7 +47,7 @@ func runPlanInDirectory(args []string) error {
 	if err := prepareDocuments(inputs); err != nil {
 		return err
 	}
-	cfg, err := config.LoadCurrent()
+	cfg, err := config.LoadForDirectory(".")
 	if err != nil {
 		return err
 	}

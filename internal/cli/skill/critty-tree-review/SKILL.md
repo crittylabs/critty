@@ -14,7 +14,7 @@ Use `critty review --tree DIR` to let the human browse the live tree and ask que
 - **Plan a refactor or performance improvement.** Link to the code that would change.  Explain the proposed data structures or algorithms, their expected effects and tradeoffs, and how to verify the improvement.  Use the review to discuss the plan before carrying out authorized changes.
 - **Review a new project built from a plan.** When work follows an agreed plan from `/critty-grill`, open the project tree so the human can read complete files.  Connect the plan's decisions to representative implementation files and tests.
 
-Keep Story references relative to DIR and verify their targets.  Attach the Story with `--story FILE` and use `--focus PATH:LINE` when a particular source line is the best place to begin.  Repeat `--pin FILE` to open several related files as persistent tabs.
+DIR remains the review scope even when its project marker is above it.  The project root and Git tracking rules are described in the `critty-cli` configuration reference.  Keep Story references relative to DIR and verify their targets.  Attach the Story with `--story FILE` and use `--focus PATH:LINE` when a particular source line is the best place to begin.  Repeat `--pin FILE` to open several related files as persistent tabs.
 
 Follow `/critty` for launcher selection, terminal binding, waiting for submission, and reading the result.  Keep the returned session ID.
 

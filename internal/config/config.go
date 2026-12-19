@@ -14,6 +14,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/history"
 	"github.com/crittylabs/critty/v4/internal/remoteimage"
 	"github.com/crittylabs/critty/v4/internal/syntax"
@@ -64,7 +65,7 @@ type Config struct {
 	FilterDefinitions map[string]MarkdownFilter `json:"-"`
 
 	// ProjectRoot is the directory project-relative paths are resolved
-	// against (git top level or cwd).  Not part of the file format.
+	// against.  Not part of the file format.
 	ProjectRoot string `json:"-"`
 	TrustRoot   string `json:"-"`
 }
@@ -234,25 +235,44 @@ func Load(projectRoot string) (*Config, error) {
 	return cfg, nil
 }
 
-// LoadCurrent loads configuration for the current directory, using the git
-// top-level directory as the project root when inside a repository.
+// LoadCurrent loads configuration for a Git diff at the worktree root,
+// or for the current project's directory outside Git.
 func LoadCurrent() (*Config, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	root := projectRoot(cwd)
+	root, err := git.WorktreeRoot(cwd)
+	if err != nil {
+		return LoadForDirectory(cwd)
+	}
+	return loadProject(root)
+}
+
+// LoadForDirectory resolves configuration and trust for a document or tree.
+func LoadForDirectory(dir string) (*Config, error) {
+	settings, err := loadTrustSettings()
+	if err != nil {
+		return nil, err
+	}
+	root, err := TrustRoot(dir, settings.RootMarkers)
+	if err != nil {
+		return nil, err
+	}
+	return loadProject(root)
+}
+
+func loadProject(root string) (*Config, error) {
 	cfg, err := Load(root)
 	if err != nil {
 		return nil, err
 	}
 	cfg.ProjectRoot = root
-	cfg.TrustRoot, err = TrustRoot(cwd, cfg.RootMarkers)
+	cfg.TrustRoot, err = filepath.EvalSymlinks(root)
 	if err != nil {
 		return nil, err
 	}
-	physical, err := filepath.EvalSymlinks(root)
-	if err != nil || physical != cfg.TrustRoot || len(cfg.TextconvDrivers) > 0 && !trustedProject(cfg.TrustRoot) {
+	if len(cfg.TextconvDrivers) > 0 && !trustedProject(cfg.TrustRoot) {
 		cfg.TextconvDrivers = nil
 	}
 	return cfg, nil
@@ -261,14 +281,6 @@ func LoadCurrent() (*Config, error) {
 func trustedProject(root string) bool {
 	status, err := ProjectTrust(root)
 	return err == nil && status == Trusted
-}
-
-// projectRoot returns the Git root or the original directory.
-func projectRoot(cwd string) string {
-	if out, err := exec.Command("git", "-C", cwd, "rev-parse", "--show-toplevel").Output(); err == nil {
-		return strings.TrimSpace(string(out))
-	}
-	return cwd
 }
 
 func readFile(path string) (*fileConfig, error) {

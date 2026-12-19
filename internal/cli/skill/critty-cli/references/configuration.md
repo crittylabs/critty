@@ -35,7 +35,18 @@ Resolve finish prompt errors using the hook and source named in the diagnostic. 
 
 `split` selects the initial diff layout.  Switching layouts preserves the reviewed source and comment coordinates.
 
-The global `root_markers` array adds literal file or directory names to the built-in Git and Obsidian markers.  Entries accumulate across global configuration files.  When opening a file directly, the nearest matching directory sets the root of Files and Search.  An explicit directory takes precedence.  Marker discovery also identifies project trust boundaries.
+### Project roots
+
+The global `root_markers` array adds literal file or directory names to the built-in Git and Obsidian markers.  Entries accumulate across global configuration files.
+
+- A file's project is the project of its containing directory, regardless of whether the file is tracked.
+- A directory with tracked files below it belongs to its nearest marked project, including markers within a monorepo.
+- A directory beneath a worktree root with no tracked files below it is independent.  Find markers only before reaching the first ancestor containing tracked files.  If none exists, use the starting directory as the project root.  Files and Search disregard the enclosing worktree's Git ignores in that independent scope.
+- Outside Git, the nearest marker wins.  Without one, project trust uses the starting directory or the file's parent.
+
+Document views and reviews use the document's project.  Directory views and `review --tree DIR` keep the explicitly selected directory as their Files and Search scope, with configuration and trust from the discovered project.  Moving to the parent with `..` applies the same discovery and visibility rules without granting additional trust.  Git diff views and reviews use the whole worktree, even from a marked component.  Trust decisions use the physical project root.
+
+### Applications and display settings
 
 Assign keys to application IDs in the global `[keybindings.applications]` table, for example `a = "preset:obsidian"`.  Other presets are `preset:open`, `preset:vscode`, `preset:zed`, `preset:emacsclient`, `preset:vim` and `preset:nvim`.  Bindings merge by key.  Set a key to `""` to remove an inherited binding.
 

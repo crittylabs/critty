@@ -4,8 +4,6 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-
-	"github.com/crittylabs/critty/v4/internal/config"
 )
 
 var tuiSession, tuiFocusFile string
@@ -17,11 +15,11 @@ var tuiCmd = &cobra.Command{
 	Hidden: true,
 	Args:   cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		cfg, err := config.LoadCurrent()
+		sess, mode, err := loadReviewSession(tuiSession)
 		if err != nil {
 			return err
 		}
-		sess, mode, err := loadReviewSession(tuiSession)
+		cfg, err := loadReviewConfig(mode)
 		if err != nil {
 			return err
 		}

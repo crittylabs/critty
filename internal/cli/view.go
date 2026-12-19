@@ -24,7 +24,7 @@ var reviewDemo bool
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When you open a file directly, Files starts at the nearest directory containing .git, .obsidian, or a name in root_markers.  It falls back to your home directory or the filesystem root.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When you open a file directly, Files starts at its parent directory's project root.  Git worktree directories without tracked files form independent projects, with markers recognized up to the first tracked ancestor.  Outside Git, Files falls back to your home directory or the filesystem root when no marker exists.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -91,19 +91,14 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		if err != nil {
 			return err
 		}
-		var gitRoot bool
-		browserRoot, gitRoot = tui.FindFileBrowserRoot(browserPath, mode.docDirectory, cfg.RootMarkers)
+		browserRoot, _ = tui.FindFileBrowserRoot(browserPath, mode.docDirectory, cfg.RootMarkers)
 		if mode.focusDir != "" {
 			browserPath = mode.focusDir
 		}
-		projectRoot = browserRoot
-		if gitRoot {
-			gitProject = reviewGitProject(browserRoot)
-			branch, _ = gitpkg.CurrentBranchAt(browserRoot)
-		}
-	} else {
+	}
+	if gitRoot, _ := config.ProjectMarker(projectRoot, nil); gitRoot {
 		gitProject = reviewGitProject(projectRoot)
-		branch, _ = gitpkg.CurrentBranch()
+		branch, _ = gitpkg.CurrentBranchAt(projectRoot)
 	}
 	project := reviewProjectName
 	if !headerFlagSpecified("project") {
@@ -178,14 +173,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		return fmt.Errorf("--watch requires a live document, Git scope, or file-backed attachment")
 	}
 	options := append([]tea.ProgramOption{tea.WithInput(tty), tea.WithOutput(tty)}, tmuxColorOptions(tty)...)
-	trustDir := cfg.TrustRoot
-	if browserPath != "" {
-		trustDir = browserRoot
-		if !mode.docDirectory {
-			trustDir = filepath.Dir(browserPath)
-		}
-	}
-	final, err := tea.NewProgram(tui.WithProjectTrust(model, trustDir, cfg.MarkdownFilters), options...).Run()
+	final, err := tea.NewProgram(tui.WithProjectTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...).Run()
 	_, _ = io.WriteString(tty, tui.ReleaseImages(final))
 	if reviewDemo {
 		_, _ = io.WriteString(tty, tui.ProgramStatusClear())

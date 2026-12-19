@@ -19,6 +19,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
@@ -26,21 +27,24 @@ import (
 const fileBrowserPageSize = 128
 
 type fileBrowser struct {
-	projectRoot   string
-	searchRoot    string
-	directory     bool
-	root          *treeNode
-	directories   map[string]*browserDirectory
-	rgFiles       *browserRGFiles
-	activePath    string
-	reveal        string
-	pendingDir    string
-	openPath      string
-	focusFile     bool
-	step          int
-	stepPath      string // last file selected for opening, even if it could not be displayed
-	searchID      uint64
-	searchRelease tea.Cmd
+	projectRoot      string
+	searchRoot       string
+	searchGit        bool
+	independent      bool
+	directory        bool
+	root             *treeNode
+	directories      map[string]*browserDirectory
+	rgFiles          *browserRGFiles
+	independentFiles *browserRGFiles
+	activePath       string
+	reveal           string
+	pendingDir       string
+	openPath         string
+	focusFile        bool
+	step             int
+	stepPath         string // last file selected for opening, even if it could not be displayed
+	searchID         uint64
+	searchRelease    tea.Cmd
 }
 
 type browserDirectory struct {
@@ -112,7 +116,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 		start, reveal = filepath.Dir(file), file
 	}
 	browser := &fileBrowser{directories: make(map[string]*browserDirectory), reveal: reveal, directory: directory}
-	browser.projectRoot, browser.searchRoot = root, root
+	browser.searchRoot = root
 	// Files can start at home or / for navigation.  Do not automatically
 	// search that entire tree when the caller opened a smaller directory.
 	home, _ := os.UserHomeDir()
@@ -125,6 +129,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	if reveal != start {
 		child = browserNode(reveal, false)
 	}
+	browser.setSearchScope(browser.searchRoot, cfg.RootMarkers)
 	browser.root = browser.addDirectory(start, child)
 	for dir := start; dir != root; {
 		dir = filepath.Dir(dir)
@@ -153,13 +158,17 @@ func FindFileBrowserRoot(path string, directory bool, rootMarkers []string) (str
 }
 
 func fileBrowserRoot(start, home string, rootMarkers []string) (string, bool) {
+	project, err := config.LocateProject(start, rootMarkers)
+	if err != nil {
+		return start, hasGitMarker(start)
+	}
+	if project.Root != "" {
+		return project.Root, hasGitMarker(project.Root)
+	}
 	if home != "" {
 		home = filepath.Clean(home)
 	}
 	for dir := start; ; dir = filepath.Dir(dir) {
-		if git, project := browserProject(dir, rootMarkers); project {
-			return dir, git
-		}
 		if dir == home || filepath.Dir(dir) == dir {
 			return dir, false
 		}
@@ -167,18 +176,22 @@ func fileBrowserRoot(start, home string, rootMarkers []string) (string, bool) {
 }
 
 func browserProject(dir string, rootMarkers []string) (git, project bool) {
-	if hasGitMarker(dir) {
-		return true, true
+	return config.ProjectMarker(dir, rootMarkers)
+}
+
+func (browser *fileBrowser) setSearchScope(root string, markers []string) {
+	browser.searchRoot = root
+	project, err := config.LocateProject(root, markers)
+	browser.projectRoot = root
+	if err == nil && project.Root != "" {
+		browser.projectRoot = project.Root
 	}
-	if info, err := os.Stat(filepath.Join(dir, ".obsidian")); err == nil && info.IsDir() {
-		return false, true
+	browser.searchGit = err == nil && project.Git
+	browser.independent = err == nil && project.Independent
+	browser.rgFiles = nil
+	if browser.independent {
+		browser.independentFiles = &browserRGFiles{root: root, independent: true}
 	}
-	for _, name := range rootMarkers {
-		if hasRootMarker(dir, name) {
-			return false, true
-		}
-	}
-	return false, false
 }
 
 func browserNode(path string, directory bool) *treeNode {
@@ -359,6 +372,14 @@ func visibleBrowserEntries(path string, entries []os.DirEntry, rgFiles *browserR
 			names[i] += "/"
 		}
 	}
+	if rgFiles != nil && rgFiles.independent {
+		if visible, ok := rgFiles.visibleEntries(path, entries); ok {
+			return visible, nil
+		}
+		return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+			return entry.IsDir() && !browserDirectoryHasFiles(ctx, filepath.Join(path, entry.Name()))
+		}), nil
+	}
 	ignored, err := git.IgnoredPathsIn(ctx, path, names)
 	if err != nil {
 		if rgFiles != nil && (errors.Is(err, git.ErrNotWorktree) || errors.Is(err, exec.ErrNotFound)) {
@@ -439,17 +460,21 @@ func gitBrowserEntryHasFiles(ctx context.Context, path string, info fs.FileInfo)
 
 // Share one recursive listing across the Files tree and its folder previews.
 type browserRGFiles struct {
-	root     string
-	load     sync.Once
-	children map[string]map[string]bool
+	root        string
+	independent bool
+	load        sync.Once
+	children    map[string]map[string]bool
 }
 
 func (browser *fileBrowser) rgFileList(path string) *browserRGFiles {
+	if files := browser.independentFiles; files != nil && within(files.root, path) {
+		return files
+	}
 	if !within(browser.searchRoot, path) {
 		return nil
 	}
 	if browser.rgFiles == nil || browser.rgFiles.root != browser.searchRoot {
-		browser.rgFiles = &browserRGFiles{root: browser.searchRoot}
+		browser.rgFiles = &browserRGFiles{root: browser.searchRoot, independent: browser.independent}
 	}
 	return browser.rgFiles
 }
@@ -469,6 +494,9 @@ func (files *browserRGFiles) read() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	args := append([]string{"--no-config", "--files", "--null"}, rgVisibilityArgs(true)...)
+	if files.independent {
+		args = append(args, "--no-ignore-vcs")
+	}
 	cmd := exec.CommandContext(ctx, "rg", append(args, "--", ".")...)
 	cmd.Dir = files.root
 	out, err := cmd.Output()
@@ -700,7 +728,7 @@ func (m *AppModel) openBrowserRow(row treeRow, focusFile bool) {
 		browser.stepPath = ""
 		browser.reveal = browser.root.path
 		browser.root = browser.addDirectory(row.path, browser.root)
-		browser.searchRoot = row.path
+		browser.setSearchScope(row.path, m.rootMarkers)
 		delete(m.fileTree.collapsed, row.path)
 		m.syncBrowserTree()
 		return

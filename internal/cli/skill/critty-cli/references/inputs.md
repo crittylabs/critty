@@ -17,6 +17,8 @@
 
 Use `critty review` to collect feedback on Git changes or `critty review <file>` for a document.  Bare `critty` reviews current Git changes.  `critty <file[:LINE[:COLUMN]]>` opens the same read-only viewer as `critty view <file[:LINE[:COLUMN]]>`.  Resume a saved review with `critty sessions resume <id>`.  Conflicting scope flags are rejected; `--scope` cannot accompany a document or supplied diff.  `--diff` cannot accompany `--scope`, `--code`, `--staged`, or `--unstaged`.  Relative and absolute input paths are accepted.
 
+Git diff views and reviews cover the whole worktree, including when invoked from a marked component or an independent directory inside it.  A document review uses its parent directory's project.  A tree review keeps DIR as its scope and uses the project root for configuration and trust.  See [project root discovery](configuration.md#project-roots) for the marker and tracking rules.
+
 The full diff of a committed comparison displays the right endpoint, which may differ from disk.  Reviewers can inspect a single commit or a consecutive selection within a range even when their changes cancel out in the full diff.  A clean working tree does not fall back to commits.  Supplied diffs use saved snapshots; retain their producer command for later updates.  Scope selection stays fixed within a session.  Follow `critty` to refresh the selected input between rounds.
 
 ### GitHub pull requests

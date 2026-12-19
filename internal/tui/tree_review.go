@@ -139,7 +139,7 @@ func (m AppModel) treeReviewContains(path string) bool {
 	if err != nil {
 		return false
 	}
-	root, err := filepath.EvalSymlinks(m.browser.projectRoot)
+	root, err := filepath.EvalSymlinks(m.browser.root.path)
 	return err == nil && within(root, path)
 }
 

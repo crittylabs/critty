@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/ipc"
 	"github.com/crittylabs/critty/v4/internal/migration"
 	"github.com/crittylabs/critty/v4/internal/review"
@@ -106,11 +105,11 @@ func completeRootFiles(cmd *cobra.Command, args []string, toComplete string) ([]
 
 // reconnectSession restores a saved review in its original working directory.
 func reconnectSession(key string) error {
-	cfg, err := config.LoadCurrent()
+	sess, mode, err := loadReviewSession(key)
 	if err != nil {
 		return err
 	}
-	sess, mode, err := loadReviewSession(key)
+	cfg, err := loadReviewConfig(mode)
 	if err != nil {
 		return err
 	}

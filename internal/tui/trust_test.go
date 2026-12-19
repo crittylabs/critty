@@ -378,6 +378,33 @@ func TestTrustedProjectBoundaries(t *testing.T) {
 	}
 }
 
+func TestIndependentDirectoryTrustBoundary(t *testing.T) {
+	root := newGitRepo(t)
+	for _, name := range []string{"src/tracked.md", "src/untracked.md", "scratch/note.md"} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGitIn(t, root, "add", "src/tracked.md")
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := AppModel{}
+	app.setProjectAccess(root, config.Trusted)
+	if !app.allowsProjectPath(filepath.Join(root, "src/untracked.md")) || app.allowsProjectPath(filepath.Join(root, "scratch/note.md")) {
+		t.Fatal("worktree trust should include untracked files in tracked directories but exclude independent directories")
+	}
+	app.setProjectAccess(filepath.Join(root, "scratch"), config.Trusted)
+	if !app.allowsProjectPath(filepath.Join(root, "scratch/note.md")) || app.allowsProjectPath(filepath.Join(root, "src/untracked.md")) {
+		t.Fatal("independent directory trust should stay within its own project")
+	}
+}
+
 func TestInheritAgentTrustPrompt(t *testing.T) {
 	for _, choice := range []int{grantTrust, denyTrust, cancelTrust} {
 		t.Run(strconv.Itoa(choice), func(t *testing.T) {

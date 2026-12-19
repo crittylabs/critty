@@ -13,9 +13,9 @@ import (
 )
 
 type projectScope struct {
-	root, glob  string
-	hidden, git bool
-	labels      []string
+	root, glob               string
+	hidden, git, independent bool
+	labels                   []string
 }
 
 // Explicit file arguments bypass ripgrep's type filters.

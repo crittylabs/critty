@@ -57,7 +57,18 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	finishCh := make(chan tui.FinishEvent, 4)
-	branch, _ := gitpkg.CurrentBranch()
+	branch, _ := gitpkg.CurrentBranchAt(cfg.ProjectRoot)
+	project, gitProject := reviewProjectLabel(cfg.ProjectRoot, sess), reviewGitProject(cfg.ProjectRoot)
+	if gitRoot, _ := config.ProjectMarker(cfg.ProjectRoot, nil); !gitRoot {
+		gitProject, branch = "", ""
+		if sess.Meta.Project == nil {
+			project = filepath.Base(cfg.ProjectRoot)
+		}
+	}
+	historySession := sess
+	if !mode.code() || mode.patch != nil && len(mode.patch.Files) == 0 {
+		historySession = nil
+	}
 	topic := reviewTopicLabel(sess, mode)
 	if sess.Meta.Topic == nil && topic == branch {
 		topic = ""
@@ -84,12 +95,12 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		Documents:        documents.Documents,
 		DocumentSnapshot: mode.documentSnapshot,
 		Answers:          documents.Answers,
-		Project:          reviewProjectLabel(cfg.ProjectRoot, sess),
-		GitProject:       reviewGitProject(cfg.ProjectRoot),
+		Project:          project,
+		GitProject:       gitProject,
 		Topic:            topic,
 		Version:          versionString(),
 		Session:          workingSession,
-		SearchHistory:    searchHistoryStore(cfg.ProjectRoot, sess),
+		SearchHistory:    searchHistoryStore(cfg.ProjectRoot, historySession),
 		Author:           cfg.Author,
 		Split:            cfg.Split,
 		Staged:           mode.staged,
@@ -176,7 +187,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		output = tty
 	}
 	options = append(options, tmuxColorOptions(output)...)
-	p := tea.NewProgram(tui.WithProjectTrust(model, sess.Meta.WorkingDirectory(), cfg.MarkdownFilters), options...)
+	p := tea.NewProgram(tui.WithProjectTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...)
 
 	srv := &tuiServer{cfg: cfg, sess: sess, mode: mode, program: p, done: make(chan struct{}), connected: make(chan struct{}), delivered: make(chan struct{})}
 

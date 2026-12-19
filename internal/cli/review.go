@@ -66,15 +66,16 @@ var reviewCmd = &cobra.Command{
 	Short: "Review Git changes, a document, or a directory tree",
 	Long: `Open a review and block until the human finishes it.
 
-With no file argument, reviews the current git changes (multi-file mode).
+With no file argument, reviews Git changes across the entire worktree (multi-file mode).
 Git reviews apply diff.<driver>.textconv only for driver names or glob patterns
 enabled in Critty's textconv_drivers setting.  Review lines then refer to the
 converted UTF-8 text.
-With a file argument, reviews that document.  ` + documentPositionHelp + `
+With a file argument, reviews that document in the project containing its parent directory.  ` + documentPositionHelp + `
 With --diff[=FILE], reads a Git unified diff from a file or stdin (-), without
 requiring a repository.  A file argument after --diff is also accepted.
 With --null, reviews only attachments without requiring a repository.
-Use --tree DIR to browse the live files in a directory and discuss them with AI.
+Use --tree DIR to browse the live files in the specified directory and discuss them with AI.
+Project markers and Git tracking determine its configuration and trust.
 Use critty view for a read-only view without saving.
 
 Inside a supported multiplexer the TUI opens in a dedicated pane or tab.
@@ -178,6 +179,19 @@ func runReview(args []string) error {
 }
 
 func runReviewInput(args []string, viewOnly bool) error {
+	if !reviewTree && !reviewNull && reviewDiff == "" && (len(args) == 0 || reviewCode) {
+		if root, err := git.WorktreeRoot(""); err == nil {
+			cwd, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+			if !sameSessionDirectory(cwd, root) {
+				return withGitReviewDirectory(root, args, func(args []string) error {
+					return runReviewInput(args, viewOnly)
+				})
+			}
+		}
+	}
 	if reviewTree {
 		if len(args) != 1 {
 			return fmt.Errorf("--tree requires one directory")
@@ -212,11 +226,6 @@ func runReviewInput(args []string, viewOnly bool) error {
 	if len(reviewPins) != 0 {
 		return fmt.Errorf("--pin requires --tree")
 	}
-	cfg, err := config.LoadCurrent()
-	if err != nil {
-		return err
-	}
-
 	mode, err := resolveReviewMode(args)
 	if err != nil {
 		return err
@@ -234,6 +243,10 @@ func runReviewInput(args []string, viewOnly bool) error {
 		return fmt.Errorf("--story cannot be combined with a directory")
 	}
 	if err := validateWatchMode(mode); err != nil {
+		return err
+	}
+	cfg, err := loadReviewConfig(mode)
+	if err != nil {
 		return err
 	}
 
@@ -257,7 +270,7 @@ func runTreeReview(mode *reviewMode) error {
 	if !info.IsDir() {
 		return fmt.Errorf("--tree requires a directory")
 	}
-	cfg, err := config.LoadCurrent()
+	cfg, err := loadReviewConfig(mode)
 	if err != nil {
 		return err
 	}
@@ -269,6 +282,22 @@ func runTreeReview(mode *reviewMode) error {
 		return err
 	}
 	return runReviewFlow(cfg, sess, mode)
+}
+
+// Documents and live directory reviews belong to the project containing the
+// input. Git diff and plan reviews keep their invocation project.
+func loadReviewConfig(mode *reviewMode) (*config.Config, error) {
+	if mode.code() && (mode.patch == nil || len(mode.patch.Files) != 0) {
+		return config.LoadCurrent()
+	}
+	if mode.plan() || mode.code() {
+		return config.LoadForDirectory(".")
+	}
+	dir := mode.docPath
+	if !mode.docDirectory {
+		dir = filepath.Dir(dir)
+	}
+	return config.LoadForDirectory(dir)
 }
 
 func validateWatchMode(mode *reviewMode) error {

@@ -49,7 +49,8 @@ func newTrustPrompt(root string, markers []string, filters config.MarkdownFilter
 	if root == "" || len(filters) == 0 {
 		return p
 	}
-	project := projectAccess{root: root, markers: markers}
+	location, _ := config.LocateProject(root, markers)
+	project := projectAccess{root: root, markers: markers, git: location.Git}
 	assignments := filters.ForTree(root)
 	for _, dir := range slices.Sorted(maps.Keys(assignments)) {
 		if !project.containsDirectory(dir) {

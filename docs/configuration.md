@@ -36,7 +36,7 @@ The header shows **Restricted** after the project name while restrictions apply.
 
 You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.
 
-Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The nearest [project marker](#project-roots) identifies the directory.  Without a marker, Critty uses the starting directory or the file's parent.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
+Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The [project root](#project-roots) identifies the directory, using the same marker and Git tracking rules as document browsing.  Git diff reviews use the worktree root.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
 
 `critty trust` and `critty untrust` accept an optional directory.  For example, `critty trust ../project` asks about the project containing `../project`.  Omit the directory to use the current one.
 
@@ -110,7 +110,7 @@ History fields merge individually across files.
 | `trust_mise` | Accept [project trust from mise](#trust-projects-through-mise) unless you saved a decision in Critty.  Defaults to `false`. |
 | `trust_codex` | Accept [project trust from Codex](#trust-projects-through-codex-or-claude-code) unless you saved a decision in Critty.  When unset, an agent-launched review or viewer can offer to enable it. |
 | `trust_claude` | Accept [project trust from Claude Code](#trust-projects-through-codex-or-claude-code) unless you saved a decision in Critty.  When unset, an agent-launched review or viewer can offer to enable it. |
-| `root_markers` | Array of additional file or directory names that identify [project roots](#project-roots) when opening a file.  Defaults to `[]`. |
+| `root_markers` | Array of additional file or directory names that identify [project roots](#project-roots) when opening a document or directory.  Defaults to `[]`. |
 | `applications` | Table of [custom application commands](#applications). |
 | `keybindings.applications` | Table mapping shortcut keys to application IDs. |
 | `launchers` | Ordered array of launcher names or custom launcher specifications. |
@@ -301,24 +301,47 @@ To prefer the official CLI for Bases and use obaq as a fallback, put
 
 ## Project roots
 
-When you open a file directly, Critty starts Files and Search at the nearest
-directory containing a `.git` file or directory, an `.obsidian` directory, or
-one of your extra markers.  For example, add this top-level setting to
-`config.toml` to recognize Subversion working copies and projects you mark
-with an empty `.project` file.
+Critty identifies the project containing a directory by built-in markers
+(`.git` files or directories and `.obsidian` directories) and optional
+additional markers.  For example, add this top-level setting to `config.toml`
+to recognize Subversion working copies and components in a monorepo.
 
 ```toml
 root_markers = [".svn", ".project"]
 ```
 
-Each name matches a regular file or a directory.  Names are literal and
-must be a single path component.  The nearest match wins regardless of list
-order, so a `.project` inside a Git repository can scope browsing and search
-to one component.  Opening a directory explicitly always uses that directory.
+Each additional name matches a regular file or a directory.  Names are literal
+and must be a single path component.
 
-With no match, Files starts at your home directory if it contains the file,
-or the filesystem root otherwise.  Search stays in the file's directory.
-Extra markers also define [project trust](#project-trust) boundaries.  Git repositories and Obsidian vaults retain their own markers.
+- A file belongs to the project containing its parent directory, whether or
+  not the file itself is tracked by Git.
+- In a Git worktree, a directory containing tracked files anywhere below it
+  belongs to the nearest marked project.  A marker inside a monorepo can
+  identify an individual component.
+- A directory beneath a worktree root with no tracked files below it is independent.
+  Look for markers only within the untracked portion of the worktree, stopping
+  before the first ancestor containing tracked files.  If there is no such
+  marker, the starting directory is the project root.  Files and Search in an
+  independent directory ignore the enclosing worktree's Git exclusion rules.
+  Local `.ignore` and `.rgignore` files still apply.
+- Outside Git, the nearest marker wins.  Without one, project trust uses the
+  starting directory.  When opening a file directly, Files can extend to your
+  home directory or the filesystem root, while Search stays in the file's
+  directory.
+
+The project root determines configuration and [project trust](#project-trust)
+boundaries.  The reviewed or browsed scope depends on how you open Critty.
+
+| Mode | Scope |
+| --- | --- |
+| `critty view FILE` | The file's project in Files and Search. |
+| `critty review FILE` | The specified document, with its project's configuration and trust. |
+| `critty view DIR`, `critty review --tree DIR` | The explicitly selected directory, even when its project marker is above it. |
+| Git diff view or review | The whole Git worktree, even when started from a marked component. |
+
+In a directory viewer, `..` extends the browsing scope to its parent and
+applies the same Git tracking and marker rules to that directory.  Browsing
+beyond the opening project does not grant trust to the new location.
 
 ## Applications
 

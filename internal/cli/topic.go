@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/review"
 	"github.com/crittylabs/critty/v4/internal/searchhistory"
 )
@@ -83,11 +84,13 @@ func reviewGitCommonDir(root string) string {
 // worktrees of one repository share saved search queries.
 func searchHistoryStore(root string, sess *review.Session) *searchhistory.Store {
 	common := ""
-	if sess != nil {
-		common = sess.Meta.GitCommonDir
-	}
-	if common == "" {
-		common = reviewGitCommonDir(root)
+	if gitRoot, _ := config.ProjectMarker(root, nil); gitRoot {
+		if sess != nil {
+			common = sess.Meta.GitCommonDir
+		}
+		if common == "" {
+			common = reviewGitCommonDir(root)
+		}
 	}
 	if common != "" {
 		return searchhistory.Open("git:" + common)

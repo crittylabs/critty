@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -500,6 +501,17 @@ func gitCommand(args ...string) (string, error) {
 		return "", err
 	}
 	return string(out), nil
+}
+
+// WorktreeRoot returns the root of the Git working tree containing dir.
+func WorktreeRoot(dir string) (string, error) {
+	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(strings.TrimSuffix(string(out), "\n")), nil
 }
 
 // IsGitRepo checks if the current directory is inside a git repository.

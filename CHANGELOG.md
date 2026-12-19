@@ -18,6 +18,8 @@
 
 - Follow directory links outside the review's file tree in a child viewer, returning to the review when you close it.
 
+- Open independent directories inside a Git worktree, including ignored scratch directories, without inheriting the enclosing repository's Git ignore rules or trust.  Project markers still identify monorepo components.  Git diff views and reviews always cover the worktree, even when started from a component.
+
 - Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  Their gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
 
 - Return from your editor to automatically reloaded review files and folder previews, including when Watch is off.  Unchanged content stays in place, and reloads preserve the cursor and scroll position where possible.

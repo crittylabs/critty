@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,8 +82,15 @@ func TestUntrustDirectory(t *testing.T) {
 	if err := os.MkdirAll("project/sub", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("project/.git", nil, 0600); err != nil {
+	if err := os.WriteFile("project/sub/tracked.md", nil, 0600); err != nil {
 		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "sub/tracked.md"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = "project"
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
 	}
 	cmd, _, err := rootCmd.Find([]string{"untrust"})
 	if err != nil {
@@ -91,7 +99,7 @@ func TestUntrustDirectory(t *testing.T) {
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	t.Cleanup(func() { cmd.SetOut(nil) })
-	if err := cmd.RunE(cmd, []string{"project/.git"}); err == nil {
+	if err := cmd.RunE(cmd, []string{"project/sub/tracked.md"}); err == nil {
 		t.Fatal("accepted a file as a project directory")
 	}
 	if err := cmd.RunE(cmd, []string{"project/sub"}); err != nil {
