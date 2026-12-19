@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,5 +270,36 @@ func TestCommentImageBudgetReleasesHiddenImages(t *testing.T) {
 	}
 	if cmd := app.releaseUnusedCommentImages(commentImageBudgetMsg{epoch: app.images.commentEpoch}); cmd != nil || len(app.commentImages) != 3 {
 		t.Fatalf("images in view were released: %d sides left", len(app.commentImages))
+	}
+}
+
+func TestCommentListPreservesDefaultBackground(t *testing.T) {
+	previousDark, previousBackground := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
+	for _, tc := range []struct {
+		name       string
+		dark       bool
+		background color.Color
+	}{
+		{"light", false, lipgloss.Color("#ffffff")},
+		{"dark", true, lipgloss.Color("#10141c")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			initAdaptiveStylesWithBackground(tc.dark, tc.background)
+			app := AppModel{author: "Reviewer"}
+			content := app.renderCommentContent("Reviewer", "- Read this `code` item.", "", 40)
+			runes, styles := renderedCells(content)
+			for i, r := range runes {
+				if r == 'R' && (styles[i].Bg != nil || !sameColor(styles[i].Fg, textPrimary)) {
+					t.Fatalf("list text should use the author foreground and terminal background: %+v", styles[i])
+				}
+				if r == 'c' && i+3 < len(runes) && string(runes[i:i+4]) == "code" && !sameColor(styles[i].Bg, mdCodeStyle.GetBackground()) {
+					t.Fatalf("inline code lost its explicit background: %+v", styles[i])
+				}
+			}
+			if got := bgToAnsi(lipgloss.Color("#000000")); got == "" {
+				t.Fatal("explicit black background must still be rendered")
+			}
+		})
 	}
 }

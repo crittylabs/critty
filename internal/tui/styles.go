@@ -683,8 +683,7 @@ func newProgressPalette() progressPalette {
 
 // bgToAnsi converts a lipgloss color to a raw ANSI background escape
 // sequence.  Palette colors keep their index so the terminal theme applies,
-// and other colors become truecolor.  Returns "" if the color is nil or
-// zero-alpha.
+// and other colors become truecolor.  Returns "" for an unset or zero-alpha color.
 func bgToAnsi(c color.Color) string {
 	return colorToAnsi(c, 40)
 }
@@ -708,7 +707,7 @@ func tintedBackground(foreground color.Color, tint uint32) color.Color {
 // foreground or 40 for the background.
 func colorToAnsi(c color.Color, base int) string {
 	switch c := c.(type) {
-	case nil:
+	case nil, lipgloss.NoColor:
 		return ""
 	case ansi.BasicColor:
 		if c < 8 {
