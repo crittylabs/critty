@@ -2142,6 +2142,9 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				if key.Matches(msg, keys.Bottom) {
 					target = lines[len(lines)-1]
 				}
+				if !t.selecting {
+					target = m.previewFocusRef(target)
+				}
 				if t.selecting {
 					if warning := t.extendingLineSelection(target); warning != "" {
 						return m, m.flashWarning(warning)
@@ -4931,6 +4934,9 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			}
 			openThread := wasFocused && target.annotation && t.cursorOnAnnotation &&
 				t.cursorLine == target.line && t.cursorSide == target.side && t.cursorAnnoIdx == target.annotationIndex
+			if !target.annotation && !t.selecting {
+				target.line = m.previewFocusRef(lineRef{line: target.line, side: target.side}).line
+			}
 			t.cursorLine, t.cursorSide = target.line, target.side
 			t.cursorOnAnnotation = target.annotation
 			t.cursorOnForm = false
@@ -5375,7 +5381,7 @@ func (m *AppModel) commentAddAt(x, y int) (lineRef, bool) {
 	if t.selecting && !m.selectedLineAt()(target.line, target.side) {
 		return lineRef{}, false
 	}
-	return lineRef{line: target.line, side: target.side}, true
+	return m.previewFocusRef(lineRef{line: target.line, side: target.side}), true
 }
 
 func (m *AppModel) openCommentFromGutter(ref lineRef) tea.Cmd {
@@ -5461,7 +5467,8 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 			}
 		}
 		t := m.tab()
-		t.cursorLine, t.cursorSide, t.cursorAnnoIdx = target.line, target.side, 0
+		ref := m.previewFocusRef(lineRef{line: target.line, side: target.side})
+		t.cursorLine, t.cursorSide, t.cursorAnnoIdx = ref.line, ref.side, 0
 		t.cursorOnAnnotation, t.cursorOnForm = false, false
 		m.focused = contentPane
 		m.updateCommentSidebar()

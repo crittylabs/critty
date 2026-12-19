@@ -468,7 +468,7 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 			return true, nil
 		}
 		if target, ok := p.contentMouseTargetAt(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()); ok {
-			p.tab().cursorLine = target.line
+			p.tab().cursorLine = p.previewFocusRef(lineRef{line: target.line, side: target.side}).line
 			if target.side == expandDown {
 				return true, p.loadMoreViewFile(nil)
 			}

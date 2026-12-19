@@ -83,7 +83,7 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 		if target.line <= 0 || target.annotation || target.passive || contextSide(target.side) {
 			return nil, false
 		}
-		current := showCursor && target.line == t.cursorLine && target.side == t.cursorSide
+		current := showCursor && t.sourceCursorOn(lineRef{line: target.line, side: target.side})
 		if target.endOfFile {
 			return sourceLineBackground(current, false), false
 		}
@@ -125,10 +125,14 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 	// Form labels already apply their own focused code palette.
 	markdownCursor := tab.isMarkdown && !tab.markdownSourceAt(tab.cursorLine, before) &&
 		(tab.displayDiff() != nil || m.formRows[tab.path][tab.cursorLine].item == nil && tab.markdownParsedLine(tab.cursorLine, before).hasInlineCode())
-	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int) string {
+	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int, target contentMouseTarget) string {
 		hasButton := button != nil && button.Y == y && button.X == x+layout.gutter-1
 		if selected && !m.hideLineNumbers && !hasButton {
 			row = replaceSourceCell(row, layout.gutter-1, divider)
+		}
+		// Preserve the compact edge of a horizontally scrolled formula.
+		if parsed := tab.markdownParsedLine(target.line, target.side == "old"); parsed != nil && parsed.previewScroll != nil && parsed.previewScroll.compactEdges {
+			width = min(width, ansi.StringWidth(row))
 		}
 		if markdownCursor && style != nil && style.GetBackground() == buttonBackground {
 			return fillMarkdownCursor(row, width)
@@ -143,14 +147,14 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 			if left != nil || right != nil {
 				row := rows[i]
 				rightStart := columns.split + 3
-				rows[i] = paint(ansi.Cut(row, 0, columns.split), columns.split, left, leftSelected, 0, i) +
+				rows[i] = paint(ansi.Cut(row, 0, columns.split), columns.split, left, leftSelected, 0, i, columns.left) +
 					ansi.Cut(row, columns.split, rightStart) +
-					paint(ansi.Cut(row, rightStart, width), width-rightStart, right, rightSelected, rightStart, i) +
+					paint(ansi.Cut(row, rightStart, width), width-rightStart, right, rightSelected, rightStart, i, columns.right) +
 					ansi.Cut(row, width, ansi.StringWidth(row))
 			}
 		} else if style, selected := highlightAt(target); style != nil {
 			row := rows[i]
-			rows[i] = paint(ansi.Cut(row, 0, width), width, style, selected, 0, i) +
+			rows[i] = paint(ansi.Cut(row, 0, width), width, style, selected, 0, i, target) +
 				ansi.Cut(row, width, ansi.StringWidth(row))
 		}
 	}
@@ -357,7 +361,7 @@ func (m *AppModel) sourceLinePrefix(marker, number string) string {
 }
 
 func (m *AppModel) previewBracketGutter(position, height int) string {
-	if position == height/2 {
+	if position == height/2 && (!m.hideLineNumbers || height == 1) {
 		return ""
 	}
 	bracket := "⎜"
@@ -552,6 +556,49 @@ func (t *FileTab) previewLineHidden(line int, before bool) bool {
 	return source != nil && line > 0 && line <= len(source.lines) && source.lines[line-1].previewHidden
 }
 
+// A rendered diagram occupies the position of the first source line it
+// replaces. Keep actual source coordinates for copying and review anchors.
+func (t *FileTab) previewCursorRef(ref lineRef) lineRef {
+	if contextSide(ref.side) {
+		return ref
+	}
+	if line := t.markdownParsedLine(ref.line, ref.side == "old"); line != nil && line.previewFirst > 0 {
+		ref.line = line.previewFirst
+	}
+	return ref
+}
+
+func (t *FileTab) sourceCursorOn(ref lineRef) bool {
+	cursor := lineRef{line: t.cursorLine, side: t.cursorSide}
+	if t.cursorOnAnnotation || t.cursorOnForm {
+		return ref == cursor
+	}
+	return t.previewCursorRef(ref) == t.previewCursorRef(cursor)
+}
+
+// A partial diff may omit the opening line on one side. In that case use
+// the first available source line in the rendered range as its stop.
+func (t *FileTab) previewNavigationRepresentatives(lines []lineRef) map[lineRef]lineRef {
+	if t.markdown == nil || len(t.markdownImages) == 0 || t.markdownSourceView || t.selecting {
+		return nil
+	}
+	stops := make(map[lineRef]lineRef)
+	for _, ref := range lines {
+		if contextSide(ref.side) {
+			continue
+		}
+		line := t.markdownParsedLine(ref.line, ref.side == "old")
+		if line == nil || line.previewFirst == 0 {
+			continue
+		}
+		first := lineRef{line: line.previewFirst, side: ref.side}
+		if _, ok := stops[first]; !ok || ref == first {
+			stops[first] = ref
+		}
+	}
+	return stops
+}
+
 // Build a display-only token projection.  Parsed tokens and source offsets
 // remain unchanged; an image is an atomic selection of its original source.
 func (m *AppModel) prepareRenderedDisplay() {
@@ -598,6 +645,7 @@ func (m *AppModel) prepareRenderedDisplay() {
 		for i := range source.lines {
 			source.lines[i].previewTokens = nil
 			source.lines[i].previewHidden = false
+			source.lines[i].previewFirst = 0
 			source.lines[i].commentHidden = false
 			source.lines[i].previewBands = nil
 			source.lines[i].previewScroll = nil
@@ -610,6 +658,10 @@ func (m *AppModel) prepareRenderedDisplay() {
 			var refs []markdownImage
 			for _, ref := range t.markdownImages {
 				if ref.before == before {
+					override := t.markdownLineOverride
+					if (override.side == "old") == before && override.line >= ref.renderFirst && override.line <= ref.line && ref.renderBody != "" {
+						continue
+					}
 					ref.renderOffset = t.horizontalOffsets[ref.renderFirst]
 					refs = append(refs, ref)
 				}
@@ -630,6 +682,7 @@ func (m *AppModel) prepareRenderedDisplay() {
 
 func projectRenderedDisplay(source *markdownSource, refs []markdownImage, gutter int) {
 	edits := make(map[int][]previewDisplayEdit)
+	var projected []markdownImage
 	for _, ref := range refs {
 		if ref.renderBody == "" || ref.renderBelow || ref.failed || ref.renderFirst < 1 || ref.line > len(source.lines) {
 			continue
@@ -649,6 +702,7 @@ func projectRenderedDisplay(source *markdownSource, refs []markdownImage, gutter
 		if start < 0 || end > len(source.source) || start >= end || source.source[start:end] != ref.renderSource {
 			continue
 		}
+		projected = append(projected, ref)
 		for line := ref.renderFirst; line <= ref.line; line++ {
 			from, to := 0, len(source.lines[line-1].source)
 			if line == ref.renderFirst {
@@ -715,6 +769,17 @@ func projectRenderedDisplay(source *markdownSource, refs []markdownImage, gutter
 		}
 		appendSource(pos, len(line.source))
 		line.previewHidden = !rendered && strings.TrimSpace(ansi.Strip(line.render(nil, diffCommonTextBg, diffAddedTextBg, nil))) == ""
+	}
+	for _, ref := range projected {
+		first := ref.line
+		for first > ref.renderFirst && source.lines[first-2].previewHidden {
+			first--
+		}
+		if first < ref.line {
+			for line := first; line <= ref.line; line++ {
+				source.lines[line-1].previewFirst = first
+			}
+		}
 	}
 }
 

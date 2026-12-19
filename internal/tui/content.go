@@ -309,7 +309,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			textWidth := max(1, textWidth-2*inset)
 			embedWidth := max(1, embedWidth-2*inset)
 			contentWidth := max(1, contentWidth-inset)
-			isCursor := t.cursorSide == "old" && del.OldLineNum == t.cursorLine
+			isCursor := t.sourceCursorOn(lineRef{line: del.OldLineNum, side: "old"})
 			isSelected := selectedLine(del.OldLineNum, "old")
 			isSidebarHighlight := sidebarHighlightSide == "old" && del.OldLineNum >= sidebarHighlightStart && del.OldLineNum <= sidebarHighlightEnd
 			isSidebarHighlight = isSidebarHighlight && !isSelected && !(showCursor && isCursor)
@@ -322,7 +322,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			} else if isSelected {
 				numStyle = selectedLineNumStyle
 			}
-			num := numStyle.Render(fmt.Sprintf("%d", del.OldLineNum))
+			num := numStyle.Render(fmt.Sprintf("%d", t.previewCursorRef(lineRef{line: del.OldLineNum, side: "old"}).line))
 			var cached string
 			if di < len(cachedHL) {
 				cached = cachedHL[di]
@@ -398,7 +398,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		embedWidth := max(1, embedWidth-2*inset)
 		contentWidth := max(1, contentWidth-inset)
 
-		isCursor := t.cursorSide == "" && lineNum == t.cursorLine
+		isCursor := t.sourceCursorOn(lineRef{line: lineNum})
 		isSelected := selectedLine(lineNum, "")
 		isSidebarHighlight := sidebarHighlightSide == "" && sidebarHighlightStart > 0 && lineNum >= sidebarHighlightStart && lineNum <= sidebarHighlightEnd
 		focus := sourceLineBackground(showCursor && isCursor, isSelected)
@@ -443,7 +443,7 @@ func (m *AppModel) rebuildDocumentContent() {
 		marker := markers.forLine(comments[lineRef{line: lineNum}], unanswered, fallback)
 
 		// Line number
-		sourceNumber := t.markdownOrigin(lineNum).source
+		sourceNumber := t.markdownOrigin(t.previewCursorRef(lineRef{line: lineNum}).line).source
 		numStr := t.renderLineNumber(sourceNumber)
 		rank := m.rankMove(t, lineNum)
 		if tableBlockMap[lineNum] != nil {

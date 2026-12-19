@@ -367,20 +367,50 @@ func (m *AppModel) adjacentVisualLine(t *FileTab, step int) (lineRef, bool) {
 		return m.adjacentDiffLine(t, step)
 	}
 	lines := m.visualLines(t)
+	stops := t.previewNavigationRepresentatives(lines)
 	if t.cursorLine == 0 && step > 0 && len(lines) > 0 {
 		return lines[0], true
 	}
+	current := lineRef{line: t.cursorLine, side: t.cursorSide}
 	for i, ref := range lines {
-		if ref.line != t.cursorLine || ref.side != t.cursorSide {
+		if ref != current {
 			continue
 		}
-		next := i + step
-		if next >= 0 && next < len(lines) {
-			return lines[next], true
+		for next := i + step; next >= 0 && next < len(lines); next += step {
+			if m.previewNavigationStop(t, current, lines[next], stops) {
+				return lines[next], true
+			}
 		}
 		break
 	}
 	return lineRef{}, false
+}
+
+// The first line represents a rendered range during line movement. Keep
+// lines with annotations reachable and allow explicit source jumps to land
+// on any of the original lines.
+func (m *AppModel) previewNavigationStop(t *FileTab, current, next lineRef, stops map[lineRef]lineRef) bool {
+	first := t.previewCursorRef(next)
+	stop, ok := stops[first]
+	if !ok {
+		stop = first
+	}
+	if next != stop {
+		return len(m.annotationsAfterLine(next.line, next.side)) > 0
+	}
+	return first != t.previewCursorRef(current) || len(m.annotationsAfterLine(current.line, current.side)) > 0
+}
+
+func (m *AppModel) previewFocusRef(ref lineRef) lineRef {
+	t := m.tab()
+	first := t.previewCursorRef(ref)
+	if first == ref || ref.side != "old" {
+		return first
+	}
+	if stop, ok := t.previewNavigationRepresentatives(m.visualLines(t))[first]; ok {
+		return stop
+	}
+	return ref
 }
 
 func (m *AppModel) visualLineIndex(t *FileTab, target lineRef) int {
@@ -962,6 +992,9 @@ func (m *AppModel) scrollFilePage(direction int, halfPage bool) tea.Cmd {
 			target, ok := m.contentMouseTargetAt(x, row)
 			if !ok || t.selecting && target.annotation {
 				continue
+			}
+			if !target.annotation && !t.selecting {
+				target.line = m.previewFocusRef(lineRef{line: target.line, side: target.side}).line
 			}
 			if t.selecting {
 				if blocked := t.extendingLineSelection(lineRef{line: target.line, side: target.side}); blocked != "" {

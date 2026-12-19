@@ -73,8 +73,12 @@ func afterHunk(hunk diffHunk, next int) int {
 }
 
 func (m *AppModel) diffVisualLines(t *FileTab) []lineRef {
+	return diffRowRefs(m.navigableDiffRows(t))
+}
+
+func diffRowRefs(rows []diffRow) []lineRef {
 	var lines []lineRef
-	for _, row := range m.navigableDiffRows(t) {
+	for _, row := range rows {
 		if row.before != nil && row.before.ref.side == "old" {
 			lines = append(lines, row.before.ref)
 		}
@@ -87,6 +91,10 @@ func (m *AppModel) diffVisualLines(t *FileTab) []lineRef {
 
 func (m *AppModel) adjacentDiffLine(t *FileTab, step int) (lineRef, bool) {
 	rows := m.navigableDiffRows(t)
+	var stops map[lineRef]lineRef
+	if len(t.markdownImages) > 0 {
+		stops = t.previewNavigationRepresentatives(diffRowRefs(rows))
+	}
 	current := lineRef{line: t.cursorLine, side: t.cursorSide}
 	index := -1
 	for i, row := range rows {
@@ -98,18 +106,17 @@ func (m *AppModel) adjacentDiffLine(t *FileTab, step int) (lineRef, bool) {
 	if index < 0 && t.cursorLine != 0 {
 		return lineRef{}, false
 	}
-	next := index + step
-	if next < 0 || next >= len(rows) {
-		return lineRef{}, false
+	for next := index + step; next >= 0 && next < len(rows); next += step {
+		row := rows[next]
+		line := row.after
+		if current.side == "old" && row.before != nil || line == nil {
+			line = row.before
+		}
+		if m.previewNavigationStop(t, current, line.ref, stops) {
+			return line.ref, true
+		}
 	}
-	row := rows[next]
-	if current.side == "old" && row.before != nil {
-		return row.before.ref, true
-	}
-	if row.after != nil {
-		return row.after.ref, true
-	}
-	return row.before.ref, true
+	return lineRef{}, false
 }
 
 func (m *AppModel) moveDiffSide(before bool) tea.Cmd {
@@ -779,9 +786,14 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 	if passive {
 		n = line.oldLine
 	}
+	numberRef := lineRef{line: n, side: ref.side}
+	if before {
+		numberRef.side = "old"
+	}
+	n = t.previewCursorRef(numberRef).line
 	selected := !passive && gutter.selectedLine(ref.line, ref.side)
 	highlighted := gutter.hlSide == ref.side && gutter.hlStart > 0 && ref.line >= gutter.hlStart && ref.line <= gutter.hlEnd
-	cursor := !passive && t.cursorLine == ref.line && t.cursorSide == ref.side
+	cursor := !passive && t.sourceCursorOn(ref)
 	highlighted = highlighted && !selected && !(cursor && m.focused == contentPane && !t.cursorOnAnnotation)
 	marker := " "
 	if line.changed {

@@ -24,6 +24,105 @@ func enableMermaid(t *testing.T, app *AppModel) {
 	app.mermaid = mermaidrender.New(exe, "off", nil)
 }
 
+func TestRenderedPreviewLineNavigation(t *testing.T) {
+	for _, tc := range []struct {
+		name, block string
+		refs        func(string) []markdownImage
+	}{
+		{"Mermaid", "```mermaid\nflowchart LR\nA-->B\n```", markdownMermaidRefs},
+		{"math", "$$\n\\frac{1}{2}\n$$", func(source string) []markdownImage { return markdownMathRefs(source, false) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "Before\n\n" + tc.block + "\n\nAfter"
+			app := setupAppWithDoc(t, source)
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			app.images.enabled = true
+			refs := tc.refs(source)
+			if len(refs) != 1 {
+				t.Fatalf("expected one preview: %+v", refs)
+			}
+			first, last := refs[0].renderFirst, refs[0].line
+			refs[0].previewSide = previewSide{attempted: true, image: &inlineImage{id: 1, width: 120, height: 160, columns: 15, rows: 5, ready: true}}
+			app.tab().markdownImages, app.tab().markdownImagesPending = refs, true
+			app.tab().cursorLine = first - 1
+			app.rebuildContent()
+			for _, move := range []struct {
+				key  rune
+				want int
+			}{{tea.KeyDown, first}, {tea.KeyDown, last + 1}, {tea.KeyUp, first}, {tea.KeyUp, first - 1}} {
+				app = pressKey(app, move.key)
+				if got := app.tab().cursorLine; got != move.want {
+					t.Fatalf("cursor after %v = %d, want %d", move.key, got, move.want)
+				}
+			}
+			app = pressKey(app, tea.KeyDown)
+			r := app.contentLayout.lineRanges[last]
+			if r != app.contentLayout.lineRanges[first] {
+				t.Fatal("first line does not cover the whole preview")
+			}
+			rows := strings.Split(app.contentViewport.GetContent(), "\n")
+			middle := r.start + (r.end-r.start)/2
+			if got := strings.TrimSpace(ansi.Strip(ansi.Cut(rows[middle], 0, app.sourceGutterWidth()))); got != "3" {
+				t.Fatalf("preview gutter = %q, want first source line 3", got)
+			}
+			app.toggleLineNumbers()
+			r = app.contentLayout.lineRanges[last]
+			rows = strings.Split(app.contentViewport.GetContent(), "\n")
+			if r.end-r.start < 3 {
+				t.Fatalf("expected a tall preview, got %d rows", r.end-r.start)
+			}
+			want := make([]string, r.end-r.start)
+			for i := range want {
+				want[i] = "⎜"
+			}
+			want[0], want[len(want)-1] = "⎛", "⎝"
+			for i, glyph := range want {
+				if got := ansi.Strip(ansi.Cut(rows[r.start+i], 0, 1)); got != glyph {
+					t.Fatalf("gutter row %d = %q, want %q", i, got, glyph)
+				}
+			}
+			app = pressKey(app, 'I')
+			app = pressKey(app, tea.KeyDown)
+			if app.tab().cursorLine != first+1 {
+				t.Fatal("source display should allow movement through the original lines")
+			}
+		})
+	}
+}
+
+func TestRenderedPreviewDiffNavigation(t *testing.T) {
+	const patch = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1,6 +1,6 @@\n Before\n-```mermaid\n-graph LR\n-A-->B\n-```\n+```mermaid\n+graph LR\n+A-->C\n+```\n After\n"
+	app := patchApp(t, patch)
+	app.images.enabled = true
+	app.tab().ensureMarkdownCache()
+	for _, before := range []bool{false, true} {
+		source := app.tab().formattedMarkdownSource(before)
+		refs := markdownMermaidRefs(source.source)
+		if len(refs) != 1 {
+			t.Fatalf("expected diagram on side %t", before)
+		}
+		refs[0].before = before
+		refs[0].previewSide = previewSide{attempted: true, image: &inlineImage{id: len(app.tab().markdownImages) + 1, width: 120, height: 80, columns: 15, rows: 5, ready: true}}
+		app.tab().markdownImages = append(app.tab().markdownImages, refs...)
+	}
+	app.tab().markdownImagesPending = true
+	app.split = true
+	app.rebuildContent()
+	if !app.alternateDiff(app.tab()) {
+		t.Fatal("expected split view")
+	}
+	for _, side := range []string{"", "old"} {
+		app.tab().cursorLine, app.tab().cursorSide = 2, side
+		app.rebuildContent()
+		if next, ok := app.adjacentLine(app.tab(), 1); !ok || next != (lineRef{line: 6}) {
+			t.Fatalf("from side %q, next = %+v, %v", side, next, ok)
+		}
+		if prev, ok := app.adjacentLine(app.tab(), -1); !ok || prev != (lineRef{line: 1}) {
+			t.Fatalf("from side %q, previous = %+v, %v", side, prev, ok)
+		}
+	}
+}
+
 func TestGeneratedPreviewRefreshKeepsIdenticalPixels(t *testing.T) {
 	for _, name := range []string{"diagram.md", "diagram.mmd", "attachment.md"} {
 		t.Run(name, func(t *testing.T) {

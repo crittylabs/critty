@@ -64,7 +64,15 @@ func (m *AppModel) copiedLineRects(screen string, match func(int, string) bool, 
 			if target.passive && len(columns) == 2 && col[0] == 0 {
 				target.side, target.line = "old", before[row]
 			}
-			if !ok || target.annotation || target.endOfFile || target.line <= 0 || !match(target.line, target.side) {
+			if !ok || target.annotation || target.endOfFile || target.line <= 0 {
+				continue
+			}
+			matches := match(target.line, target.side)
+			if numbersOnly && !matches {
+				ref := m.tab().previewCursorRef(lineRef{line: target.line, side: target.side})
+				matches = match(ref.line, ref.side)
+			}
+			if !matches {
 				continue
 			}
 			x, end := left+col[0]+m.contentLayout.gutter, left+col[1]

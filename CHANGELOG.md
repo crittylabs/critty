@@ -8,6 +8,8 @@
 
 - Folder previews render Mermaid diagrams, math and images from the README or folder note, just as when opening the document directly.  Press `I` to show or hide the previews.
 
+- Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  Their gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
+
 ## 4.0.0-pre1
 
 This is the first preview of Critty 4.  To try it with Go, run `go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1`.  Rerun the skill installer with `--force` to refresh your agent's instructions.

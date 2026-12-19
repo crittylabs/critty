@@ -112,6 +112,7 @@ type markdownLine struct {
 	wrapIndent       int
 	previewTokens    []markdownToken
 	previewHidden    bool
+	previewFirst     int // first source line of a rendered range (zero for ordinary lines)
 	commentHidden    bool
 	previewMap       []previewDisplaySpan
 	previewBands     []previewDisplayBand

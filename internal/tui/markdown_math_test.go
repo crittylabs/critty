@@ -626,7 +626,7 @@ func TestBlockMathHorizontalControlsAndCopy(t *testing.T) {
 	rows = strings.Split(app.contentViewport.GetContent(), "\n")
 	rowBody = ansi.Strip(ansi.Cut(rows[app.contentLayout.lineRanges[3].start], gutterWidth, app.contentViewport.Width()))
 	if strings.HasSuffix(rowBody, " ") || strings.HasSuffix(rowBody, "▶") {
-		t.Fatal("right edge reserves space after the formula")
+		t.Fatalf("right edge reserves space after the formula: width=%d, viewport=%+v, cursor=%d", ansi.StringWidth(rowBody), app.horizontalBlockAtLine(2).window, app.tab().cursorLine)
 	}
 	spans := app.contentLayout.textSpans
 	first, last := -1, -1
