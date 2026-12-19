@@ -15,6 +15,7 @@ import (
 type sourceJumpFlash struct {
 	path       string
 	line       int
+	endLine    int
 	generation uint64
 	active     bool
 	story      bool
@@ -28,6 +29,12 @@ type sourceJumpFlashExpiredMsg uint64
 func (m *AppModel) startSourceJumpFlash() {
 	tab := m.tab()
 	m.sourceFlash.start(tab.path, tab.cursorLine, false)
+}
+
+func (m *AppModel) extendSourceJumpFlash(endLine int) {
+	if endLine > 0 && m.sourceFlash.matches(m.tab()) {
+		m.sourceFlash.endLine = m.tab().markdownDisplayLineAt(markdownLineOrigin{source: endLine})
+	}
 }
 
 func (f *sourceJumpFlash) start(path string, line int, story bool) {
@@ -56,7 +63,7 @@ func (m *AppModel) renderSourceJumpFlash(content string, width int) string {
 	for i, row := range rows {
 		y := i + m.contentViewport.YOffset()
 		target, ok := m.contentMouseTargetAt(width-1, y)
-		if !ok || target.line != flash.line || target.side != "" || target.annotation || target.passive || target.endOfFile {
+		if !ok || target.line < flash.line || target.line > max(flash.line, flash.endLine) || target.side != "" || target.annotation || target.passive || target.endOfFile {
 			continue
 		}
 		left := width - 1 - m.contentColumnOffset(width-1, y)

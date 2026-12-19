@@ -265,6 +265,25 @@ func TestCopyFlashFileReference(t *testing.T) {
 	assertCopyFlashCell(t, app, left+app.contentLayout.gutter-2, top+1, false)
 }
 
+func TestCopyFlashFileReferenceRange(t *testing.T) {
+	app := newViewNavigationApp(t, "first\nsecond\nthird\nfourth\n")
+	if app.hideLineNumbers {
+		app.toggleLineNumbers()
+	}
+	app = pressKey(app, 'v')
+	app = pressKey(app, 'j')
+	app = pressKey(app, 'j')
+	left, top, _, _ := app.contentBounds()
+	app = applyActionFlashInput(app, tea.KeyPressMsg{Code: '@', Text: "@"})
+	if want := "@" + escapeReferencePath(app.tab().path) + "#L1-L3"; app.killRing.current() != want {
+		t.Fatalf("copied %q, want %q", app.killRing.current(), want)
+	}
+	for row := 0; row < 4; row++ {
+		assertCopyFlashCell(t, app, left+app.contentLayout.gutter-2, top+row, row < 3)
+		assertCopyFlashCell(t, app, left+app.contentLayout.gutter, top+row, false)
+	}
+}
+
 func TestCopyFlashSelectedText(t *testing.T) {
 	app := newViewNavigationApp(t, "before selected after\n")
 	left, top, _, _ := app.contentBounds()

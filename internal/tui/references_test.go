@@ -977,6 +977,16 @@ func TestAttachmentNameReferences(t *testing.T) {
 		t.Fatal("link destination did not open the attachment")
 	}
 	app.focused = contentPane
+	app.activeTab = index(docs[1].Path())
+	app.tab().selecting, app.tab().selectAnchor, app.tab().cursorLine = true, 1, 2
+	app.copyReference()
+	if got := app.killRing.current(); got != "@@sample.md#L1-L2" {
+		t.Fatalf("copied attachment range = %q", got)
+	}
+	if location, ok := app.linkedSource(app.killRing.current()); !ok || location.path != docs[1].Path() || location.line != 1 || location.endLine != 2 {
+		t.Fatalf("attachment range = %+v, valid %t", location, ok)
+	}
+	app.tab().selecting = false
 	for path, want := range map[string]string{docs[1].Path(): "@@sample.md#L2", docs[3].Path(): "@@r2/note.md#L1"} {
 		app.activeTab = index(path)
 		app.tab().cursorLine = max(1, app.tab().cursorLine)
@@ -1093,6 +1103,46 @@ func TestColumnReferenceSyntax(t *testing.T) {
 		want := sourceLocation{path: path, line: 30, column: tc.start, endColumn: tc.end}
 		if got, ok := sourceLink(spans[0].uri); !ok || got != want {
 			t.Errorf("location for %q = %+v, want %+v", label, got, want)
+		}
+	}
+}
+
+func TestLineRangeReference(t *testing.T) {
+	app := setupAppWithDoc(t, "first\nsecond\nthird\nfourth\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 25})
+	path := app.tab().path
+	reference := "@" + escapeReferencePath(path) + "#L2-L3"
+	want := sourceLocation{path: path, line: 2, endLine: 3}
+	for _, suffix := range []string{"", "を参照"} {
+		spans := app.referenceSpans(reference + suffix)
+		if len(spans) != 1 || spans[0].end != len(reference) {
+			t.Fatalf("range reference spans = %+v", spans)
+		}
+		if got, ok := sourceLink(spans[0].uri); !ok || got != want {
+			t.Fatalf("location = %+v, valid %t; want %+v", got, ok, want)
+		}
+		if got := app.linkDestinationLabel(spans[0].uri); !strings.HasSuffix(got, " L2-L3") {
+			t.Fatalf("range destination = %q", got)
+		}
+	}
+	if got, ok := sourceLink(reference); !ok || got != want {
+		t.Fatalf("Markdown destination = %+v, valid %t", got, ok)
+	}
+	for _, suffix := range []string{"#L2-L1", "#L0-L3", "#L1-L9999999999999999999999999"} {
+		if spans := app.referenceSpans("@" + escapeReferencePath(path) + suffix); len(spans) != 0 {
+			t.Fatalf("invalid range %s linked: %+v", suffix, spans)
+		}
+	}
+	if cmd, ok := app.activateReference(reference); cmd != nil || !ok || app.tab().cursorLine != 2 || app.sourceFlash.endLine != 3 {
+		t.Fatalf("range jump: line %d, flash %+v, linked %t", app.tab().cursorLine, app.sourceFlash, ok)
+	}
+	left, top, _, _ := app.contentBounds()
+	rows := strings.Split(app.View().Content, "\n")
+	for line := 1; line <= 4; line++ {
+		y := top + app.contentLayout.lineRanges[line].start - app.contentViewport.YOffset()
+		cell := terminalRowCells(rows[y], 0)[left+app.contentLayout.gutter]
+		if got := sameColor(cell.Style.Bg, app.sourceFlash.background()); got != (line >= 2 && line <= 3) {
+			t.Fatalf("line %d jump flash = %t", line, got)
 		}
 	}
 }

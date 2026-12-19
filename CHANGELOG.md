@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the filename and referenced line number.
+- Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the path and referenced line numbers.  Press `@` with a line range selected to copy a reference to that range.
 
 ## 4.0.0-pre1
 

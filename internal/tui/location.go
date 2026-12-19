@@ -19,6 +19,7 @@ import (
 type sourceLocation struct {
 	path              string
 	line              int // zero opens the file without a line argument
+	endLine           int // inclusive last line, or zero for a single line
 	column, endColumn int // 1-based inclusive grapheme positions, or zero for a line jump
 }
 
@@ -278,6 +279,7 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 		}
 		m.setSourceJump(t, display)
 		m.focusSourceRef(i, ref, jumpToLine)
+		m.extendSourceJumpFlash(location.endLine)
 		return true
 	}
 	return false

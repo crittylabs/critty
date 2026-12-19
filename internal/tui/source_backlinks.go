@@ -190,6 +190,9 @@ func (m *AppModel) backlinkChoices(path string, ref lineRef) []referenceChoice {
 
 func (location sourceLocation) uri() string {
 	query := url.Values{"path": {location.path}, "line": {strconv.Itoa(location.line)}}
+	if location.endLine > 0 {
+		query.Set("endLine", strconv.Itoa(location.endLine))
+	}
 	if location.column > 0 {
 		query.Set("column", strconv.Itoa(location.column))
 		if location.endColumn > location.column {

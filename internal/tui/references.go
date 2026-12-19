@@ -19,7 +19,7 @@ import (
 // A bare @path can start after whitespace, punctuation, or a symbol.
 // Paths accept extensionless names and letters, marks, and digits from any
 // script. Prose can follow the optional line and column suffix directly.
-var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\p{P}\p{S}])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?:(?: +|#)L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?)?)?`)
+var fileReferencePattern = regexp.MustCompile(`(^|[\s\p{Z}\p{P}\p{S}])@((?:[\p{L}\p{M}\p{N}._/-]|\\[^\r\n])+)(?:(?: +|#)L([0-9]+)(?::([0-9]+)(?:-([0-9]+))?|-L([0-9]+))?)?`)
 
 var commentReferencePattern = regexp.MustCompile(`\bc_[a-f0-9]{6,}\b`)
 
@@ -37,11 +37,13 @@ func (m *AppModel) copyReference() tea.Cmd {
 		if t.attachment != nil {
 			text = "@@" + escapeReferencePath(m.attachmentReferenceName(t.path))
 		}
-		withLine := t.cursorSide != "old" && t.doc != nil && t.doc.HasLine(t.cursorLine)
-		if withLine {
-			text += "#L" + strconv.Itoa(t.markdownOrigin(t.cursorLine).source)
+		first, last := m.selectionRange()
+		if m.selectionSide() != "" || t.doc == nil || !t.doc.HasLine(first) || !t.doc.HasLine(last) {
+			first, last = 0, 0
+		} else {
+			text += "#" + referenceRangeLabel(t.markdownOrigin(first).source, 0, t.markdownOrigin(last).source, 0)
 		}
-		m.flashFileReference(withLine)
+		m.flashFileReference(first, last)
 	}
 	return tea.Batch(m.copyText(text), m.flashNotice("Copied reference to kill ring and system clipboard: "+text))
 }
@@ -350,6 +352,9 @@ func fileReferenceLocation(text, path string, match []int) (sourceLocation, bool
 		if match[10] >= 0 {
 			query.Set("end", text[match[10]:match[11]])
 		}
+		if match[12] >= 0 {
+			query.Set("endLine", text[match[12]:match[13]])
+		}
 	}
 	location, ok := sourceLinkLocation(query)
 	return location, ok && (match[6] < 0 || location.line > 0)
@@ -401,6 +406,12 @@ func sourceLinkLocation(query url.Values) (sourceLocation, bool) {
 	if end := query.Get("end"); end != "" {
 		location.endColumn, err = strconv.Atoi(end)
 		if err != nil || location.endColumn < location.column || location.column == 0 {
+			return sourceLocation{}, false
+		}
+	}
+	if end := query.Get("endLine"); end != "" {
+		location.endLine, err = strconv.Atoi(end)
+		if err != nil || line == 0 || location.endLine < line || location.column != 0 {
 			return sourceLocation{}, false
 		}
 	}

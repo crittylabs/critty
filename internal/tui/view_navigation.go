@@ -239,6 +239,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		}
 		m.rebuildContent()
 		m.positionSourceJump(jumpToLine)
+		m.extendSourceJumpFlash(location.endLine)
 	}
 	release := m.releaseRetiredMarkdownImages(old)
 	if msg.reload {

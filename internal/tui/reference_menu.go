@@ -112,6 +112,8 @@ func referenceLineRangeLabel(line, endLine int) string {
 
 func referenceRangeLabel(line, column, endLine, endColumn int) string {
 	switch {
+	case column == 0 && endLine > line:
+		return fmt.Sprintf("L%d-L%d", line, endLine)
 	case column == 0:
 		return fmt.Sprintf("L%d", line)
 	case endLine != line:
@@ -136,7 +138,7 @@ func (m *AppModel) linkDestinationLabel(uri string) string {
 	if location, ok := m.linkedSource(uri); ok {
 		target := m.referencePathLabel(location.path)
 		if location.line > 0 {
-			target += " " + referenceRangeLabel(location.line, location.column, location.line, location.endColumn)
+			target += " " + referenceRangeLabel(location.line, location.column, max(location.line, location.endLine), location.endColumn)
 		}
 		return target
 	}

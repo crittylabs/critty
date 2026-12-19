@@ -6271,7 +6271,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "tab/shift+tab · RET", desc: "move focus · activate a button"},
 		{keys: "C-SPC/C-@ · drag/S-arrows · C-x h", desc: "select text or all text in editors; C-c/C-g clears"},
 		{keys: "M-w/Y", desc: "copy selected text, lines, or thread"},
-		{keys: "@", desc: "copy a source reference or comment ID"},
+		{keys: "@", desc: "copy a source line/range reference or comment ID"},
 		{keys: "C-v/M-v (inputs)", desc: "paste from the clipboard; comment editors also accept images"},
 		{keys: "C-k/C-u/C-w · M-d", desc: "kill text"},
 		{keys: "C-y/M-y", desc: "yank or cycle through the kill ring"},

@@ -89,7 +89,7 @@ func (m *AppModel) copiedLineRects(screen string, match func(int, string) bool, 
 	return rects
 }
 
-func (m *AppModel) flashFileReference(withLine bool) {
+func (m *AppModel) flashFileReference(first, last int) {
 	if !m.copyFeedbackEnabled() {
 		return
 	}
@@ -103,9 +103,9 @@ func (m *AppModel) flashFileReference(withLine bool) {
 			break
 		}
 	}
-	if withLine {
+	if first > 0 {
 		rects = append(rects, m.copiedLineRects(screen, func(line int, side string) bool {
-			return line == m.tab().cursorLine && side == m.tab().cursorSide
+			return line >= first && line <= last && side == ""
 		}, true)...)
 	}
 	m.flashCopiedRegions(screen, rects)
