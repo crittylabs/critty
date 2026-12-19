@@ -16,6 +16,8 @@ import (
 )
 
 var rootSession string
+var maxFrontmatterLines int
+var maxFrontmatterLinesFlag *pflag.Flag
 var maxWrapWidth int
 var maxWrapWidthFlag *pflag.Flag
 
@@ -164,6 +166,8 @@ func runStartupMigration() error {
 }
 
 func init() {
+	rootCmd.PersistentFlags().IntVar(&maxFrontmatterLines, "max-frontmatter-lines", 5, "maximum compact Markdown frontmatter body lines (0 or negative: unlimited)")
+	maxFrontmatterLinesFlag = rootCmd.PersistentFlags().Lookup("max-frontmatter-lines")
 	rootCmd.PersistentFlags().IntVar(&maxWrapWidth, "max-wrap-width", 0, "maximum document text wrapping width in columns, excluding the gutter (0: unlimited)")
 	maxWrapWidthFlag = rootCmd.PersistentFlags().Lookup("max-wrap-width")
 	rootCmd.PreRunE = validateScopeFlags

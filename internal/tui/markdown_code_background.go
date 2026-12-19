@@ -49,6 +49,9 @@ func (m *AppModel) shadeMarkdownCodeBlocks(content string, layout *renderedConte
 	}
 	rows := strings.Split(content, "\n")
 	for _, span := range layout.textSpans {
+		if span.compactFrontmatter {
+			continue
+		}
 		source := tab.markdown.after
 		if span.ref.side == "old" {
 			source = tab.markdown.before

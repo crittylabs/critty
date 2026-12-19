@@ -549,6 +549,7 @@ func (m *AppModel) rebuildDiffContent() {
 	if len(hunks) == 0 {
 		layout.appendBlock(&b, "  No textual changes.", contentMouseTarget{})
 	}
+	frontmatter := m.compactFrontmatter()
 	next := 1
 	for hi, hunk := range hunks {
 		if hi > 0 || t.doc.Known != nil && (!m.expandableContext(t) || !t.doc.HasLine(next)) {
@@ -557,6 +558,12 @@ func (m *AppModel) rebuildDiffContent() {
 
 		next = afterHunk(hunk, next)
 		for _, row := range hunk {
+			if frontmatter != nil && row.after != nil && row.after.ref.line <= frontmatter.end {
+				if row.after.ref.line == 1 {
+					m.appendCompactFrontmatter(&b, &layout, frontmatter, width)
+				}
+				continue
+			}
 			left, before := m.diffCell(row.before, leftWidth, leftText, true, gutter)
 			right, after := m.diffCell(row.after, rightWidth, rightText, false, gutter)
 			for i := 0; i < max(len(left), len(right)); i++ {

@@ -91,6 +91,8 @@ type FinishEvent struct {
 
 // AppConfig carries the cross-cutting dependencies of the TUI.
 type AppConfig struct {
+	MaxFrontmatterLines *int
+
 	PRWatchInterval time.Duration
 	CheckPR         func(context.Context, bool) (string, error)
 	MaxWrapWidth    int
@@ -159,8 +161,11 @@ type AppModel struct {
 	applications     config.ApplicationBindings
 	applicationTests map[applicationTestKey]error
 
-	prCheck         prCheckState
-	hideLineNumbers bool
+	prCheck             prCheckState
+	hideLineNumbers     bool
+	maxFrontmatterLines *int
+	frontmatterCursor   int // source cursor in an embedded Story renderer
+
 	maxWrapWidth    int
 	rootMarkers     []string
 	icons           icons.Set
@@ -375,6 +380,7 @@ func (r *mouseRect) translate(x, y int) {
 }
 
 type renderedContentLayout struct {
+	frontmatter      *compactFrontmatterViewport
 	contextButtons   []contextButton
 	gutter           int
 	horizontalBlocks []horizontalBlockViewport
@@ -497,6 +503,8 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 	tab.languagePath, _ = filepath.Abs(filePath)
 
 	m := AppModel{
+		maxFrontmatterLines: cfg.MaxFrontmatterLines,
+
 		hideLineNumbers:  cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
 		maxWrapWidth:     cfg.MaxWrapWidth,
 		rootMarkers:      cfg.RootMarkers,
@@ -622,6 +630,8 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 	}
 
 	m := AppModel{
+		maxFrontmatterLines: cfg.MaxFrontmatterLines,
+
 		hideLineNumbers: cfg.ReadOnly && cfg.LineNumbers == nil || cfg.LineNumbers != nil && !*cfg.LineNumbers,
 		maxWrapWidth:    cfg.MaxWrapWidth,
 		rootMarkers:     cfg.RootMarkers,
@@ -960,6 +970,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
 		app.refreshScreenLayout(previousHeaderHeight, previousFooterHeight)
+		app.syncStoryFrontmatter()
 		app.markVisibleForms()
 		reloadCmd := app.resumeReload()
 		return tea.Batch(frameCmd, cmd, selectionCmd, draftCmd, reloadCmd, app.checkboxFeedback(m.checkboxFollowup), app.syncViewWatch(), app.prepareFileBrowser(), app.prepareReviewSearchFile(), app.prepareImage(),
@@ -5910,6 +5921,14 @@ func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) 
 				p.contentViewport.ScrollUp(3)
 			case tea.MouseWheelDown:
 				p.contentViewport.ScrollDown(3)
+			case tea.MouseWheelLeft, tea.MouseWheelRight:
+				if table := p.horizontalBlockAtPosition(msg.X-left, msg.Y-top+p.contentViewport.YOffset()); table != nil {
+					direction := 1
+					if msg.Button == tea.MouseWheelLeft {
+						direction = -1
+					}
+					p.scrollHorizontalBlock(*table, direction*max(1, table.window.width/2))
+				}
 			}
 			return m, nil
 		}
@@ -6396,7 +6415,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "O", desc: "open all comments or return to default folding"},
 		)
 	}
-	view.items = append(view.items, helpItem{keys: "click/drag scrollbar", desc: "jump to the clicked percentage or drag vertically to scroll"})
+	view.items = append(view.items, helpItem{keys: "click/drag scrollbar", desc: "jump to the clicked percentage or drag vertically to scroll"},
+		helpItem{keys: "enter YAML body · drag its scrollbar", desc: "expand with the line cursor or scroll the compact block without moving it"})
 	if !m.singleFileView() || len(m.outline.rows) > 0 {
 		view.items = append(view.items, helpItem{keys: "drag File/Sidebar border", desc: "drag horizontally to adjust the file and sidebar widths"})
 	}
@@ -6408,7 +6428,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	} else {
 		view.items = append(view.items, helpItem{keys: "D · a/r/c", desc: "choose the full, round, or commit diff"})
 	}
-	view.items = append(view.items, helpItem{keys: "horizontal wheel · ◀/▶", desc: "scroll the table/formula or tree row under the pointer"})
+	view.items = append(view.items, helpItem{keys: "horizontal wheel · ◀/▶", desc: "scroll the table, formula, compact frontmatter or tree row under the pointer"})
 
 	groups := [][]helpGroup{{basics}, {jumps}}
 	if len(navigation.items) > 0 {
@@ -6502,7 +6522,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		items := []helpItem{
 			{keys: "s/t · click Story", desc: "focus the sidebar / switch views"},
 			{keys: "↑/↓ · PgUp/PgDn", desc: "move by row / scroll the walkthrough"},
-			{keys: "←/→ · horizontal wheel · ◀/▶", desc: "scroll a table"},
+			{keys: "←/→ · horizontal wheel · ◀/▶", desc: "scroll a table or compact frontmatter"},
 			{keys: "n/N", desc: "select the next or previous reference"},
 			{keys: "enter · o/M-o · click", desc: "follow a reference within Story or switch to its file"},
 			{keys: "M-b/M-f · M-←/M-→", desc: "go back or forward within Story"},

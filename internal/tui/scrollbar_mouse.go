@@ -16,6 +16,9 @@ const (
 	scrollDialog
 	scrollReference
 	scrollThreadBody
+	scrollFrontmatter
+	scrollFolderFrontmatter
+	scrollStoryFrontmatter
 	scrollCompletion
 	scrollTypeMenu
 )
@@ -49,6 +52,9 @@ func (m *AppModel) scrollbarAt(mouse tea.Mouse) *scrollbarDrag {
 			}
 			return nil
 		}
+	}
+	if drag := m.frontmatterScrollbarAt(mouse); drag != nil {
+		return drag
 	}
 	return m.paneScrollbarAt(mouse, hit)
 }
@@ -144,6 +150,9 @@ func (m *AppModel) chooseBorderDrag(mouse tea.Mouse) {
 
 func (d *scrollbarDrag) position(y int) int {
 	t := d.thumb
+	if t.page == 1 {
+		return min(t.limit, max(0, t.offset+y-d.origin.Y))
+	}
 	pos, travel := y-t.track, t.page-1
 	// Keep the grabbed cell under the pointer.  A click instead maps the
 	// entire track to the full scroll range, including both endpoints.
@@ -208,6 +217,17 @@ func (m *AppModel) dragScrollbar(mouse tea.Mouse, release bool) tea.Cmd {
 		m.completion.scrollTo(offset, d.thumb.page)
 	case scrollTypeMenu:
 		m.search.menu.scrollTo(offset, d.thumb.page)
+	case scrollFrontmatter:
+		m.tab().frontmatterOffset = offset
+		m.rebuildContent()
+	case scrollFolderFrontmatter:
+		if p := m.folder.pane; p != nil {
+			p.tab().frontmatterOffset = offset
+			p.rebuildContent()
+		}
+	case scrollStoryFrontmatter:
+		m.story.tab.frontmatterOffset = offset
+		m.layoutStory()
 	case scrollThreadBody:
 		if scroll, ok := m.threadScrolls[d.thread]; ok {
 			scroll.offset, scroll.manual = offset, true

@@ -196,7 +196,14 @@ func (m *AppModel) rebuildPatchDocument(patch *patchDocumentCache) {
 	}
 	annotations(0)
 	sourceLines := t.doc.SourceLineCount()
+	frontmatter := m.compactFrontmatter()
 	for _, row := range patch.rows {
+		if frontmatter != nil && row.full && row.left <= frontmatter.end {
+			if row.left == 1 {
+				m.appendCompactFrontmatter(&b, &layout, frontmatter, width)
+			}
+			continue
+		}
 		if row.full {
 			if row.left > sourceLines {
 				layout.appendBlock(&b, "", contentMouseTarget{line: row.left, endOfFile: true})

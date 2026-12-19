@@ -113,6 +113,8 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		}
 	}
 	appCfg := tui.AppConfig{
+		MaxFrontmatterLines: configuredFrontmatterLines(cfg),
+
 		MaxWrapWidth:     configuredWrapWidth(cfg),
 		LineNumbers:      cfg.LineNumbers,
 		SmartCase:        cfg.SmartCase,

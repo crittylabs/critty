@@ -242,3 +242,104 @@ func TestMarkdownFrontmatterGitHubStatePalette(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactFrontmatter(t *testing.T) {
+	const source = "---\ntitle: " + "a very long title that exceeds the available terminal width" + "\nstate: open\n# ...\nlabel: demo\nauthor: example\nnotes: optional\nlast: hidden\n---\n# Body\n"
+	app := setupPrivateAppWithDoc(t, source)
+	app.viewMode, app.focused = true, commentPane
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 48, Height: 25})
+	app.rebuildContent()
+	content := ansi.Strip(app.contentViewport.GetContent())
+	if !strings.Contains(content, "1–5/6") || strings.Contains(content, "last: hidden") || strings.Contains(content, "# ...") {
+		t.Fatalf("compact content = %q", content)
+	}
+	if got := app.contentLayout.lineRanges[9].start - app.contentLayout.lineRanges[1].start; got != 6 {
+		t.Fatalf("frontmatter uses %d rows before closing frame, want 6", got)
+	}
+	if block := app.horizontalBlockAtLine(2); block == nil || block.window.maxOffset() == 0 {
+		t.Fatal("long frontmatter line cannot scroll horizontally")
+	}
+	cursor, focused := app.tab().cursorLine, app.focused
+	track := app.contentLayout.frontmatter.track
+	x, y := contentScreenPoint(app, track.left, track.top)
+	_, bottom := contentScreenPoint(app, track.left, track.bottom-1)
+	app = pressMouse(app, x, y)
+	app = moveMouse(app, x, bottom)
+	app = releaseMouse(app, x, bottom)
+	if app.tab().cursorLine != cursor || app.focused != focused {
+		t.Fatalf("scrollbar drag moved cursor/focus from %d/%v to %d/%v", cursor, focused, app.tab().cursorLine, app.focused)
+	}
+	if content := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(content, "2–6/6") || !strings.Contains(content, "last: hidden") {
+		t.Fatalf("scrolled compact content = %q", content)
+	}
+	app.focusSourceRef(app.activeTab, lineRef{line: 8}, jumpToLine)
+	if content := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(content, "# ...") || strings.Contains(content, "2–6/6") {
+		t.Fatalf("expanded content = %q", content)
+	}
+	app.tab().cursorLine = 10
+	app.rebuildContent()
+	if content := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(content, "1–5/6") {
+		t.Fatalf("re-collapsed content = %q", content)
+	}
+	one := 1
+	app.maxFrontmatterLines = &one
+	app.rebuildContent()
+	if got := app.contentLayout.lineRanges[9].start - app.contentLayout.lineRanges[1].start; got != 3 {
+		t.Fatalf("marker minimum uses %d rows before closing frame, want 3", got)
+	}
+	for _, unlimited := range []int{0, -1} {
+		app.maxFrontmatterLines = &unlimited
+		app.rebuildContent()
+		if content := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(content, "# ...") || !strings.Contains(content, "last: hidden") {
+			t.Fatalf("limit=%d: unlimited content = %q", unlimited, content)
+		}
+	}
+}
+
+func TestCompactFrontmatterDiff(t *testing.T) {
+	const header = "diff --git a/f.md b/f.md\n--- a/f.md\n+++ b/f.md\n@@ -1,9 +1,9 @@\n"
+	const metadata = " ---\n key1: one\n key2: two\n key3: three\n key4: four\n key5: five\n key6: six\n ---\n"
+	for _, split := range []bool{false, true} {
+		app := patchApp(t, header+metadata+"-Old body\n+New body\n")
+		app.split, app.tab().cursorLine = split, 9
+		app.rebuildContent()
+		if content := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(content, "1–5/6") || strings.Contains(content, "key6: six") {
+			t.Fatalf("split=%t: unchanged frontmatter did not compact: %q", split, content)
+		}
+		changed := strings.Replace(metadata, " key6: six\n", "-key6: six\n+key6: changed\n", 1)
+		app = patchApp(t, header+changed+" Body\n")
+		app.split, app.tab().cursorLine = split, 9
+		app.rebuildContent()
+		if content := ansi.Strip(app.contentViewport.GetContent()); strings.Contains(content, "1–5/6") || !strings.Contains(content, "key6: changed") || !strings.Contains(content, "key6: six") {
+			t.Fatalf("split=%t: changed frontmatter was not fully shown: %q", split, content)
+		}
+	}
+}
+
+func TestCompactFrontmatterFramesAndSearch(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "---\ntitle: Example\nstate: open\nnotes: Needle\n---\nBody\n")
+	one := 1
+	app.maxFrontmatterLines = &one
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 75, Height: 25})
+	for _, line := range []int{1, 5, 6} {
+		app.focusSourceRef(app.activeTab, lineRef{line: line}, jumpToLine)
+		if content := ansi.Strip(app.contentViewport.GetContent()); !strings.Contains(content, "1–1/3") || strings.Contains(content, "Needle") {
+			t.Fatalf("cursor line=%d: compact content = %q", line, content)
+		}
+	}
+	app = ctrlKey(app, 'r')
+	app = typeSearch(app, "Needle")
+	if app.tab().cursorLine != 4 || !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "Needle") {
+		t.Fatalf("search cursor=%d match=%+v content=%q", app.tab().cursorLine, app.isearch.match, ansi.Strip(app.contentViewport.GetContent()))
+	}
+	app = pressKey(app, tea.KeyEnter)
+	app.focusSourceRef(app.activeTab, lineRef{line: 1}, jumpToLine)
+	app = pressKey(app, 'j')
+	if app.tab().cursorLine != 2 || !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "Needle") {
+		t.Fatal("moving into YAML body did not expand the frontmatter")
+	}
+	app = pressKey(app, 'k')
+	if content := ansi.Strip(app.contentViewport.GetContent()); app.tab().cursorLine != 1 || strings.Contains(content, "Needle") {
+		t.Fatalf("moving to opening frame did not compact frontmatter: %q", content)
+	}
+}

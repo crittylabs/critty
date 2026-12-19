@@ -16,6 +16,7 @@ textconv_drivers = ["plist", "cp932"] # opt in by Git diff driver name
 cleanup_on_approve = false
 split = false # true starts diff reviews in side-by-side view
 max_wrap_width = 0 # unlimited document text wrapping width
+max_frontmatter_lines = 5 # compact YAML body lines; 0 or negative allows all
 # pr_watch = false
 # pr_watch_interval_minutes = 3
 # line_numbers = true # overrides the mode default (view: false, review: true)
@@ -45,6 +46,8 @@ Define custom commands separately in global `[applications.ID]` tables.  The `pr
 `critty doctor --json` reports `filters/NAME` and `applications/ID` for all named definitions, including unused presets.  It checks the executable and runs only the optional `test` in a private temporary directory.  Tests run with the user's permissions.  Project-specific tests may give different results in the viewer.  `ok` means the executable was found and any test passed.  `info` gives the reason an entry is unavailable.  Without a test, a script check covers only the shell.
 
 `max_wrap_width` limits document wrapping in terminal columns.  Use `0` for unlimited width or `--max-wrap-width N` to override the setting for one invocation.  `line_numbers` overrides the mode default (off in view, on in review).
+
+`max_frontmatter_lines` limits the Markdown YAML frontmatter body to physical lines when compact.  Override it with `--max-frontmatter-lines N`.  Use `0` or a negative value to show all lines.  For documents presented to a human, put essential metadata before a standalone top-level `# ...` comment and optional metadata after it.  Critty will display at least the lines before the marker, even when the configured limit is smaller.
 
 `syntax.aliases` maps case-insensitive fence language names to supported languages or other aliases.  `syntax.files` is an ordered array of tables with `pattern` and `language`.  Patterns match the basename or project-relative path.  Use case-sensitive globs such as `nginx/**/*.conf` for nested paths.  Later aliases replace earlier keys and later files prepend their rules, with the first match winning.  These settings affect highlighting, supported outlines, and Markdown rendering in reviews and views, including comment fences.  Use `text` to force plain text.  Invalid patterns, unknown languages, and alias cycles fail configuration loading.  See [syntax associations](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#syntax-associations) for examples and limits.
 

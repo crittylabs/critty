@@ -22,6 +22,8 @@ import (
 
 // Config is the resolved (merged) configuration.
 type Config struct {
+	MaxFrontmatterLines int `json:"max_frontmatter_lines"`
+
 	MaxWrapWidth     int               `json:"max_wrap_width"`
 	LineNumbers      *bool             `json:"line_numbers,omitempty"`
 	SmartCase        *bool             `json:"smart_case,omitempty"`
@@ -70,8 +72,10 @@ type Config struct {
 // fileConfig is the on-disk shape; booleans are pointers so a later file
 // can explicitly override a global true with false.
 type fileConfig struct {
-	Filters          map[string]fenceFilterDefinition `toml:"filters"`
-	Projects         map[string]any                   `toml:"projects"`
+	Filters             map[string]fenceFilterDefinition `toml:"filters"`
+	Projects            map[string]any                   `toml:"projects"`
+	MaxFrontmatterLines *int                             `toml:"max_frontmatter_lines"`
+
 	MaxWrapWidth     *int                             `toml:"max_wrap_width"`
 	LineNumbers      *bool                            `toml:"line_numbers"`
 	SmartCase        *bool                            `toml:"smart_case"`
@@ -144,7 +148,7 @@ func GlobalPath() string {
 
 // Load merges the global settings and resolves syntax patterns against projectRoot.
 func Load(projectRoot string) (*Config, error) {
-	cfg := &Config{PRWatchIntervalMinutes: 3, NerdFonts: "auto", RemoteImageCacheMaxBytes: remoteimage.DefaultCacheMaxBytes}
+	cfg := &Config{MaxFrontmatterLines: 5, PRWatchIntervalMinutes: 3, NerdFonts: "auto", RemoteImageCacheMaxBytes: remoteimage.DefaultCacheMaxBytes}
 
 	paths, err := globalPaths()
 	if err != nil {
@@ -390,6 +394,7 @@ func apply(cfg *Config, fc *fileConfig, path string) error {
 	override(&cfg.History.KeepDays, fc.History.KeepDays)
 	override(&cfg.History.ArchiveDir, fc.History.ArchiveDir)
 	override(&cfg.History.MaxBytes, fc.History.MaxBytes)
+	override(&cfg.MaxFrontmatterLines, fc.MaxFrontmatterLines)
 	if fc.MaxWrapWidth != nil {
 		cfg.MaxWrapWidth = *fc.MaxWrapWidth
 	}

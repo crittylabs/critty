@@ -83,6 +83,9 @@ func writeViewScript(dir string, mode *reviewMode, args []string) error {
 	if headerFlagSpecified("topic") {
 		flags = append(flags, "--topic="+reviewTopic)
 	}
+	if maxFrontmatterLinesFlag.Changed {
+		flags = append(flags, "--max-frontmatter-lines="+strconv.Itoa(maxFrontmatterLines))
+	}
 	if maxWrapWidthFlag.Changed {
 		flags = append(flags, "--max-wrap-width="+strconv.Itoa(maxWrapWidth))
 	}

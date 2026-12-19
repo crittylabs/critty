@@ -85,6 +85,9 @@ func (m *AppModel) decorateMarkdownFences(content string, width int) string {
 	}
 	placed := make(map[opening]bool)
 	for _, span := range m.contentLayout.textSpans {
+		if span.compactFrontmatter {
+			continue
+		}
 		line := t.markdownParsedLine(span.ref.line, span.ref.side == "old")
 		if line == nil || line.previewTokens != nil || (line.fenceEdge.width == 0 && line.fenceOpening == 0) {
 			continue

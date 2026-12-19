@@ -28,6 +28,8 @@ type storyVisit struct {
 }
 
 type storySidebar struct {
+	frontmatterFocused bool
+
 	document      *review.AttachedDocument
 	tab           FileTab
 	viewport      viewport.Model
@@ -79,7 +81,7 @@ func (m *AppModel) layoutStory() {
 		tabs: slices.Clone(m.tabs), activeTab: index, focused: commentPane,
 		contentViewport: viewport.New(), hideLineNumbers: true, readOnly: true,
 		session: m.session, attachments: m.attachments, icons: m.icons,
-		maxWrapWidth: m.maxWrapWidth, remoteImages: m.remoteImages,
+		maxWrapWidth: m.maxWrapWidth, maxFrontmatterLines: m.maxFrontmatterLines, remoteImages: m.remoteImages,
 	}
 	if m.tableResize != nil && m.tableResize.area == tableStory {
 		pane.tableResize = m.tableResize
@@ -89,6 +91,10 @@ func (m *AppModel) layoutStory() {
 	pane.contentViewport.SetHeight(m.commentViewport.Height())
 	pane.tab().ensureHighlightCache()
 	pane.prepareRenderedDisplay()
+	story.frontmatterFocused = m.storyFrontmatterFocused(line)
+	if story.frontmatterFocused {
+		pane.frontmatterCursor = line
+	}
 	pane.rebuildDocumentContent()
 	offset := story.viewport.YOffset()
 	story.tab = *pane.tab()
@@ -544,4 +550,16 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 
 func (m AppModel) storyFocused() bool {
 	return m.focused == commentPane && m.sidebarView == storyView && m.sidebarVisible() && m.story.document != nil
+}
+
+func (m *AppModel) storyFrontmatterFocused(line int) bool {
+	return m.storyFocused() && m.story.tab.markdown != nil && m.story.tab.markdown.after != nil &&
+		line > 1 && line < m.story.tab.markdown.after.frontmatterEnd
+}
+
+func (m *AppModel) syncStoryFrontmatter() {
+	story := &m.story
+	if m.sidebarVisible() && story.document != nil && story.frontmatterFocused != m.storyFrontmatterFocused(story.sourceLine(story.cursor)) {
+		m.layoutStory()
+	}
 }

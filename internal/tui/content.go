@@ -373,6 +373,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	var bracketRows []formBracketRow
 	var firstFormLine formDisplay
 	endOfFileRow := -1
+	frontmatter := m.compactFrontmatter()
 	for slot, i := range m.lineOrder(t) {
 		line := t.doc.Lines[i]
 		lineNum := i + 1
@@ -384,6 +385,12 @@ func (m *AppModel) rebuildDocumentContent() {
 
 		// Render deleted lines that appear before this line
 		renderDeleted(lineNum - 1)
+		if frontmatter != nil && lineNum <= frontmatter.end {
+			if lineNum == 1 {
+				m.appendCompactFrontmatter(&b, &layout, frontmatter, contentWidth)
+			}
+			continue
+		}
 		if !t.doc.HasLine(lineNum) {
 			if lineNum == 1 || t.doc.HasLine(lineNum-1) {
 				m.renderContextGap(&layout, &b, "       ⋯ context not included in diff", lineNum, contentWidth)

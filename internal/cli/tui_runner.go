@@ -63,6 +63,8 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		topic = ""
 	}
 	appCfg := tui.AppConfig{
+		MaxFrontmatterLines: configuredFrontmatterLines(cfg),
+
 		MaxWrapWidth:     configuredWrapWidth(cfg),
 		LineNumbers:      cfg.LineNumbers,
 		SmartCase:        cfg.SmartCase,

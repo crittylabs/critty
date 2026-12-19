@@ -139,8 +139,10 @@ type markdownEdit struct {
 }
 
 type markdownSource struct {
-	imageMarkLines []int
-	previewBlocks  map[int][]string
+	frontmatterEnd    int
+	frontmatterMarker int
+	imageMarkLines    []int
+	previewBlocks     map[int][]string
 
 	lines           []markdownLine
 	source          string

@@ -29,6 +29,7 @@ type contentTextSpan struct {
 	atomic              bool
 	hanging             int
 	wrapsAtFence        bool
+	compactFrontmatter  bool
 	right               int
 	clipLeft, clipRight int
 }

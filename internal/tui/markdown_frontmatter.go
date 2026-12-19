@@ -34,6 +34,13 @@ func (m *markdownSource) parseFrontmatter(known map[int]bool) int {
 	if end == 0 {
 		return 0
 	}
+	m.frontmatterEnd = end
+	for i := 1; i < end-1; i++ {
+		if strings.TrimRight(m.lines[i].source, " \t\r") == "# ..." {
+			m.frontmatterMarker = i + 1
+			break
+		}
+	}
 	m.markMarkdownRows(0, end-1, nil, true)
 	for i := range end {
 		m.lines[i].fenceOpening = 1

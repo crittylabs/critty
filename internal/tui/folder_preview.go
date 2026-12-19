@@ -301,7 +301,7 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		access: m.access, rootMarkers: m.rootMarkers,
 		tabs: []FileTab{tab}, readOnly: true, viewMode: true, embedded: true,
 		contentViewport: viewport.New(), hideLineNumbers: true,
-		icons: m.icons, paths: m.paths, maxWrapWidth: m.maxWrapWidth,
+		icons: m.icons, paths: m.paths, maxWrapWidth: m.maxWrapWidth, maxFrontmatterLines: m.maxFrontmatterLines,
 		remoteImages: m.remoteImages, math: m.math, mermaid: m.mermaid, svg: m.svg,
 		searchHistory: m.searchHistory,
 	}
@@ -538,6 +538,9 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 			return true, nil
 		}
 		p := m.folder.pane
+		if table := p.horizontalBlockAtPosition(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()); table != nil && table.preserveFocus && p.scrollHorizontalBlockAtEdge(table, mouse.X-left) {
+			return true, nil
+		}
 		if p.sortTableAt(mouse.X-left, mouse.Y-top+p.contentViewport.YOffset()) {
 			m.focusFolderPreview(contentPane)
 			return true, nil

@@ -16,7 +16,7 @@ If the review will create a commit, identify it as `reviewed-commit`, record its
 
 ## Publication metadata
 
-When publication inputs need structured metadata, use YAML frontmatter with block-style mappings and sequences.  Field names are task-specific authoring conventions, not a Critty-enforced schema.  Separate execution inputs from review-only context.
+When publication inputs need structured metadata, use YAML frontmatter with block-style mappings and sequences.  Field names are task-specific authoring conventions, not a Critty-enforced schema.  Separate execution inputs from review-only context.  Place essential fields first, followed by a standalone `# ...` comment and then optional metadata.  This keeps the essential fields visible in Critty's compact frontmatter preview, even when the reviewer sets a smaller display limit.
 
 Parse and validate metadata types, values, and keys for the operation, rejecting duplicate or unexpected keys.  Generate YAML with a block-style serializer and check readability.  Keep the Markdown body separate, preserving later delimiters and code blocks.
 

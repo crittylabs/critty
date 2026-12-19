@@ -122,6 +122,7 @@ type FileTab struct {
 	goOutline         *goOutlineCache
 	codeOutline       *codeOutlineCache
 	outlineTree       *outlineTree
+	frontmatterOffset int
 	horizontalOffsets map[int]int // horizontal offsets keyed by block start line
 	tableColumnWidths map[tableWidthKey][]int
 	// tableRowRules lists the tables drawn with a line between their rows.
@@ -178,7 +179,9 @@ func (m *AppModel) activateTab(index int) bool {
 	m.folder.pane = nil
 	m.saveTabViewport()
 	m.tab().markdown.leaveFootnote(lineRef{})
+	m.tab().resetFrontmatterScroll()
 	m.activeTab = index
+	m.tab().resetFrontmatterScroll()
 	m.viewedFocused = false
 	m.checkboxFollowup = nil
 	if m.readOnly {

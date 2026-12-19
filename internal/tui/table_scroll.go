@@ -36,6 +36,7 @@ type horizontalBlockViewport struct {
 	window             horizontalViewport
 	match              *mouseRect // unscrolled horizontal position and rendered row
 	compactEdges       bool
+	preserveFocus      bool
 	tableWidths        []int
 	tableNaturalWidths []int
 }
@@ -44,7 +45,16 @@ func (t horizontalBlockViewport) render(row string) string {
 	if t.window.maxOffset() == 0 {
 		return row
 	}
-	left, right := " ", " "
+	return t.renderWindow(row)
+}
+
+func (t horizontalBlockViewport) renderWindow(row string) string {
+	left, right := t.scrollEdges()
+	return mdTablePipe.Render(left) + t.window.render(row) + mdTablePipe.Render(right)
+}
+
+func (t horizontalBlockViewport) scrollEdges() (left, right string) {
+	left, right = " ", " "
 	if t.compactEdges {
 		left, right = "", ""
 	}
@@ -54,7 +64,7 @@ func (t horizontalBlockViewport) render(row string) string {
 	if t.window.offset < t.window.maxOffset() {
 		right = "▶"
 	}
-	return mdTablePipe.Render(left) + t.window.render(row) + mdTablePipe.Render(right)
+	return left, right
 }
 
 func (m *AppModel) horizontalBlockAtLine(line int) *horizontalBlockViewport {
@@ -76,30 +86,47 @@ func (m *AppModel) horizontalBlockAtMouse(mouse tea.Mouse) *horizontalBlockViewp
 	if mouse.X < left+m.sourceGutterWidth() || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom {
 		return nil
 	}
-	target, ok := m.contentMouseTargetAt(mouse.X-left, mouse.Y-top+m.contentViewport.YOffset())
+	return m.horizontalBlockAtPosition(mouse.X-left, mouse.Y-top+m.contentViewport.YOffset())
+}
+
+func (m *AppModel) horizontalBlockAtPosition(x, row int) *horizontalBlockViewport {
+	target, ok := m.contentMouseTargetAt(x, row)
 	if !ok || target.annotation || target.side != "" {
 		return nil
 	}
-	return m.horizontalBlockAtLine(target.line)
+	block := m.horizontalBlockAtLine(target.line)
+	if block != nil && block.preserveFocus && target.line == block.startLine {
+		return nil
+	}
+	return block
 }
 
 func (m *AppModel) handleHorizontalScrollClick(mouse tea.Mouse) bool {
-	table := m.horizontalBlockAtMouse(mouse)
+	left, _, _, _ := m.contentBounds()
+	return m.scrollHorizontalBlockAtEdge(m.horizontalBlockAtMouse(mouse), mouse.X-left)
+}
+
+func (m *AppModel) scrollHorizontalBlockAtEdge(table *horizontalBlockViewport, x int) bool {
 	if table == nil || table.window.maxOffset() == 0 {
 		return false
 	}
-	left, _, _, _ := m.contentBounds()
-	x := mouse.X - left
 	direction := 0
-	if x == m.sourceGutterWidth() && (!table.compactEdges || table.window.offset > 0) {
+	leftEdge := m.sourceGutterWidth()
+	if table.preserveFocus {
+		leftEdge = table.left - 1
+	}
+	fixedEdges := !table.compactEdges && !table.preserveFocus
+	if x == leftEdge && (fixedEdges || table.window.offset > 0) {
 		direction = -1
-	} else if x == table.left+table.window.width && (!table.compactEdges || table.window.offset < table.window.maxOffset()) {
+	} else if x == table.left+table.window.width && (fixedEdges || table.window.offset < table.window.maxOffset()) {
 		direction = 1
 	}
 	if direction == 0 {
 		return false
 	}
-	m.focused = contentPane
+	if !table.preserveFocus {
+		m.focused = contentPane
+	}
 	m.scrollHorizontalBlock(*table, direction*max(1, table.window.width/2))
 	return true
 }

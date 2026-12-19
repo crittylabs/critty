@@ -781,6 +781,9 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		return "", fmt.Errorf("missing review session ID")
 	}
 	command := fmt.Sprintf("%s %s _tui --session %s", envPrefix, shellEscape(crittyBin), shellEscape(mode.sessionKey))
+	if maxFrontmatterLinesFlag.Changed {
+		command += " --max-frontmatter-lines " + strconv.Itoa(maxFrontmatterLines)
+	}
 	if maxWrapWidthFlag.Changed {
 		command += " --max-wrap-width " + strconv.Itoa(maxWrapWidth)
 	}
@@ -848,4 +851,11 @@ func configuredWrapWidth(cfg *config.Config) int {
 		return maxWrapWidth
 	}
 	return cfg.MaxWrapWidth
+}
+
+func configuredFrontmatterLines(cfg *config.Config) *int {
+	if maxFrontmatterLinesFlag.Changed {
+		return &maxFrontmatterLines
+	}
+	return &cfg.MaxFrontmatterLines
 }

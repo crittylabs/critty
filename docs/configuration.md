@@ -98,6 +98,7 @@ History fields merge individually across files.
 | --- | --- |
 | `output` | String selecting review storage. |
 | `author` | String used for comment attribution. |
+| `max_frontmatter_lines` | Maximum physical YAML frontmatter body lines when compact (default `5`, `0` or negative values allow full display). |
 | `max_wrap_width` | Nonnegative integer limiting document text wrapping width in terminal columns, excluding the gutter.  Defaults to `0` (unlimited). |
 | `line_numbers` | Optional boolean overriding the mode default: off in `view`, on in `review`. |
 | `smart_case` | Boolean setting the initial state of the SmartCase search switch.  Defaults to `true`. |
@@ -487,6 +488,10 @@ Narrow panes use the available width.  The pane frame and tabs keep their width;
 capped text stays left-aligned with unused space on the right.  These options
 apply to document and file content, including review diffs, rather than comment
 text or dialog fields.  Tables retain their horizontal scrolling controls.
+
+Markdown frontmatter displays up to five physical body lines by default, plus the frame.  Set `max_frontmatter_lines` or pass `--max-frontmatter-lines N` to override the limit.  Use `0` or a negative value for unlimited display.  The cursor expands the block when it enters the YAML body, as do searches and jumps into the body.  The opening and closing frame rows remain compact.  Frontmatter with changes in a diff also expands.  Scroll within a compact block using its right scrollbar or horizontal scrolling controls.
+
+Place a standalone `# ...` comment in the YAML body after important fields.  Critty displays at least the lines preceding that marker, even when the configured limit is smaller.  The marker is hidden in compact view, and optional fields after it have a subdued background.
 
 Line numbers are hidden in `view` and shown in `review` by default.  Set
 `line_numbers = true` or `false` to override both modes.  Press `#` or click the
