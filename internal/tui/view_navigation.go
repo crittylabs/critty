@@ -17,6 +17,7 @@ const viewHistoryLimit = 64
 
 type viewVisit struct {
 	tab       FileTab
+	folder    *folderVisit
 	commentID string
 }
 
@@ -42,10 +43,37 @@ type viewLinkLoadedMsg struct {
 	fromBrowser   bool
 	keepTreeFocus bool
 	pinPaths      []string
+	origin        *viewVisit
 	err           error
 }
 
 func (m *AppModel) currentViewVisit() viewVisit {
+	if m.folder.restoreVisit != nil {
+		return *m.folder.restoreVisit
+	}
+	if p := m.folder.pane; p != nil {
+		visit := p.currentFileVisit()
+		visit.folder = &folderVisit{target: *m.folder.target, focus: m.focused}
+		if i := m.folder.entryIndex(p.tab().cursorLine); i >= 0 {
+			visit.folder.entryPath = m.folder.entries[i].path
+		}
+		return visit
+	}
+	return m.currentFileVisit()
+}
+
+func (m *AppModel) hasCurrentVisit() bool {
+	return m.folder.pane != nil || m.folder.restoreVisit != nil || len(m.tabs) > 0
+}
+
+func (m *AppModel) rememberViewVisit() {
+	if m.hasCurrentVisit() {
+		m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
+	}
+	m.browsing.forward = nil
+}
+
+func (m *AppModel) currentFileVisit() viewVisit {
 	m.saveTabViewport()
 	tab := *m.tab()
 	tab.horizontalOffsets = maps.Clone(tab.horizontalOffsets)
@@ -128,6 +156,10 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 
 func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if !msg.reload {
+		if m.folder.pane != nil || m.folder.restoreVisit != nil {
+			origin := m.currentViewVisit()
+			msg.origin = &origin
+		}
 		m.browsing.request++
 		m.reload.busy = false
 	}
@@ -201,11 +233,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	var old []FileTab
 	if len(m.tabs) > 0 {
-		origin := m.currentViewVisit()
 		old = []FileTab{*m.tab()}
-		if !msg.reload {
-			m.browsing.back = appendViewVisit(m.browsing.back, origin)
-		} else {
+		if msg.reload {
+			origin := m.currentFileVisit()
 			tab.markdownSourceView = origin.tab.markdownSourceView
 			if origin.tab.doc != nil && origin.tab.originalMarkdownDocument().Hash == tab.doc.Hash && origin.tab.markdownProjection == nil && origin.tab.markdownImages != nil {
 				tab.markdownImages = origin.tab.markdownImages
@@ -216,6 +246,11 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		}
 	}
 	if !msg.reload {
+		if msg.origin != nil {
+			m.browsing.back = appendViewVisit(m.browsing.back, *msg.origin)
+		} else if m.hasCurrentVisit() {
+			m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
+		}
 		m.folder = folderPreview{}
 		m.browsing.forward = nil
 	}
@@ -287,6 +322,16 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 	visit := (*from)[len(*from)-1]
 	(*from)[len(*from)-1] = viewVisit{}
 	*from = (*from)[:len(*from)-1]
+	if visit.folder != nil {
+		target := m.folderHistoryTarget(visit.folder.target)
+		if target == nil {
+			return m.stepViewHistory(forward)
+		}
+		if m.hasCurrentVisit() {
+			*to = appendViewVisit(*to, m.currentViewVisit())
+		}
+		return m.restoreFolderHistory(target, visit)
+	}
 	index := -1
 	for i := range m.tabs {
 		if m.tabs[i].path == visit.tab.path {
@@ -298,7 +343,10 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 		if index < 0 {
 			return m.stepViewHistory(forward)
 		}
-		*to = appendViewVisit(*to, m.currentViewVisit())
+		if m.hasCurrentVisit() {
+			*to = appendViewVisit(*to, m.currentViewVisit())
+		}
+		m.folder = folderPreview{}
 		m.activateTab(index)
 		tab := m.tab()
 		tab.cursorLine, tab.cursorSide = visit.tab.cursorLine, visit.tab.cursorSide
@@ -319,7 +367,10 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 		}
 		return nil
 	}
-	*to = appendViewVisit(*to, m.currentViewVisit())
+	if m.hasCurrentVisit() {
+		*to = appendViewVisit(*to, m.currentViewVisit())
+	}
+	m.folder = folderPreview{}
 	m.browsing.request++
 	if m.browser != nil {
 		old := m.installBrowserTab(visit.tab)

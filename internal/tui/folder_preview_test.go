@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,19 +104,21 @@ func TestFolderPreviewFileLinks(t *testing.T) {
 				label = name
 			}
 			found := false
+			var originLine int
 			for y, row := range strings.Split(ansi.Strip(app.View().Content), "\n") {
 				if x := strings.Index(row, label); x >= 0 && (mode != "index-wide-cell" || !strings.Contains(row, "Collection/"+name)) {
 					column := ansi.StringWidth(row[:x])
 					if mode == "index-wide-cell" {
 						column += ansi.StringWidth("Sample ") + 1
 					}
+					p := app.folder.pane
+					left, top, _, _ := app.contentBounds()
+					target, ok := p.contentMouseTargetAt(column-left, y-top+p.contentViewport.YOffset())
+					if !ok {
+						t.Fatal("missing content target")
+					}
+					originLine = p.previewFocusRef(lineRef{line: target.line, side: target.side}).line
 					if mode == "wiki-enter" {
-						p := app.folder.pane
-						left, top, _, _ := app.contentBounds()
-						target, ok := p.contentMouseTargetAt(column-left, y-top+p.contentViewport.YOffset())
-						if !ok {
-							t.Fatal("missing content target")
-						}
 						app.focusFolderPreview(contentPane)
 						p.tab().cursorLine = target.line
 						app, cmd = pressKeyCmd(app, tea.KeyEnter)
@@ -136,7 +139,70 @@ func TestFolderPreviewFileLinks(t *testing.T) {
 			if app.folder.pane != nil || len(app.tabs) == 0 || app.tab().path != path {
 				t.Fatal("expected target file to open")
 			}
+			app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+			app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+			if app.folder.pane == nil || app.folder.target.dir != root || !app.hasViewHistory(true) || app.folder.pane.tab().cursorLine != originLine {
+				t.Fatal("Back did not restore the folder preview")
+			}
+			app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt})
+			if app.folder.pane != nil || app.tab().path != path {
+				t.Fatal("Forward did not restore the opened file")
+			}
 		})
+	}
+}
+
+func TestFolderNoteAnchorHistory(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("# Contents\n\n[Details](#details)\n\n## Details\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	app.focusFolderPreview(contentPane)
+	app.folder.pane.tab().cursorLine = 3
+	app = pressKey(app, tea.KeyEnter)
+	if app.folder.pane.tab().cursorLine != 5 {
+		t.Fatal("expected the linked heading")
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.pane.tab().cursorLine != 3 {
+		t.Fatal("Back did not restore the heading link")
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.pane.tab().cursorLine != 5 {
+		t.Fatal("Forward did not restore the heading jump")
+	}
+}
+
+func TestFolderHistoryScrollPosition(t *testing.T) {
+	root := t.TempDir()
+	for i := range 40 {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("item-%02d.md", i)), []byte("# Note\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 20})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	app.focusFolderPreview(contentPane)
+	p := app.folder.pane
+	p.tab().cursorLine = 30
+	p.rebuildContent()
+	p.scrollToCursor()
+	offset := p.contentViewport.YOffset()
+	if offset == 0 {
+		t.Fatal("expected a scrolled folder")
+	}
+	app, cmd = pressKeyCmd(app, tea.KeyEnter)
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if p := app.folder.pane; p == nil || p.tab().cursorLine != 30 || p.contentViewport.YOffset() != offset {
+		t.Fatal("Back did not restore the scrolled directory index")
 	}
 }
 
@@ -183,7 +249,8 @@ func TestFolderListingPreview(t *testing.T) {
 		t.Fatalf("descending name order should put the directory last:\n%s", screen)
 	}
 	for y, row := range strings.Split(screen, "\n") {
-		if x := strings.Index(row, "sub/"); x >= 0 {
+		if x := strings.Index(row, "│ ▸ sub/"); x >= 0 {
+			x += len("│ ▸ ")
 			app, cmd = clickMouseCmd(app, ansi.StringWidth(row[:x]), y)
 			break
 		}
@@ -192,6 +259,23 @@ func TestFolderListingPreview(t *testing.T) {
 	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "child.txt") || !strings.Contains(view, "Index of Example.md/sub/") ||
 		app.tabLabels()[0].text != "Example.md/sub/" {
 		t.Fatal("expected the folder's project path in both the tab and heading")
+	}
+	_, layout := app.renderReviewScreen()
+	if !layout.has(buttonBack) {
+		t.Fatal("folder link should make Back available")
+	}
+	app, cmd = clickMouseCmd(app, layout.rect(buttonBack).left, layout.rect(buttonBack).top)
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.target.dir != root || !app.hasViewHistory(true) {
+		t.Fatal("Back did not restore the parent folder")
+	}
+	if screen := ansi.Strip(app.View().Content); strings.Index(screen, "│ ▸ sub/") < strings.Index(screen, "│ ▪ README.go") {
+		t.Fatal("Back did not restore the table sort")
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.target.dir != filepath.Join(root, "sub") {
+		t.Fatal("Forward did not restore the child folder")
 	}
 }
 
@@ -216,6 +300,15 @@ func TestReviewDirectoryLinks(t *testing.T) {
 	app = pressKey(app, tea.KeyEnter)
 	if app.folder.pane != nil || app.tab().path != "b/x.go" || app.focused != contentPane {
 		t.Fatal("expected the original review tab")
+	}
+	app, cmd := updateApp(app, tea.KeyPressMsg{Code: 'b', Mod: tea.ModAlt})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.pane == nil || app.folder.target.path != "b" {
+		t.Fatal("Back did not restore the reviewed directory")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'f', Mod: tea.ModAlt})
+	if app.folder.pane != nil || app.tab().path != "b/x.go" {
+		t.Fatal("Forward did not restore the reviewed file")
 	}
 }
 

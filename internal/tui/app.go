@@ -1756,6 +1756,10 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			switch msg.String() {
+			case "alt+left", "alt+b", "alt+shift+b", "alt+shift+B", "alt+B":
+				return m, m.stepViewHistory(false)
+			case "alt+right", "alt+f", "alt+shift+f", "alt+shift+F", "alt+F":
+				return m, m.stepViewHistory(true)
 			case "ctrl+s", "ctrl+r":
 				m.startBrowserISearch(msg.String() == "ctrl+s")
 				return m, nil
@@ -4390,8 +4394,6 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	layout := renderedScreenLayout{renderedHeaderLayout: headerLayout, footerKeys: regions.keys}
 	layout.placeAll(regions.buttons)
 	m.locateBarButtons(&layout, header, !t.selecting)
-	m.locateBarButton(&layout.screenButtons, buttonBack, header, m.viewHistoryButton(false))
-	m.locateBarButton(&layout.screenButtons, buttonForward, header, m.viewHistoryButton(true))
 
 	full := m.renderISearchFrame(lipgloss.JoinVertical(lipgloss.Left, sections...), footerTop, &layout)
 	full = m.renderLinkNavFrame(full, footerTop, &layout)
@@ -6129,7 +6131,7 @@ func (m *AppModel) renderTabBar() string {
 	return fillTabRow(strings.Join(parts, ""), m.contentPaneWidth(), 0, lipgloss.RoundedBorder(), m.paneRail(contentPane))
 }
 
-// locateBarButtons records the review bar's controls other than view history.
+// locateBarButtons records the review bar's controls.
 // A line selection in progress turns off finish.
 func (m AppModel) locateBarButtons(layout *renderedScreenLayout, bar string, finish bool) {
 	if m.access != nil {
@@ -6139,6 +6141,8 @@ func (m AppModel) locateBarButtons(layout *renderedScreenLayout, bar string, fin
 			layout.locate(buttonTrust, bar, 0, m.projectLabel())
 		}
 	}
+	m.locateBarButton(&layout.screenButtons, buttonBack, bar, m.viewHistoryButton(false))
+	m.locateBarButton(&layout.screenButtons, buttonForward, bar, m.viewHistoryButton(true))
 	m.locateBarButton(&layout.screenButtons, buttonWatch, bar, m.watchIndicator())
 	m.layoutDiffControls(bar, layout)
 	if finish {

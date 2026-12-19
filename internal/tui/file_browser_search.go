@@ -42,7 +42,7 @@ func (m *AppModel) startBrowserISearch(forward bool) {
 	search := &browserISearch{focus: m.focused}
 	state := isearchState{isearchOptions: m.isearch.isearchOptions, active: true, echoRows: m.footerHeight(), forward: forward, browser: search}
 	if len(m.tabs) > 0 {
-		origin := m.currentViewVisit()
+		origin := m.currentFileVisit()
 		search.origin = &origin
 		state.originTab = m.activeTab
 		state.origin = lineRef{line: origin.tab.cursorLine, side: origin.tab.cursorSide}

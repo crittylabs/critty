@@ -119,7 +119,7 @@ The target line flashes briefly so that you can find it: yellow after following 
 
 Some movements keep their own behavior:
 
-- Back and Forward restore the position you left.
+- Back and Forward restore the position you left, including in directory indexes and folder notes.
 - Moving the cursor, and stepping through incremental search matches, scroll only as far as needed.  Repositioning on every step would make the text hard to follow.
 - Moving between changes and between comments shows the whole change or thread.
 

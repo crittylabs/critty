@@ -118,24 +118,44 @@ func (m *AppModel) followFolderNoteLink(uri string) tea.Cmd {
 	p := m.folder.pane
 	if link, ok := wikiLinkFromURI(uri); ok {
 		if link.path == "" {
-			return p.followWikiLink(link, false)
+			return m.followFolderFragment(link.fragment, true)
 		}
 		return m.followWikiLinkFrom(link, false, p)
 	}
 	if line := markdownFootnoteLine(uri); line > 0 {
-		return p.followMarkdownFootnote(uri, line)
+		origin := m.currentViewVisit()
+		cmd := p.followMarkdownFootnote(uri, line)
+		if p.tab().cursorLine != origin.tab.cursorLine {
+			m.browsing.back = appendViewVisit(m.browsing.back, origin)
+			m.browsing.forward = nil
+		}
+		return cmd
 	}
 	if u, err := url.Parse(uri); err == nil {
 		if path, ok := p.localLinkPath(uri, false); ok {
 			u.Path, u.RawPath = path, ""
 			uri = u.String()
 		} else if u.Scheme == "" && u.Path == "" && u.Fragment != "" {
-			cmd, _ := p.followViewLink(uri)
-			return cmd
+			return m.followFolderFragment(u.Fragment, false)
 		}
 	}
 	if cmd, ok := m.followLink(uri); ok {
 		return cmd
 	}
 	return m.reportLocationError("Cannot open link: unsupported or invalid destination.")
+}
+
+func (m *AppModel) followFolderFragment(fragment string, wiki bool) tea.Cmd {
+	if fragment == "" {
+		return nil
+	}
+	p := m.folder.pane
+	line, ok := viewFragmentLine(p.tab(), fragment, wiki)
+	if !ok {
+		return m.reportLocationError("Anchor not found: " + fragment)
+	}
+	m.rememberViewVisit()
+	p.tab().cursorLine, p.tab().cursorSide = line, ""
+	p.revealCursorJump(jumpToSection)
+	return nil
 }

@@ -16,8 +16,8 @@ import (
 	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
-// The preview owns a separate viewer.  It never becomes a review file,
-// a browser pin, or a history entry, even when the same path is open.
+// The preview owns a separate viewer even when the same path is open
+// as a review file or a browser pin.
 type folderPreview struct {
 	target       *folderTarget
 	pane         *AppModel
@@ -25,6 +25,13 @@ type folderPreview struct {
 	pendingIndex string
 	note         *document.Document
 	entries      []*treeNode
+	restoreVisit *viewVisit
+}
+
+type folderVisit struct {
+	target    folderTarget
+	focus     pane
+	entryPath string
 }
 
 type folderTarget struct {
@@ -297,6 +304,12 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 			tab.markdownSourceView = old.markdownSourceView
 		}
 	}
+	restore := m.folder.restoreVisit
+	m.folder.restoreVisit = nil
+	if restore != nil {
+		tab = m.restoreFolderTab(tab, *restore)
+		m.focused = restore.folder.focus
+	}
 	m.folder.pane = &AppModel{
 		access: m.access, rootMarkers: m.rootMarkers,
 		tabs: []FileTab{tab}, readOnly: true, viewMode: true, embedded: true,
@@ -306,10 +319,62 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		searchHistory: m.searchHistory,
 	}
 	m.layoutFolderPreview()
-	if msg.reload {
+	if restore != nil {
+		m.folder.pane.contentViewport.SetYOffset(restore.tab.contentOffset)
+	} else if msg.reload {
 		p := m.folder.pane
 		p.contentViewport.SetYOffset(previous.contentViewport.YOffset())
 	}
+}
+
+// Recover the directory from the current file tree, not the saved tab list.
+func (m *AppModel) folderHistoryTarget(target folderTarget) *folderTarget {
+	if m.browser != nil {
+		if info, err := os.Stat(target.dir); err != nil || !info.IsDir() || m.browser.directories[target.dir] == nil {
+			return nil
+		}
+		m.browser.reveal = target.path
+	} else {
+		node := findTreeDir(m.reviewFileTree(), target.path)
+		dir, index := m.reviewDirectory(node)
+		if dir != target.dir || index < 0 {
+			return nil
+		}
+		target.index = index
+	}
+	for dir := target.path; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		delete(m.fileTree.collapsed, filepath.Dir(dir))
+	}
+	return &target
+}
+
+func (m *AppModel) restoreFolderHistory(target *folderTarget, visit viewVisit) tea.Cmd {
+	m.browsing.request++
+	m.reload.busy = false
+	m.focusDirectory(target.path)
+	m.folder.target, m.folder.restoreVisit = target, &visit
+	line := visit.tab.markdownOrigin(visit.tab.cursorLine).source
+	return m.loadFolderPreview(target, false, line)
+}
+
+func (m *AppModel) restoreFolderTab(tab FileTab, visit viewVisit) FileTab {
+	old := visit.tab
+	if old.path == tab.path && old.originalMarkdownDocument().Hash == tab.doc.Hash && (old.viewPage == nil) == (tab.viewPage == nil) {
+		old.viewPage = tab.viewPage
+		old.selecting = false
+		return old
+	}
+	// A changed directory listing may have moved the chosen entry.
+	line := old.markdownOrigin(old.cursorLine).source
+	if i := slices.IndexFunc(m.folder.entries, func(entry *treeNode) bool { return entry.path == visit.folder.entryPath }); i >= 0 {
+		line = len(tab.doc.Lines) - len(m.folder.entries) + i
+	}
+	tab.cursorLine = min(max(1, line), max(1, tab.doc.LineCount()))
+	tab.markdownSourceView = old.markdownSourceView
+	tab.horizontalOffsets = old.horizontalOffsets
+	tab.tableColumnWidths = old.tableColumnWidths
+	tab.tableRowRules = old.tableRowRules
+	return tab
 }
 
 func (m *AppModel) layoutFolderPreview() {
@@ -456,6 +521,7 @@ func (m *AppModel) followDirectory(destination, path string) (tea.Cmd, bool) {
 	for _, root := range m.reviewFileTree().children {
 		if node := visit(root); node != nil {
 			delete(m.fileTree.collapsed, node.path)
+			m.rememberViewVisit()
 			m.focusDirectory(node.path)
 			return nil, true
 		}
@@ -482,11 +548,21 @@ func (m *AppModel) focusDirectory(path string) {
 	m.rebuildContent()
 }
 
-func (m *AppModel) openDirectoryEntry(line int) tea.Cmd {
-	tab := m.folder.pane.tab()
+func (f *folderPreview) entryIndex(line int) int {
+	if f.pendingIndex != "" {
+		return -1
+	}
 	// The index always ends with its last entry and a final newline.
-	i := line - (len(tab.doc.Lines) - len(m.folder.entries))
-	if i < 0 || i >= len(m.folder.entries) {
+	i := line - (len(f.pane.tab().doc.Lines) - len(f.entries))
+	if i < 0 || i >= len(f.entries) {
+		return -1
+	}
+	return i
+}
+
+func (m *AppModel) openDirectoryEntry(line int) tea.Cmd {
+	i := m.folder.entryIndex(line)
+	if i < 0 {
 		return nil
 	}
 	entry := m.folder.entries[i]
@@ -495,29 +571,30 @@ func (m *AppModel) openDirectoryEntry(line int) tea.Cmd {
 		if m.browser != nil {
 			return m.openBrowserDirectory(entry.path)
 		}
+		m.rememberViewVisit()
 		delete(m.fileTree.collapsed, m.folder.target.path)
 		delete(m.fileTree.collapsed, entry.path)
 		m.focusDirectory(entry.path)
 		return nil
 	}
 	delete(m.fileTree.collapsed, m.folder.target.path)
-	m.folder = folderPreview{}
 	if m.browser != nil {
 		if d := m.browser.directories[dir]; d.node.more && i >= d.next {
 			m.appendBrowserEntries(dir, i+1, -1)
 		}
 		m.browser.reveal = entry.path
-		m.openBrowserRow(treeRow{path: entry.path}, true)
-		m.syncBrowserTree()
+		m.browser.step, m.browser.stepPath = 0, ""
+		return m.followViewTarget(entry.path, "", false)
+	}
+	m.rememberViewVisit()
+	m.folder = folderPreview{}
+	m.fileTree.syncedTab = -1
+	m.focused = contentPane
+	if entry.tabIndex == m.activeTab {
+		m.updateCommentSidebar()
+		m.rebuildContent()
 	} else {
-		m.fileTree.syncedTab = -1
-		m.focused = contentPane
-		if entry.tabIndex == m.activeTab {
-			m.updateCommentSidebar()
-			m.rebuildContent()
-		} else {
-			m.selectTab(entry.tabIndex)
-		}
+		m.selectTab(entry.tabIndex)
 	}
 	return nil
 }
@@ -578,6 +655,14 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 
 func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	p := m.folder.pane
+	if !p.isearch.active {
+		switch msg.String() {
+		case "alt+left", "alt+b", "alt+shift+b", "alt+shift+B", "alt+B":
+			return true, m.stepViewHistory(false)
+		case "alt+right", "alt+f", "alt+shift+f", "alt+shift+F", "alt+F":
+			return true, m.stepViewHistory(true)
+		}
+	}
 	if m.focused == contentPane && !p.isearch.active {
 		if step := markdownTabStep(msg.String()); step != 0 {
 			t := p.tab()

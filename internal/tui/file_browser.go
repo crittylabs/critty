@@ -632,6 +632,9 @@ func (m *AppModel) openBrowserDirectory(path string) tea.Cmd {
 	}
 	delete(m.fileTree.collapsed, path)
 	b.reveal, b.step, b.stepPath = path, 0, ""
+	if m.folder.pane == nil || m.folder.target.path != path {
+		m.rememberViewVisit()
+	}
 	m.focusDirectory(path)
 	return nil
 }
