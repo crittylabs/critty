@@ -18,22 +18,24 @@ import (
 )
 
 type reloadState struct {
-	context     context.Context
-	watcher     *sourceWatcher
-	watch       bool
-	epoch       uint64
-	request     uint64
-	busy        bool
-	pending     bool
-	dirty       bool
-	fingerprint string
-	err         error
+	context       context.Context
+	watcher       *sourceWatcher
+	watch         bool
+	epoch         uint64
+	request       uint64
+	busy          bool
+	pending       bool
+	editorPending bool
+	dirty         bool
+	fingerprint   string
+	err           error
 }
 
 type reloadMsg struct {
 	request     uint64
 	epoch       uint64
 	automatic   bool
+	editor      bool
 	fingerprint string
 	model       *AppModel
 	err         error
@@ -101,12 +103,13 @@ func (m *AppModel) toggleWatch() tea.Cmd {
 }
 
 func (m *AppModel) resumeReload() tea.Cmd {
-	if (!m.reload.pending && (!m.reload.watch || !m.reload.dirty)) || m.reloadBlocked() || m.reload.busy {
+	if (!m.reload.pending && !m.reload.editorPending && (!m.reload.watch || !m.reload.dirty)) || m.reloadBlocked() || m.reload.busy {
 		return nil
 	}
 	force := m.reload.pending
-	m.reload.pending, m.reload.dirty = false, false
-	return m.requestReload(force)
+	editor := m.reload.editorPending && !force
+	m.reload.pending, m.reload.editorPending, m.reload.dirty = false, false, false
+	return m.requestReloadMode(force, editor)
 }
 
 // backgroundContext bounds work that outlives one update, such as loading
@@ -126,6 +129,12 @@ func (m *AppModel) refreshGenerated(manual bool) {
 }
 
 func (m *AppModel) requestReload(force bool) tea.Cmd {
+	return m.requestReloadMode(force, false)
+}
+
+// An editor exit requests a change check independently of Watch, without
+// forcing generated previews or rebuilding unchanged review inputs.
+func (m *AppModel) requestReloadMode(force, editor bool) tea.Cmd {
 	if force && m.readOnly && m.folder.note != nil {
 		m.refreshGenerated(true)
 		return nil
@@ -139,19 +148,21 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 	if (m.readOnly || m.treeReview()) && len(m.tabs) > 0 && m.tab().viewDocument {
 		if m.reloadBlocked() || m.reload.busy {
 			m.reload.pending = m.reload.pending || force
+			m.reload.editorPending = m.reload.editorPending || editor
 			return nil
 		}
 		m.reload.busy = true
 		if force {
 			m.remoteImages.Refresh()
 		}
-		return m.loadViewLink(viewLinkLoadedMsg{path: m.tab().path, reload: true, force: force, keepTreeFocus: m.browser != nil && m.fileTreeFocused()})
+		return m.loadViewLink(viewLinkLoadedMsg{path: m.tab().path, reload: true, force: force, editor: editor, keepTreeFocus: m.browser != nil && m.fileTreeFocused()})
 	}
 	if !m.canReload() || m.err != nil {
 		return nil
 	}
 	if m.reloadBlocked() || m.reload.busy {
 		m.reload.pending = m.reload.pending || force
+		m.reload.editorPending = m.reload.editorPending || editor
 		return nil
 	}
 	m.reload.busy = true
@@ -181,8 +192,8 @@ func (m *AppModel) requestReload(force bool) tea.Cmd {
 		branch = m.session.Meta.Branch
 	}
 	return func() tea.Msg {
-		msg := reloadMsg{request: request, epoch: epoch, automatic: !force}
-		next, fingerprint, err := readReloadInputs(source, filePath, frozen, patch, docs, branch, previous, force)
+		msg := reloadMsg{request: request, epoch: epoch, automatic: !force && !editor, editor: editor}
+		next, fingerprint, err := readReloadInputs(source, filePath, frozen, patch, docs, branch, previous, force || editor)
 		msg.model, msg.fingerprint, msg.err = next, fingerprint, err
 		return msg
 	}
@@ -306,7 +317,8 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		return nil
 	}
 	if m.reloadBlocked() {
-		m.reload.pending = m.reload.pending || !msg.automatic
+		m.reload.pending = m.reload.pending || !msg.automatic && !msg.editor
+		m.reload.editorPending = m.reload.editorPending || msg.editor
 		m.reload.dirty = m.reload.dirty || msg.automatic
 		return nil
 	}
@@ -316,6 +328,10 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	}
 	if msg.model == nil {
 		m.reload.err = nil
+		return nil
+	}
+	if msg.editor && !m.reloadContentChanged(msg.model) {
+		m.reload.fingerprint, m.reload.err = msg.fingerprint, nil
 		return nil
 	}
 	if !msg.automatic {
@@ -461,6 +477,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.updateCommentSidebar()
+	m.restoreFolderSelection()
 	m.positionTabViewport(0)
 	if active != "" {
 		if len(m.tabs) == 0 || m.tab().path != active {
@@ -536,6 +553,35 @@ func tabContentChanged(before, after FileTab) bool {
 	return content(before) != content(after) || !reflect.DeepEqual(before.diff, after.diff) ||
 		before.binaryRevision != after.binaryRevision || before.status != after.status || before.isBinary != after.isBinary || before.isDeleted != after.isDeleted ||
 		before.outsideChanges != after.outsideChanges || before.oldPath != after.oldPath || before.textconv != after.textconv
+}
+
+func (m *AppModel) reloadContentChanged(next *AppModel) bool {
+	if m.multiFile && m.branch != "" && next.branch != m.branch {
+		return true
+	}
+	if len(m.attachments) != len(next.attachments) {
+		return true
+	}
+	for path, doc := range next.attachments {
+		old, ok := m.attachments[path]
+		if !ok || old.Revision != doc.Revision || old.Removed != doc.Removed {
+			return true
+		}
+	}
+	current := make(map[string]FileTab, len(m.tabs))
+	for _, tab := range m.tabs {
+		if (!tab.outsideChanges || tab.attachment != nil) && !tab.searchFile && tab.path != overallCommentsPath {
+			current[tab.path] = tab
+		}
+	}
+	for _, tab := range next.tabs {
+		old, ok := current[tab.path]
+		if !ok || tabContentChanged(old, tab) {
+			return true
+		}
+		delete(current, tab.path)
+	}
+	return len(current) != 0
 }
 
 // Binary previews have no document text or line diff to compare.  Keep a cheap

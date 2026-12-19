@@ -22,7 +22,7 @@ Use `--attachment FILE` to pin a file alongside the directory, even if it lives 
 
 Select a folder to read its README or Obsidian folder note above a linked index.  Click the folder icon to expand or collapse it while keeping your place in the open file.
 
-Press <kbd>a</kbd> in Files, a content tab, or Outline to open the selection in a [configured application](configuration.md#applications).  Press its key to launch it immediately, or click its name.  <kbd>M-a</kbd> also opens the menu, including from a project search field, except where it invokes Ask AI.  <kbd>M-e</kbd> opens the selection directly in your editor.  In Outline, both commands use the selected heading or symbol's line.
+Press <kbd>a</kbd> in Files, a content tab, or Outline to open the selection in a [configured application](configuration.md#applications).  Press its key to launch it immediately, or click its name.  <kbd>M-a</kbd> also opens the menu, including from a project search field, except where it invokes Ask AI.  <kbd>M-e</kbd> opens the selection directly in your editor.  Critty reloads changed live source after the editor exits, including in reviews and folder previews, even with Watch off.  The cursor and scroll position are preserved where possible.  In Outline, both commands use the selected heading or symbol's line.
 
 Use `C-x /` or `M-#` to search across the project.  Narrow the results by path or file type.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
 

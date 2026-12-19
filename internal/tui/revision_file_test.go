@@ -131,7 +131,7 @@ func TestRevisionContextActivation(t *testing.T) {
 		if ready.err != nil {
 			t.Fatal(ready.err)
 		}
-		if ready.reload {
+		if ready.reloadPath != "" {
 			t.Fatal("opening a temporary revision requested a reload")
 		}
 		if ready.cmd.Args[0] != "vi" || ready.cmd.Args[1] != fmt.Sprintf("+%d", m.tab().cursorLine) {

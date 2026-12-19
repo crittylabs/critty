@@ -1113,7 +1113,8 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			result := msg.(reloadMsg)
 			if result.request == parent.reload.request {
 				parent.reload.busy = false
-				parent.reload.pending = parent.reload.pending || !result.automatic
+				parent.reload.pending = parent.reload.pending || !result.automatic && !result.editor
+				parent.reload.editorPending = parent.reload.editorPending || result.editor
 				parent.reload.dirty = parent.reload.dirty || result.automatic
 			}
 			return m, nil
@@ -1369,17 +1370,11 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if err != nil {
 				err = fmt.Errorf("%s: %w", filepath.Base(msg.cmd.Path), err)
 			}
-			return sourceEditorFinishedMsg{err: err, reload: msg.reload}
+			return sourceEditorFinishedMsg{err: err, reloadPath: msg.reloadPath}
 		})
 
 	case sourceEditorFinishedMsg:
-		if msg.err != nil {
-			return m, m.reportLocationError(msg.err.Error())
-		}
-		if msg.reload {
-			return m, m.requestReload(true)
-		}
-		return m, nil
+		return m, m.finishSourceEditor(msg)
 
 	case clipboardImageMsg:
 		cmd := m.finishClipboardImage(msg)

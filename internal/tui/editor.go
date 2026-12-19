@@ -51,11 +51,31 @@ func externalEditorCommand(path string) (*exec.Cmd, error) {
 
 func prepareSourceEditor(path string, line int, cleanup func()) sourceEditorReadyMsg {
 	cmd, err := sourceEditorCommand(path, line)
+	reloadPath := ""
+	if cleanup == nil && err == nil {
+		reloadPath = path
+	}
 	if err != nil && cleanup != nil {
 		cleanup()
 		cleanup = nil
 	}
-	return sourceEditorReadyMsg{cmd: cmd, cleanup: cleanup, err: err}
+	return sourceEditorReadyMsg{cmd: cmd, cleanup: cleanup, err: err, reloadPath: reloadPath}
+}
+
+func (m *AppModel) finishSourceEditor(msg sourceEditorFinishedMsg) tea.Cmd {
+	var cmds []tea.Cmd
+	if msg.reloadPath != "" {
+		if target := m.folder.target; m.folder.pane != nil && target != nil && within(target.dir, msg.reloadPath) {
+			cmds = append(cmds, m.reloadFolderPreview())
+		}
+		if m.folder.pane == nil || !m.readOnly {
+			cmds = append(cmds, m.requestReloadMode(false, true))
+		}
+	}
+	if msg.err != nil {
+		cmds = append(cmds, m.reportLocationError(msg.err.Error()))
+	}
+	return tea.Batch(cmds...)
 }
 
 func prepareSnapshotEditor(name string, line int, content string) sourceEditorReadyMsg {

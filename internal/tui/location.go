@@ -24,15 +24,15 @@ type sourceLocation struct {
 }
 
 type sourceEditorReadyMsg struct {
-	cleanup func()
-	cmd     *exec.Cmd
-	err     error
-	reload  bool
+	cleanup    func()
+	cmd        *exec.Cmd
+	err        error
+	reloadPath string
 }
 
 type sourceEditorFinishedMsg struct {
-	err    error
-	reload bool
+	err        error
+	reloadPath string
 }
 
 func startupLocation(cfg AppConfig) *sourceLocation {
@@ -219,11 +219,8 @@ func (m *AppModel) openDiskSourceEditor(location sourceLocation) tea.Cmd {
 	if !regularFile(location.path) {
 		return nil
 	}
-	reload := m.readOnly
 	return func() tea.Msg {
-		ready := prepareSourceEditor(location.path, location.line, nil)
-		ready.reload = reload
-		return ready
+		return prepareSourceEditor(location.path, location.line, nil)
 	}
 }
 

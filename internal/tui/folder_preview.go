@@ -37,7 +37,8 @@ type folderLoaded struct {
 	target    *folderTarget
 	note      *document.Document
 	page      *viewFilePage
-	failed    bool
+	err       error
+	reload    bool
 	entries   []os.DirEntry
 	untracked map[string]bool
 	info      map[string]os.FileInfo
@@ -82,7 +83,6 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 		return nil
 	}
 	target := &folderTarget{path: row.path, dir: row.path}
-	var reviewed map[string]bool
 	if m.browser == nil {
 		// A review tree can shorten absolute paths.  Recover the directory
 		// from its first file, even when the branch is folded.
@@ -91,22 +91,59 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 		if target.index < 0 {
 			return nil
 		}
+	}
+	m.folder.target = target
+	return m.loadFolderPreview(target, false, 0)
+}
+
+func (m *AppModel) reloadFolderPreview() tea.Cmd {
+	target := *m.folder.target
+	m.folder.target = &target
+	tab := m.folder.pane.tab()
+	line := tab.markdownOrigin(tab.cursorLine).source
+	if tab.viewPage != nil {
+		line = tab.originalMarkdownDocument().SourceLineCount()
+	}
+	return m.loadFolderPreview(&target, true, line)
+}
+
+// A review reload rebuilds the Files tree and normally selects the active
+// file. Keep an open folder selected when it still belongs to the review.
+func (m *AppModel) restoreFolderSelection() {
+	target := m.folder.target
+	if m.folder.pane == nil || target == nil || m.browser != nil {
+		return
+	}
+	for i, row := range m.fileTree.rows {
+		if !row.isDir || row.path != target.path {
+			continue
+		}
+		dir, index := m.reviewDirectory(findTreeDir(m.fileTree.root, row.path))
+		if dir == target.dir && index >= 0 {
+			target.index = index
+			m.setTreeCursor(i)
+		}
+		return
+	}
+}
+
+func (m *AppModel) loadFolderPreview(target *folderTarget, reload bool, focusLine int) tea.Cmd {
+	browser := m.browser != nil
+	var rgFiles *browserRGFiles
+	var reviewed map[string]bool
+	if browser {
+		rgFiles = m.browser.rgFileList(target.dir)
+	} else if node := findTreeDir(m.fileTree.root, target.path); node != nil {
 		reviewed = make(map[string]bool, len(node.children))
 		for _, child := range node.children {
 			reviewed[child.name] = true
 		}
 	}
-	m.folder.target = target
-	browser := m.browser != nil
-	var rgFiles *browserRGFiles
-	if browser {
-		rgFiles = m.browser.rgFileList(target.dir)
-	}
 	return func() tea.Msg {
-		msg := folderLoaded{target: target}
+		msg := folderLoaded{target: target, reload: reload}
 		entries, err := browserDirectoryEntries(target.dir)
 		if err != nil && browser {
-			msg.failed = true
+			msg.err = err
 			return msg
 		}
 		if browser {
@@ -114,7 +151,11 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 			entries = msg.entries
 		}
 		if name := folderDocumentName(target.dir, entries); name != "" {
-			msg.note, msg.page, _, _ = readViewDocument(filepath.Join(target.dir, name), 0)
+			msg.note, msg.page, _, err = readViewDocument(filepath.Join(target.dir, name), focusLine)
+			if reload && err != nil {
+				msg.err = err
+				return msg
+			}
 		}
 		msg.info = make(map[string]os.FileInfo)
 		for _, entry := range entries {
@@ -207,9 +248,21 @@ func (m *AppModel) writeDirectoryEntry(md *strings.Builder, entry *treeNode, inf
 }
 
 func (m *AppModel) showFolderPreview(msg folderLoaded) {
-	if msg.failed || msg.target != m.folder.target || m.focused != commentPane || m.modal != noModal || m.isearch.active {
+	if msg.target != m.folder.target || m.modal != noModal || m.isearch.active || m.focused != commentPane && !msg.reload {
 		return
 	}
+	if msg.err != nil {
+		if msg.reload {
+			m.locationError = "Cannot reload folder: " + msg.err.Error()
+		}
+		return
+	}
+	previous := m.folder.pane
+	if msg.reload && previous == nil {
+		return
+	}
+	previousNote, previousIndex := m.folder.note, m.folder.pendingIndex
+	m.folder.note, m.folder.pendingIndex = nil, ""
 	tab := m.directoryListing(msg)
 	if msg.note != nil && (msg.page != nil || strings.TrimSpace(msg.note.Content) != "") {
 		index := tab.doc.Content
@@ -226,6 +279,24 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 			m.folder.pendingIndex = index
 		}
 	}
+	if msg.reload {
+		old := previous.tab()
+		line := old.markdownOrigin(old.cursorLine).source
+		if old.path == tab.path {
+			if old.originalMarkdownDocument().Hash == tab.doc.Hash && (old.viewPage == nil) == (tab.viewPage == nil) && previousIndex == m.folder.pendingIndex {
+				old.viewPage = tab.viewPage
+				m.folder.note, m.folder.pendingIndex = previousNote, previousIndex
+				return
+			}
+			if old.viewPage == nil && line > old.markdownBreak {
+				line += tab.markdownBreak - old.markdownBreak
+			} else if msg.note != nil && tab.viewPage == nil {
+				line = min(line, max(1, msg.note.SourceLineCount()))
+			}
+			tab.cursorLine = min(max(1, line), max(1, tab.doc.LineCount()))
+			tab.markdownSourceView = old.markdownSourceView
+		}
+	}
 	m.folder.pane = &AppModel{
 		access: m.access, rootMarkers: m.rootMarkers,
 		tabs: []FileTab{tab}, readOnly: true, viewMode: true, embedded: true,
@@ -235,6 +306,10 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 		searchHistory: m.searchHistory,
 	}
 	m.layoutFolderPreview()
+	if msg.reload {
+		p := m.folder.pane
+		p.contentViewport.SetYOffset(previous.contentViewport.YOffset())
+	}
 }
 
 func (m *AppModel) layoutFolderPreview() {

@@ -10,6 +10,8 @@
 
 - Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  Their gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
 
+- Return from your editor to automatically reloaded review files and folder previews, including when Watch is off.  Unchanged content stays in place, and reloads preserve the cursor and scroll position where possible.
+
 ## 4.0.0-pre1
 
 This is the first preview of Critty 4.  To try it with Go, run `go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1`.  Rerun the skill installer with `--force` to refresh your agent's instructions.

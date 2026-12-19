@@ -37,6 +37,7 @@ type viewLinkLoadedMsg struct {
 	unsupported   bool
 	reload        bool
 	force         bool
+	editor        bool
 	wiki          bool
 	fromBrowser   bool
 	keepTreeFocus bool
@@ -129,8 +130,11 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	msg.request = m.browsing.request
 	focusLine := 0
-	if msg.reload && msg.force && m.tab().doc != nil {
+	if msg.reload && (msg.force || msg.editor) && m.tab().doc != nil {
 		focusLine = min(m.tab().markdownOrigin(m.tab().cursorLine).source, m.tab().originalMarkdownDocument().SourceLineCount())
+		if msg.editor && m.tab().viewPage != nil {
+			focusLine = m.tab().originalMarkdownDocument().SourceLineCount()
+		}
 	}
 	focusLine = max(focusLine, m.treeReviewLastLine(msg.path))
 	if msg.location != nil {
@@ -155,10 +159,14 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			return nil
 		}
 		m.reload.busy = false
-		if !msg.force && msg.page != nil && m.tab().viewPage != nil && sameViewFile(msg.page.file, m.tab().viewPage.file) {
+		if !msg.force && !msg.editor && msg.page != nil && m.tab().viewPage != nil && sameViewFile(msg.page.file, m.tab().viewPage.file) {
 			return nil
 		}
 		tab := m.tab()
+		if msg.editor && msg.page != nil && tab.viewPage != nil && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash {
+			tab.viewPage = msg.page
+			return nil
+		}
 		if (!msg.force || tab.hasLivePreviews()) && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash &&
 			msg.page == nil && tab.viewPage == nil {
 			return nil
@@ -219,7 +227,10 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.tabs[m.activeTab] = tab
 	}
 	m.refreshViewDocument(!msg.reload)
-	if msg.force {
+	if msg.editor {
+		m.remoteImages.Refresh()
+	}
+	if msg.force || msg.editor {
 		m.refreshGenerated(true)
 	}
 	if msg.keepTreeFocus && m.sidebarVisible() {
@@ -341,7 +352,7 @@ func (m *AppModel) restartViewWatch() tea.Cmd {
 	m.browsing.watchPath = m.tab().path
 	m.reload.request++
 	m.reload.busy, m.reload.err = false, nil
-	m.reload.pending, m.reload.dirty = false, false
+	m.reload.pending, m.reload.editorPending, m.reload.dirty = false, false, false
 	m.reload.epoch++
 	if m.reload.watcher != nil {
 		m.reload.watcher.Close()
