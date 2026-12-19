@@ -465,6 +465,7 @@ func (m *AppModel) copySelectedText() tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	m.flashSelectedText()
 	if m.caretMode && m.hasTextSelection() && m.textSelection.retained == nil {
 		m.textSelection.anchor = m.textSelection.cursor
 		m.textSelection.marking = false
@@ -710,9 +711,9 @@ func (m *AppModel) decorateTextSelection(content string) string {
 	return paintTextSelection(content, s, 0, m.contentLayout.textSpans)
 }
 
-func paintTextSelection(content string, s contentTextSelection, offset int, visible []contentTextSpan) string {
+func (s contentTextSelection) visibleRects(visible []contentTextSpan) []mouseRect {
 	if !s.hasText() {
-		return content
+		return nil
 	}
 	a, b := s.bounds()
 	column := s.spans[a.span].column
@@ -728,7 +729,7 @@ func paintTextSelection(content string, s contentTextSelection, offset int, visi
 			visibleBySource[spanKey{span.ref, span.column, span.offset, span.text}] = span
 		}
 	}
-	rows := strings.Split(content, "\n")
+	var rects []mouseRect
 	for i := a.span; i <= b.span; i++ {
 		span := s.spans[i]
 		if span.column != column {
@@ -755,7 +756,19 @@ func paintTextSelection(content string, s contentTextSelection, offset int, visi
 		if x >= y {
 			continue
 		}
-		rowIndex := span.row - offset
+		rects = append(rects, mouseRect{left: x, right: y, top: span.row, bottom: span.row + 1})
+	}
+	return rects
+}
+
+func paintTextSelection(content string, s contentTextSelection, offset int, visible []contentTextSpan) string {
+	if !s.hasText() {
+		return content
+	}
+	rows := strings.Split(content, "\n")
+	for _, rect := range s.visibleRects(visible) {
+		x, y := rect.left, rect.right
+		rowIndex := rect.top - offset
 		if rowIndex < 0 || rowIndex >= len(rows) {
 			continue
 		}

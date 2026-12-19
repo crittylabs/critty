@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi/kitty"
 )
 
@@ -18,6 +19,7 @@ type actionFlash struct {
 	frame string
 	modal modalType
 	path  string
+	copy  bool
 }
 
 type actionFlashExpiredMsg struct{ flash *actionFlash }
@@ -26,7 +28,11 @@ func (f *actionFlash) schedule(previous *actionFlash) tea.Cmd {
 	if f == nil || f == previous {
 		return nil
 	}
-	return tea.Tick(actionFlashDuration, func(time.Time) tea.Msg { return actionFlashExpiredMsg{f} })
+	duration := actionFlashDuration
+	if f.copy {
+		duration = 180 * time.Millisecond
+	}
+	return tea.Tick(duration, func(time.Time) tea.Msg { return actionFlashExpiredMsg{f} })
 }
 
 func (m *AppModel) flashActionRect(rect mouseRect) {
@@ -38,11 +44,22 @@ func (m *AppModel) flashActionRect(rect mouseRect) {
 }
 
 func (m *AppModel) flashActionRegions(screen string, rects []mouseRect) {
-	if !m.actionInput || len(rects) == 0 {
+	if !m.actionInput {
+		return
+	}
+	m.flashRegions(screen, rects, false)
+}
+
+func (m *AppModel) flashRegions(screen string, rects []mouseRect, copied bool) {
+	if len(rects) == 0 {
 		return
 	}
 	rows := strings.Split(screen, "\n")
 	fill := headerSelection
+	style := copyFlashStyle()
+	if copied {
+		fill = style.GetBackground()
+	}
 	painted := false
 	for _, rect := range rects {
 		for y := max(0, rect.top); y < min(rect.bottom, len(rows)); y++ {
@@ -56,12 +73,17 @@ func (m *AppModel) flashActionRegions(screen string, rects []mouseRect) {
 				if cell.Width == 0 {
 					continue
 				}
-				if fillCell(cell, fill, false) {
-					fg := cell.Style.Fg
-					if fg == nil {
-						fg = textPrimary
+				if fillCell(cell, fill, copied) {
+					if copied {
+						cell.Style.Fg = style.GetForeground()
+						cell.Style.Attrs &^= uv.AttrFaint
+					} else {
+						fg := cell.Style.Fg
+						if fg == nil {
+							fg = textPrimary
+						}
+						cell.Style.Fg = readableDiffForeground(fg, fill)
 					}
-					cell.Style.Fg = readableDiffForeground(fg, fill)
 				}
 				painted = true
 			}
@@ -69,7 +91,7 @@ func (m *AppModel) flashActionRegions(screen string, rects []mouseRect) {
 		}
 	}
 	if painted {
-		m.actionFlash = &actionFlash{frame: strings.Join(rows, "\n"), modal: m.modal, path: m.actionFile()}
+		m.actionFlash = &actionFlash{frame: strings.Join(rows, "\n"), modal: m.modal, path: m.actionFile(), copy: copied}
 	}
 }
 

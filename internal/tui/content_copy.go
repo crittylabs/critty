@@ -22,6 +22,7 @@ func (m *AppModel) copyFocusedContent() tea.Cmd {
 	first, last := m.selectionRange()
 	t := m.tab()
 	if s := t.blockSelection; t.selecting && s.mark != nil {
+		m.flashContentCopy(m.selectedLineAt())
 		return tea.Batch(m.copyText(s.mark.text(s.source)), m.flashNotice(copiedTextNotice))
 	}
 	var oldLines map[int]string
@@ -49,6 +50,9 @@ func (m *AppModel) copyFocusedContent() tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	m.flashContentCopy(func(line int, side string) bool {
+		return side == m.selectionSide() && line >= first && line <= last
+	})
 	return tea.Batch(m.copyText(text), m.flashNotice(copiedTextNotice))
 }
 

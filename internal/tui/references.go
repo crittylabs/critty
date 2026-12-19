@@ -37,9 +37,11 @@ func (m *AppModel) copyReference() tea.Cmd {
 		if t.attachment != nil {
 			text = "@@" + escapeReferencePath(m.attachmentReferenceName(t.path))
 		}
-		if t.cursorSide != "old" && t.doc != nil && t.doc.HasLine(t.cursorLine) {
+		withLine := t.cursorSide != "old" && t.doc != nil && t.doc.HasLine(t.cursorLine)
+		if withLine {
 			text += "#L" + strconv.Itoa(t.markdownOrigin(t.cursorLine).source)
 		}
+		m.flashFileReference(withLine)
 	}
 	return tea.Batch(m.copyText(text), m.flashNotice("Copied reference to kill ring and system clipboard: "+text))
 }

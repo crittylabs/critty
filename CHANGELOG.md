@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the filename and referenced line number.
+
 ## 4.0.0-pre1
 
 This is the first preview of Critty 4.  To try it with Go, run `go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1`.  Rerun the skill installer with `--force` to refresh your agent's instructions.

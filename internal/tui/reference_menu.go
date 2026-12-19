@@ -313,6 +313,7 @@ func (m *AppModel) openListedDestination(choice referenceChoice, story bool) (te
 		m.flashReferenceChoice(choice, story)
 	}
 	if choice.copyCode != "" {
+		m.flashCodeCopy(choice.codeRef, story)
 		return m.copyMarkdownCode(choice.copyCode), true
 	}
 	if story {

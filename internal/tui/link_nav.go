@@ -220,12 +220,14 @@ func (m *AppModel) linkNavKey(key string) tea.Cmd {
 			return m.flashNotice("No link to copy")
 		}
 		text := referenceChoiceText(link)
+		m.flashLinkCopy(true)
 		return tea.Batch(m.copyText(text), m.flashNotice("Copied reference: "+text))
 	case "alt+W", "alt+shift+w", "alt+shift+W":
 		link, ok := m.focusedLink()
 		if !ok || !copyableLink(link) || link.text == "" {
 			return m.flashNotice("No link text to copy")
 		}
+		m.flashLinkCopy(false)
 		return tea.Batch(m.copyText(link.text), m.flashNotice("Copied text: "+link.text))
 	default:
 		return nil
@@ -320,6 +322,7 @@ func (m AppModel) renderLinkNavTip(screen string, layout *renderedScreenLayout) 
 	after := ansi.Cut(rows[at], start+width, m.width)
 	after = strings.Repeat(" ", max(0, m.width-start-width-ansi.StringWidth(after))) + after
 	rows[at] = before + arrowStyle.Render(arrow) + textStyle.Render(text+" ") + after
+	layout.linkTip = mouseRect{left: start + ansi.StringWidth(arrow), right: start + width - 1, top: at, bottom: at + 1}
 	layout.footerKeys = append(layout.footerKeys, footerKeyRegion{
 		mouseRect{left: start, right: start + width, top: at, bottom: at + 1},
 		tea.KeyPressMsg{Code: tea.KeyEnter},

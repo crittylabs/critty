@@ -55,6 +55,7 @@ type tabBarItem struct {
 	left, width int
 	target      int
 	overflow    bool
+	name        mouseRect
 }
 
 // tabBarItems is shared by rendering and mouse targeting.  Overflow controls
@@ -79,7 +80,7 @@ func (m AppModel) tabBarItems() []tabBarItem {
 		if i == m.activeTab {
 			limit = max(limit, min(capacity, m.minimumTabWidth(labels, i)))
 		}
-		labels[i].rendered = m.renderTabWithin(labels, i, limit, false)
+		labels[i].rendered, labels[i].name = m.renderTabWithName(labels, i, limit, false)
 		labels[i].width = lipgloss.Width(labels[i].rendered)
 		return labels[i].width
 	}
@@ -135,7 +136,9 @@ func (m AppModel) tabBarItems() []tabBarItem {
 		x += width
 	}
 	if capacity < overflows+1 {
-		appendItem(m.renderTabWidth(labels, m.activeTab, capacity), m.activeTab, false)
+		text, name := m.renderTabWithName(labels, m.activeTab, capacity, true)
+		appendItem(text, m.activeTab, false)
+		items[len(items)-1].name = name
 		return items
 	}
 	minimumActive := min(labels[m.activeTab].width, m.minimumTabWidth(labels, m.activeTab))
@@ -171,11 +174,12 @@ func (m AppModel) tabBarItems() []tabBarItem {
 		}
 	}
 	for i := start; i < end; i++ {
-		text := labels[i].rendered
+		text, name := labels[i].rendered, labels[i].name
 		if i == m.activeTab && activeWidth < labels[i].width {
-			text = m.renderTabWidth(labels, i, activeWidth)
+			text, name = m.renderTabWithName(labels, i, activeWidth, true)
 		}
 		appendItem(text, i, false)
+		items[len(items)-1].name = name
 	}
 	if rightWidth > 0 {
 		preview := partialTabWidth(rightExtra, labels[end].width)

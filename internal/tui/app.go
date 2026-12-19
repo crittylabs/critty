@@ -420,6 +420,7 @@ type renderedScreenLayout struct {
 	isearchCursor  *tea.Cursor
 	isearchRegions []isearchMouseRegion
 	footerKeys     []footerKeyRegion
+	linkTip        mouseRect
 }
 
 func newRenderedContentLayout() renderedContentLayout {
@@ -4408,6 +4409,7 @@ type tabLabel struct {
 	text       string
 	rendered   string
 	width      int
+	name       mouseRect
 	indicators fileIndicators
 	path       string
 	roots      []string
@@ -4470,6 +4472,11 @@ func (m *AppModel) renderTabWidth(labels []tabLabel, i, width int) string {
 }
 
 func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) string {
+	text, _ := m.renderTabWithName(labels, i, width, fill)
+	return text
+}
+
+func (m *AppModel) renderTabWithName(labels []tabLabel, i, width int, fill bool) (string, mouseRect) {
 	file := labels[i].tab
 	style := m.tabStyle(i, labels[i])
 	available := -1
@@ -4510,6 +4517,11 @@ func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) s
 			label = ""
 		}
 	}
+	nameStart := 0
+	if file.unread {
+		nameStart = lipgloss.Width(file.unreadMarker())
+	}
+	nameEnd := lipgloss.Width(label)
 	if marks != "" {
 		if label != "" {
 			label += " "
@@ -4522,7 +4534,11 @@ func (m *AppModel) renderTabWithin(labels []tabLabel, i, width int, fill bool) s
 		}
 		style = style.Width(width)
 	}
-	return m.renderTabLabel(style, label)
+	if style.GetWidth() == 0 || style.GetWidth() >= 3 {
+		nameStart++
+		nameEnd++
+	}
+	return m.renderTabLabel(style, label), mouseRect{left: nameStart, right: nameEnd, bottom: 1}
 }
 
 // modalClickGuard is how long a click that opened a dialog blocks another
@@ -4751,7 +4767,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			point.X -= left + paneHorizontalPadding
 			point.Y += story.viewport.YOffset() - top
 			if line := story.sourceLine(point.Y); line > 0 {
-				if cmd := m.copyMarkdownCodeAt(story.layout.codeCopyButtons, point, mouse.X-point.X, mouse.Y-point.Y); cmd != nil {
+				if cmd := m.copyMarkdownCodeAt(story.layout.codeCopyButtons, point, mouse.X-point.X, mouse.Y-point.Y, true); cmd != nil {
 					return m, cmd
 				}
 				if m.scrollStoryTable(line, 0, true, point.X) {

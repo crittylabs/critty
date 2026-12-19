@@ -270,15 +270,16 @@ func (m *AppModel) clickCodeCopyButton(mouse tea.Mouse) tea.Cmd {
 	}
 	mouse.X -= left
 	mouse.Y += m.contentViewport.YOffset() - top
-	return m.copyMarkdownCodeAt(m.contentLayout.codeCopyButtons, mouse, left, top-m.contentViewport.YOffset())
+	return m.copyMarkdownCodeAt(m.contentLayout.codeCopyButtons, mouse, left, top-m.contentViewport.YOffset(), false)
 }
 
-func (m *AppModel) copyMarkdownCodeAt(buttons []codeCopyButton, mouse tea.Mouse, left, top int) tea.Cmd {
+func (m *AppModel) copyMarkdownCodeAt(buttons []codeCopyButton, mouse tea.Mouse, left, top int, story bool) tea.Cmd {
 	for _, button := range buttons {
 		if button.rect.contains(mouse) {
 			rect := button.rect
 			rect.translate(left, top)
 			m.flashActionRect(rect)
+			m.flashCodeCopy(button.ref, story)
 			return m.copyMarkdownCode(button.body)
 		}
 	}

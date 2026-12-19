@@ -33,6 +33,9 @@ func TestActionFlashForCopyButton(t *testing.T) {
 				t.Fatal("action feedback changed the visible text")
 			}
 			assertActionFlashCell(t, app, x+1, y)
+			left, top, _, _ := app.contentBounds()
+			assertCopyFlashCell(t, app, left+app.contentLayout.gutter, top+1, true)
+			assertCopyFlashCell(t, app, left+app.contentLayout.gutter, top+2, false)
 			before := terminalRowCells(strings.Split(screen, "\n")[y], 0)
 			after := terminalRowCells(strings.Split(app.View().Content, "\n")[y], 0)
 			for _, edge := range []int{x, x + button.rect.right - button.rect.left - 1} {
@@ -171,4 +174,110 @@ func assertActionFlashCell(t *testing.T, app AppModel, x, y int) {
 	if !sameColor(got, headerSelection) {
 		t.Fatalf("cell (%d, %d) background = %v, want action feedback %v", x, y, got, headerSelection)
 	}
+}
+
+func assertCopyFlashCell(t *testing.T, app AppModel, x, y int, want bool) {
+	t.Helper()
+	cell := terminalRowCells(strings.Split(app.View().Content, "\n")[y], 0)[x]
+	style := copyFlashStyle()
+	got := sameColor(cell.Style.Bg, style.GetBackground())
+	if got != want || want && !sameColor(cell.Style.Fg, style.GetForeground()) {
+		t.Fatalf("copy feedback at (%d, %d) for %q = %+v, want active %t", x, y, cell.Content, cell.Style, want)
+	}
+}
+
+func TestCopyFlashSourceRange(t *testing.T) {
+	for _, selected := range []bool{false, true} {
+		app := newViewNavigationApp(t, "first\nsecond\nthird\n")
+		if selected {
+			app.tab().selecting = true
+			app.tab().selectAnchor = 1
+			app.tab().cursorLine = 2
+			app.rebuildContent()
+		}
+		left, top, _, _ := app.contentBounds()
+		x := left + app.contentLayout.gutter
+		app = applyActionFlashInput(app, tea.KeyPressMsg{Code: 'w', Mod: tea.ModAlt})
+		assertCopyFlashCell(t, app, x, top, true)
+		assertCopyFlashCell(t, app, x, top+1, selected)
+		assertCopyFlashCell(t, app, x, top+2, false)
+		assertCopyFlashCell(t, app, x-2, top, false)
+	}
+}
+
+func TestCopyFlashLinkNavigation(t *testing.T) {
+	for _, mouse := range []bool{false, true} {
+		app := newViewNavigationApp(t, "[Label](https://example.org) nearby\n\nnext\n")
+		app = applyActionFlashInput(app, tea.KeyPressMsg{Code: 'L', Text: "L"})
+		_, layout := app.renderReviewScreen()
+		left, top, _, _ := app.contentBounds()
+		x := left + app.contentLayout.gutter
+		for _, destination := range []bool{true, false} {
+			mod := tea.ModAlt
+			if !destination {
+				mod |= tea.ModShift
+			}
+			var msg tea.Msg = tea.KeyPressMsg{Code: 'w', Mod: mod}
+			if mouse {
+				for _, region := range layout.footerKeys {
+					if region.key.String() == msg.(tea.KeyPressMsg).String() {
+						msg = tea.MouseClickMsg{X: region.rect.left, Y: region.rect.top, Button: tea.MouseLeft}
+						break
+					}
+				}
+				if _, ok := msg.(tea.MouseClickMsg); !ok {
+					t.Fatal("missing link copy button")
+				}
+			}
+			app = applyActionFlashInput(app, msg)
+			assertCopyFlashCell(t, app, x, top, !destination)
+			assertCopyFlashCell(t, app, x+6, top, false)
+			assertCopyFlashCell(t, app, layout.linkTip.left, layout.linkTip.top, destination)
+			assertCopyFlashCell(t, app, layout.linkTip.left-2, layout.linkTip.top, false)
+		}
+	}
+}
+
+func TestCopyFlashFileReference(t *testing.T) {
+	app := newViewNavigationApp(t, "first\nsecond\n")
+	app.tab().path = "dir/start.md"
+	if app.hideLineNumbers {
+		app.toggleLineNumbers()
+	}
+	left, top, _, _ := app.contentBounds()
+	item := app.tabBarItems()[0]
+	app = applyActionFlashInput(app, tea.KeyPressMsg{Code: '@', Text: "@"})
+	if !strings.Contains(ansi.Strip(item.text), "/start.md") {
+		t.Fatalf("test tab has no directory: %q", item.text)
+	}
+	for x := item.left + 1; x < item.left+item.width-1; x++ {
+		assertCopyFlashCell(t, app, x, app.headerHeight(), true)
+	}
+	assertCopyFlashCell(t, app, left+app.contentLayout.gutter-2, top, true)
+	for x := left; x < left+app.contentLayout.gutter-2; x++ {
+		cell := terminalRowCells(strings.Split(app.View().Content, "\n")[top], 0)[x]
+		if !sameColor(cell.Style.Bg, copyFlashStyle().GetBackground()) {
+			t.Fatalf("line number padding at %d did not flash", x)
+		}
+	}
+	assertCopyFlashCell(t, app, left+app.contentLayout.gutter-1, top, false)
+	assertCopyFlashCell(t, app, left+app.contentLayout.gutter, top, false)
+	assertCopyFlashCell(t, app, left+app.contentLayout.gutter-2, top+1, false)
+}
+
+func TestCopyFlashSelectedText(t *testing.T) {
+	app := newViewNavigationApp(t, "before selected after\n")
+	left, top, _, _ := app.contentBounds()
+	x := left + app.contentLayout.gutter
+	app = applyActionFlashInput(app, tea.MouseClickMsg{X: x + 7, Y: top, Button: tea.MouseLeft})
+	app = applyActionFlashInput(app, tea.MouseMotionMsg{X: x + 15, Y: top, Button: tea.MouseLeft})
+	app = applyActionFlashInput(app, tea.MouseReleaseMsg{X: x + 15, Y: top, Button: tea.MouseLeft})
+	app = applyActionFlashInput(app, tea.KeyPressMsg{Code: 'w', Mod: tea.ModAlt})
+	if app.killRing.current() != "selected" {
+		t.Fatalf("copied %q", app.killRing.current())
+	}
+	assertCopyFlashCell(t, app, x+6, top, false)
+	assertCopyFlashCell(t, app, x+7, top, true)
+	assertCopyFlashCell(t, app, x+14, top, true)
+	assertCopyFlashCell(t, app, x+15, top, false)
 }
