@@ -941,6 +941,7 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 	selectionBefore := m.rangeSelecting()
 	noticeBefore := m.notice.generation
 	previousHeaderHeight := m.headerHeight()
+	previousFolder := m.folder.pane
 	previousFooterHeight := -1
 	if (m.wheelFrame == nil || m.notice.text != "") && (len(m.tabs) > 0 || m.browser != nil) && m.width > 0 && m.height > 0 {
 		previousFooterHeight = m.footerHeight()
@@ -952,6 +953,9 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.dismissFooterNoticeOnInput(msg, noticeBefore)
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
 		cmd := tea.Batch(cmd, app.syncFolderPreview())
+		if previousFolder != nil && previousFolder != app.folder.pane {
+			cmd = tea.Batch(cmd, app.releaseRetiredMarkdownImages(previousFolder.tabs))
+		}
 		app.updateFinishVerdictOnInput(emptyBefore)
 		draftCmd := app.scheduleEditorDraft()
 		app.refreshCompletion()
@@ -1136,6 +1140,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if handled, cmd := m.folderImageMessage(msg); handled {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case prWatchTick:
 		cmd := m.pollPR(msg)
@@ -1182,7 +1189,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.FocusMsg:
-		if m.images.retryOnFocus && !m.images.enabled && !m.images.checking && !m.images.hidden && len(m.tabs) > 0 {
+		if m.images.retryOnFocus && !m.images.enabled && !m.images.checking && !m.images.hidden && (len(m.tabs) > 0 || m.folder.note != nil) {
 			return m, m.images.restartProbe()
 		}
 		return m, nil

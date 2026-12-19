@@ -127,7 +127,7 @@ func (m *AppModel) refreshGenerated(manual bool) {
 
 func (m *AppModel) requestReload(force bool) tea.Cmd {
 	if force && m.readOnly && m.folder.note != nil {
-		m.refreshMarkdownFilters()
+		m.refreshGenerated(true)
 		return nil
 	}
 	if m.browser != nil && len(m.tabs) == 0 {

@@ -246,7 +246,45 @@ func (m *AppModel) layoutFolderPreview() {
 	p.focused = m.focused
 	p.contentViewport.SetWidth(m.contentViewport.Width())
 	p.contentViewport.SetHeight(m.contentViewport.Height())
+	m.syncFolderImageDisplay()
 	p.rebuildContent()
+}
+
+// The embedded viewer shares terminal capability and image ownership with
+// the parent, while retaining its own document and viewport.
+func (m *AppModel) syncFolderImageDisplay() bool {
+	p := m.folder.pane
+	changed := p.images.enabled != m.images.enabled || p.images.hidden != m.images.hidden || p.images.cell != m.images.cell
+	p.images.enabled, p.images.hidden, p.images.cell = m.images.enabled, m.images.hidden, m.images.cell
+	p.images.sent, p.images.tmux = m.images.sent, m.images.tmux
+	return changed
+}
+
+// Route document-specific preview results by document identity. A folder
+// note can also be open as a regular tab, and either view can be replaced
+// while a render is running.
+func (m *AppModel) folderImageMessage(msg tea.Msg) (bool, tea.Cmd) {
+	p := m.folder.pane
+	if p == nil {
+		return false, nil
+	}
+	var doc *document.Document
+	switch msg := msg.(type) {
+	case markdownImagesMsg:
+		doc = msg.doc
+	case imageLoadedMsg:
+		doc = msg.previewDoc
+	case imageTransmittedMsg:
+		doc = msg.previewDoc
+	case markdownVideoProbeMsg:
+		doc = msg.previewDoc
+	}
+	if doc == nil || doc != p.tab().doc {
+		return false, nil
+	}
+	model, cmd := p.updateMessage(msg)
+	*p = model.(AppModel)
+	return true, cmd
 }
 
 func (m *AppModel) folderTabIndex() int {
@@ -476,6 +514,8 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 	}
 	switch {
+	case key.Matches(msg, keys.Images):
+		return true, m.toggleImages()
 	case key.Matches(msg, keys.Cancel):
 		m.closeFolderPreview()
 		return true, nil

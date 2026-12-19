@@ -119,8 +119,11 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 		}
 		if m.notice.text == "" && m.locationError == "" {
 			actions := ""
+			if m.folder.note != nil {
+				actions += " · `I` images"
+			}
 			if len(m.applications) > 0 {
-				actions = " · `a` applications · `M-e` edit"
+				actions += " · `a` applications · `M-e` edit"
 			}
 			if m.focused == contentPane {
 				if problem := p.currentCommandProblem(); problem != "" {

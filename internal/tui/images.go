@@ -462,7 +462,11 @@ func decodePreview(data []byte) (image.Image, error) {
 }
 
 func (m *AppModel) refreshPreviews(manual bool) {
-	if len(m.tabs) == 0 || m.folder.pane != nil || !manual && (!m.images.enabled || m.images.hidden) {
+	if p := m.folder.pane; p != nil {
+		p.refreshPreviews(manual)
+		return
+	}
+	if len(m.tabs) == 0 || !manual && (!m.images.enabled || m.images.hidden) {
 		return
 	}
 	tab := m.tab()
@@ -483,7 +487,10 @@ func (m *AppModel) refreshPreviews(manual bool) {
 }
 
 func (m *AppModel) watchPreviews() bool {
-	if len(m.tabs) == 0 || m.folder.pane != nil || m.images.hidden || !m.images.enabled {
+	if p := m.folder.pane; p != nil {
+		return p.watchPreviews()
+	}
+	if len(m.tabs) == 0 || m.images.hidden || !m.images.enabled {
 		return false
 	}
 	tab := m.tab()
@@ -504,11 +511,24 @@ func (t *FileTab) hasLivePreviews() bool {
 }
 
 func (m *AppModel) prepareImage() tea.Cmd {
-	return tea.Batch(m.releaseHiddenMarkdownImages(), m.prepareVisibleImage())
+	var folderCache tea.Cmd
+	if p := m.folder.pane; p != nil {
+		folderCache = p.releaseHiddenMarkdownImages()
+	}
+	return tea.Batch(m.releaseHiddenMarkdownImages(), folderCache, m.prepareVisibleImage())
 }
 
 func (m *AppModel) prepareVisibleImage() tea.Cmd {
 	if m.session != nil && m.session.CJ.RoundState.Finished {
+		return nil
+	}
+	if p := m.folder.pane; p != nil {
+		if m.syncFolderImageDisplay() {
+			p.rebuildContent()
+		}
+		if m.folder.note != nil {
+			return m.prepareMarkdownImageView(p)
+		}
 		return nil
 	}
 	if len(m.tabs) == 0 || m.tab().state == nil {
@@ -518,23 +538,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 	// Supplied diffs carry no files to resolve against, but attachments
 	// keep their original location.
 	if t.isMarkdown && !t.isBinary && !t.outsideChanges && (m.patch == nil || t.attachment != nil) {
-		if m.images.hidden || t.markdownSourceView {
-			return nil
-		}
-		if !t.markdownImagesPending {
-			if !m.allowsPreviewDocument() {
-				return nil
-			}
-			t.markdownImagesPending = true
-			return m.findMarkdownImages()
-		}
-		if !m.images.enabled {
-			if m.hasMarkdownPreviews() {
-				return tea.Batch(m.requestImageProbe(), m.prepareMarkdownImages())
-			}
-			return nil
-		}
-		return m.prepareMarkdownImages()
+		return m.prepareMarkdownImageView(m)
 	}
 	if !m.fileImagePreview() || t.outsideChanges {
 		return nil
@@ -582,6 +586,27 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 		m.rebuildContent()
 	}
 	return tea.Batch(cmds...)
+}
+
+func (m *AppModel) prepareMarkdownImageView(view *AppModel) tea.Cmd {
+	t := view.tab()
+	if m.images.hidden || t.markdownSourceView {
+		return nil
+	}
+	if !t.markdownImagesPending {
+		if !view.allowsPreviewDocument() {
+			return nil
+		}
+		t.markdownImagesPending = true
+		return view.findMarkdownImages()
+	}
+	if !m.images.enabled {
+		if view.hasMarkdownPreviews() {
+			return tea.Batch(m.requestImageProbe(), view.prepareMarkdownImages())
+		}
+		return nil
+	}
+	return view.prepareMarkdownImages()
 }
 
 func (m AppModel) loadImageInfo(before bool) tea.Cmd {
@@ -1139,6 +1164,9 @@ func (m *AppModel) forgetImage(id int) tea.Cmd {
 	if changed && len(m.tabs) > 0 && m.tab().state != nil {
 		m.rebuildContent()
 		m.updateCommentSidebar()
+	}
+	if p := m.folder.pane; p != nil {
+		cmd = tea.Batch(cmd, p.forgetImage(id))
 	}
 	return cmd
 }

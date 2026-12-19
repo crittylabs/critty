@@ -593,6 +593,11 @@ func (ref *markdownImage) resetPlacementFailure() {
 }
 
 func (m *AppModel) finishMarkdownPlacement(msg markdownPlacementMsg) tea.Cmd {
+	if p := m.folder.pane; p != nil {
+		if cmd := p.finishMarkdownPlacement(msg); cmd != nil {
+			return cmd
+		}
+	}
 	for i := range m.tabs {
 		for j := range m.tabs[i].markdownImages {
 			ref := &m.tabs[i].markdownImages[j]
@@ -709,15 +714,25 @@ func (m *AppModel) toggleImages() tea.Cmd {
 		return m.images.restartProbe()
 	}
 	m.images.hidden = !m.images.hidden
-	if !m.images.hidden && len(m.tabs) > 0 {
-		for i := range m.tab().markdownImages {
-			m.tab().markdownImages[i].resetPlacementFailure()
+	if !m.images.hidden {
+		view := m
+		if m.folder.pane != nil {
+			view = m.folder.pane
+		}
+		if len(view.tabs) > 0 {
+			for i := range view.tab().markdownImages {
+				view.tab().markdownImages[i].resetPlacementFailure()
+			}
 		}
 	}
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.updateCommentSidebar()
-	m.scrollToCursor()
+	if p := m.folder.pane; p != nil {
+		p.scrollToCursor()
+	} else if len(m.tabs) > 0 {
+		m.scrollToCursor()
+	}
 	return nil
 }
 

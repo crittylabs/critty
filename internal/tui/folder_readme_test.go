@@ -8,7 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/kitty"
 
+	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
@@ -121,6 +123,79 @@ func TestBrowserFolderReadme(t *testing.T) {
 	app = pressKey(app, tea.KeyEscape)
 	if app.folder.pane != nil || !strings.Contains(ansi.Strip(app.View().Content), "Select a file") {
 		t.Fatal("closing a preview did not restore the empty browser")
+	}
+}
+
+func TestFolderReadmePreviews(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		trust   config.TrustStatus
+		source  string
+		mermaid bool
+	}{
+		{"trusted Mermaid", config.Trusted, "```mermaid\nflowchart LR\nA-->B\n```\n", true},
+		{"restricted Mermaid", config.Untrusted, "```mermaid\nflowchart LR\nA-->B\n```\n", true},
+		{"local image", config.Trusted, "![Sample](image.png)\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, bin := t.TempDir(), t.TempDir()
+			root, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write := func(path string, data []byte, mode os.FileMode) {
+				t.Helper()
+				if err := os.WriteFile(path, data, mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(filepath.Join(root, "README.md"), []byte("# Note\n\n"+tc.source), 0600)
+			png := filepath.Join(root, "image.png")
+			write(png, previewPNG(t, 120, 60), 0600)
+			script := filepath.Join(bin, "merman")
+			write(script, []byte("#!/bin/sh\ncp \"$RENDER_PNG\" \"$6\"\n"), 0700)
+			t.Setenv("RENDER_PNG", png)
+			app := NewFileBrowser(root, root, true, AppConfig{MermaidMerman: script, MermaidMmdr: "off"})
+			app.setProjectAccess(root, tc.trust)
+			app.images.enabled = true
+			app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+			app.images.cell = cellSize{width: 8, height: 16}
+			app, cmd = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+			app, cmd = updateApp(app, browserTestMessage[markdownImagesMsg](t, cmd))
+			p := app.folder.pane
+			if refs := p.tab().markdownImages; len(refs) != 1 || (refs[0].renderKind == renderedMermaid) != tc.mermaid {
+				t.Fatalf("unexpected folder references: %+v", refs)
+			}
+			loaded := browserTestMessage[imageLoadedMsg](t, cmd)
+			if loaded.err != nil || loaded.id == 0 {
+				t.Fatalf("preview render failed: %v", loaded.err)
+			}
+			app, _ = updateApp(app, loaded)
+			app, _ = updateApp(app, imageTransmittedMsg{loaded})
+			app, _ = updateApp(app, markdownPlacementMsg{id: loaded.id})
+			if screen := app.View().Content; !strings.ContainsRune(screen, kitty.Placeholder) || !strings.Contains(ansi.Strip(screen), "Index of ") {
+				t.Fatal("expected rendered preview and directory index")
+			}
+			if _, ok := app.images.sent.ids[loaded.id]; !ok {
+				t.Fatal("folder preview is missing from terminal image ownership")
+			}
+			app = pressKey(app, 'I')
+			if strings.ContainsRune(app.View().Content, kitty.Placeholder) || !app.images.hidden {
+				t.Fatal("Images did not hide the folder preview")
+			}
+			app = pressKey(app, 'I')
+			if !strings.ContainsRune(app.View().Content, kitty.Placeholder) {
+				t.Fatal("Images did not restore the folder preview")
+			}
+			app = pressKey(app, tea.KeyEscape)
+			if _, ok := app.images.sent.ids[loaded.id]; ok || app.folder.pane != nil {
+				t.Fatal("closing the folder preview retained its terminal image")
+			}
+			app, _ = updateApp(app, imageTransmittedMsg{loaded})
+			if app.folder.pane != nil || len(app.tabs) != 0 {
+				t.Fatal("a stale image result reopened the folder preview")
+			}
+		})
 	}
 }
 
