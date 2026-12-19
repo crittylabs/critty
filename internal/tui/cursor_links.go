@@ -356,9 +356,9 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 	outside := local && m.outsideProject(path)
 	if local {
 		if info, err := os.Stat(path); outside && err == nil && info.IsDir() {
-			return m.askChildViewer(destination, path, 0), true
+			return m.askChildViewer(destination, path, 0, false), true
 		}
-		if cmd, opened := m.followDirectory(path); opened {
+		if cmd, opened := m.followDirectory(destination, path); opened {
 			return cmd, true
 		}
 	}
@@ -371,7 +371,7 @@ func (m *AppModel) followLink(destination string) (tea.Cmd, bool) {
 		if text, err := (&FileTab{path: path, syntax: m.syntax}).readableOnDisk(); err != nil {
 			return m.reportLocationError("Cannot read " + destination + ": " + err.Error()), true
 		} else if text {
-			return m.askChildViewer(destination, path, 0), true
+			return m.askChildViewer(destination, path, 0, false), true
 		}
 		cmd := m.openLink(destination, false)
 		return cmd, cmd != nil

@@ -16,6 +16,7 @@ import (
 
 type wikiLinkResolvedMsg struct {
 	request  uint64
+	folder   *AppModel
 	tab      string
 	path     string
 	fragment string
@@ -26,7 +27,16 @@ type wikiLinkResolvedMsg struct {
 }
 
 func (m *AppModel) followWikiLink(link wikiLink, story bool) tea.Cmd {
-	tab := m.tab()
+	return m.followWikiLinkFrom(link, story, nil)
+}
+
+func (m *AppModel) followWikiLinkFrom(link wikiLink, story bool, folder *AppModel) tea.Cmd {
+	var tab *FileTab
+	if folder != nil {
+		tab = folder.tab()
+	} else {
+		tab = m.tab()
+	}
 	origin := tab.path
 	if story {
 		origin = m.story.document.Source
@@ -51,7 +61,7 @@ func (m *AppModel) followWikiLink(link wikiLink, story bool) tea.Cmd {
 		return m.reportLocationError("Wiki link has no source file: " + link.path)
 	}
 	m.browsing.request++
-	msg := wikiLinkResolvedMsg{request: m.browsing.request, tab: tab.path, fragment: link.fragment, story: story}
+	msg := wikiLinkResolvedMsg{request: m.browsing.request, folder: folder, tab: tab.path, fragment: link.fragment, story: story}
 	origin = physicalFile(m.sourcePath(origin))
 	readOnly := m.readOnly
 	return func() tea.Msg {
@@ -77,7 +87,8 @@ func (msg *wikiLinkResolvedMsg) findDiskAnchor() {
 }
 
 func (m *AppModel) finishWikiLink(msg wikiLinkResolvedMsg) tea.Cmd {
-	if msg.request != m.browsing.request || msg.tab != m.tab().path {
+	if msg.request != m.browsing.request || msg.folder != nil && msg.folder != m.folder.pane ||
+		msg.folder == nil && (len(m.tabs) == 0 || msg.tab != m.tab().path) {
 		return nil
 	}
 	if msg.err != nil {
@@ -97,7 +108,7 @@ func (m *AppModel) finishWikiLink(msg wikiLinkResolvedMsg) tea.Cmd {
 			return cmd
 		}
 		msg.findDiskAnchor()
-		return m.askChildViewer(filepath.Base(msg.path), msg.path, msg.diskLine)
+		return m.askChildViewer(filepath.Base(msg.path), msg.path, msg.diskLine, false)
 	}
 	if m.readOnly {
 		return m.followViewTarget(msg.path, msg.fragment, true)

@@ -428,6 +428,21 @@ func (m *AppModel) referenceAt(x, y int) string {
 	canvas := lipgloss.NewCanvas(m.width, m.height)
 	canvas.Compose(lipgloss.NewLayer(screen))
 	cell := canvas.CellAt(x, y)
+	// Continuation cells of a wide glyph have no link of their own.
+	if cell != nil && cell.Width == 0 {
+		for col := x - 1; col >= 0; col-- {
+			lead := canvas.CellAt(col, y)
+			if lead == nil {
+				break
+			}
+			if lead.Width > 0 {
+				if col+lead.Width > x {
+					cell = lead
+				}
+				break
+			}
+		}
+	}
 	if cell == nil {
 		return ""
 	}
@@ -436,6 +451,9 @@ func (m *AppModel) referenceAt(x, y int) string {
 
 // Content links activate on release so dragging their labels can select text.
 func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
+	if p := m.folder.pane; p != nil && m.folder.onNote(p.tab().cursorLine) {
+		return m.followFolderNoteLink(uri), true
+	}
 	if strings.HasPrefix(uri, panelTabPrefix) {
 		if len(m.tabs) == 0 || !m.tab().activatePanelTab(uri) {
 			return nil, false

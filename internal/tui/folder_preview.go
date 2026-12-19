@@ -423,7 +423,7 @@ func (m *AppModel) closeFolderPreview() {
 	m.rebuildContent()
 }
 
-func (m *AppModel) followDirectory(path string) (tea.Cmd, bool) {
+func (m *AppModel) followDirectory(destination, path string) (tea.Cmd, bool) {
 	if m.browser != nil {
 		if info, err := os.Stat(path); err == nil && info.IsDir() {
 			return m.openBrowserDirectory(path), true
@@ -461,7 +461,7 @@ func (m *AppModel) followDirectory(path string) (tea.Cmd, bool) {
 		}
 	}
 	if err == nil {
-		return m.reportLocationError("Directory is outside the file tree."), true
+		return m.askChildViewer(destination, path, 0, true), true
 	}
 	return nil, false
 }
@@ -560,11 +560,8 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 				if !m.folder.onNote(target.line) {
 					return true, m.openDirectoryEntry(target.line)
 				}
-				if path, ok := p.localLinkPath(uri, false); ok {
-					if cmd, opened := m.followDirectory(path); opened {
-						return true, cmd
-					}
-				}
+				m.focusFolderPreview(contentPane)
+				return true, m.followFolderNoteLink(uri)
 			}
 		}
 		m.focusFolderPreview(contentPane)

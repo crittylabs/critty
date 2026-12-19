@@ -84,13 +84,15 @@ func (m *AppModel) followViewLink(destination string) (tea.Cmd, bool) {
 	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || (u.Path == "" && u.Fragment == "") {
 		return nil, false
 	}
-	path := m.sourcePath(m.tab().path)
+	var path string
 	if u.Path != "" {
 		var ok bool
 		path, ok = m.localLinkPath(destination, false)
 		if !ok {
 			return nil, false
 		}
+	} else {
+		path = m.sourcePath(m.tab().path)
 	}
 	return m.followViewTarget(path, u.Fragment, false), true
 }
@@ -104,6 +106,7 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 				return m.reportLocationError("Anchor not found: " + fragment)
 			}
 			origin := m.currentViewVisit()
+			m.folder = folderPreview{}
 			m.activateTab(i)
 			m.browsing.back = appendViewVisit(m.browsing.back, origin)
 			m.browsing.forward = nil
@@ -213,6 +216,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		}
 	}
 	if !msg.reload {
+		m.folder = folderPreview{}
 		m.browsing.forward = nil
 	}
 	if msg.fragment != "" {

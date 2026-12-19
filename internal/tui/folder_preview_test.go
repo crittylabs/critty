@@ -67,6 +67,79 @@ func TestFolderNoteMarkdownFilters(t *testing.T) {
 	}
 }
 
+func TestFolderPreviewFileLinks(t *testing.T) {
+	for _, mode := range []string{"wiki-click", "wiki-enter", "markdown-click", "index-wide-cell"} {
+		t.Run(mode, func(t *testing.T) {
+			vault := t.TempDir()
+			root := filepath.Join(vault, "Collection")
+			for _, dir := range []string{root, filepath.Join(vault, ".obsidian")} {
+				if err := os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const name = "Sample 文書.md"
+			path := filepath.Join(root, name)
+			for file, body := range map[string]string{
+				"Collection.md": "# Contents\n\n```base\nquery\n```\n",
+				name:            "# Sample\n",
+				"result.txt":    "| Title |\n| --- |\n| [[Collection/" + name + "]] |\n| [Markdown result](Sample%20%E6%96%87%E6%9B%B8.md) |\n",
+			} {
+				if err := os.WriteFile(filepath.Join(root, file), []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app := NewFileBrowser(root, vault, true, AppConfig{MarkdownFilters: config.MarkdownFilters{
+				vault: {{Lang: "base", Filter: []string{"cat", filepath.Join(root, "result.txt")}}},
+			}})
+			app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 35})
+			app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+			app, cmd = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+			app, _ = updateApp(app, browserTestMessage[markdownFiltersLoaded](t, cmd))
+			label := "Collection/" + name
+			if mode == "markdown-click" {
+				label = "Markdown result"
+			}
+			if mode == "index-wide-cell" {
+				label = name
+			}
+			found := false
+			for y, row := range strings.Split(ansi.Strip(app.View().Content), "\n") {
+				if x := strings.Index(row, label); x >= 0 && (mode != "index-wide-cell" || !strings.Contains(row, "Collection/"+name)) {
+					column := ansi.StringWidth(row[:x])
+					if mode == "index-wide-cell" {
+						column += ansi.StringWidth("Sample ") + 1
+					}
+					if mode == "wiki-enter" {
+						p := app.folder.pane
+						left, top, _, _ := app.contentBounds()
+						target, ok := p.contentMouseTargetAt(column-left, y-top+p.contentViewport.YOffset())
+						if !ok {
+							t.Fatal("missing content target")
+						}
+						app.focusFolderPreview(contentPane)
+						p.tab().cursorLine = target.line
+						app, cmd = pressKeyCmd(app, tea.KeyEnter)
+					} else {
+						app, cmd = clickMouseCmd(app, column, y)
+					}
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatal("link missing from preview")
+			}
+			if strings.HasPrefix(mode, "wiki") {
+				app, cmd = updateApp(app, browserTestMessage[wikiLinkResolvedMsg](t, cmd))
+			}
+			app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+			if app.folder.pane != nil || len(app.tabs) == 0 || app.tab().path != path {
+				t.Fatal("expected target file to open")
+			}
+		})
+	}
+}
+
 func TestFolderListingPreview(t *testing.T) {
 	root := filepath.Join(newGitRepo(t), "Example.md")
 	if err := os.MkdirAll(filepath.Join(root, "sub"), 0700); err != nil {

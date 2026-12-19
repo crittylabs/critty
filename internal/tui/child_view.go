@@ -50,13 +50,14 @@ func (m *AppModel) outsideProject(path string) bool {
 
 // childViewerRequest is the link the Open in a viewer dialog asks about.
 type childViewerRequest struct {
-	link string // as written in the document
-	root string // the directory the viewer will be rooted at
+	link        string // as written in the document
+	root        string // the directory the viewer will be rooted at
+	outsideTree bool
 }
 
-// askChildViewer offers to show a file or directory from another project in a
-// viewer of its own, naming the directory that viewer will be rooted at.
-func (m *AppModel) askChildViewer(link, path string, line int) tea.Cmd {
+// askChildViewer offers to show a target outside the project or review tree
+// in a separate viewer.
+func (m *AppModel) askChildViewer(link, path string, line int, outsideTree bool) tea.Cmd {
 	root := path
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		root, _ = FindFileBrowserRoot(path, false, m.rootMarkers)
@@ -65,7 +66,7 @@ func (m *AppModel) askChildViewer(link, path string, line int) tea.Cmd {
 	root, _ = abbreviateHome(root, home)
 	m.locationError = ""
 	m.pendingLocation = sourceLocation{path: path, line: line}
-	m.childViewer = childViewerRequest{link: link, root: root}
+	m.childViewer = childViewerRequest{link: link, root: root, outsideTree: outsideTree}
 	m.modal, m.modalFocus = openViewerModal, 0
 	return nil
 }

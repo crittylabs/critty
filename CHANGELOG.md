@@ -12,7 +12,11 @@
 
 - Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the path and referenced line numbers.  Press `@` with a line range selected to copy a reference to that range.
 
-- Folder previews render Mermaid diagrams, math and images from the README or folder note, just as when opening the document directly.  Press `I` to show or hide the previews.
+- Folder previews render Mermaid diagrams, math and images from the README or folder note, just as when opening the document directly.  Press `I` to show or hide the previews.  Follow file links and Wiki links from the note, including those in Obsidian Bases query results.
+
+- Clicking either cell of a wide character in a link opens its destination.
+
+- Follow directory links outside the review's file tree in a child viewer, returning to the review when you close it.
 
 - Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  Their gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
 

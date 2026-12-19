@@ -90,3 +90,25 @@ func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
 		t.Fatalf("link to a recording: followed %v, cmd %v, modal %v", ok, cmd, app.modal)
 	}
 }
+
+func TestLinkToUnreviewedDirectoryAsksForChildViewer(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("samples", 0700); err != nil {
+		t.Fatal(err)
+	}
+	app := newFileTreeTestApp()
+	target := app.sourcePath("samples")
+	if cmd, ok := app.followLink("../../samples/"); !ok || cmd != nil || app.modal != openViewerModal {
+		t.Fatal("expected an offer to open the unreviewed directory")
+	}
+	content, _ := app.locationModalContent(100)
+	if !strings.Contains(ansi.Strip(content), "outside this review's file tree") {
+		t.Fatal("dialog should explain why the directory needs a child viewer")
+	}
+	app, cmd := pressKeyCmd(app, tea.KeyEnter)
+	ready, ok := cmd().(sourceEditorReadyMsg)
+	if !ok || ready.err != nil || !slices.Equal(ready.cmd.Args[1:], []string{"view", target}) ||
+		!slices.Contains(ready.cmd.Env, "CRITTY_VIEW_CHILD=1") {
+		t.Fatal("expected the child viewer to open the directory")
+	}
+}

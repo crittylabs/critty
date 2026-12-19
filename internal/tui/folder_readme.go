@@ -110,15 +110,32 @@ func (f *folderPreview) onNote(line int) bool {
 
 func (m *AppModel) openFolderNoteLinks() tea.Cmd {
 	p := m.folder.pane
-	var folders []referenceChoice
-	for _, choice := range p.markdownDestinations(p.tab().cursorLine, false) {
-		if path, ok := p.localLinkPath(choice.uri, false); ok {
-			if info, err := os.Stat(path); err == nil && info.IsDir() {
-				choice.uri = (&url.URL{Path: path}).String()
-				folders = append(folders, choice)
-			}
+	cmd, _ := m.openLineDestinations(p.markdownDestinations(p.tab().cursorLine, false), false)
+	return cmd
+}
+
+func (m *AppModel) followFolderNoteLink(uri string) tea.Cmd {
+	p := m.folder.pane
+	if link, ok := wikiLinkFromURI(uri); ok {
+		if link.path == "" {
+			return p.followWikiLink(link, false)
+		}
+		return m.followWikiLinkFrom(link, false, p)
+	}
+	if line := markdownFootnoteLine(uri); line > 0 {
+		return p.followMarkdownFootnote(uri, line)
+	}
+	if u, err := url.Parse(uri); err == nil {
+		if path, ok := p.localLinkPath(uri, false); ok {
+			u.Path, u.RawPath = path, ""
+			uri = u.String()
+		} else if u.Scheme == "" && u.Path == "" && u.Fragment != "" {
+			cmd, _ := p.followViewLink(uri)
+			return cmd
 		}
 	}
-	cmd, _ := m.openLineDestinations(folders, false)
-	return cmd
+	if cmd, ok := m.followLink(uri); ok {
+		return cmd
+	}
+	return m.reportLocationError("Cannot open link: unsupported or invalid destination.")
 }

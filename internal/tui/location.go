@@ -285,6 +285,7 @@ func (m *AppModel) focusSource(location sourceLocation) bool {
 func (m *AppModel) focusSourceRef(index int, ref lineRef, kind jumpKind) {
 	m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
 	m.browsing.forward = nil
+	m.folder = folderPreview{}
 	changed := m.activateTab(index)
 	t := m.tab()
 	m.locationError = ""
@@ -481,8 +482,12 @@ func (m AppModel) locationModalContent(width int) (string, []modalMouseRegion) {
 		// Leaving the project deserves attention, which the frame's color asks for.
 		name := lipgloss.NewStyle().Foreground(textColors.cyan)
 		title, closeRegion = m.modalTitle("Open in a viewer?", width, warning)
+		outside := "this project"
+		if m.childViewer.outsideTree {
+			outside = "this review's file tree"
+		}
 		prefix = lipgloss.Wrap(title+"\n"+
-			`The link "`+name.Render(m.childViewer.link)+`" points outside this project.`+"\n"+
+			`The link "`+name.Render(m.childViewer.link)+`" points outside `+outside+".\n"+
 			"Open it in the project directory "+name.Render(m.childViewer.root)+" read-only?\n\n"+
 			"Closing the viewer (with "+lipgloss.NewStyle().Foreground(warning).Render("q")+") returns to this session.\n\n", max(1, width), "")
 		openIcon = icons.External
