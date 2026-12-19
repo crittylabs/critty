@@ -4,6 +4,8 @@
 
 - Long Markdown frontmatter shows five body lines by default, with scroll controls and automatic expansion when you enter it or review changes inside it.  Set `max_frontmatter_lines` to adjust the limit, or place a `# ...` comment after essential metadata to keep those fields visible.
 
+- Comment threads and scrollable file and answer lists use the same visible-range indicator as frontmatter, such as `1–10/30`.  Inline threads and dialogs show it in the bottom border to save space.
+
 - Comment lists retain the terminal background in light and dark schemes so the text remains readable.
 
 - Set `trust_codex = true` or `trust_claude = true` to accept existing project trust from Codex or Claude Code, as with `trust_mise`.  If an agent launches Critty in a project it has already trusted, Critty can offer to save that preference when it is unset.  A saved Critty decision still takes precedence.

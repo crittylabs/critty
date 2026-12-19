@@ -212,7 +212,7 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 		t.Fatalf("new reply viewport = %q", got)
 	}
 	rows := strings.Split(render(), "\n")
-	if !strings.HasPrefix(rows[len(rows)-3], "│ newest short reply") || !strings.HasPrefix(rows[len(rows)-2], "╰") {
+	if !strings.HasPrefix(rows[len(rows)-2], "│ newest short reply") || !strings.HasPrefix(rows[len(rows)-1], "╰") {
 		t.Fatalf("the latest reply should end with its closing border: %q", rows)
 	}
 }
@@ -227,8 +227,10 @@ func TestUnfocusedSidebarThreadShrinksToLatestComment(t *testing.T) {
 	for _, focused := range []bool{false, true, false} {
 		view := app.renderThread(key, "Reviewer", body, replies, 40, focused).text
 		if focused {
-			if lipgloss.Height(view) != maxThreadLines+1 {
-				t.Fatalf("focused thread did not expand: %q", view)
+			scroll := app.threadScrolls[threadViewKey{path: app.tab().path, id: key.id, sidebar: true}]
+			label := scrollRangeLabel(scroll.offset, scroll.height, scroll.height+scroll.maxOffset)
+			if lipgloss.Height(view) != maxThreadLines+1 || !strings.HasSuffix(ansi.Strip(view), " "+label+" ─") {
+				t.Fatalf("focused thread did not show its range on the footer rule: %q", view)
 			}
 		} else if got := ansi.Strip(view); got != "Bob: short reply" {
 			t.Fatalf("unfocused thread = %q, want only the latest reply on one row", got)
@@ -257,6 +259,12 @@ func TestThreadScrollbarUsesBorderColorWithOrWithoutFocus(t *testing.T) {
 	}
 	for _, focused := range []bool{false, true} {
 		box, _ := app.renderAnnotationBox(newAnnotation(comment), 60, focused)
+		scroll := app.threadScrolls[threadViewKey{path: app.tab().path, id: comment.ID}]
+		rows := strings.Split(strings.TrimSuffix(ansi.Strip(box), "\n"), "\n")
+		label := scrollRangeLabel(scroll.offset, scroll.height, scroll.height+scroll.maxOffset)
+		if len(rows) != scroll.height+2 || !strings.HasSuffix(rows[len(rows)-1], " "+label+" ─╯") {
+			t.Fatalf("range must occupy the bottom border: %q", rows)
+		}
 		want := commentBorderColor
 		if focused {
 			want = commentFocusedBorderColor

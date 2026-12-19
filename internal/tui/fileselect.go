@@ -275,8 +275,6 @@ func (m AppModel) fileSelectModalContent(width, maxRows int) (string, []modalMou
 	content += strings.Repeat("\n", rows-(end-start))
 	status := "No matching files"
 	switch {
-	case len(s.matches) > rows:
-		status = fmt.Sprintf("%d-%d of %s", start+1, end, countNoun(len(s.matches), "file", "files"))
 	case len(s.matches) > 0:
 		status = fmt.Sprintf("%d of %s", len(s.matches), countNoun(len(m.tabs), "file", "files"))
 	}

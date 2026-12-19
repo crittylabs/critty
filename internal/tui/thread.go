@@ -68,8 +68,9 @@ type threadLayout struct {
 }
 
 type renderedThread struct {
-	text    string
-	actions []threadActionRegion
+	text       string
+	rangeLabel string
+	actions    []threadActionRegion
 }
 
 func (m *AppModel) layoutThread(comment review.Comment, width int, original []string) threadLayout {
@@ -299,19 +300,15 @@ func (m *AppModel) renderThread(key threadViewKey, author, body string, replies 
 			actions = append(actions, button)
 		}
 	}
+	var rangeLabel string
 	if scroll.maxOffset > 0 {
-		up, down := " ", " "
-		if scroll.offset > 0 {
-			up = "↑"
+		rangeLabel = scrollRangeLabel(scroll.offset, height, len(layout.lines))
+		if key.sidebar {
+			// Sidebar threads have no enclosing frame of their own.
+			rows = append(rows, renderScrollRangeRail(width, "─", rangeLabel, "─", m.paneRail(commentPane)))
 		}
-		if scroll.offset+height < len(layout.lines) {
-			down = "↓"
-		}
-		status := fmt.Sprintf("%s %d–%d/%d %s", up, scroll.offset+1,
-			min(len(layout.lines), scroll.offset+height), len(layout.lines), down)
-		rows = append(rows, footerStyle.Render(ansi.Truncate(status, max(1, width), "")))
 	}
-	return renderedThread{text: strings.Join(rows, "\n"), actions: actions}
+	return renderedThread{text: strings.Join(rows, "\n"), rangeLabel: rangeLabel, actions: actions}
 }
 
 func (m *AppModel) renderLatestComment(comment review.Comment, width, height int) string {

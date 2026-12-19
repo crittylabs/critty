@@ -280,9 +280,6 @@ func (m AppModel) formListModalContent(width, maxLines int) (string, []modalMous
 		status = append(status, fmt.Sprintf("%d of %d answered", answered, len(fields)))
 		controls += " · u filter"
 	}
-	if len(lines) > available {
-		status = append(status, fmt.Sprintf("%d-%d of %d lines", start+1, end, len(lines)))
-	}
 	if len(status) > 0 {
 		content += "\n" + footerStyle.Render(strings.Join(status, " · ")) + "\n"
 	}

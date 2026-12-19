@@ -5656,6 +5656,16 @@ func renderPane(tabRow, body string, border lipgloss.Border, style lipgloss.Styl
 }
 
 func renderPaneWithFooter(tabRow, body, footer string, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
+	width := lipgloss.Width(tabRow)
+	if footer != "" {
+		footer = " " + ansi.Truncate(footer, max(0, width-6), "…") + " "
+	}
+	fill := max(0, width-2-ansi.StringWidth(footer))
+	bottom := style.Render(border.BottomLeft + strings.Repeat(border.Bottom, fill/2) + footer + strings.Repeat(border.Bottom, fill-fill/2) + border.BottomRight)
+	return renderPaneWithBottom(tabRow, body, bottom, border, style, thumbs...)
+}
+
+func renderPaneWithBottom(tabRow, body, bottom string, border lipgloss.Border, style lipgloss.Style, thumbs ...scrollThumb) string {
 	left, right, thumb := style.Render(border.Left), style.Render(border.Right), style.Render(scrollThumbGlyph)
 	var b strings.Builder
 	b.WriteString(tabRow)
@@ -5670,12 +5680,7 @@ func renderPaneWithFooter(tabRow, body, footer string, border lipgloss.Border, s
 		}
 		b.WriteString(left + line + edge + "\n")
 	}
-	width := lipgloss.Width(tabRow)
-	if footer != "" {
-		footer = " " + ansi.Truncate(footer, max(0, width-6), "…") + " "
-	}
-	fill := max(0, width-2-ansi.StringWidth(footer))
-	b.WriteString(style.Render(border.BottomLeft + strings.Repeat(border.Bottom, fill/2) + footer + strings.Repeat(border.Bottom, fill-fill/2) + border.BottomRight))
+	b.WriteString(bottom)
 	return b.String()
 }
 
@@ -6880,6 +6885,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	var modalNoticeHeight int
 	var regions []modalMouseRegion
 	var thumbs []scrollThumb
+	var rangeLabel string
 	bgW := lipgloss.Width(background)
 	bgH := lipgloss.Height(background)
 	modalWidth := m.modalWidth()
@@ -6916,6 +6922,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 
 	case formListModal:
 		content, listRegions, thumb := m.formListModalContent(innerWidth, max(3, bgH-13))
+		rangeLabel = thumb.rangeLabel()
 		regions = append(regions, listRegions...)
 		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
@@ -6923,6 +6930,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	case fileSelectModal:
 		// Size the list for the whole tab set, which is fixed while it is open.
 		content, fileRegions, thumb := m.fileSelectModalContent(innerWidth, min(len(m.tabs), 20, max(3, bgH-11)))
+		rangeLabel = thumb.rangeLabel()
 		regions = append(regions, fileRegions...)
 		thumbs = append(thumbs, thumb)
 		modalContent = frameStyle.Width(modalWidth).Render(content)
@@ -7226,6 +7234,15 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 	}
 	modalContent = paintScrollThumbs(modalContent, frameStyle, thumbs...)
+	if rangeLabel != "" {
+		border, _, _, hasBottom, _ := frameStyle.GetBorder()
+		if hasBottom {
+			rows := strings.Split(modalContent, "\n")
+			rail := lipgloss.NewStyle().Foreground(frameStyle.GetBorderBottomForeground())
+			rows[len(rows)-1] = renderScrollRangeBottom(lipgloss.Width(modalContent), border, rail, rangeLabel)
+			modalContent = strings.Join(rows, "\n")
+		}
+	}
 	modalContent = trimModalButtonPadding(modalContent, frameStyle, regions)
 	if m.noticeInDialog() {
 		style := footerNoticeStyle

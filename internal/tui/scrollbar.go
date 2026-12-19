@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const scrollThumbGlyph = "▌"
@@ -71,4 +73,33 @@ func paintScrollThumbs(frame string, style lipgloss.Style, thumbs ...scrollThumb
 		return frame
 	}
 	return strings.Join(rows, "\n")
+}
+
+// scrollRangeLabel describes the visible rows using one-based coordinates.
+func scrollRangeLabel(offset, page, total int) string {
+	return fmt.Sprintf("%d–%d/%d", offset+1, min(total, offset+page), total)
+}
+
+func (t scrollThumb) rangeLabel() string {
+	if t.limit == 0 {
+		return ""
+	}
+	return scrollRangeLabel(t.offset, t.page, t.page+t.limit)
+}
+
+// Keep the range at the right end of the rule, with room for a final rule
+// cell or an existing horizontal scroll control.
+func renderScrollRangeRail(width int, rule, label, tail string, rail lipgloss.Style) string {
+	if width <= 0 {
+		return ""
+	}
+	if label != "" {
+		label = ansi.Truncate(" "+label+" ", width-1, "")
+	}
+	return rail.Render(strings.Repeat(rule, max(0, width-1-ansi.StringWidth(label)))) +
+		mdFenceLanguageStyle.Render(label) + rail.Render(tail)
+}
+
+func renderScrollRangeBottom(width int, border lipgloss.Border, rail lipgloss.Style, label string) string {
+	return rail.Render(border.BottomLeft) + renderScrollRangeRail(width-2, border.Bottom, label, border.Bottom, rail) + rail.Render(border.BottomRight)
 }

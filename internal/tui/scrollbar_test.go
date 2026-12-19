@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -181,5 +182,45 @@ func TestScrollThumbPreservesFrameStyleAndContent(t *testing.T) {
 	}
 	if got := paintScrollThumbs(frame, style, newScrollThumb(0, 2, 2, 0)); got != frame {
 		t.Fatal("fitting content changed the frame")
+	}
+}
+
+func TestScrollablePickerRangeInBottomBorder(t *testing.T) {
+	filePicker := func(t *testing.T) AppModel {
+		app := newFileSelectApp()
+		for i := range 30 {
+			app.tabs = append(app.tabs, FileTab{path: fmt.Sprintf("file%d.md", i), cursorLine: 1, state: &fileReview{}})
+		}
+		return pressAltKey(app, 'p')
+	}
+	formPicker := func(t *testing.T) AppModel {
+		var source strings.Builder
+		for i := range 30 {
+			fmt.Fprintf(&source, "- [ ] Item %d <!-- form: id=item%d -->\n", i, i)
+		}
+		app, _ := formTestAppWithContent(t, source.String())
+		return pressKey(app, 'F')
+	}
+	for _, tc := range []struct {
+		name string
+		app  func(*testing.T) AppModel
+	}{
+		{"files", filePicker}, {"forms", formPicker},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := tc.app(t)
+			rendered, layout := app.renderReviewScreen()
+			for _, region := range layout.modalRegions {
+				if thumb := region.action.scrollbar; thumb != nil && thumb.limit > 0 {
+					view := ansi.Strip(rendered)
+					label := thumb.rangeLabel()
+					if !strings.Contains(view, " "+label+" ─╯") || strings.Count(view, label) != 1 {
+						t.Fatalf("range %q is not exclusively in the bottom border:\n%s", label, view)
+					}
+					return
+				}
+			}
+			t.Fatal("missing picker scrollbar")
+		})
 	}
 }

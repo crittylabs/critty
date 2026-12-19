@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -174,8 +173,7 @@ func (m *AppModel) appendCompactFrontmatter(b *strings.Builder, layout *rendered
 		span.compactFrontmatter = true
 		layout.appendBlock(b, framePrefix(line, "│")+body+rail.Render(edge), target)
 	}
-	footer := fmt.Sprintf(" %d–%d/%d ", offset+1, offset+block.limit, len(rows))
-	footer = ansi.Truncate(footer, max(0, width-gutter-3), "")
+	footer := scrollRangeLabel(offset, block.limit, len(rows))
 	middle := width - gutter - 1
 	leftArrow, rightArrow := view.scrollEdges()
 	if leftArrow == " " {
@@ -184,7 +182,7 @@ func (m *AppModel) appendCompactFrontmatter(b *strings.Builder, layout *rendered
 	if rightArrow == " " {
 		rightArrow = "─"
 	}
-	row := rail.Render(leftArrow+strings.Repeat("─", max(0, middle-2-ansi.StringWidth(footer)))) + mdFenceLanguageStyle.Render(footer) + rail.Render(rightArrow+"╯")
+	row := rail.Render(leftArrow) + renderScrollRangeRail(middle-1, "─", footer, rightArrow, rail) + rail.Render("╯")
 	layout.appendBlock(b, framePrefix(block.end, "╰")+row, contentMouseTarget{line: block.end})
 }
 

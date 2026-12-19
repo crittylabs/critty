@@ -764,8 +764,8 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 		thread := m.renderThread(key, ann.author, ann.body, ann.replies, max(1, width), focused)
 		scroll := m.threadScrolls[key]
 		var thumb scrollThumb
-		if scroll.maxOffset > 0 {
-			page := min(scroll.height, lipgloss.Height(thread.text))
+		if thread.rangeLabel != "" {
+			page := scroll.height
 			thumb = newScrollThumb(0, scroll.maxOffset+scroll.height, page, scroll.offset)
 			button.scrollbar = mouseRect{left: maxWidth - 1, right: maxWidth, top: 1, bottom: 1 + page}
 		}
@@ -778,7 +778,8 @@ func (m *AppModel) renderAnnotationBox(ann annotation, maxWidth int, focused boo
 			row = ansi.Truncate(row, width, "")
 			rows[i] = row + strings.Repeat(" ", width-lipgloss.Width(row))
 		}
-		box = renderPane(header, strings.Join(rows, "\n"), border, rail, thumb)
+		bottom := renderScrollRangeBottom(maxWidth, border, rail, thread.rangeLabel)
+		box = renderPaneWithBottom(header, strings.Join(rows, "\n"), bottom, border, rail, thumb)
 	}
 
 	var prefix string
