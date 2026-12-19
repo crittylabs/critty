@@ -586,11 +586,19 @@ def commit_range_comments() -> None:
         return next((i for i, row in enumerate(review.screen().splitlines()) if "Final content" in row), -1)
 
     original = wait_until(lambda: max(0, file_row()), "file below the commit panel")
-    review.keys("|", "C-n")
-    review.wait_screen("C-c/C-g cancel", "resize instructions")
-    wait_until(lambda: file_row() == original + 1, "commit border moved down one row")
-    review.keys("C-c")
-    wait_until(lambda: file_row() == original, "cancel restored the commit border")
+    review.keys("|")
+    try:
+        review.wait_screen("C-c/C-g cancel", "resize instructions")
+        review.keys("C-n")
+        wait_until(
+            lambda: file_row() == original + 1, "commit border moved down one row"
+        )
+        review.keys("C-c")
+        wait_until(lambda: file_row() == original, "cancel restored the commit border")
+    except AssertionError:
+        print(f"File row before resize: {original}, now: {file_row()}", flush=True)
+        print(review.screen(), flush=True)
+        raise
     review.keys("M-n")
     review.wait_screen("commit " + sha, "M-n selects older commit")
     review.keys("End", "M-o")
