@@ -14,22 +14,19 @@ import (
 // Ask mise for its effective decision, including worktree and paranoid-mode
 // rules.  Keep both the executable and its helper search path out of the
 // project.  Only mise receives the directory to inspect.
-func miseTrust(root string) TrustDecision {
-	decision := TrustDecision{Status: Unknown}
+func miseTrust(root string) (bool, error) {
 	home, err := os.UserHomeDir()
 	if err != nil || root == home || root == filepath.Dir(root) ||
 		!utf8.ValidString(root) || strings.IndexFunc(root, unicode.IsControl) >= 0 {
-		return decision
+		return false, nil
 	}
 	ctx := toolexec.Restrict(context.Background(), root)
 	probe := toolexec.Command{Env: []string{"NO_COLOR=1", "MISE_OFFLINE=1"}}
 	out, err := probe.Output(ctx, "mise", "-C", root, "trust", "--show")
 	if err != nil {
-		decision.ProbeError = err
-	} else if miseTrustsRoot(string(out), root, home) {
-		decision.Status, decision.ViaMise = Trusted, true
+		return false, err
 	}
-	return decision
+	return miseTrustsRoot(string(out), root, home), nil
 }
 
 // The report includes ancestors and may list individual files.  Neither

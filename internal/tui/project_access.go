@@ -29,16 +29,17 @@ type projectAccess struct {
 func WithProjectTrust(app AppModel, dir string, filters config.MarkdownFilters) tea.Model {
 	app.trustFilters = filters
 	root, err := config.TrustRoot(dir, app.rootMarkers)
-	var status config.TrustStatus
+	var decision config.TrustDecision
 	if err == nil {
-		status, err = config.ProjectTrust(root)
+		decision, err = config.InteractiveProjectTrust(root)
 	}
-	if err != nil || status == config.Unknown {
+	if err != nil || decision.Status == config.Unknown {
 		p := newTrustPrompt(root, app.rootMarkers, filters)
 		p.app, p.err = &app, err
+		p.offerAgent = decision.OfferAgent
 		return p
 	}
-	app.setProjectAccess(root, status)
+	app.setProjectAccess(root, decision.Status)
 	return app
 }
 

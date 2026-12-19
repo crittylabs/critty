@@ -218,11 +218,14 @@ func TestSpawnTUIHerdrTab(t *testing.T) {
 }
 
 func TestSpawnTUIHerdrTabCleansUpAfterFailure(t *testing.T) {
+	t.Setenv("CRITTY_TRUST_AGENT", "")
+	t.Setenv("CRITTY_TRUST_CODEX_HOME", "")
+	t.Setenv("CRITTY_TRUST_CLAUDE_CONFIG_DIR", "")
 	const (
 		created = `{"result":{"tab":{"tab_id":"w1:t9"},"root_pane":{"pane_id":"w1:p9"}}}`
 		herdr   = "/usr/local/bin/herdr"
 	)
-	run := []string{herdr, "pane", "run", "w1:p9", "exec env -u NO_COLOR CRITTY_HOST='Herdr TUI' '/usr/local/bin/critty' _tui --session '0123456789ab'"}
+	run := []string{herdr, "pane", "run", "w1:p9", "exec env -u NO_COLOR CRITTY_HOST='Herdr TUI' CRITTY_TRUST_AGENT='' CRITTY_TRUST_CODEX_HOME='' CRITTY_TRUST_CLAUDE_CONFIG_DIR='' '/usr/local/bin/critty' _tui --session '0123456789ab'"}
 	focus := []string{herdr, "tab", "focus", "w1:t9"}
 	closeTab := []string{herdr, "tab", "close", "w1:t9"}
 	restore := []string{herdr, "tab", "focus", "w1:t1"}

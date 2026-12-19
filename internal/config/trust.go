@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,6 +33,12 @@ func LoadTrustRoot(dir string) (string, error) {
 func (cfg *Config) applyTrustSettings(fc *fileConfig) {
 	cfg.RootMarkers = appendUnique(cfg.RootMarkers, fc.RootMarkers)
 	override(&cfg.TrustMise, fc.TrustMise)
+	if fc.TrustCodex != nil {
+		cfg.TrustCodex = fc.TrustCodex
+	}
+	if fc.TrustClaude != nil {
+		cfg.TrustClaude = fc.TrustClaude
+	}
 }
 
 // Only global settings can opt in to a trust provider.
@@ -107,23 +114,68 @@ func ProjectTrust(root string) (TrustStatus, error) {
 }
 
 type TrustDecision struct {
-	Status  TrustStatus
-	ViaMise bool
+	Status     TrustStatus
+	Source     string
+	OfferAgent string // an unset provider with saved trust, offered only by interactive lookup
 	// A failed optional probe leaves the normal interactive decision available.
 	ProbeError error
 }
 
 // LookupProjectTrust never copies an inherited decision into Critty's records.
 func LookupProjectTrust(root string) (TrustDecision, error) {
+	return lookupProjectTrust(root, "")
+}
+
+// InteractiveProjectTrust can offer to inherit trust from the invoking agent.
+func InteractiveProjectTrust(root string) (TrustDecision, error) {
+	return lookupProjectTrust(root, invokingAgent())
+}
+
+func lookupProjectTrust(root, agent string) (TrustDecision, error) {
 	status, err := recordedTrust(root)
 	if err != nil || status != Unknown {
 		return TrustDecision{Status: status}, err
 	}
 	cfg, err := loadTrustSettings()
-	if err != nil || !cfg.TrustMise {
+	if err != nil {
 		return TrustDecision{Status: Unknown}, err
 	}
-	return miseTrust(root), nil
+	decision := TrustDecision{Status: Unknown}
+	home, _ := os.UserHomeDir()
+	physicalHome, _ := filepath.EvalSymlinks(home)
+	if root == home || root == physicalHome || root == filepath.Dir(root) {
+		return decision, nil
+	}
+	providers := []struct {
+		enabled *bool
+		name    string
+		check   func(string) (bool, error)
+	}{
+		{cfg.TrustCodex, "codex", codexTrust},
+		{cfg.TrustClaude, "claude", claudeTrust},
+		{&cfg.TrustMise, "mise", miseTrust},
+	}
+	for _, provider := range providers {
+		if provider.enabled == nil || !*provider.enabled {
+			continue
+		}
+		trusted, err := provider.check(root)
+		if trusted {
+			return TrustDecision{Status: Trusted, Source: provider.name}, nil
+		}
+		if err != nil {
+			decision.ProbeError = errors.Join(decision.ProbeError, fmt.Errorf("cannot check %s trust: %w", provider.name, err))
+		}
+	}
+	for _, provider := range providers {
+		if provider.name == agent && provider.enabled == nil {
+			if trusted, err := provider.check(root); err == nil && trusted {
+				decision.OfferAgent = agent
+			}
+			break
+		}
+	}
+	return decision, nil
 }
 
 func recordedTrust(root string) (TrustStatus, error) {

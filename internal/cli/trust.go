@@ -19,9 +19,10 @@ func init() {
 directory).  The decision is saved for the physical project root.
 Use --show to check its status or critty untrust [DIR] to revoke trust.
 
-With trust_mise enabled, a trusted mise project is trusted here unless
-you saved a Critty decision.  Use --reset to remove that decision and
-return to automatic detection.  This never changes mise settings.
+With trust_codex, trust_claude or trust_mise enabled, Critty can inherit
+trust from the corresponding tool unless you saved a Critty decision.
+Use --reset to remove that decision and return to automatic detection.
+This never changes the other tools' settings.
 Reopen existing viewers and reviews after changing this decision.`,
 	}
 	trust.Flags().BoolVar(&show, "show", false, "show the trust status without changing it")
@@ -80,7 +81,7 @@ Reopen existing viewers and reviews after changing this decision.`,
 			return err
 		}
 		if status.ProbeError != nil {
-			fmt.Fprintln(cmd.ErrOrStderr(), "critty: cannot check mise trust:", status.ProbeError)
+			fmt.Fprintln(cmd.ErrOrStderr(), "critty:", status.ProbeError)
 		}
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), formatProjectTrust(status, root))
 		return err
@@ -95,8 +96,8 @@ Reopen existing viewers and reviews after changing this decision.`,
 
 func formatProjectTrust(decision config.TrustDecision, root string) string {
 	line := fmt.Sprintf("%s: %q", decision.Status, root)
-	if decision.ViaMise {
-		line += " (mise)"
+	if decision.Source != "" {
+		line += " (" + decision.Source + ")"
 	}
 	return line
 }

@@ -74,7 +74,7 @@ func (r *doctorReport) checkProjectSettings(cwd string) {
 	} else {
 		message := formatProjectTrust(decision, root) + ", Markdown filters and registered applications disabled"
 		if decision.ProbeError != nil {
-			message += ".  Cannot check mise trust: " + decision.ProbeError.Error()
+			message += ".  " + decision.ProbeError.Error()
 		}
 		r.add("project/trust", "info", message, "Use `critty trust` to review this decision.")
 	}

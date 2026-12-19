@@ -95,7 +95,7 @@ exit "$STATUS"
 	check := func(want TrustStatus, inherited bool, calls int, probeFailed bool) {
 		t.Helper()
 		got, err := LookupProjectTrust(root)
-		if err != nil || got.Status != want || got.ViaMise != inherited || (got.ProbeError != nil) != probeFailed {
+		if err != nil || got.Status != want || (got.Source == "mise") != inherited || (got.ProbeError != nil) != probeFailed {
 			t.Fatalf("decision = %+v, error = %v, want %s (mise %t)", got, err, want, inherited)
 		}
 		if data, _ := os.ReadFile(log); len(data) != calls {

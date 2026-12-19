@@ -40,6 +40,8 @@ type Config struct {
 	IgnorePatterns   []string          `json:"ignore_patterns,omitempty"`
 	RootMarkers      []string          `json:"root_markers,omitempty"`
 	TrustMise        bool              `json:"trust_mise,omitempty"`
+	TrustCodex       *bool             `json:"trust_codex,omitempty"`
+	TrustClaude      *bool             `json:"trust_claude,omitempty"`
 	Launchers        []string          `json:"launchers,omitempty"`
 	TextconvDrivers  []string          `json:"textconv_drivers,omitempty"`
 	Quiet            bool              `json:"quiet,omitempty"`
@@ -87,6 +89,8 @@ type fileConfig struct {
 	IgnorePatterns   []string                         `toml:"ignore_patterns"`
 	RootMarkers      []string                         `toml:"root_markers"`
 	TrustMise        *bool                            `toml:"trust_mise"`
+	TrustCodex       *bool                            `toml:"trust_codex"`
+	TrustClaude      *bool                            `toml:"trust_claude"`
 	Applications     map[string]applicationDefinition `toml:"applications"`
 	Keybindings      Keybindings                      `toml:"keybindings"`
 	Launchers        []string                         `toml:"launchers"`

@@ -31,14 +31,15 @@ const (
 )
 
 type trustPrompt struct {
-	app      *AppModel
-	err      error
-	root     string
-	examples []string
-	size     tea.WindowSizeMsg
-	decision config.TrustStatus
-	current  config.TrustStatus
-	offset   int
+	app        *AppModel
+	err        error
+	root       string
+	examples   []string
+	size       tea.WindowSizeMsg
+	decision   config.TrustStatus
+	current    config.TrustStatus
+	offerAgent string
+	offset     int
 }
 
 // Trust persists across visits, including modes that do not run filters.
@@ -119,6 +120,9 @@ func (p *trustPrompt) input(msg tea.Msg) (int, bool) {
 }
 
 func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
+	if p.offerAgent != "" {
+		return p.chooseAgentTrust(choice)
+	}
 	switch choice {
 	case grantTrust:
 		p.decision = config.Trusted
@@ -136,6 +140,29 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 	} else {
 		p.decision = config.Untrusted
 	}
+	return p.startReview()
+}
+
+func (p *trustPrompt) chooseAgentTrust(choice int) (tea.Model, tea.Cmd) {
+	if choice != cancelTrust {
+		if err := config.SaveAgentTrustPreference(p.offerAgent, choice == grantTrust); err != nil {
+			p.err, p.offset = err, 0
+			return p, tea.Raw("\a")
+		}
+	}
+	p.offerAgent, p.offset, p.err = "", 0, nil
+	// Re-read the current decision after the user chooses an option.  The
+	// source record or a Critty override might have changed while asking.
+	status, err := config.ProjectTrust(p.root)
+	if err != nil || status == config.Unknown {
+		p.err = err
+		return p, nil
+	}
+	p.decision = status
+	return p.startReview()
+}
+
+func (p *trustPrompt) startReview() (tea.Model, tea.Cmd) {
 	p.app.setProjectAccess(p.root, p.decision)
 	return *p.app, tea.Batch(p.app.Init(), tea.RequestWindowSize)
 }
@@ -198,13 +225,16 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	if p.app != nil {
 		cancel = "Restrict once"
 	}
-	deny := "Don't trust"
+	grant, deny := "Trust", "Don't trust"
+	if p.offerAgent != "" {
+		cancel, grant, deny = "Decide project", "Inherit", "Don't inherit"
+	}
 	if p.current == config.Trusted {
 		deny = "Untrust"
 	}
 	buttons, regions := layoutModalActions([]modalButtonSpec{
 		{rendered: renderButton(cancel, "esc", modalBtnPrimaryLabel, modalBtnNormalKey), action: modalMouseAction{focus: cancelTrust}},
-		{rendered: renderButton("Trust", "y", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrust}},
+		{rendered: renderButton(grant, "y", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrust}},
 		{rendered: renderButton(deny, "n", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: denyTrust}},
 	}, width, 0)
 	pathStyle := lipgloss.NewStyle().Foreground(lipgloss.LightDark(terminalIsDark)(headerPathCyan, textColors.cyan))
@@ -219,7 +249,16 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	case config.Untrusted:
 		title = "Change project trust (currently restricted)"
 	}
-	body := modalTitleStyle.Render(title) + "\n" + pathStyle.Render(trustLabel(p.root)) +
+	intro := ""
+	if p.offerAgent != "" {
+		name := "Codex"
+		if p.offerAgent == "claude" {
+			name = "Claude Code"
+		}
+		title = "Inherit " + name + " project trust?"
+		intro = "\n\n" + name + " has a saved trust decision for this project.  Enable " + code("trust_"+p.offerAgent) + " in your Critty user settings to inherit its trust for this and other projects.  Don't inherit saves false.  Decide project leaves the setting unset."
+	}
+	body := modalTitleStyle.Render(title) + "\n" + pathStyle.Render(trustLabel(p.root)) + intro +
 		"\n\nTrust lets Critty run filter commands automatically when you view matching Markdown code blocks.  This includes filters you enable later."
 	if len(p.examples) > 0 {
 		body += "\n\n" + mdBoldStyle.Render("Examples of filters enabled here")
@@ -227,8 +266,10 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 			body += "\n  " + mdListMarkerStyle.Render("-") + " " + code(trustLabel(name))
 		}
 	}
-	body += "\n\nTrust also allows LaTeX, remote images, project prompts and registered applications.  You can use " + code("$EDITOR") + " either way." +
-		"\n\nCritty remembers your choice for this directory.  Change it with " + code("M-T") + " in the viewer, " + code("critty trust") + " or " + code("critty untrust") + "."
+	body += "\n\nTrust also allows LaTeX, remote images, project prompts and registered applications.  You can use " + code("$EDITOR") + " either way."
+	if p.offerAgent == "" {
+		body += "\n\nCritty remembers your choice for this directory.  Change it with " + code("M-T") + " in the viewer, " + code("critty trust") + " or " + code("critty untrust") + "."
+	}
 	if p.err != nil {
 		body = footerErrorStyle.Render("Trust error: "+trustLabel(p.err.Error())) + "\n" + body
 	}

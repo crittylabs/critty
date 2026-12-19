@@ -769,6 +769,11 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		}
 	}
 
+	for _, entry := range config.AgentTrustEnvironment() {
+		name, value, _ := strings.Cut(entry, "=")
+		envPrefix += " " + name + "=" + shellEscape(value)
+	}
+
 	if mode.viewScript != "" {
 		return envPrefix + " /bin/sh " + shellEscape(mode.viewScript) + " " + shellEscape(crittyBin), nil
 	}

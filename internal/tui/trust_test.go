@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"encoding/json"
 	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -373,5 +375,60 @@ func TestTrustedProjectBoundaries(t *testing.T) {
 		if got := app.allowsLocalImage(filepath.Join(dir, name)); got != (name == "normal") {
 			t.Errorf("allowed preview in %s: %v", name, got)
 		}
+	}
+}
+
+func TestInheritAgentTrustPrompt(t *testing.T) {
+	for _, choice := range []int{grantTrust, denyTrust, cancelTrust} {
+		t.Run(strconv.Itoa(choice), func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("CRITTY_TRUST_AGENT", "claude")
+			claude := t.TempDir()
+			t.Setenv("CRITTY_TRUST_CLAUDE_CONFIG_DIR", claude)
+			root, err := config.TrustRoot(t.TempDir(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(map[string]any{"projects": map[string]any{root: map[string]bool{"hasTrustDialogAccepted": true}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(claude, ".claude.json"), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root, "note.md")
+			if err := os.WriteFile(path, []byte("sample\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(path, root, false, AppConfig{})
+			p, ok := WithProjectTrust(app, root, nil).(*trustPrompt)
+			if !ok || p.offerAgent != "claude" {
+				t.Fatal("missing Claude trust offer")
+			}
+			p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+			if screen := ansi.Strip(p.View().Content); !strings.Contains(screen, "Inherit Claude Code project trust?") || !strings.Contains(screen, "trust_claude") {
+				t.Fatal(screen)
+			}
+			model, _ := p.choose(choice)
+			cfg, err := config.Load("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if choice == grantTrust {
+				if next, ok := model.(AppModel); !ok || !next.access.trusted || cfg.TrustClaude == nil || !*cfg.TrustClaude {
+					t.Fatal("grant did not enable inherited trust")
+				}
+				if d, err := config.LookupProjectTrust(root); err != nil || d.Source != "claude" {
+					t.Fatalf("inherited decision = %+v, %v", d, err)
+				}
+				return
+			}
+			if next, ok := model.(*trustPrompt); !ok || next.offerAgent != "" {
+				t.Fatal("ordinary project trust prompt did not follow")
+			}
+			if choice == denyTrust && (cfg.TrustClaude == nil || *cfg.TrustClaude) || choice == cancelTrust && cfg.TrustClaude != nil {
+				t.Fatal("provider preference did not reflect the answer")
+			}
+		})
 	}
 }

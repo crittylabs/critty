@@ -40,7 +40,7 @@ Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, n
 
 `critty trust` and `critty untrust` accept an optional directory.  For example, `critty trust ../project` asks about the project containing `../project`.  Omit the directory to use the current one.
 
-- Run `critty trust --show [DIR]` to check the project's status.  Both this command and `critty doctor` mark trust inherited from mise with `(mise)`.
+- Run `critty trust --show [DIR]` to check the project's status.  Both this command and `critty doctor` show the source of inherited trust as `(codex)`, `(claude)` or `(mise)`.
 - Run `critty trust --reset [DIR]` to forget the saved Critty decision and return to automatic detection.
 - Run `critty trust [DIR]` to choose again or `critty untrust [DIR]` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
 - Unknown and restricted projects skip Markdown filters, project prompt templates, remote images, LaTeX, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
@@ -59,9 +59,27 @@ To skip the prompt for projects you already trust in [mise](https://mise.jdx.dev
 trust_mise = true
 ```
 
-A decision saved in Critty always takes precedence.  Otherwise, Critty runs `mise -C <project> trust --show` and accepts only a `trusted` result for the exact project directory.  Trust for a parent or an individual file does not qualify.  If mise reports the project as untrusted, is unavailable or gives no clear answer, the viewer asks as usual.  If the check fails, `critty doctor` and `critty trust --show` report the error.
+A decision saved in Critty always takes precedence.  Otherwise, Critty runs `mise -C <project> trust --show` and accepts only a `trusted` result for the exact project directory.  Trust for a parent or an individual file does not qualify.  If mise reports the project as untrusted, is unavailable or gives no clear answer, Critty asks unless another enabled provider grants trust.  If the check fails and no provider grants trust, `critty doctor` and `critty trust --show` report the error.
 
 Critty checks again when you reopen the project.  It neither saves the inherited decision nor changes mise's trust records.  Enable this option only if you want mise's trust decisions to allow all the Critty features above.  Trusting a project in Critty does not enable its mise configuration.  A command launched through a mise shim can still fail.
+
+### Trust projects through Codex or Claude Code
+
+To accept existing decisions from Codex or Claude Code, enable either or both top-level settings in the user configuration.
+
+```toml
+trust_codex = true
+trust_claude = true
+```
+
+- `trust_codex` reads `~/.codex/config.toml` (or `$CODEX_HOME/config.toml`) and accepts `projects.<path>.trust_level = "trusted"` for the exact physical project root.  See the [Codex configuration reference](https://developers.openai.com/codex/config-reference).
+- `trust_claude` reads `~/.claude.json` (or `$CLAUDE_CONFIG_DIR/.claude.json`) and accepts `projects["<path>"].hasTrustDialogAccepted = true` for the exact physical project root.  See the [Claude Code permissions reference](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust).
+
+Until enabled, both settings leave the normal project trust prompt in place.  Critty reads the user configuration files without launching either agent.  Configured directories must be absolute, and the configuration file must be outside the project, including after resolving symlinks.  A saved Critty decision takes precedence over all providers.  Otherwise, the first enabled provider granting trust wins, in the order Codex, Claude Code, mise.  A missing or untrusted entry leaves the next enabled provider available.  If none grants trust, the viewer asks as usual and `critty trust --show` and `critty doctor` report any failed checks.
+
+When Codex or Claude Code launches Critty, an unset setting may trigger an offer to inherit that agent's trust if it has already trusted the project and Critty still needs a decision.  **Inherit** saves `true`, **Don't inherit** saves `false`, and **Decide project** leaves the setting unset.  The choice applies globally and is saved in `config.d/00-critty-trust-codex.toml` or `config.d/00-critty-trust-claude.toml`.  After declining or deferring, choose the project's trust as usual.  An explicitly disabled provider never makes this offer.  The agent's environment identifies which offer to show.  Trust still requires the provider's saved record.
+
+Trust applies only to the exact physical project root, with the same limits as mise.  Critty checks again on reopening the project and leaves the source trust records untouched.  Enable these settings if you want these tools' saved trust decisions to allow the Critty features listed above.
 
 ## Split global settings across files
 
@@ -89,6 +107,8 @@ History fields merge individually across files.
 | `nerd_fonts` | String selecting Nerd Font support: `auto` (default), `on`, or `off`. |
 | `ignore_patterns` | Array of glob strings excluded from review input. |
 | `trust_mise` | Accept [project trust from mise](#trust-projects-through-mise) unless you saved a decision in Critty.  Defaults to `false`. |
+| `trust_codex` | Accept [project trust from Codex](#trust-projects-through-codex-or-claude-code) unless you saved a decision in Critty.  When unset, an agent-launched review or viewer can offer to enable it. |
+| `trust_claude` | Accept [project trust from Claude Code](#trust-projects-through-codex-or-claude-code) unless you saved a decision in Critty.  When unset, an agent-launched review or viewer can offer to enable it. |
 | `root_markers` | Array of additional file or directory names that identify [project roots](#project-roots) when opening a file.  Defaults to `[]`. |
 | `applications` | Table of [custom application commands](#applications). |
 | `keybindings.applications` | Table mapping shortcut keys to application IDs. |
