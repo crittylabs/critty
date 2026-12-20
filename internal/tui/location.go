@@ -419,7 +419,7 @@ func (m *AppModel) confirmSourceEditor() tea.Cmd {
 	m.modal = noModal
 	var cmd tea.Cmd
 	if viewer {
-		return m.openChildViewer(m.pendingLocation.path, m.pendingLocation.line)
+		return m.openChildViewer(m.pendingLocation.path, m.pendingLocation.line, false)
 	}
 	if external {
 		cmd = m.openLink((&url.URL{Path: m.pendingLocation.path}).String(), false)

@@ -38,6 +38,44 @@ func TestTrustPrompt(t *testing.T) {
 	}
 }
 
+func TestRequiredProjectTrust(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() tea.Model {
+		return WithRequiredProjectTrust(AppModel{}, root, nil)
+	}
+	for _, tc := range []struct {
+		key  rune
+		want config.TrustStatus
+	}{
+		{tea.KeyEscape, config.Unknown},
+		{'n', config.Untrusted},
+		{'y', config.Trusted},
+	} {
+		prompt, ok := open().(*trustPrompt)
+		if !ok || !prompt.requireTrust {
+			t.Fatal("expected destination trust prompt")
+		}
+		model, cmd := prompt.Update(tea.KeyPressMsg{Code: tc.key})
+		if tc.want == config.Trusted {
+			if app, ok := model.(AppModel); !ok || !app.access.trusted {
+				t.Fatal("trust did not open the viewer")
+			}
+		} else if !isQuit(cmd) {
+			t.Fatalf("key %q did not cancel the viewer", tc.key)
+		}
+		if status, err := config.ProjectTrust(root); err != nil || status != tc.want {
+			t.Fatalf("saved trust = %s, %v; want %s", status, err, tc.want)
+		}
+	}
+	if app, ok := open().(AppModel); !ok || !app.access.trusted {
+		t.Fatal("saved trust should open the viewer without another prompt")
+	}
+}
+
 func TestTrustPromptMouseAfterResize(t *testing.T) {
 	p := &trustPrompt{root: "/project\nname", decision: config.Unknown}
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})

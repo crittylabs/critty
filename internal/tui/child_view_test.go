@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/crittylabs/critty/v4/internal/config"
 )
 
 func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
@@ -110,5 +111,57 @@ func TestLinkToUnreviewedDirectoryAsksForChildViewer(t *testing.T) {
 	if !ok || ready.err != nil || !slices.Equal(ready.cmd.Args[1:], []string{"view", target}) ||
 		!slices.Contains(ready.cmd.Env, "CRITTY_VIEW_CHILD=1") {
 		t.Fatal("expected the child viewer to open the directory")
+	}
+}
+
+func TestOutsideImageOpensInItsOwnViewer(t *testing.T) {
+	root := newGitRepo(t)
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "note.md")
+	if err := os.WriteFile(path, []byte("Note"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGitIn(t, root, "add", "note.md")
+	target := filepath.Join(root, "scratch", "image.png")
+	if err := os.Mkdir(filepath.Dir(target), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, previewPNG(t, 10, 10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, source string }{
+		{"Markdown link", "[Image](scratch/image.png)"},
+		{"Markdown embed", "![Image](scratch/image.png)"},
+		{"Wiki", "[[scratch/image.png]]"},
+		{"Wiki embed", "![[scratch/image.png]]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(tc.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(path, root, false, AppConfig{})
+			app.setProjectAccess(root, config.Untrusted)
+			app, _ = updateApp(app, app.loadDocuments()())
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 25})
+			app.focused = contentPane
+			app.tab().cursorLine = 1
+			app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
+			if app.allowsPreviewFile(target, false) {
+				t.Fatal("outside image must remain blocked for automatic previews")
+			}
+			app, cmd := pressKeyCmd(app, 'o')
+			if tc.name == "Wiki" {
+				resolved := browserTestMessage[wikiLinkResolvedMsg](t, cmd)
+				app, cmd = updateApp(app, resolved)
+			}
+			ready := browserTestMessage[sourceEditorReadyMsg](t, cmd)
+			if ready.err != nil || !slices.Equal(ready.cmd.Args[1:], []string{"view", "--require-trust", target}) ||
+				!slices.Contains(ready.cmd.Env, "CRITTY_VIEW_CHILD=1") || app.tab().path != path || app.access.trusted {
+				t.Fatalf("outside viewer command = %+v", ready)
+			}
+		})
 	}
 }

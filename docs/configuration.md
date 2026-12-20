@@ -36,7 +36,7 @@ The header shows **Restricted** after the project name while restrictions apply.
 
 You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.
 
-Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The [project root](#project-roots) identifies the directory, using the same marker and Git tracking rules as document browsing.  Git diff reviews use the worktree root.  Trust follows the physical directory path, including future changes to its contents.  Nested projects and links to files outside the project require their own trusted viewer.
+Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, normally `~/.config/critty/trust/`.  The [project root](#project-roots) identifies the directory, using the same marker and Git tracking rules as document browsing.  Git diff reviews use the worktree root.  Trust follows the physical directory path, including future changes to its contents.  Nested projects have separate trust decisions, and a child viewer uses the destination project's decision.
 
 `critty trust` and `critty untrust` accept an optional directory.  For example, `critty trust ../project` asks about the project containing `../project`.  Omit the directory to use the current one.
 
@@ -48,6 +48,8 @@ Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, n
 Restrictions cover these Critty features.  Git, search tools and other programs on your PATH still run with your user permissions.  Review the tools and configuration you use.
 
 Local images, Mermaid diagrams and RaTeX previews work without trust.  Critty runs preview tools outside the restricted project and skips executables inside it.  When trust prevents a filter or LaTeX from running, the echo area explains why while the cursor is on the affected formula or anywhere in its code block.
+
+Images outside the current project open in their own viewer when you explicitly follow the link and trust the destination project.  If that project is untrusted or has no trust decision, its trust prompt appears first.  Declining or canceling returns to the original session without opening the image.
 
 Critty ignores project TOML, including `.critty.toml`, even in trusted projects.  Existing files stay in place.  Review old settings individually before moving any into user settings, where they can affect every project.
 

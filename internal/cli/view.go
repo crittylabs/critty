@@ -20,6 +20,7 @@ import (
 )
 
 var reviewDemo bool
+var viewRequireTrust bool
 
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
@@ -173,7 +174,11 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		return fmt.Errorf("--watch requires a live document, Git scope, or file-backed attachment")
 	}
 	options := append([]tea.ProgramOption{tea.WithInput(tty), tea.WithOutput(tty)}, tmuxColorOptions(tty)...)
-	final, err := tea.NewProgram(tui.WithProjectTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...).Run()
+	withTrust := tui.WithProjectTrust
+	if viewRequireTrust {
+		withTrust = tui.WithRequiredProjectTrust
+	}
+	final, err := tea.NewProgram(withTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...).Run()
 	_, _ = io.WriteString(tty, tui.ReleaseImages(final))
 	if reviewDemo {
 		_, _ = io.WriteString(tty, tui.ProgramStatusClear())
@@ -201,6 +206,10 @@ func init() {
 	viewCmd.Flags().StringVar(&reviewScope, "scope", "", "scope: all, staged, unstaged, COMMIT, A..B, or A...B (COMMIT compares with its first parent)")
 	viewCmd.Flags().BoolVar(&reviewStaged, "staged", false, "view only changes staged in the index")
 	viewCmd.Flags().BoolVar(&reviewUnstaged, "unstaged", false, "view unstaged and untracked changes")
+	viewCmd.Flags().BoolVar(&viewRequireTrust, "require-trust", false, "open the viewer only for a trusted project")
+	if err := viewCmd.Flags().MarkHidden("require-trust"); err != nil {
+		panic(err)
+	}
 	addDiffFlag(viewCmd)
 	addFocusFlag(viewCmd)
 	addViewPinFlag(viewCmd)

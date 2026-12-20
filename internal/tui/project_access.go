@@ -29,16 +29,26 @@ type projectAccess struct {
 // The initial model holds back AppModel.Init and all document processing
 // until the reviewer has decided.  The review socket is already available.
 func WithProjectTrust(app AppModel, dir string, filters config.MarkdownFilters) tea.Model {
+	return withProjectTrust(app, dir, filters, false)
+}
+
+// WithRequiredProjectTrust opens the viewer only after its project is trusted.
+func WithRequiredProjectTrust(app AppModel, dir string, filters config.MarkdownFilters) tea.Model {
+	return withProjectTrust(app, dir, filters, true)
+}
+
+func withProjectTrust(app AppModel, dir string, filters config.MarkdownFilters, requireTrust bool) tea.Model {
 	app.trustFilters = filters
 	root, err := config.TrustRoot(dir, app.rootMarkers)
 	var decision config.TrustDecision
 	if err == nil {
 		decision, err = config.InteractiveProjectTrust(root)
 	}
-	if err != nil || decision.Status == config.Unknown {
+	if err != nil || decision.Status == config.Unknown || requireTrust && decision.Status != config.Trusted {
 		p := newTrustPrompt(root, app.rootMarkers, filters)
 		p.app, p.err = &app, err
 		p.offerAgent = decision.OfferAgent
+		p.requireTrust = requireTrust
 		return p
 	}
 	app.setProjectAccess(root, decision.Status)

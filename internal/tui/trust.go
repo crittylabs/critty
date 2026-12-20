@@ -31,15 +31,16 @@ const (
 )
 
 type trustPrompt struct {
-	app        *AppModel
-	err        error
-	root       string
-	examples   []string
-	size       tea.WindowSizeMsg
-	decision   config.TrustStatus
-	current    config.TrustStatus
-	offerAgent string
-	offset     int
+	app          *AppModel
+	err          error
+	root         string
+	examples     []string
+	size         tea.WindowSizeMsg
+	decision     config.TrustStatus
+	current      config.TrustStatus
+	offerAgent   string
+	requireTrust bool
+	offset       int
 }
 
 // Trust persists across visits, including modes that do not run filters.
@@ -164,6 +165,9 @@ func (p *trustPrompt) chooseAgentTrust(choice int) (tea.Model, tea.Cmd) {
 }
 
 func (p *trustPrompt) startReview() (tea.Model, tea.Cmd) {
+	if p.requireTrust && p.decision != config.Trusted {
+		return p, tea.Quit
+	}
 	p.app.setProjectAccess(p.root, p.decision)
 	return *p.app, tea.Batch(p.app.Init(), tea.RequestWindowSize)
 }
@@ -223,7 +227,7 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	}
 	width := min(72, w)
 	cancel := "Cancel"
-	if p.app != nil {
+	if p.app != nil && !p.requireTrust {
 		cancel = "Restrict once"
 	}
 	grant, deny := "Trust", "Don't trust"
@@ -270,6 +274,12 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	body += "\n\nTrust also allows LaTeX, remote images, project prompts and registered applications.  You can use " + code("$EDITOR") + " either way."
 	if p.offerAgent == "" {
 		body += "\n\nCritty remembers your choice for this directory.  Change it with " + code("M-T") + " in the viewer, " + code("critty trust") + " or " + code("critty untrust") + "."
+	}
+	if p.requireTrust {
+		body += "\n\nTrust is required to open this image from another project."
+		if p.offerAgent == "" {
+			body += "  Cancel or Don't trust returns to the previous viewer."
+		}
 	}
 	if p.err != nil {
 		body = footerErrorStyle.Render("Trust error: "+trustLabel(p.err.Error())) + "\n" + body

@@ -75,9 +75,22 @@ func (m *AppModel) askChildViewer(link, path string, line int, outsideTree bool)
 	return nil
 }
 
+// An explicit request to open a live image can cross a project boundary in
+// its own viewer, where the destination project makes its own trust decision.
+func (m *AppModel) openOutsideImage(target imageTarget) (tea.Cmd, bool) {
+	if target.url != "" || target.before || !imagePath(target.path) || m.allowsPreviewFile(target.path, false) {
+		return nil, false
+	}
+	path, err := filepath.EvalSymlinks(m.sourcePath(target.path))
+	if err != nil || !regularFile(path) {
+		return nil, false
+	}
+	return m.openChildViewer(path, 0, true), true
+}
+
 // openChildViewer starts the viewer, which takes over the terminal and
 // returns here when it closes.
-func (m *AppModel) openChildViewer(path string, line int) tea.Cmd {
+func (m *AppModel) openChildViewer(path string, line int, requireTrust bool) tea.Cmd {
 	m.locationError = ""
 	return func() tea.Msg {
 		exe, err := os.Executable()
@@ -85,6 +98,9 @@ func (m *AppModel) openChildViewer(path string, line int) tea.Cmd {
 			return sourceEditorReadyMsg{err: err}
 		}
 		args := []string{"view"}
+		if requireTrust {
+			args = append(args, "--require-trust")
+		}
 		if line > 0 {
 			args = append(args, "+"+strconv.Itoa(line))
 		}

@@ -16,7 +16,7 @@
 
 - Clicking either cell of a wide character in a link opens its destination.
 
-- Follow directory links outside the review's file tree in a child viewer, returning to the review when you close it.
+- Follow directory links outside the review's file tree and open images outside the current project in a child viewer, returning to the original session when you close it.  Opening an image requires trust in its destination project.
 
 - Open independent directories inside a Git worktree, including ignored scratch directories, without inheriting the enclosing repository's Git ignore rules or trust.  Project markers still identify monorepo components.  Git diff views and reviews always cover the worktree, even when started from a component.
 

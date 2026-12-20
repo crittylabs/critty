@@ -224,6 +224,9 @@ func (t *FileTab) imageTargets() []imageTarget {
 }
 
 func (m *AppModel) openImageWithSiblings(target imageTarget, siblings []imageTarget) tea.Cmd {
+	if cmd, ok := m.openOutsideImage(target); ok {
+		return cmd
+	}
 	if m.canPreviewImage(target) && m.images.enabled && !m.images.hidden {
 		return m.previewInLightbox(target, siblings)
 	}
@@ -283,6 +286,9 @@ func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bo
 			return nil, false
 		}
 		r.path = path
+		if cmd, ok := m.openOutsideImage(r.imageTarget); ok {
+			return cmd, true
+		}
 	}
 	if m.images.enabled {
 		return m.followLinkedImage(r), true
@@ -295,6 +301,9 @@ func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bo
 }
 
 func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
+	if cmd, ok := m.openOutsideImage(r.imageTarget); ok {
+		return cmd
+	}
 	if problem := m.imageTargetProblem(r.imageTarget); problem != "" {
 		return m.reportLocationError(problem)
 	}

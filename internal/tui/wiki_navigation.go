@@ -102,6 +102,11 @@ func (m *AppModel) finishWikiLink(msg wikiLinkResolvedMsg) tea.Cmd {
 		cmd, _ := m.openDestinationList(menu)
 		return cmd
 	}
+	if msg.fragment == "" {
+		if cmd, ok := m.openOutsideImage(imageTarget{path: msg.path}); ok {
+			return cmd
+		}
+	}
 	if m.outsideProject(msg.path) {
 		if text, err := (&FileTab{path: msg.path, syntax: m.syntax}).readableOnDisk(); err != nil || !text {
 			cmd, _ := m.followLink((&url.URL{Path: msg.path}).String())
