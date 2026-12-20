@@ -29,7 +29,6 @@ import (
 	"github.com/crittylabs/critty/v4/internal/imageinfo"
 	"github.com/crittylabs/critty/v4/internal/mathrender"
 	"github.com/crittylabs/critty/v4/internal/rendercache"
-	"github.com/crittylabs/critty/v4/internal/toolexec"
 	_ "golang.org/x/image/webp"
 )
 
@@ -738,7 +737,7 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 
 func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) imageLoadedMsg {
 	if !m.allowsPreviewDocument() || !m.allowsPreviewFile(path, msg.before) {
-		msg.err = fmt.Errorf("%s", restrictedMessage)
+		msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 		return msg
 	}
 	data, err := m.imageContent(path, msg.before)
@@ -903,10 +902,9 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if msg.comment == nil {
-		var failure *toolexec.Error
 		var problem string
-		if errors.As(msg.err, &failure) && !errors.Is(msg.err, context.Canceled) {
-			problem = failure.Error()
+		if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
+			problem = msg.err.Error()
 		}
 		for i := range m.tabs {
 			t := &m.tabs[i]

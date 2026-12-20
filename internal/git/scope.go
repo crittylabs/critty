@@ -458,7 +458,7 @@ func (s ReviewSource) previewContent(path string, before bool, limit int64, pref
 	}
 	if size > limit {
 		if !prefix {
-			return nil, size, fmt.Errorf("image exceeds the size limit")
+			return nil, size, previewSizeError(limit)
 		}
 		data, err := readBlobPrefix(object, limit)
 		return data, size, err
@@ -514,13 +514,27 @@ func (s ReviewSource) previewRef(path string, before bool) string {
 	return ref
 }
 
+func previewSizeError(limit int64) error {
+	switch {
+	case limit > 0 && limit%(1<<20) == 0:
+		return fmt.Errorf("image exceeds %d MiB", limit>>20)
+	case limit > 0 && limit%(1<<10) == 0:
+		return fmt.Errorf("image exceeds %d KiB", limit>>10)
+	default:
+		return fmt.Errorf("image exceeds %d bytes", limit)
+	}
+}
+
 func readPreviewFile(path string, limit int64, prefix bool) (data []byte, size int64, err error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, 0, err
 	}
-	if !info.Mode().IsRegular() || !prefix && info.Size() > limit {
-		return nil, 0, fmt.Errorf("image is not a regular file within the size limit")
+	if !info.Mode().IsRegular() {
+		return nil, 0, fmt.Errorf("image is not a regular file")
+	}
+	if !prefix && info.Size() > limit {
+		return nil, 0, previewSizeError(limit)
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -531,8 +545,11 @@ func readPreviewFile(path string, limit int64, prefix bool) (data []byte, size i
 	if err != nil {
 		return nil, 0, err
 	}
-	if !info.Mode().IsRegular() || !prefix && info.Size() > limit {
-		return nil, 0, fmt.Errorf("image is not a regular file within the size limit")
+	if !info.Mode().IsRegular() {
+		return nil, 0, fmt.Errorf("image is not a regular file")
+	}
+	if !prefix && info.Size() > limit {
+		return nil, 0, previewSizeError(limit)
 	}
 	if prefix {
 		data, err = io.ReadAll(io.LimitReader(f, limit))
@@ -540,7 +557,7 @@ func readPreviewFile(path string, limit int64, prefix bool) (data []byte, size i
 	}
 	data, err = io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(data)) > limit {
-		return nil, 0, fmt.Errorf("image exceeds the size limit")
+		return nil, 0, previewSizeError(limit)
 	}
 	return data, int64(len(data)), err
 }

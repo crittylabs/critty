@@ -14,6 +14,7 @@ import (
 )
 
 const restrictedMessage = "Restricted project.  Press M-T to change project trust."
+const previewBoundaryMessage = "Image or document is outside the current project."
 
 type projectAccess struct {
 	root    string
@@ -249,9 +250,16 @@ func (m *AppModel) allowsLocalImage(path string) bool {
 	return err == nil && within(filepath.Join(dir, "attachments"), real)
 }
 
-func (m *AppModel) allowsImageTarget(target imageTarget) bool {
-	if target.url != "" {
-		return m.allowsCurrentDocument()
+func (m *AppModel) imageTargetProblem(target imageTarget) string {
+	if !m.allowsPreviewDocument() {
+		return previewBoundaryMessage
 	}
-	return m.allowsPreviewDocument() && m.allowsPreviewFile(target.path, target.before)
+	if target.url != "" {
+		if !m.access.allows("") {
+			return restrictedMessage
+		}
+	} else if !m.allowsPreviewFile(target.path, target.before) {
+		return previewBoundaryMessage
+	}
+	return ""
 }

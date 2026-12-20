@@ -14,6 +14,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
+	"github.com/crittylabs/critty/v4/internal/config"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/icons"
 	"github.com/crittylabs/critty/v4/internal/remoteimage"
@@ -746,5 +747,62 @@ func TestWikiImageEmbedSizesAndVaultResolution(t *testing.T) {
 		if cols, rows := app.markdownPreviewSize(refs[i], &img); image.Pt(cols, rows) != want {
 			t.Errorf("image %d occupies %dx%d cells, want %v", i, cols, rows, want)
 		}
+	}
+}
+
+func TestWikiImagePreviewErrorBesideGuide(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "large.png")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, maxPreviewBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	const source = "![[large.png]]\n\nOther text"
+	app := setupAppWithDoc(t, source)
+	app.tab().path = filepath.Join(dir, "note.md")
+	if err := os.WriteFile(app.tab().path, []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.setProjectAccess(dir, config.Untrusted)
+	app.width, app.height = 240, 40
+	app.focused = contentPane
+	app.tab().cursorLine = 1
+	app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
+	if len(app.tab().markdownImages) != 1 {
+		t.Fatal("missing Wiki image reference")
+	}
+	app, _ = updateApp(app, app.loadMarkdownImage(0)())
+	const problem = "image exceeds 5 MiB"
+	footer, regions := app.renderFooterLayout(0)
+	if !strings.Contains(ansi.Strip(footer), problem) || !slices.ContainsFunc(regions.keys, func(region footerKeyRegion) bool {
+		return region.key.Code == 'o' && region.rect.top == 0
+	}) {
+		t.Fatalf("missing preview error or open guide: %q", ansi.Strip(footer))
+	}
+	if !strings.Contains(strings.SplitN(ansi.Strip(footer), "\n", 2)[0], problem) {
+		t.Fatalf("error is not on the guide row: %q", ansi.Strip(footer))
+	}
+	app.width = 80
+	if echo := footerEchoText(app); !strings.Contains(echo, problem) {
+		t.Fatalf("error is missing in a narrow terminal: %q", echo)
+	}
+	app.images.enabled = true
+	cmd := app.openReferenceAtCursor()
+	if app.modal != lightboxModal || cmd == nil {
+		t.Fatal("opening the failed image did not show the lightbox")
+	}
+	app, _ = updateApp(app, cmd())
+	if !strings.Contains(app.locationError, problem) {
+		t.Fatalf("lightbox error = %q", app.locationError)
+	}
+	app.closeLightbox()
+	app.tab().cursorLine = 3
+	if strings.Contains(ansi.Strip(app.renderFooter()), problem) {
+		t.Fatal("preview error leaked to an unrelated line")
 	}
 }

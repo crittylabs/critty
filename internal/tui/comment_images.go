@@ -322,7 +322,7 @@ func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 			return m.loadRemotePreview(key.target.url, msg)
 		}
 		if !m.allowsLocalImage(key.target.path) {
-			msg.err = fmt.Errorf("%s", restrictedMessage)
+			msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 			return msg
 		}
 		data, err := (gitpkg.ReviewSource{}).PreviewContent(key.target.path, false, maxPreviewBytes)

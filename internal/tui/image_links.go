@@ -295,8 +295,8 @@ func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bo
 }
 
 func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
-	if !m.allowsImageTarget(r.imageTarget) {
-		return m.reportLocationError(restrictedMessage)
+	if problem := m.imageTargetProblem(r.imageTarget); problem != "" {
+		return m.reportLocationError(problem)
 	}
 	if r.url == "" {
 		if !m.images.enabled {

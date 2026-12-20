@@ -399,6 +399,10 @@ func TestIndependentDirectoryTrustBoundary(t *testing.T) {
 	if !app.allowsProjectPath(filepath.Join(root, "src/untracked.md")) || app.allowsProjectPath(filepath.Join(root, "scratch/note.md")) {
 		t.Fatal("worktree trust should include untracked files in tracked directories but exclude independent directories")
 	}
+	app.openLightbox(imageTarget{path: filepath.Join(root, "scratch/note.md")}, nil)
+	if app.locationError != previewBoundaryMessage || app.restrictedLabel() != "" {
+		t.Fatalf("trusted project boundary: error = %q, restricted = %q", app.locationError, app.restrictedLabel())
+	}
 	app.setProjectAccess(filepath.Join(root, "scratch"), config.Trusted)
 	if !app.allowsProjectPath(filepath.Join(root, "scratch/note.md")) || app.allowsProjectPath(filepath.Join(root, "src/untracked.md")) {
 		t.Fatal("independent directory trust should stay within its own project")

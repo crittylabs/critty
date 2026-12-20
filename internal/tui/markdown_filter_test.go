@@ -271,9 +271,8 @@ func TestMarkdownFilterFailureAtCursor(t *testing.T) {
 	tab := app.tab()
 	for line := 5; line <= 7; line++ {
 		tab.cursorLine = tab.markdownDisplayLineAt(markdownLineOrigin{source: line})
-		echo, _, _, guide := app.footerEcho()
-		if guide || echo != "Filter Example: exit status 7: missing input" {
-			t.Fatalf("line %d: echo = %q, guide = %t", line, echo, guide)
+		if echo := footerEchoText(app); !strings.Contains(echo, "Filter Example: exit status 7: missing input") {
+			t.Fatalf("line %d: echo = %q", line, echo)
 		}
 	}
 	tab.cursorLine = 1

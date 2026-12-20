@@ -22,6 +22,8 @@
 
 - Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  Their gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
 
+- Move the cursor to a failed image preview to see the reason, such as exceeding the 5 MiB size limit.  Preview and filter errors appear alongside the footer's keyboard guide.  Images blocked by a project boundary report that boundary independently of the project's trust status.
+
 - Return from your editor to automatically reloaded review files and folder previews, including when Watch is off.  Unchanged content stays in place, and reloads preserve the cursor and scroll position where possible.
 
 ## 4.0.0-pre1

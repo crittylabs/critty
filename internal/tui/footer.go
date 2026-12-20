@@ -126,15 +126,15 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 				actions += " · `a` applications · `M-e` edit"
 			}
 			if m.focused == contentPane {
-				if problem := p.currentCommandProblem(); problem != "" {
-					return renderFooterEcho(headerLabel(problem), footerErrorStyle, m.width, true), nil, nil
-				}
 				if guide := p.footerSourceGuide(false); guide != "" {
 					footer, keys := renderFooterKeys(guide+actions+" · `Esc` close", footerStyle, m.width, top)
-					return footer, keys, nil
+					return appendFooterProblem(footer, p.currentCommandProblem(), m.width), keys, nil
 				}
 			}
 			footer, keys := renderFooterKeys(" Local folder preview"+actions+" · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
+			if m.focused == contentPane {
+				footer = appendFooterProblem(footer, p.currentCommandProblem(), m.width)
+			}
 			return footer, keys, nil
 		}
 	}
@@ -156,6 +156,7 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 	var left string
 	if guide {
 		left, keys = renderFooterKeys(echo, style, echoWidth, top)
+		left = appendFooterProblem(left, m.currentCommandProblem(), echoWidth)
 	} else {
 		left = renderFooterEcho(echo, style, echoWidth, wrap)
 	}
@@ -348,6 +349,20 @@ func renderFooterEcho(text string, style lipgloss.Style, width int, wrap bool) s
 	return style.Render(first) + "\n" + style.Render(ansi.Truncate(strings.ReplaceAll(rest, "\n", " "), width, "…"))
 }
 
+func appendFooterProblem(guide, problem string, width int) string {
+	if problem == "" {
+		return guide
+	}
+	problem = headerLabel(problem)
+	if guide == "" {
+		return renderFooterEcho(problem, footerErrorStyle, width, true)
+	}
+	if !strings.Contains(guide, "\n") && ansi.StringWidth(guide)+3+ansi.StringWidth(problem) <= width {
+		return guide + " · " + footerErrorStyle.Render(problem)
+	}
+	return guide + "\n" + renderFooterEcho(problem, footerErrorStyle, width, true)
+}
+
 func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 	switch {
 	case m.prCheck.loading:
@@ -434,9 +449,6 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 	case m.modal != noModal:
 		return footerHelpPrompt, footerStyle, false, false
 	}
-	if problem := m.currentCommandProblem(); problem != "" {
-		return headerLabel(problem), footerErrorStyle, true, false
-	}
 	guide := m.footerFocusGuide()
 	if len(m.applications) > 0 && (m.focused == contentPane || m.focused == commentPane && m.sidebarView == filesView) {
 		if guide == footerHelpPrompt {
@@ -450,7 +462,7 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 
 // Keep command diagnostics out of the key guide parser.
 func (m AppModel) currentCommandProblem() string {
-	if m.focused != contentPane || m.viewedFocused || len(m.tabs) == 0 || m.hasTextSelection() {
+	if m.modal != noModal || m.controlXPending || m.metaSPending || m.focused != contentPane || m.viewedFocused || len(m.tabs) == 0 || m.hasTextSelection() {
 		return ""
 	}
 	t := m.tab()

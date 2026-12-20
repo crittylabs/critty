@@ -359,7 +359,7 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 			source = gitpkg.ReviewSource{}
 		}
 		if !m.allowsPreviewFile(ref.path, ref.before && !ref.local) {
-			msg.err = fmt.Errorf("%s", restrictedMessage)
+			msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 			return msg
 		}
 		data, err := source.PreviewContent(ref.path, ref.before && !ref.local, maxPreviewBytes)
