@@ -12,6 +12,8 @@ If `AGENTS.local.md` exists next to this file, read it before starting work and 
 - Write skills, tests, and other repository text in English regardless of the language used in development instructions.  Use other languages only where the content requires them, such as multilingual test cases.
 - Update `README.md` in the release preparation commit.  Whenever a release changes what users see, use the release candidate to recapture affected README screenshots and re-record affected demo videos.  For every minor or major release, recapture all README screenshots and re-record all README demo videos unless the user explicitly asks to skip some or all of them.  Update their links in the same commit.
 - For major visual changes or headline features, propose recording new demos.
+- Before reusing a previous release's capture scripts, adapt their configuration and trust setup to the candidate.  Follow [the recording trust procedure](demo/README.md#project-trust) for every screenshot and video, including agent review round trips.
+- When a release changes project trust, verify the candidate with fresh configuration and with saved decisions from the previous supported version.  Exercise first-visit prompts, temporary and saved decisions, reopening through a launcher, and trust-dependent features.  Include any migration users need in the release notes.
 - Upload screenshots, demo videos, and other binary files that will be replaced later to GitHub, such as issue or PR attachments and release assets, and reference their URLs instead of committing them.  Keep only stable brand assets such as logos under `assets/`.
 - Embed GitHub videos using standalone attachment URLs so GitHub generates the player.  Handwritten `<video>` elements can bypass its media-host rewrite and fail the signed-in page's content security policy.  Verify playback and seeking in the rendered README and hosting issue, both signed in and signed out; downloading the files alone does not verify playback.
 - Close the release media issue once its screenshots and videos are published and linked from the README.
@@ -65,6 +67,7 @@ Before every changelog update:
 - Preserve comments, replies, attachments, and form answers across concurrent TUI and CLI updates, stop/resume, and review rounds.  Report save failures instead of presenting them as success.
 - Keep display options separate from reviewed content and approval state.  Whitespace filtering, folding, and display order must preserve source text and comment anchors.  Show when a comment cannot be reliably matched to the current source, and keep its original context accessible.
 - Treat stdout, stderr, JSON output, exit codes, and continuation commands as contracts for agents.  When changing them, verify a complete review round trip.
+- Let the user make trust decisions for actual review targets, including the release review.  Use `critty trust --show [DIR]` to inspect the effective decision, and account for any trust-dependent diff conversion before opening the review.
 - When a change alters review UI behavior, attach a small document that exercises it and say in the round summary what to try.
 
 ### Review build

@@ -25,20 +25,13 @@ Hide
 # isolated review state, and start a private tmux server for the recording.
 Type "unset NO_COLOR; export COLORTERM=truecolor; unset -m 'TMUX*' 'HERDR_*' 'HC_TERMINAL_*' 'CRITTY_*'; export TAPE_DIR=$PWD DEMO_DIR=${DEMO_DIR:-${${TMPDIR:-/tmp}%/}/critty-demo}; export XDG_STATE_HOME=$DEMO_DIR/state XDG_CONFIG_HOME=$DEMO_DIR/state/config PATH=$DEMO_DIR/bin:$PATH; cd $DEMO_DIR/doc; clear"
 Enter
-Type `"$DEMO_DIR/bin/critty" trust "$DEMO_DIR/doc"`
-Enter
-Wait+Screen@30s /Trust this project/
-Type "y"
-Wait+Screen@30s /\btrusted: /
-Type "clear"
-Enter
 Type "tmux -L demo -f $TAPE_DIR/tmux.conf new -s demo"
 Enter
 Sleep 1s
 
 # Open the document review; Critty opens the TUI in a split pane, which the
 # tmux zoom (prefix z) expands to the whole window for the recording.
-Type `"$DEMO_DIR/bin/critty" review plan.md`
+Type `"$DEMO_DIR/bin/critty" review --trusted plan.md`
 Enter
 Wait+Screen@30s /Comments \(\d+\)/
 Ctrl+B
