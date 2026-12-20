@@ -122,6 +122,9 @@ func reconnectSession(key string) error {
 func Execute() int {
 	preRun := rootCmd.PersistentPreRunE
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		if err := validateReviewTrustFlags(cmd); err != nil {
+			return err
+		}
 		reviewWatchExplicit = cmd.Flags().Changed("watch")
 		if maxWrapWidth < 0 {
 			return fmt.Errorf("--max-wrap-width must be nonnegative")
@@ -165,6 +168,9 @@ func runStartupMigration() error {
 }
 
 func init() {
+	rootCmd.PersistentFlags().BoolVar(&reviewTrusted, "trusted", false, "trust the opening project for this invocation")
+	rootCmd.PersistentFlags().BoolVar(&reviewUntrusted, "untrusted", false, "restrict the opening project for this invocation")
+	rootCmd.MarkFlagsMutuallyExclusive("trusted", "untrusted")
 	rootCmd.PersistentFlags().IntVar(&maxFrontmatterLines, "max-frontmatter-lines", 5, "maximum compact Markdown frontmatter body lines (0 or negative: unlimited)")
 	maxFrontmatterLinesFlag = rootCmd.PersistentFlags().Lookup("max-frontmatter-lines")
 	rootCmd.PersistentFlags().IntVar(&maxWrapWidth, "max-wrap-width", 0, "maximum document text wrapping width in columns, excluding the gutter (0: unlimited)")

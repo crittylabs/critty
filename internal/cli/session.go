@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/ipc"
 	"github.com/crittylabs/critty/v4/internal/review"
@@ -128,7 +127,7 @@ func loadReviewSession(key string) (*review.Session, *reviewMode, error) {
 		}
 		source, err := resolveSource(scope)
 		if err != nil && entry.HeadRef != "" {
-			cfg, cfgErr := config.LoadCurrent()
+			cfg, cfgErr := loadCurrentReviewConfig()
 			if cfgErr != nil {
 				return nil, nil, cfgErr
 			}
@@ -175,7 +174,7 @@ func resumeDiff(key string, args []string) error {
 	}
 	updated.documents, updated.sessionKey = mode.documents, key
 	sess.Meta.Args = updated.persistedCLIArgs()
-	cfg, err := config.LoadCurrent()
+	cfg, err := loadCurrentReviewConfig()
 	if err != nil {
 		return err
 	}

@@ -19,7 +19,7 @@ const (
 	Trusted   TrustStatus = "trusted"
 )
 
-// Temporary grants are scoped to a physical project and this process only.
+// Temporary decisions are scoped to a physical project and this process only.
 var processTrust sync.Map
 
 // LoadTrustRoot resolves the project without evaluating project configuration or trust providers.
@@ -128,11 +128,11 @@ func InteractiveProjectTrust(root string) (TrustDecision, error) {
 }
 
 func lookupProjectTrust(root, agent string) (TrustDecision, error) {
-	if _, granted := processTrust.Load(root); granted {
+	if status, ok := processTrust.Load(root); ok {
 		if _, err := trustPath(root); err != nil {
 			return TrustDecision{Status: Unknown}, err
 		}
-		return TrustDecision{Status: Trusted, Source: "session"}, nil
+		return TrustDecision{Status: status.(TrustStatus), Source: "session"}, nil
 	}
 	status, err := recordedTrust(root)
 	if err != nil || status != Unknown {
@@ -180,13 +180,16 @@ func lookupProjectTrust(root, agent string) (TrustDecision, error) {
 	return decision, nil
 }
 
-// TrustProjectOnce grants trust for the lifetime of this process without
-// changing the saved decision or passing the grant to child processes.
-func TrustProjectOnce(root string) error {
+// SetProjectTrustForProcess sets a temporary decision for this process
+// without changing the saved decision or passing it to child processes.
+func SetProjectTrustForProcess(root string, status TrustStatus) error {
+	if status != Trusted && status != Untrusted {
+		return fmt.Errorf("invalid trust decision %q", status)
+	}
 	if _, err := trustPath(root); err != nil {
 		return err
 	}
-	processTrust.Store(root, struct{}{})
+	processTrust.Store(root, status)
 	return nil
 }
 

@@ -156,7 +156,7 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 
 func (p *trustPrompt) saveChoice(choice int, status config.TrustStatus) error {
 	if choice == grantTrustOnce {
-		return config.TrustProjectOnce(p.root)
+		return config.SetProjectTrustForProcess(p.root, status)
 	}
 	return config.SetProjectTrust(p.root, status)
 }

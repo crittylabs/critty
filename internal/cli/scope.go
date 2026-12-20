@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/git"
 )
 
@@ -64,7 +63,7 @@ func resolveCodeScope() (*reviewMode, error) {
 }
 
 func resolveSource(scope string) (*git.ReviewSource, error) {
-	cfg, err := config.LoadCurrent()
+	cfg, err := loadCurrentReviewConfig()
 	if err != nil {
 		return nil, err
 	}

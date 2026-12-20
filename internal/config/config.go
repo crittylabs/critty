@@ -238,19 +238,29 @@ func Load(projectRoot string) (*Config, error) {
 // LoadCurrent loads configuration for a Git diff at the worktree root,
 // or for the current project's directory outside Git.
 func LoadCurrent() (*Config, error) {
+	return LoadCurrentWithTrust(Unknown)
+}
+
+// LoadCurrentWithTrust applies an optional process-local trust decision before
+// determining which project features, including Git text conversion, to enable.
+func LoadCurrentWithTrust(status TrustStatus) (*Config, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
 	root, err := git.WorktreeRoot(cwd)
 	if err != nil {
-		return LoadForDirectory(cwd)
+		return LoadForDirectoryWithTrust(cwd, status)
 	}
-	return loadProject(root)
+	return loadProject(root, status)
 }
 
 // LoadForDirectory resolves configuration and trust for a document or tree.
 func LoadForDirectory(dir string) (*Config, error) {
+	return LoadForDirectoryWithTrust(dir, Unknown)
+}
+
+func LoadForDirectoryWithTrust(dir string, status TrustStatus) (*Config, error) {
 	settings, err := loadTrustSettings()
 	if err != nil {
 		return nil, err
@@ -259,10 +269,10 @@ func LoadForDirectory(dir string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return loadProject(root)
+	return loadProject(root, status)
 }
 
-func loadProject(root string) (*Config, error) {
+func loadProject(root string, status TrustStatus) (*Config, error) {
 	cfg, err := Load(root)
 	if err != nil {
 		return nil, err
@@ -271,6 +281,11 @@ func loadProject(root string) (*Config, error) {
 	cfg.TrustRoot, err = filepath.EvalSymlinks(root)
 	if err != nil {
 		return nil, err
+	}
+	if status != Unknown {
+		if err := SetProjectTrustForProcess(cfg.TrustRoot, status); err != nil {
+			return nil, err
+		}
 	}
 	if len(cfg.TextconvDrivers) > 0 && !trustedProject(cfg.TrustRoot) {
 		cfg.TextconvDrivers = nil

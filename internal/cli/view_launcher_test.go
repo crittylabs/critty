@@ -23,7 +23,7 @@ func TestViewLauncherScript(t *testing.T) {
 		args, want []string
 		fail       bool
 	}{
-		{"document", reviewMode{docPath: quoted}, []string{"+2:3", quoted}, []string{"--", "+2:3", quoted}, false},
+		{"document", reviewMode{docPath: quoted, trustFlag: "--trusted"}, []string{"+2:3", quoted}, []string{"--trusted", "--", "+2:3", quoted}, false},
 		{"scope", reviewMode{source: &git.ReviewSource{Scope: "range", Range: "base..head"}}, nil, []string{"--scope", "base..head"}, true},
 		{"diff", reviewMode{patch: &git.Patch{Raw: patch}}, []string{"original.diff"}, nil, false},
 	} {

@@ -19,7 +19,7 @@ When existing files outside source control need review before application, read 
 
 ## Step 1: Select the input
 
-Pass explicit arguments through.  Otherwise use the current request's subject: a versioned plan, a document, or Git changes.  Default to Git changes when no target is named; clarify only when competing current targets make the choice ambiguous.  An older plan elsewhere in the conversation does not select plan mode.
+Pass explicit arguments through.  Use the current target or default to Git changes.  Clarify competing current targets; ignore older unrelated plans.  Pass `--trusted` or `--untrusted` only on explicit user instruction for that invocation.  Let the user answer trust prompts.
 
 ```bash
 critty review $ARGUMENTS                  # explicit review arguments, or current Git changes

@@ -21,6 +21,7 @@ critty sessions stop <session-id>
 Create scratch space with `critty tmp create` and use its returned `directory` for `<scratch>`.  Keep each invocation's execution handle, complete stdout/stderr, exit status, and a fresh summary path.  Follow `/critty` for launching, waiting, recovering, and refreshing input between rounds.
 
 - Use the exact session ID returned at startup or completion.  Scope stays fixed within a session; matching paths or scope arguments do not identify a session.
+- Pass `--trusted` or `--untrusted` only when the user explicitly requests that trust decision for the invocation.  Leave trust prompts for the user to answer.
 - Exit 0 means a submission, not necessarily approval.  Read `verdict`, `approved`, all threads and replies, and attachment snapshots.  Only `verdict: approve` with `approved: true` approves the reviewed content.  A failed export or nonzero exit grants no approval.
 - Verify the summary's session, round, and reviewed input against this invocation.  Keep complete finish output; summaries omit attachment bodies, form answers, and individual consents.  Read [result contracts](references/results.md) before interpreting forms or recovering a result.
 - Comments use source coordinates from the reviewed version, which may differ from disk.  Read the complete thread before replying, identify your agent with `--author`, and follow `/critty`'s Resolve settled threads section once agreement is recorded.

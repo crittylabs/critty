@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/ipc"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
@@ -47,7 +46,7 @@ func runPlanInDirectory(args []string) error {
 	if err := prepareDocuments(inputs); err != nil {
 		return err
 	}
-	cfg, err := config.LoadForDirectory(".")
+	cfg, err := loadDirectoryReviewConfig(".")
 	if err != nil {
 		return err
 	}

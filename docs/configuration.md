@@ -34,6 +34,8 @@ When you first open a project in a viewer or review, check the directory shown i
 
 Choose **Trust once** (<kbd>t</kbd>) to grant trust for the lifetime of the current Critty process.  This preserves any saved decision and applies if you switch between viewing and reviewing the same project within that process.  A child process or a fresh invocation makes its own trust decision.
 
+To set trust at startup, pass `--trusted` or `--untrusted` to a viewer or review.  Either flag temporarily overrides the opening project's saved decision and inherited trust.  The flag also applies in the launched terminal when using a launcher.  Each linked child viewer makes its own decision.  For example, `critty review --demo --trusted note.md` opens a trusted demo without writing a trust record.
+
 The header shows **Restricted** after the project name while restrictions apply.  Press <kbd>M-T</kbd> (Alt+Shift+T), click **Restricted**, or click the project name in a trusted project to change the decision.  Esc cancels.  The change applies to the current viewer or review and future visits.  Revoking trust restores the original Markdown in place of filter output.
 
 You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.

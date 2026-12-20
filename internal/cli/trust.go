@@ -10,6 +10,75 @@ import (
 	"github.com/crittylabs/critty/v4/internal/tui"
 )
 
+var reviewTrusted, reviewUntrusted bool
+var reviewTrustRoot string
+
+func requestedReviewTrust() config.TrustStatus {
+	if reviewTrusted {
+		return config.Trusted
+	}
+	if reviewUntrusted {
+		return config.Untrusted
+	}
+	return config.Unknown
+}
+
+func validateReviewTrustFlags(cmd *cobra.Command) error {
+	if reviewTrusted && reviewUntrusted {
+		return fmt.Errorf("--trusted and --untrusted are mutually exclusive")
+	}
+	if requestedReviewTrust() == config.Unknown {
+		return nil
+	}
+	switch cmd {
+	case rootCmd, viewCmd, reviewCmd, planCmd, resumeCmd, tuiCmd:
+		return nil
+	}
+	if cmd.Name() == "pr" || cmd.Parent() != nil && cmd.Parent().Name() == "pr" && (cmd.Name() == "review" || cmd.Name() == "refresh") {
+		return nil
+	}
+	return fmt.Errorf("--trusted and --untrusted require a viewer or review")
+}
+
+// Apply the command-line decision only to the initial project.  Later project
+// loads in this process use their own effective trust, including UI changes.
+func loadReviewProject(load func(config.TrustStatus) (*config.Config, error)) (*config.Config, error) {
+	status := config.Unknown
+	if reviewTrustRoot == "" {
+		status = requestedReviewTrust()
+	}
+	cfg, err := load(status)
+	if err == nil && status != config.Unknown {
+		reviewTrustRoot = cfg.TrustRoot
+	}
+	return cfg, err
+}
+
+func loadCurrentReviewConfig() (*config.Config, error) {
+	return loadReviewProject(config.LoadCurrentWithTrust)
+}
+
+func loadDirectoryReviewConfig(dir string) (*config.Config, error) {
+	return loadReviewProject(func(status config.TrustStatus) (*config.Config, error) {
+		return config.LoadForDirectoryWithTrust(dir, status)
+	})
+}
+
+// The launcher's TUI process is part of the explicitly requested invocation.
+// Pass the flag only for the project to which it was originally applied.
+func reviewTrustLaunchFlag(cfg *config.Config) string {
+	if reviewTrustRoot == "" || reviewTrustRoot != cfg.TrustRoot {
+		return ""
+	}
+	switch requestedReviewTrust() {
+	case config.Trusted:
+		return "--trusted"
+	case config.Untrusted:
+		return "--untrusted"
+	}
+	return ""
+}
+
 func init() {
 	var show, reset bool
 	trust := &cobra.Command{

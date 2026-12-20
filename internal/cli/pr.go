@@ -135,7 +135,7 @@ func openPR(ctx context.Context, client github.Client, args []string, noFetch bo
 }
 
 func openLoadedPR(pr github.PullRequest, transfer *prTransfer) error {
-	cfg, err := config.LoadCurrent()
+	cfg, err := loadCurrentReviewConfig()
 	if err != nil {
 		return err
 	}

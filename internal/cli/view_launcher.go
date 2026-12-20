@@ -52,6 +52,9 @@ func launchView(mode *reviewMode, args, names []string) (result error) {
 // come from a pipe, so pass the exact bytes already validated by the caller.
 func writeViewScript(dir string, mode *reviewMode, args []string) error {
 	flags := []string{}
+	if mode.trustFlag != "" {
+		flags = append(flags, mode.trustFlag)
+	}
 	switch {
 	case reviewNull:
 		flags = append(flags, "--null")

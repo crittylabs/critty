@@ -74,6 +74,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		defer tty.Close()
 	}
 	if !reviewDemo && os.Getenv("CRITTY_VIEW_CHILD") != "1" && (len(reviewLauncherNames) > 0 || tty == nil) {
+		mode.trustFlag = reviewTrustLaunchFlag(cfg)
 		return launchView(mode, args, slices.Concat(reviewLauncherNames, cfg.Launchers))
 	}
 	if err != nil {

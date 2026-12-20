@@ -70,6 +70,70 @@ func TestTUICommandClearsNoColor(t *testing.T) {
 	}
 }
 
+func TestReviewTrustOverride(t *testing.T) {
+	oldTrusted, oldUntrusted, oldRoot := reviewTrusted, reviewUntrusted, reviewTrustRoot
+	t.Cleanup(func() {
+		reviewTrusted, reviewUntrusted, reviewTrustRoot = oldTrusted, oldUntrusted, oldRoot
+	})
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.MkdirAll(filepath.Dir(config.GlobalPath()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.GlobalPath(), []byte(`textconv_drivers = ["example"]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		flag        string
+		saved, want config.TrustStatus
+	}{
+		{"--trusted", config.Untrusted, config.Trusted},
+		{"--untrusted", config.Trusted, config.Untrusted},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			root, err := config.TrustRoot(t.TempDir(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := config.SetProjectTrust(root, tc.saved); err != nil {
+				t.Fatal(err)
+			}
+			reviewTrusted, reviewUntrusted, reviewTrustRoot = tc.want == config.Trusted, tc.want == config.Untrusted, ""
+			t.Chdir(root)
+			cfg, err := loadCurrentReviewConfig()
+			if err != nil || cfg.TrustRoot != root || (len(cfg.TextconvDrivers) != 0) != (tc.want == config.Trusted) {
+				t.Fatalf("config did not apply trust before text conversion: %+v, %v", cfg, err)
+			}
+			if decision, err := config.LookupProjectTrust(root); err != nil || decision.Status != tc.want || decision.Source != "session" {
+				t.Fatalf("effective trust = %+v, %v", decision, err)
+			}
+			flag := reviewTrustLaunchFlag(cfg)
+			if flag != tc.flag {
+				t.Fatalf("launch flag = %q, want %q", flag, tc.flag)
+			}
+			command, err := buildTUICommand(&reviewMode{sessionKey: "0123456789ab", trustFlag: flag}, "test")
+			if err != nil || !strings.Contains(command, " "+tc.flag) {
+				t.Fatalf("launcher missing trust flag: %q, %v", command, err)
+			}
+			other, err := loadDirectoryReviewConfig(t.TempDir())
+			if err != nil || reviewTrustLaunchFlag(other) != "" {
+				t.Fatalf("trust flag leaked to another project: %+v, %v", other, err)
+			}
+			if status, err := config.ProjectTrust(other.TrustRoot); err != nil || status != config.Unknown {
+				t.Fatalf("other project trust = %s, %v", status, err)
+			}
+			if err := config.SetProjectTrust(root, tc.saved); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadCurrentReviewConfig(); err != nil {
+				t.Fatal(err)
+			}
+			if status, err := config.ProjectTrust(root); err != nil || status != tc.saved {
+				t.Fatalf("later trust change was overridden: %s, %v", status, err)
+			}
+		})
+	}
+}
+
 func TestOpenReviewSessionPersistsScope(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	for _, tc := range []struct {

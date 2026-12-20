@@ -113,6 +113,7 @@ type reviewMode struct {
 	patch             *git.Patch
 	sessionKey        string // exact saved session opened by the TUI
 	viewScript        string // temporary entry point for a sessionless viewer
+	trustFlag         string // explicit trust option for the launcher process
 	source            *git.ReviewSource
 	focusPath         string
 	focusDir          string
@@ -288,16 +289,16 @@ func runTreeReview(mode *reviewMode) error {
 // input. Git diff and plan reviews keep their invocation project.
 func loadReviewConfig(mode *reviewMode) (*config.Config, error) {
 	if mode.code() && (mode.patch == nil || len(mode.patch.Files) != 0) {
-		return config.LoadCurrent()
+		return loadCurrentReviewConfig()
 	}
 	if mode.plan() || mode.code() {
-		return config.LoadForDirectory(".")
+		return loadDirectoryReviewConfig(".")
 	}
 	dir := mode.docPath
 	if !mode.docDirectory {
 		dir = filepath.Dir(dir)
 	}
-	return config.LoadForDirectory(dir)
+	return loadDirectoryReviewConfig(dir)
 }
 
 func validateWatchMode(mode *reviewMode) error {
@@ -320,6 +321,7 @@ type prReloadRequest struct {
 func (r *prReloadRequest) Error() string { return "reload updated GitHub PR" }
 
 func runReviewFlow(cfg *config.Config, sess *review.Session, mode *reviewMode) error {
+	mode.trustFlag = reviewTrustLaunchFlag(cfg)
 	for {
 		err := runOneReview(cfg, sess, mode)
 		request, ok := err.(*prReloadRequest)
@@ -810,6 +812,9 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 		return "", fmt.Errorf("missing review session ID")
 	}
 	command := fmt.Sprintf("%s %s _tui --session %s", envPrefix, shellEscape(crittyBin), shellEscape(mode.sessionKey))
+	if mode.trustFlag != "" {
+		command += " " + mode.trustFlag
+	}
 	if maxFrontmatterLinesFlag.Changed {
 		command += " --max-frontmatter-lines " + strconv.Itoa(maxFrontmatterLines)
 	}
