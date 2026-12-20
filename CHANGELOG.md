@@ -2,59 +2,45 @@
 
 ## Unreleased
 
-- Long Markdown frontmatter shows five body lines by default, with scroll controls and automatic expansion when you enter it or review changes inside it.  Set `max_frontmatter_lines` to adjust the limit, or place a `# ...` comment after essential metadata to keep those fields visible.
-
-- Comment threads and scrollable file and answer lists use the same visible-range indicator as frontmatter, such as `1–10/30`.  Inline threads and dialogs show it in the bottom border to save space.
-
-- Comment lists retain the terminal background in light and dark schemes so the text remains readable.
-
-- Set `trust_codex = true` or `trust_claude = true` to accept existing project trust from Codex or Claude Code, as with `trust_mise`.  If an agent launches Critty in a project it has already trusted, Critty can offer to save that preference when it is unset.  A saved Critty decision still takes precedence.
-
-- Choose **Trust once** to trust a project for the current Critty process without saving the decision.  Pass `--trusted` or `--untrusted` to set trust for a viewer or review invocation, including when recording demos.  A linked child viewer makes its own trust decision.
-
-- Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the path and referenced line numbers.  Press `@` with a line range selected to copy a reference to that range.
-
-- Folder previews render Mermaid diagrams, math and images from the README or folder note, just as when opening the document directly.  Press `I` to show or hide the previews.  Follow file links and Wiki links from the note, including those in Obsidian Bases query results.  Back and Forward restore your position in the folder preview, including when following an index entry.
-
-- Clicking either cell of a wide character in a link opens its destination.
-
-- Follow directory links outside the review's file tree and open images outside the current project in a child viewer, returning to the original session when you close it.  Opening an image requires trust in its destination project.
-
-- Open independent directories inside a Git worktree, including ignored scratch directories, without inheriting the enclosing repository's Git ignore rules or trust.  Project markers still identify monorepo components.  Git diff views and reviews always cover the worktree, even when started from a component.
-
-- Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  Their gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
-
-- Move the cursor to a failed image preview to see the reason, such as exceeding the 5 MiB size limit.  Preview and filter errors appear alongside the footer's keyboard guide.  Images blocked by a project boundary report that boundary independently of the project's trust status.
-
-- Return from your editor to automatically reloaded review files and folder previews, including when Watch is off.  Unchanged content stays in place, and reloads preserve the cursor and scroll position where possible.
-
-## 4.0.0-pre1
-
-This is the first preview of Critty 4.  To try it with Go, run `go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1`.  Rerun the skill installer with `--force` to refresh your agent's instructions.
-
 ### Project trust
 
-Critty 4 introduces [project trust](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/configuration.md#project-trust) so you can inspect unfamiliar files before allowing external commands to run.  When you first open a project, check the directory in **Trust this project?**  Critty remembers your choice for that directory.  Press Esc to stay restricted for this visit without saving a decision.
+Critty 4 introduces [project trust](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-trust) so you can inspect unfamiliar files before allowing external commands to run.  When you first open a project, Critty asks whether to trust it and shows examples of the filters enabled there.
 
-- **Trust** lets Critty run your filters automatically when you view matching Markdown blocks.  This includes filters you enable later.  You can also launch registered applications.
-- **Restricted** lets you read files, review changes and open your editor with `M-e`.  Local images, Mermaid and RaTeX still work.  Critty skips filters, registered applications, external link openers, remote images, LaTeX, project prompts and Git text conversion.
-- Click **Restricted** or press `M-T` to change your decision in place.  From the command line, use `critty trust [DIR]` or `critty untrust [DIR]`.
-- Set `trust_mise = true` to accept mise's trust for the same directory.  A saved Critty decision takes precedence until you run `critty trust --reset [DIR]`.
+- **Trust** lets Critty run Markdown fence filters, including filters you enable later, and launch registered applications.  **Restricted** lets you read and review files, open your editor with `M-e`, and render local images, Mermaid and RaTeX.  Critty skips filters, applications, external link openers, remote images, LaTeX, project prompts and Git text conversion in restricted projects.
+- Choose **Trust once** to grant trust for the current Critty process or **Untrust once** to stay restricted for this visit.  Both preserve saved settings.  Pass `--trusted` or `--untrusted` to override trust for a viewer or review invocation, including when recording demos.  Linked child viewers make their own trust decisions.
+- Click **Restricted** or press `M-T` to change your decision in place.  Use `critty trust [DIR]` and `critty untrust [DIR]` from the command line, `critty trust --show [DIR]` to check the current status, and `critty trust --reset [DIR]` to forget a saved decision.  Grant trust before loading a diff if you want Git text conversion.
+- Set `trust_codex = true`, `trust_claude = true` or `trust_mise = true` to accept existing trust decisions from those tools for the same project.  When Codex or Claude Code launches Critty in a trusted project, Critty can offer to enable inheritance if the corresponding preference is unset.  Saved Critty decisions take precedence over inherited trust.
 
 ### Migrating project settings
 
 **Breaking change.**  Critty ignores project `.critty.toml` files, even in trusted projects.  Review the settings you want to keep before moving them to `~/.config/critty/config.toml` or `config.d/*.toml`, where they apply across projects.  Relative `file:` prompt paths now start in the user configuration directory.
 
-### Browse and review files
+When installing with Go, use `github.com/crittylabs/critty/v4/cmd/critty`.  Rerun the skill installer with `--force` to refresh your agent's instructions.
 
-- Assign keys to [application presets or custom commands](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/configuration.md#applications) in `keybindings.applications`.  Press `a` and the assigned key to open a file or directory from Files, a content tab or Outline.  `M-e` now follows the selection in Files and Outline too.
-- Set [`root_markers`](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/configuration.md#project-roots) to start Files and Search at the nearest folder containing a file or directory such as `.project` or `.svn`.
+### Browse and follow links
+
+- Set [`root_markers`](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#project-roots) to identify projects by file or directory names such as `.project` or `.svn`, including individual monorepo components.  A file uses its parent directory's project, even if the file itself is untracked.  Directories inside a Git worktree with no tracked files below them can be browsed as independent projects with their own trust and ignore rules.  Directory viewers and tree reviews preserve the selected directory as their scope.  Git diff views and reviews always cover the worktree.
+- Folder previews render Mermaid, math and images from the README or folder note, just as when opening the document directly.  Press `I` to toggle the previews.  Follow Markdown and Wiki links, including those generated by Obsidian Bases queries.  Back and Forward restore your position in the folder note or directory index.  Links throughout the viewer respond to clicks on either cell of a wide character.
+- Follow directory links outside the review's file tree and open images outside the current project in a child viewer.  Opening an image requires trust in the destination project.  Close the viewer to return to the original session.
+- Assign keys to [application presets or custom commands](https://github.com/crittylabs/critty/blob/main/docs/configuration.md#applications) in `keybindings.applications`.  Press `a` and the assigned key to open a file or directory from Files, a content tab or Outline.  `M-e` also follows the selection in Files and Outline.
+- Return from your editor to automatically reloaded live files, reviews and folder previews, including when Watch is off.  Unchanged content stays in place, and reloads preserve the cursor and scroll position where possible.
+- See the [Obsidian guide](https://github.com/crittylabs/critty/blob/main/docs/obsidian.md) for supported Markdown extensions, community plugins and ways to display Bases and DataviewJS results.
+
+### Read Markdown and copy references
+
+- Long Markdown frontmatter shows five physical body lines by default, with scroll controls and automatic expansion when you enter it or review changes inside it.  Set `max_frontmatter_lines` to adjust the limit or use `0` for unlimited display.  Authors can place a `# ...` comment after essential metadata to keep those fields visible.
+- Move over rendered Mermaid diagrams and multiline formulas in one line-cursor step.  The gutter shows the first source line's number, and brackets remain connected when line numbers are hidden.
+- Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the filename and referenced line numbers.  Press `@` with a line range selected to copy a reference to that range.
+
+### Read review feedback
+
 - Look for the same speech bubble in both gutters, Files and file tabs to find open threads.  A green checked bubble (✅ without Nerd Font) marks resolved threads in the right gutter, Files and file tabs.  The footer shows when you can press `j` to read a resolved thread.
-- See the [Obsidian guide](https://github.com/crittylabs/critty/blob/v4.0.0-pre1/docs/obsidian.md) for supported Markdown extensions, community plugins and ways to display Bases and DataviewJS results.
+- Frontmatter, comment threads and scrollable file and answer lists share a visible-range indicator such as `1–10/30`.  Inline threads and dialogs use the bottom border to save space.
+- Comment lists retain the terminal background in light and dark schemes so the text remains readable.
 
 ### Diagnose missing output
 
-- Move to the affected source to see why a filter or preview command failed, or why Critty skipped a filter or LaTeX in a restricted project.  Command failures, including application launches, show a short excerpt from standard error when available.
+- Move to the affected source to see why a filter, image or preview command failed, or why Critty skipped a filter or LaTeX in a restricted project.  The error appears alongside the footer's keyboard guide.  Image errors identify the 5 MiB size limit or project boundary when applicable, and command failures, including application launches, show a short excerpt from standard error when available.
 - Run `critty doctor` to check Markdown fence filters and applications, including unused presets.  It reports project trust without prompting.  Both `doctor` and its `check` alias skip startup migration, isolate Python imports and run availability tests in a private temporary directory.
 
 ## 3.4.0
