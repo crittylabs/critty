@@ -10,6 +10,8 @@
 
 - Set `trust_codex = true` or `trust_claude = true` to accept existing project trust from Codex or Claude Code, as with `trust_mise`.  If an agent launches Critty in a project it has already trusted, Critty can offer to save that preference when it is unset.  A saved Critty decision still takes precedence.
 
+- Choose **Trust once** to trust a project for the current Critty process without saving the decision.  A new process makes its own trust decision, including when opening an image in a child viewer.
+
 - Copying source lines, selected text, code blocks, links or file references briefly highlights the copied content.  File references highlight the path and referenced line numbers.  Press `@` with a line range selected to copy a reference to that range.
 
 - Folder previews render Mermaid diagrams, math and images from the README or folder note, just as when opening the document directly.  Press `I` to show or hide the previews.  Follow file links and Wiki links from the note, including those in Obsidian Bases query results.  Back and Forward restore your position in the folder preview, including when following an index entry.

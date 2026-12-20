@@ -47,6 +47,43 @@ func TestProjectTrust(t *testing.T) {
 	}
 }
 
+func TestTrustProjectOnce(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := TrustRoot(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := TrustRoot(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, saved := range []TrustStatus{Unknown, Untrusted} {
+		if saved == Untrusted {
+			if err := SetProjectTrust(root, saved); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := TrustProjectOnce(root); err != nil {
+			t.Fatal(err)
+		}
+		if decision, err := LookupProjectTrust(root); err != nil || decision.Status != Trusted || decision.Source != "session" {
+			t.Fatalf("temporary decision: %+v, %v", decision, err)
+		}
+		if status, err := recordedTrust(root); err != nil || status != saved {
+			t.Fatalf("saved decision = %s, %v; want %s", status, err, saved)
+		}
+		if status, err := ProjectTrust(other); err != nil || status != Unknown {
+			t.Fatalf("temporary trust leaked to another project: %s, %v", status, err)
+		}
+		if err := SetProjectTrust(root, Untrusted); err != nil {
+			t.Fatal(err)
+		}
+		if status, err := ProjectTrust(root); err != nil || status != Untrusted {
+			t.Fatalf("explicit revocation ignored: %s, %v", status, err)
+		}
+	}
+}
+
 func TestLoadTrustRootIgnoresProjectConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	home := t.TempDir()

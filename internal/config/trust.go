@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/crittylabs/critty/v4/internal/xdg"
 )
@@ -17,6 +18,9 @@ const (
 	Untrusted TrustStatus = "untrusted"
 	Trusted   TrustStatus = "trusted"
 )
+
+// Temporary grants are scoped to a physical project and this process only.
+var processTrust sync.Map
 
 // LoadTrustRoot resolves the project without evaluating project configuration or trust providers.
 func LoadTrustRoot(dir string) (string, error) {
@@ -124,6 +128,12 @@ func InteractiveProjectTrust(root string) (TrustDecision, error) {
 }
 
 func lookupProjectTrust(root, agent string) (TrustDecision, error) {
+	if _, granted := processTrust.Load(root); granted {
+		if _, err := trustPath(root); err != nil {
+			return TrustDecision{Status: Unknown}, err
+		}
+		return TrustDecision{Status: Trusted, Source: "session"}, nil
+	}
 	status, err := recordedTrust(root)
 	if err != nil || status != Unknown {
 		return TrustDecision{Status: status}, err
@@ -170,6 +180,16 @@ func lookupProjectTrust(root, agent string) (TrustDecision, error) {
 	return decision, nil
 }
 
+// TrustProjectOnce grants trust for the lifetime of this process without
+// changing the saved decision or passing the grant to child processes.
+func TrustProjectOnce(root string) error {
+	if _, err := trustPath(root); err != nil {
+		return err
+	}
+	processTrust.Store(root, struct{}{})
+	return nil
+}
+
 func recordedTrust(root string) (TrustStatus, error) {
 	path, err := trustPath(root)
 	if err != nil {
@@ -201,6 +221,7 @@ func ResetProjectTrust(root string) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	processTrust.Delete(root)
 	return nil
 }
 
@@ -229,5 +250,9 @@ func SetProjectTrust(root string, status TrustStatus) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	processTrust.Delete(root)
+	return nil
 }

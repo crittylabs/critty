@@ -28,6 +28,7 @@ const (
 	cancelTrust = iota
 	grantTrust
 	denyTrust
+	grantTrustOnce
 )
 
 type trustPrompt struct {
@@ -82,6 +83,10 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
+func (p *trustPrompt) canTrustOnce() bool {
+	return p.offerAgent == "" && (p.app != nil || p.current == config.Untrusted)
+}
+
 func (p *trustPrompt) input(msg tea.Msg) (int, bool) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -92,6 +97,10 @@ func (p *trustPrompt) input(msg tea.Msg) (int, bool) {
 		switch msg.String() {
 		case "y":
 			return grantTrust, true
+		case "t":
+			if p.canTrustOnce() {
+				return grantTrustOnce, true
+			}
 		case "n":
 			return denyTrust, true
 		case "esc", "enter", "ctrl+c", "ctrl+g":
@@ -126,7 +135,7 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 		return p.chooseAgentTrust(choice)
 	}
 	switch choice {
-	case grantTrust:
+	case grantTrust, grantTrustOnce:
 		p.decision = config.Trusted
 	case denyTrust:
 		p.decision = config.Untrusted
@@ -135,7 +144,7 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 		return p, tea.Quit
 	}
 	if choice != cancelTrust {
-		if err := config.SetProjectTrust(p.root, p.decision); err != nil {
+		if err := p.saveChoice(choice, p.decision); err != nil {
 			p.err, p.offset = err, 0
 			return p, tea.Raw("\a")
 		}
@@ -143,6 +152,13 @@ func (p *trustPrompt) choose(choice int) (tea.Model, tea.Cmd) {
 		p.decision = config.Untrusted
 	}
 	return p.startReview()
+}
+
+func (p *trustPrompt) saveChoice(choice int, status config.TrustStatus) error {
+	if choice == grantTrustOnce {
+		return config.TrustProjectOnce(p.root)
+	}
+	return config.SetProjectTrust(p.root, status)
 }
 
 func (p *trustPrompt) chooseAgentTrust(choice int) (tea.Model, tea.Cmd) {
@@ -196,10 +212,10 @@ func (m *AppModel) updateTrustDialog(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	status := config.Untrusted
-	if choice == grantTrust {
+	if choice == grantTrust || choice == grantTrustOnce {
 		status = config.Trusted
 	}
-	if err := config.SetProjectTrust(p.root, status); err != nil {
+	if err := p.saveChoice(choice, status); err != nil {
 		p.err, p.offset = err, 0
 		return tea.Raw("\a")
 	}
@@ -227,21 +243,24 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	}
 	width := min(72, w)
 	cancel := "Cancel"
-	if p.app != nil && !p.requireTrust {
-		cancel = "Restrict once"
+	if p.app != nil {
+		cancel = "Untrust once"
 	}
-	grant, deny := "Trust", "Don't trust"
+	grant, deny := "Trust", "Untrust"
 	if p.offerAgent != "" {
 		cancel, grant, deny = "Decide project", "Inherit", "Don't inherit"
 	}
-	if p.current == config.Trusted {
-		deny = "Untrust"
-	}
-	buttons, regions := layoutModalActions([]modalButtonSpec{
+	actions := []modalButtonSpec{
 		{rendered: renderButton(cancel, "esc", modalBtnPrimaryLabel, modalBtnNormalKey), action: modalMouseAction{focus: cancelTrust}},
-		{rendered: renderButton(grant, "y", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrust}},
-		{rendered: renderButton(deny, "n", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: denyTrust}},
-	}, width, 0)
+	}
+	if p.canTrustOnce() {
+		actions = append(actions, modalButtonSpec{rendered: renderButton("Trust once", "t", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrustOnce}})
+	}
+	actions = append(actions,
+		modalButtonSpec{rendered: renderButton(grant, "y", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: grantTrust}},
+		modalButtonSpec{rendered: renderButton(deny, "n", modalBtnNormalLabel, modalBtnNormalKey), action: modalMouseAction{focus: denyTrust}},
+	)
+	buttons, regions := layoutModalActions(actions, width, 0)
 	pathStyle := lipgloss.NewStyle().Foreground(lipgloss.LightDark(terminalIsDark)(headerPathCyan, textColors.cyan))
 	code := func(text string) string {
 		return inlineCodeEdgeStyle(mdCodeStyle, true).Render(inlineCodeOpenBlock) +
@@ -273,12 +292,18 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	}
 	body += "\n\nTrust also allows LaTeX, remote images, project prompts and registered applications.  You can use " + code("$EDITOR") + " either way."
 	if p.offerAgent == "" {
-		body += "\n\nCritty remembers your choice for this directory.  Change it with " + code("M-T") + " in the viewer, " + code("critty trust") + " or " + code("critty untrust") + "."
+		body += "\n\nTrust and Untrust save the decision for this directory.  Change it with " + code("M-T") + " in the viewer, " + code("critty trust") + " or " + code("critty untrust") + "."
+		if p.canTrustOnce() {
+			body += "  Trust once applies only until this process ends."
+		}
+		if p.app != nil {
+			body += "  Untrust once leaves the saved decision as it is."
+		}
 	}
 	if p.requireTrust {
 		body += "\n\nTrust is required to open this image from another project."
 		if p.offerAgent == "" {
-			body += "  Cancel or Don't trust returns to the previous viewer."
+			body += "  Untrust or Untrust once returns to the previous viewer."
 		}
 	}
 	if p.err != nil {

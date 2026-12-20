@@ -59,6 +59,11 @@ func TestRequiredProjectTrust(t *testing.T) {
 		if !ok || !prompt.requireTrust {
 			t.Fatal("expected destination trust prompt")
 		}
+		prompt.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		view := ansi.Strip(prompt.View().Content)
+		if !strings.Contains(view, "Untrust once") || strings.Contains(view, "Cancel") {
+			t.Fatalf("destination trust choices: %s", view)
+		}
 		model, cmd := prompt.Update(tea.KeyPressMsg{Code: tc.key})
 		if tc.want == config.Trusted {
 			if app, ok := model.(AppModel); !ok || !app.access.trusted {
@@ -73,6 +78,53 @@ func TestRequiredProjectTrust(t *testing.T) {
 	}
 	if app, ok := open().(AppModel); !ok || !app.access.trusted {
 		t.Fatal("saved trust should open the viewer without another prompt")
+	}
+}
+
+func TestTrustOnce(t *testing.T) {
+	for _, live := range []bool{false, true} {
+		t.Run(strconv.FormatBool(live), func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root, "note.md")
+			if err := os.WriteFile(path, []byte("Note"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(path, root, false, AppConfig{})
+			if live {
+				app.setProjectAccess(root, config.Untrusted)
+				app.openTrustDialog()
+				app.updateTrustDialog(tea.KeyPressMsg{Code: 't'})
+			} else {
+				p := WithRequiredProjectTrust(app, root, nil).(*trustPrompt)
+				p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+				_, regions := p.layout()
+				for _, region := range regions {
+					if region.action.focus == grantTrustOnce {
+						model, _ := p.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: region.rect.left, Y: region.rect.top})
+						app = model.(AppModel)
+						break
+					}
+				}
+			}
+			if app.access == nil || !app.access.trusted || app.trustDialog != nil {
+				t.Fatal("Trust once did not enable trust")
+			}
+			if _, err := os.Stat(filepath.Join(filepath.Dir(config.GlobalPath()), "trust")); !os.IsNotExist(err) {
+				t.Fatalf("Trust once wrote trust storage: %v", err)
+			}
+			if reopened, ok := WithProjectTrust(NewFileBrowser(path, root, false, AppConfig{}), root, nil).(AppModel); !ok || !reopened.access.trusted {
+				t.Fatal("same-process viewer lost temporary trust")
+			}
+			app.openTrustDialog()
+			app.updateTrustDialog(tea.KeyPressMsg{Code: 'n'})
+			if app.access.trusted {
+				t.Fatal("explicit revocation did not clear temporary trust")
+			}
+		})
 	}
 }
 
