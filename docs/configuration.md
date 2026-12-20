@@ -32,11 +32,15 @@ Critty checks both finish prompts for the current review mode at startup.  If th
 
 When you first open a project in a viewer or review, check the directory shown in **Trust this project?**  Trust lets Critty run [filter commands](#markdown-fence-filters) automatically when you view matching Markdown code blocks.  The dialog shows up to three examples from your current settings.  Trust covers all filters you enable for this project, including those you add later.  It also lets you launch registered applications.  Choose **Untrust** to read and review without these features.  Choose **Untrust once** (Esc) to restrict this visit without saving a choice.
 
+![The first-visit project trust dialog with an example filter and four trust choices](https://github.com/user-attachments/assets/4507708e-5512-409c-a196-44876d134926 "Captured with v4.0.0")
+
 Choose **Trust once** (<kbd>t</kbd>) to grant trust for the lifetime of the current Critty process.  This preserves any saved decision and applies if you switch between viewing and reviewing the same project within that process.  A child process or a fresh invocation makes its own trust decision.
 
 To set trust at startup, pass `--trusted` or `--untrusted` to a viewer or review.  Either flag temporarily overrides the opening project's saved decision and inherited trust.  The flag also applies in the launched terminal when using a launcher.  Each linked child viewer makes its own decision.  For example, `critty review --demo --trusted note.md` opens a trusted demo without writing a trust record.
 
 The header shows **Restricted** after the project name while restrictions apply.  Press <kbd>M-T</kbd> (Alt+Shift+T), click **Restricted**, or click the project name in a trusted project to change the decision.  Esc cancels.  The change applies to the current viewer or review and future visits.  Revoking trust restores the original Markdown in place of filter output.
+
+![A restricted project shows the original unsorted code fence and explains why its filter was skipped](https://github.com/user-attachments/assets/872bbb7d-99fd-4f10-86c6-7b1d0958dfaf "Captured with v4.0.0")
 
 You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.
 

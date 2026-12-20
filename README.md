@@ -15,7 +15,7 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
 
-https://github.com/user-attachments/assets/7b5cd470-19b9-4ae2-8985-dec2f499045c
+https://github.com/user-attachments/assets/0de97308-ff76-4fca-9b92-48ae52902dcf
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
@@ -27,10 +27,10 @@ Install the latest stable release with [mise](https://mise.jdx.dev/):
 mise install github:crittylabs/critty
 ```
 
-To try the v4 prerelease, install `github:crittylabs/critty@v4.0.0-pre1` with mise.  Or use Go with `$GOPATH/bin` on your `PATH`.
+Or install with Go after adding `$GOPATH/bin` to your `PATH`.
 
 ```bash
-go install github.com/crittylabs/critty/v4/cmd/critty@v4.0.0-pre1
+go install github.com/crittylabs/critty/v4/cmd/critty@latest
 ```
 
 Release binaries are available for macOS and Linux on amd64 and arm64.  Building from source requires Go 1.27.2 or later.

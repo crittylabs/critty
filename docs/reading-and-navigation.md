@@ -26,45 +26,45 @@ Press <kbd>a</kbd> in Files, a content tab, or Outline to open the selection in 
 
 Use `C-x /` or `M-#` to search across the project.  Narrow the results by path or file type.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
 
-![Project search with seven matches across three files and a formatted Markdown preview](https://github.com/user-attachments/assets/52303ab1-0723-405f-87f9-69b7ea53bbc4 "Captured with v4.0.0-pre1")
+![Project search with seven matches across three files and a formatted Markdown preview](https://github.com/user-attachments/assets/9a6c9033-403c-41b9-ba09-c14f42525b3d "Captured with v4.0.0")
 
 Click a Markdown table header to sort in ascending order.  Click again to reverse the order and a third time to restore the original rows.  For example, you can compare working sets measured in KiB, MiB, and GiB.
 
 When a column is too narrow or too wide, drag its divider, or double-click the divider to fit the longest cell.  To do the same from the keyboard, press <kbd>T</kbd> on the table and move between columns with the arrow keys.  <kbd>s</kbd> sorts by the column, <kbd>w</kbd> sets its width, <kbd>-</kbd> shows or hides lines between rows, which helps when cells wrap, and <kbd>g</kbd> puts the table back as written.  <kbd>q</kbd> returns and keeps your changes.
 
-![A pinned benchmark report with a Markdown table sorted by working set size](https://github.com/user-attachments/assets/c54e960e-2f11-486d-b3bb-8594b362faac "Captured with v4.0.0-pre1")
+![A pinned benchmark report with a Markdown table sorted by working set size](https://github.com/user-attachments/assets/cf438383-0927-4786-a910-3f8aceee3fcc "Captured with v4.0.0")
 
 For a large text file, press `>` to reach **Load more** and press Enter or click to read the next page.  When forward incremental search reaches the end of the loaded text, press `y` to read another page or `n` to move to the next file.
 
-![Incremental search asks whether to read another page](https://github.com/user-attachments/assets/c0e757a4-4469-4d28-88e6-e0435a09a254 "Captured with v4.0.0-pre1")
+![Incremental search asks whether to read another page](https://github.com/user-attachments/assets/1b68a8d2-8713-4f0f-8c5b-cfc9e02ca056 "Captured with v4.0.0")
 
 ## Reading Markdown in view mode
 
 Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.  Common inline HTML such as `<b>`, `<u>`, `<del>`, `<mark>`, `<kbd>`, and `<a href>` is shown as formatting when its tags are matched.
 
-![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/f6f7099c-5781-49ab-9ff3-7ffaaced0b5e "Captured with v4.0.0-pre1")
+![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/6e71abad-9039-40b6-9b01-9a6124cba346 "Captured with v4.0.0")
 
-![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/0b05d845-c20c-4c2d-a11c-01f47a6b49b7 "Captured with v4.0.0-pre1")
+![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/d23d91ba-5a57-43c1-a81f-5e6c86f462a7 "Captured with v4.0.0")
 
 In an Obsidian vault, follow Wiki links and read embedded notes and blocks, highlights, foldable callouts, tags, and Tasks statuses.  See [Read an Obsidian vault in Critty](obsidian.md) for examples, community plugin support, and how to run Bases and DataviewJS queries.
 
-![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/daba735b-a116-46e2-9e06-e62232cb00df "Captured with v4.0.0-pre1")
+![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/7cd1a53c-d49d-4884-b917-0eefb5ffac30 "Captured with v4.0.0")
 
 ## Inspecting Markdown source
 
 Press <kbd>M-u</kbd> to inspect the markup behind the formatted document.
 
-![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/a723f36c-5fae-4d2d-9ac9-99d7883aec8c "Captured with v4.0.0-pre1")
+![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/9e1b9e94-2eca-4b39-8721-2938c36a3927 "Captured with v4.0.0")
 
-![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/3dd80f34-6406-4290-95f7-daf9c4c75cea "Captured with v4.0.0-pre1")
+![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/3f357550-4f2d-4987-babe-78a46419481c "Captured with v4.0.0")
 
 ## Reading standalone patches
 
 Inspect a patch in unified or side-by-side view, with syntax highlighting for the changed source.
 
-![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/97a45c69-9bdb-4eb0-95cb-af06563b975b "Captured with v4.0.0-pre1")
+![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/0eb0a061-721b-45ff-b74d-8e683b03d9ca "Captured with v4.0.0")
 
-![The same patch in a light terminal](https://github.com/user-attachments/assets/d8f4eeeb-f520-4446-b354-1bf70ed8757f "Captured with v4.0.0-pre1")
+![The same patch in a light terminal](https://github.com/user-attachments/assets/2b739866-11a5-477f-a45c-b2668599a1dd "Captured with v4.0.0")
 
 ## Select and copy text
 
@@ -82,7 +82,7 @@ The outline below the Files tree lets you jump to Markdown headings or source de
 
 Follow the source outline as you move through code, or jump to a Markdown heading.  <kbd>M-G</kbd> focuses the outline; Enter returns to the source.
 
-![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/2e2f1575-6e36-43d5-804f-86e4d364b912 "Captured with v4.0.0-pre1")
+![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/affaa599-57b6-420a-a774-2517642b83bc "Captured with v4.0.0")
 
 ## Step through links
 
@@ -133,7 +133,7 @@ When you open a file with `critty FILE` or `critty view FILE`, incremental searc
 
 New searches use regular expressions and smart case: a lowercase query ignores case, and one with an uppercase letter matches case.  Turn the footer's **SmartCase** switch off, with a click or <kbd>M-s</kbd> <kbd>s</kbd>, to make every search match case; incremental search and project search share it.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, or <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries with their original matching mode and case settings.  Worktrees of the same repository share this history.
 
-![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/17469935-9c56-4e02-8a21-97b8afdca47d "Captured with v4.0.0-pre1")
+![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/7adde313-0eb1-4bcc-b4a6-39b42ffdca10 "Captured with v4.0.0")
 
 ## Image previews
 
@@ -155,23 +155,23 @@ Attach images alongside review documents with `--attachment image.png`, includin
 
 ## Previewing an image attachment
 
-![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/87411062-2929-4f17-8f6d-0b13b925fb4f "Captured with v4.0.0-pre1")
+![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/88881117-80cc-47e6-8c3b-f8d8472b3bb2 "Captured with v4.0.0")
 
 ## Reviewing an image replacement
 
 Compare the Before and After previews with the format, pixel dimensions, and file size listed for each image when available.
 
-![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/fd8c7d65-f2b3-46d6-8dd2-2fbf309a2d4d "Captured with v4.0.0-pre1")
+![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/0b19b136-9af3-455f-8ec1-00d718c006df "Captured with v4.0.0")
 
 ## Previewing an image while writing a comment
 
-![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/30081082-05cc-4805-b588-cb18dc2aed3c "Captured with v4.0.0-pre1")
+![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/3d240ba6-b2d7-4ceb-a45d-8057ce142ef6 "Captured with v4.0.0")
 
 ## Inspecting an attached image in the lightbox
 
 Click **Open in viewer** or press `Enter` to open an image in the system viewer.  For videos embedded with `![]()`, click **Play video** below the embed to open the system player.  Remote videos use the [HTTPS host allowlist](configuration.md#remote-image-previews).
 
-![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/f026fda6-90dd-4ee3-97ca-0c1568e99690 "Captured with v4.0.0-pre1")
+![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/968bc78e-0716-4d08-a69d-2840d98d3a2b "Captured with v4.0.0")
 
 ## Previewing math, Mermaid diagrams, and SVG images
 
@@ -179,12 +179,12 @@ Read formulas, diagrams, and vector images alongside their source.  Missing rend
 
 ## Block and inline math expressions
 
-![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/7e09e61a-196f-48ce-ac6a-69a68d79ea63 "Captured with v4.0.0-pre1")
+![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/03193a8b-5112-49cf-bc1f-56843b19ffb2 "Captured with v4.0.0")
 
 ## Mermaid diagrams
 
-![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/18fa098c-7d04-46e1-a681-676545d568d8 "Captured with v4.0.0-pre1")
+![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/a6e64643-360b-45ff-b2a8-b5079219d5b3 "Captured with v4.0.0")
 
 ## SVG images
 
-![An SVG image rendered in a Critty review](https://github.com/user-attachments/assets/7f257bdb-efb0-4082-8893-44e0c055bee1 "Captured with v4.0.0-pre1")
+![An SVG image rendered in a Critty review](https://github.com/user-attachments/assets/6295ce14-1375-4144-b328-a86ae3758b61 "Captured with v4.0.0")

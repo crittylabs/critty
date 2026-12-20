@@ -26,4 +26,4 @@ critty doctor --python /absolute/path/to/venv/bin/python
 
 A comment in a Claude Code review requests a second opinion from Codex Astra.  Claude starts the reviewer, and Astra's inline findings and overall report return to the same Critty session.
 
-https://github.com/user-attachments/assets/245571da-1559-4627-a910-1ca033bba1d2
+https://github.com/user-attachments/assets/106f4468-6113-4743-b592-816b2247f59a
