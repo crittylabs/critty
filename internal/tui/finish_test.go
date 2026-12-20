@@ -104,7 +104,15 @@ func TestFinishPendingSummary(t *testing.T) {
 
 func TestFinishFormsReviewAndCancelPreserveDraft(t *testing.T) {
 	t.Parallel()
-	for _, cancel := range []bool{false, true} {
+	for _, action := range []struct {
+		key         rune
+		cancel      bool
+		focusCancel bool
+	}{
+		{tea.KeyEnter, false, false},
+		{tea.KeyEscape, true, false},
+		{tea.KeyEnter, true, true},
+	} {
 		app, ch := formTestApp(t)
 		app.activeTab = 1
 		app.openFinishModal()
@@ -114,15 +122,17 @@ func TestFinishFormsReviewAndCancelPreserveDraft(t *testing.T) {
 		if isQuit(cmd) || app.modal != finishFormsModal || app.modalFocus != finishReviewForms {
 			t.Fatal("approval did not default to reviewing pending forms")
 		}
-		key := tea.KeyEnter
-		if cancel {
-			key = tea.KeyEscape
+		if action.focusCancel {
+			app.modalFocus = finishCancelForms
 		}
-		app, cmd = pressKeyCmd(app, key)
+		app, cmd = pressKeyCmd(app, action.key)
 		if isQuit(cmd) || app.finishDraft != "Keep this overall comment." || app.session.CJ.RoundState.ReviewCommentDraft != app.finishDraft {
 			t.Fatal("pending-form action lost the draft or submitted")
 		}
-		if cancel {
+		if app.session.CJ.RoundState.Finished {
+			t.Fatal("pending-form action marked the round finished")
+		}
+		if action.cancel {
 			if app.modal != finishModal || app.finishVerdict != review.VerdictApprove || app.modalTextarea.Value() != app.finishDraft {
 				t.Fatal("Cancel did not return to Submit with the decision and draft")
 			}
@@ -224,27 +234,6 @@ func TestApproveWithUnansweredOptionalForms(t *testing.T) {
 		if !event.Approved || event.Result.Consents["a"]["publish"] || event.Result.Documents[0].Answers["size"].Value != "" {
 			t.Fatal("approval changed optional answers or granted consent")
 		}
-	}
-}
-
-func TestFinishFormsCannotProceedPastRequiredItems(t *testing.T) {
-	t.Parallel()
-	app, ch := formTestApp(t)
-	app.openFinishModal()
-	app.finishVerdict = review.VerdictApprove
-	_, cmd := app.doFinish()
-	if isQuit(cmd) || app.modal != finishFormsModal || app.modalFocus != finishReviewForms {
-		t.Fatal("approval bypassed required items")
-	}
-	app.modalFocus = finishCancelForms
-	app, cmd = pressKeyCmd(app, tea.KeyEnter)
-	if isQuit(cmd) || app.modal != finishModal || app.session.CJ.RoundState.Finished {
-		t.Fatal("Cancel submitted unanswered required items")
-	}
-	select {
-	case <-ch:
-		t.Fatal("unanswered required item emitted approval")
-	default:
 	}
 }
 

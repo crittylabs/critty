@@ -104,30 +104,36 @@ func TestDriftedUnresolvedVisibleByDefault(t *testing.T) {
 
 func TestResolvedThreadsExpandOnKeyboardFocus(t *testing.T) {
 	t.Parallel()
-	for _, drifted := range []bool{false, true} {
-		for _, fold := range []bool{false, true} {
-			for _, key := range []rune{']', '[', tea.KeyDown, tea.KeyUp} {
-				t.Run(fmt.Sprintf("drifted=%t/fold=%t/key=%d", drifted, fold, key), func(t *testing.T) {
-					app := setupPrivateAppWithDoc(t, "one\ntwo\nthree\n")
-					app.width, app.height = 120, 40
-					app.openAll = fold
-					app.recalculateLayout()
-					app.tab().state.Comments = []review.Comment{{ID: "done", StartLine: 2, EndLine: 2, Resolved: true, Drifted: drifted, Body: "resolved body"}}
-					app.tab().cursorLine = 2
-					if key == '[' || key == tea.KeyUp {
-						app.tab().cursorLine = 3
-					}
-					app.rebuildContent()
-					if strings.Contains(ansi.Strip(app.contentViewport.View()), "resolved body") != fold {
-						t.Fatal("resolved thread does not match the Open all setting")
-					}
-					app = pressKey(app, key)
-					if app.selectedCommentID() != "done" || app.modal != noModal || !strings.Contains(ansi.Strip(app.contentViewport.View()), "resolved body") {
-						t.Fatal("keyboard focus did not expand resolved thread inline")
-					}
-				})
+	// Pairwise coverage of the independent navigation key, anchor kind and
+	// initial expansion setting. Every key sees both kinds and both settings.
+	for _, tc := range []struct {
+		key           rune
+		drifted, fold bool
+	}{
+		{']', false, false}, {']', true, true},
+		{'[', false, true}, {'[', true, false},
+		{tea.KeyDown, false, true}, {tea.KeyDown, true, false},
+		{tea.KeyUp, false, false}, {tea.KeyUp, true, true},
+	} {
+		t.Run(fmt.Sprintf("drifted=%t/fold=%t/key=%d", tc.drifted, tc.fold, tc.key), func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, "one\ntwo\nthree\n")
+			app.width, app.height = 120, 40
+			app.openAll = tc.fold
+			app.recalculateLayout()
+			app.tab().state.Comments = []review.Comment{{ID: "done", StartLine: 2, EndLine: 2, Resolved: true, Drifted: tc.drifted, Body: "resolved body"}}
+			app.tab().cursorLine = 2
+			if tc.key == '[' || tc.key == tea.KeyUp {
+				app.tab().cursorLine = 3
 			}
-		}
+			app.rebuildContent()
+			if strings.Contains(ansi.Strip(app.contentViewport.View()), "resolved body") != tc.fold {
+				t.Fatal("resolved thread does not match the Open all setting")
+			}
+			app = pressKey(app, tc.key)
+			if app.selectedCommentID() != "done" || app.modal != noModal || !strings.Contains(ansi.Strip(app.contentViewport.View()), "resolved body") {
+				t.Fatal("keyboard focus did not expand resolved thread inline")
+			}
+		})
 	}
 }
 

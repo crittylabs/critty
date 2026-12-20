@@ -515,7 +515,7 @@ func TestUserInstallScope(t *testing.T) {
 	}
 }
 
-func TestUserInstallTargetPaths(t *testing.T) {
+func TestUserInstallKeepsProjectUntouched(t *testing.T) {
 	home := t.TempDir()
 	project := t.TempDir()
 	t.Setenv("HOME", home)
@@ -526,32 +526,17 @@ func TestUserInstallTargetPaths(t *testing.T) {
 	if err := installCmd.ParseFlags([]string{"--user"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ target, path string }{
-		{"claude-code", ".claude/skills/critty/SKILL.md"},
-		{"codex", ".codex/skills/critty/SKILL.md"},
-		{"opencode", "config/opencode/commands/critty.md"},
-		{"agy", ".gemini/antigravity-cli/skills/critty/SKILL.md"},
-		{"agents", ".agents/skills/critty/SKILL.md"},
-	} {
-		t.Run(tc.target, func(t *testing.T) {
-			if err := installCmd.RunE(installCmd, []string{tc.target}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(tc.path))); err != nil {
-				t.Fatal(err)
-			}
-			if tc.target == "agents" {
-				for _, name := range skillNames {
-					data, err := os.ReadFile(filepath.Join(home, ".agents", "skills", name, "SKILL.md"))
-					if err != nil {
-						t.Fatal(err)
-					}
-					if strings.Contains(string(data), "`$critty") || strings.Contains(string(data), "`/critty") {
-						t.Errorf("shared skill uses host-specific references: %s", name)
-					}
-				}
-			}
-		})
+	if err := installCmd.RunE(installCmd, []string{"agents"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range skillNames {
+		data, err := os.ReadFile(filepath.Join(home, ".agents", "skills", name, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "`$critty") || strings.Contains(string(data), "`/critty") {
+			t.Errorf("shared skill uses host-specific references: %s", name)
+		}
 	}
 	entries, err := os.ReadDir(project)
 	if err != nil || len(entries) != 0 {

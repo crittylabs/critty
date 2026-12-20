@@ -42,9 +42,6 @@ func TestAllowedImageURL(t *testing.T) {
 			if got := client.Allows(tc.url); got != tc.want {
 				t.Errorf("Allows = %v, want %v", got, tc.want)
 			}
-			if New(nil, DefaultCacheMaxBytes).Allows(tc.url) {
-				t.Error("empty allowlist allowed URL")
-			}
 		})
 	}
 }
@@ -279,7 +276,12 @@ func TestFetchResponseLimits(t *testing.T) {
 }
 
 func TestFetchWithEmptyAllowlist(t *testing.T) {
-	if _, err := New(nil, DefaultCacheMaxBytes).Fetch(context.Background(), "https://images.example.org/pic.png"); err == nil {
+	client := New(nil, DefaultCacheMaxBytes)
+	const url = "https://images.example.org/pic.png"
+	if client.Allows(url) {
+		t.Fatal("empty allowlist allowed URL")
+	}
+	if _, err := client.Fetch(context.Background(), url); err == nil {
 		t.Fatal("empty allowlist accepted fetch")
 	}
 }

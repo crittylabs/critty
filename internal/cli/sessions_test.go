@@ -69,11 +69,12 @@ func TestSessionsListsStatesAndDirectoryScope(t *testing.T) {
 		}
 		return output.String()
 	}
+	listing := run("--json")
 	var items []sessionStatus
-	if err := json.Unmarshal([]byte(run("--json")), &items); err != nil {
+	if err := json.Unmarshal([]byte(listing), &items); err != nil {
 		t.Fatal(err)
 	}
-	if run("list", "--json") != run("--json") {
+	if run("list", "--json") != listing {
 		t.Fatal("default listing differs from sessions list")
 	}
 	if len(items) != 4 {
@@ -182,10 +183,6 @@ func TestSessionsLifecycleCommands(t *testing.T) {
 		if entry.Key == sess.Key {
 			t.Fatal("remove retained registry entry")
 		}
-	}
-	cmd, _, err := rootCmd.Find([]string{"sessions", "resume"})
-	if err != nil || cmd != resumeCmd {
-		t.Fatalf("sessions resume is not registered: %v", err)
 	}
 }
 

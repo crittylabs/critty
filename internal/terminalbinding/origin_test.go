@@ -11,6 +11,7 @@ import (
 )
 
 func TestSSHAncestor(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		processes map[int]processInfo
@@ -38,6 +39,7 @@ func TestSSHAncestor(t *testing.T) {
 }
 
 func TestTerminalHints(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		vars map[string]string
 		want string
@@ -124,6 +126,7 @@ esac
 }
 
 func TestMuxlessNotificationDoesNotGuessBetweenClients(t *testing.T) {
+	t.Parallel()
 	s := testStore(t)
 	r := prepare(t, s)
 	for _, pid := range []int{20, 30} {

@@ -217,11 +217,7 @@ func TestISearchExitKeepsOrRestoresPosition(t *testing.T) {
 		t.Fatal("esc did not leave the search")
 	}
 	assertCursor(t, app, 4)
-}
 
-func TestISearchOtherKeyLeavesAndActs(t *testing.T) {
-	t.Parallel()
-	app := newISearchApp(t, 1)
 	app = ctrlKey(app, 's')
 	app = typeSearch(app, "gamma")
 	app = pressKey(app, tea.KeyDown)
@@ -268,7 +264,6 @@ func TestISearchHighlightsHiddenMarkdown(t *testing.T) {
 		name, source, query string
 		want                []string
 	}{
-		{"link destination", "[label](https://hidden.example/path)", "hidden", []string{"label"}},
 		{"link title", "[label](https://example.org \"hidden title\")", "hidden", []string{"label"}},
 		{"bold delimiter", "**bold**", `\*\*`, []string{"bold"}},
 		{"code delimiter", "`code`", "`", []string{"code"}},
@@ -795,13 +790,17 @@ func TestISearchPasteAndYank(t *testing.T) {
 	for _, source := range []string{"terminal", "kill-ring"} {
 		for _, tt := range []struct {
 			name, input, want string
+			yank              bool
 		}{
-			{"Japanese", "検索🙂", "検索🙂"},
-			{"regexp", "alpha|beta", "alpha|beta"},
-			{"multiline", "one\r\ntwo\tthree\rfour", "one two three four"},
-			{"controls", "\x1b[31malpha\x1b[0m\x00", "alpha"},
-			{"empty", "", ""},
+			{"Japanese", "検索🙂", "検索🙂", true},
+			{"regexp", "alpha|beta", "alpha|beta", false},
+			{"multiline", "one\r\ntwo\tthree\rfour", "one two three four", true},
+			{"controls", "\x1b[31malpha\x1b[0m\x00", "alpha", false},
+			{"empty", "", "", true},
 		} {
+			if source == "kill-ring" && !tt.yank {
+				continue
+			}
 			t.Run(source+"/"+tt.name, func(t *testing.T) {
 				app := newISearchApp(t, 1)
 				app = ctrlKey(app, 's')

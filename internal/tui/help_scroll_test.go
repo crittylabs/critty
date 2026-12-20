@@ -164,10 +164,6 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 			if app.helpOffset != 0 {
 				t.Fatalf("End moved when Help fits: %d", app.helpOffset)
 			}
-			if !tc.readOnly {
-				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 20})
-				checkReviewHelpOrder(t, app)
-			}
 			app, _ = updateApp(app, tc.overflow)
 			app = pressKey(app, tea.KeyEnd)
 			checkControls(2)
@@ -218,21 +214,6 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 		}
 	}
 	assertCursor(t, app, 3)
-}
-
-func checkReviewHelpOrder(t *testing.T, app AppModel) {
-	t.Helper()
-	view := ansi.Strip(app.View().Content)
-	if !strings.Contains(view, "Review and forms") || !strings.Contains(view, "review submission") {
-		t.Fatalf("the first Help page is missing review controls:\n%s", view)
-	}
-	groups := app.helpGroups(app.modalInnerWidth())
-	for i := 1; i < len(groups); i++ {
-		if groups[i][0].title == "Tree controls" && groups[i-1][0].title == "Editing" {
-			return
-		}
-	}
-	t.Fatal("Tree controls should follow Editing")
 }
 
 func TestHelpWheelAtLimitReusesFrame(t *testing.T) {

@@ -311,51 +311,6 @@ func TestLineNavigation(t *testing.T) {
 	}
 }
 
-func TestCommentNavigationFinishesAfterLastAndWrapsBackward(t *testing.T) {
-	app := newCommentNavigationTestApp()
-	app.tabs[0].cursorLine = 2
-
-	app = pressKey(app, ']')
-	if app.activeTab != 0 || app.tab().cursorAnnoIdx != 0 {
-		t.Fatalf("first comment = tab %d, annotation %d; want tab 0, annotation 0", app.activeTab, app.tab().cursorAnnoIdx)
-	}
-
-	app = pressKey(app, ']')
-	if app.activeTab != 0 || app.tab().cursorAnnoIdx != 1 {
-		t.Fatalf("second comment = tab %d, annotation %d; want tab 0, annotation 1", app.activeTab, app.tab().cursorAnnoIdx)
-	}
-
-	// ] on the last thread of the review opens the finish dialog and stays put.
-	app.activeTab = 2
-	app.tabs[2].cursorLine = 3
-	app.tabs[2].cursorOnAnnotation = true
-	app.tabs[2].cursorAnnoIdx = 0
-	app = pressKey(app, ']')
-	if app.modal != finishModal {
-		t.Fatalf("] on the last thread opened modal %v, want the finish dialog", app.modal)
-	}
-	if app.activeTab != 2 || app.tab().cursorLine != 3 || !app.tab().cursorOnAnnotation {
-		t.Fatalf("] on the last thread moved to tab %d, line %d", app.activeTab, app.tab().cursorLine)
-	}
-	app = pressKey(app, tea.KeyEscape)
-	if app.modal != noModal {
-		t.Fatal("esc did not close the finish dialog")
-	}
-
-	// From a source line past every thread, ] still wraps to the first thread.
-	app.tab().cursorOnAnnotation = false
-	app.tab().cursorLine = 4
-	app = pressKey(app, ']')
-	if app.modal != noModal || app.activeTab != 0 || app.tab().cursorLine != 2 || app.tab().cursorAnnoIdx != 0 {
-		t.Fatalf("wrapped next from source = modal %v, tab %d, line %d, annotation %d", app.modal, app.activeTab, app.tab().cursorLine, app.tab().cursorAnnoIdx)
-	}
-
-	app = pressKey(app, '[')
-	if app.activeTab != 2 || app.tab().cursorLine != 3 {
-		t.Fatalf("wrapped previous = tab %d, line %d; want tab 2, line 3", app.activeTab, app.tab().cursorLine)
-	}
-}
-
 func TestChangeNavigationStopsAtReviewBoundaries(t *testing.T) {
 	app := newChangeNavigationTestApp()
 	for i := range app.tabs {
@@ -772,6 +727,7 @@ func TestCommentNavigationVisitsFileComments(t *testing.T) {
 
 func TestFinishDialogBracketNavigationRoundTrips(t *testing.T) {
 	app := newCommentNavigationTestApp()
+	app.tab().cursorLine = 2
 	app.tabs[2].state.Comments[1].Resolved = true
 	selected := func() string {
 		targets := app.commentTargets(app.activeTab)
@@ -789,7 +745,7 @@ func TestFinishDialogBracketNavigationRoundTrips(t *testing.T) {
 		// ] visits every thread, then opens the dialog and wraps from it.
 		{']', "first-a", noModal}, {']', "first-b", noModal}, {']', "first-c", noModal},
 		{']', "last-a", noModal}, {']', "last-b", noModal}, {']', "last-b", finishModal},
-		{']', "first-a", noModal},
+		{tea.KeyEscape, "last-b", noModal}, {']', "last-b", finishModal}, {']', "first-a", noModal},
 		// [ from the dialog returns to the last thread.
 		{'q', "first-a", finishModal}, {'[', "last-b", noModal},
 		// Braces skip the resolved thread in both directions.
@@ -797,9 +753,21 @@ func TestFinishDialogBracketNavigationRoundTrips(t *testing.T) {
 		{'q', "first-a", finishModal}, {'{', "last-a", noModal},
 	} {
 		app = pressKey(app, step.key)
-		if app.modal != step.modal || selected() != step.id {
+		if app.modal != step.modal || selected() != step.id || app.focused != contentPane || !app.tab().cursorOnAnnotation {
 			t.Fatalf("key %c: modal %v on %q, want modal %v on %q", step.key, app.modal, selected(), step.modal, step.id)
 		}
+	}
+
+	// A source cursor below the last thread wraps without opening Finish.
+	app.tab().cursorOnAnnotation = false
+	app.tab().cursorLine = 4
+	app = pressKey(app, ']')
+	if app.modal != noModal || app.activeTab != 0 || app.tab().cursorLine != 2 || selected() != "first-a" || !app.tab().cursorOnAnnotation {
+		t.Fatal("next from source did not wrap to the first thread")
+	}
+	app = pressKey(app, '[')
+	if app.modal != noModal || app.activeTab != 2 || app.tab().cursorLine != 3 || selected() != "last-b" || !app.tab().cursorOnAnnotation {
+		t.Fatal("previous from the first thread did not wrap to the last")
 	}
 
 	// Brackets typed into the overall comment stay in the editor.

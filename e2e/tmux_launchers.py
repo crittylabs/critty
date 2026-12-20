@@ -1,7 +1,7 @@
 """Verify built-in launcher focus and cleanup in an isolated tmux client.
 
 Run with --binary /absolute/path/to/critty and --tmux /absolute/path/to/tmux.
-Also runs after scenarios.py.  No user terminal or tmux settings are changed.
+Also runs alongside scenarios.py.  No user terminal or tmux settings are changed.
 """
 
 import argparse

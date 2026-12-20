@@ -453,34 +453,29 @@ func TestRenderAnnotationBoxCollapsesResolvedThread(t *testing.T) {
 	}
 }
 
-func TestInlineCommentHeaderUsesDividersAndClosesWithTriangle(t *testing.T) {
-	app := AppModel{icons: icons.Nerd}
-	ann := annotation{line: 5, round: 1}
-	labels := app.inlineCommentLabels(ann, "L5", false)
-	const want = "  L5  Round 1 "
-	if got := ansi.Strip(labels[0]); got != want {
-		t.Fatalf("comment header = %q, want %q", got, want)
-	}
-	background := sourceWordStyle(t, labels[0], "").Bg
-	for _, segment := range []string{"", "L5", "Round 1"} {
-		if got := sourceWordStyle(t, labels[0], segment).Bg; !sameColor(got, background) {
-			t.Errorf("comment header segment %q has background %v, want %v", segment, got, background)
-		}
-	}
-}
-
 func TestInlineCommentHeaderShowsThreadSizeBesideLabel(t *testing.T) {
-	ann := annotation{line: 5, round: 2, replies: []review.Reply{{Body: "Follow-up"}}}
 	for _, tt := range []struct {
-		symbols icons.Set
-		want    string
+		symbols        icons.Set
+		badge, divider string
 	}{
-		{icons.Nerd, " 2  L5  Round 2 "},
-		{icons.Plain, "▐💬 (2) › L5 › Round 2 ▌"},
+		{icons.Nerd, "2", ""},
+		{icons.Plain, "(2)", "›"},
 	} {
 		app := AppModel{icons: tt.symbols}
-		if got := ansi.Strip(app.inlineCommentLabels(ann, "L5", false)[0]); got != tt.want {
-			t.Errorf("header = %q, want %q", got, tt.want)
+		ann := annotation{line: 5, round: 2}
+		withoutReply := app.inlineCommentLabels(ann, "L5", false)[0]
+		ann.replies = []review.Reply{{Body: "Follow-up"}}
+		withReply := app.inlineCommentLabels(ann, "L5", false)[0]
+		if strings.Contains(ansi.Strip(withoutReply), tt.badge) || !strings.Contains(ansi.Strip(withReply), tt.badge) {
+			t.Fatalf("thread size badge: without=%q, with=%q", withoutReply, withReply)
+		}
+		for _, header := range []string{withoutReply, withReply} {
+			background := sourceWordStyle(t, header, "L5").Bg
+			for _, segment := range []string{tt.divider, "Round 2"} {
+				if got := sourceWordStyle(t, header, segment).Bg; !sameColor(got, background) {
+					t.Errorf("comment header segment %q has background %v, want %v", segment, got, background)
+				}
+			}
 		}
 	}
 }

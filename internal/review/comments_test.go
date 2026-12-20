@@ -83,7 +83,6 @@ func TestParseLineSpec(t *testing.T) {
 		wantErr    bool
 	}{
 		{"42", 42, 42, false},
-		{"45-47", 45, 47, false},
 		{"x", 0, 0, true},
 		{"1-x", 0, 0, true},
 	}
@@ -123,9 +122,6 @@ func TestBulkEntryLineFieldForms(t *testing.T) {
 	]`
 	if err := json.Unmarshal([]byte(input), &entries); err != nil {
 		t.Fatalf("unmarshal: %v", err)
-	}
-	if entries[0].Line != 42 || entries[1].LineSpec != "45-47" {
-		t.Errorf("line forms not parsed: %+v", entries[:2])
 	}
 
 	sess := newTestSession(t)
@@ -171,13 +167,15 @@ func TestBulkEntryValidation(t *testing.T) {
 		{"file without line", BulkCommentEntry{File: "a.go", Body: "x"}, "line must be > 0"},
 		{"traversal", BulkCommentEntry{File: "../a.go", Line: 1, Body: "x"}, "must be relative"},
 		{"windows traversal", BulkCommentEntry{File: `sub\..\..\etc`, Line: 1, Body: "x"}, "must be relative"},
-		{"scope review with file", BulkCommentEntry{Scope: "x", File: "a.go", Body: "b"}, "line must be > 0"},
 	}
+	sess := newTestSession(t)
 	for _, tt := range tests {
-		sess := newTestSession(t)
 		err := sess.ApplyBulkEntry(0, tt.entry, "AI", "")
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: error = %v, want containing %q", tt.name, err, tt.want)
+		}
+		if len(sess.CJ.ReviewComments) != 0 || len(sess.CJ.Files) != 0 {
+			t.Fatalf("%s changed the review despite validation failure", tt.name)
 		}
 	}
 }

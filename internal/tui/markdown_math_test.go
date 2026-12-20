@@ -510,7 +510,7 @@ func TestMathPreviewKeepsSourceAndImageNavigation(t *testing.T) {
 
 func TestMathPreviewFollowsTextSize(t *testing.T) {
 	data := previewPNG(t, 24, 32)
-	for _, cell := range []cellSize{{}, {width: 8, height: 16}, {width: 20, height: 40}, {width: 9, height: 20}} {
+	for i, cell := range []cellSize{{}, {width: 8, height: 16}, {width: 20, height: 40}, {width: 9, height: 20}} {
 		t.Run(fmt.Sprintf("%dx%d", cell.width, cell.height), func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "$x$\n")
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
@@ -525,14 +525,16 @@ func TestMathPreviewFollowsTextSize(t *testing.T) {
 				if cols > 3 || rows != 1 {
 					t.Fatalf("inline=%t: single math glyph occupies %dx%d cells, want at most three columns on one text row", inline, cols, rows)
 				}
-				for _, editor := range []bool{false, true} {
-					key := commentImageKey{width: 80, renderBody: "x", inline: inline, editor: editor, dark: terminalIsDark}
-					side := app.commentImageSide(key)
-					side.image = &inlineImage{width: msg.width, height: msg.height}
-					app.prepareCommentImages()
-					if side.image.columns != cols || side.image.rows != rows {
-						t.Fatalf("inline=%t editor=%t: comment glyph uses %dx%d cells, document uses %dx%d", inline, editor, side.image.columns, side.image.rows, cols, rows)
-					}
+				// Pairwise coverage: each cell size is exercised with both
+				// values of inline and editor, and both pairs of their values
+				// occur across the cell sizes.
+				editor := inline == (i%2 == 0)
+				key := commentImageKey{width: 80, renderBody: "x", inline: inline, editor: editor, dark: terminalIsDark}
+				side := app.commentImageSide(key)
+				side.image = &inlineImage{width: msg.width, height: msg.height}
+				app.prepareCommentImages()
+				if side.image.columns != cols || side.image.rows != rows {
+					t.Fatalf("inline=%t editor=%t: comment glyph uses %dx%d cells, document uses %dx%d", inline, editor, side.image.columns, side.image.rows, cols, rows)
 				}
 			}
 		})

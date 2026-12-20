@@ -51,6 +51,12 @@ func TestAttachmentOnlyReview(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if mode.patch == nil || len(mode.patch.Files) != 0 || len(mode.files) != 0 || mode.internalMode() != "diff" {
+				t.Fatalf("expected an empty diff: %+v", mode)
+			}
+			if args := mode.persistedCLIArgs(); len(args) != 1 || args[0] != "--null" {
+				t.Fatalf("empty review arguments = %v, want --null", args)
+			}
 			if err := mode.validateTarget(); err == nil {
 				t.Fatal("accepted empty review without attachments")
 			}
@@ -60,6 +66,11 @@ func TestAttachmentOnlyReview(t *testing.T) {
 			}
 			if err := mode.validateTarget(); err != nil {
 				t.Fatal(err)
+			}
+			// All empty inputs now have the same review mode. Exercise
+			// persistence, continuation and clearing with a representative.
+			if input != "null" {
+				return
 			}
 			sess, err := openReviewSession(&config.Config{}, mode)
 			if err != nil {

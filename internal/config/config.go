@@ -255,11 +255,7 @@ func LoadCurrentWithTrust(status TrustStatus) (*Config, error) {
 	return loadProject(root, status)
 }
 
-// LoadForDirectory resolves configuration and trust for a document or tree.
-func LoadForDirectory(dir string) (*Config, error) {
-	return LoadForDirectoryWithTrust(dir, Unknown)
-}
-
+// LoadForDirectoryWithTrust resolves configuration and trust for a document or tree.
 func LoadForDirectoryWithTrust(dir string, status TrustStatus) (*Config, error) {
 	settings, err := loadTrustSettings()
 	if err != nil {

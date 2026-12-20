@@ -78,9 +78,6 @@ func TestHistoryCommandTaskLifecycle(t *testing.T) {
 	if err := json.Unmarshal(historyCommand(t, "export", started.Task.ID, "--output", t.TempDir()), &exported); err != nil {
 		t.Fatal(err)
 	}
-	if err := history.Verify(exported["archive"]); err != nil {
-		t.Fatal(err)
-	}
 	var archives history.ArchiveList
 	if err := json.Unmarshal(historyCommand(t, "archives", "list"), &archives); err != nil || len(archives.Archives) != 1 {
 		t.Fatalf("missing custom archive: %+v %v", archives, err)

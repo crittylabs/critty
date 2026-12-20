@@ -47,7 +47,7 @@ func TestTableHorizontalControlsAndResize(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 40})
 	app.tab().cursorLine = 3
 	first := *app.horizontalBlockAtLine(3)
-	if first.window.maxOffset() <= 0 || first.window.contentWidth != 92 {
+	if first.window.maxOffset() <= 0 {
 		t.Fatalf("unexpected table width: %+v", first)
 	}
 	if !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "▶") {

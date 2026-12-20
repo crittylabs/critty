@@ -104,26 +104,18 @@ func TestMarkdownTableInlineRendering(t *testing.T) {
 
 func TestMarkdownTableCells(t *testing.T) {
 	t.Parallel()
-	for _, tt := range []struct {
-		name, source string
-		want         []string
-	}{
-		{"nested link destination", "| plain | [label](https://example.org/a_(b)) |", []string{"plain", "label ↗"}},
-		{"empty cell", "| | **bold** |", []string{"", "bold"}},
-		{"unicode", "| 日本語 | é |", []string{"日本語", "é"}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			app := setupPrivateAppWithDoc(t, "| First | Second |\n| --- | --- |\n"+tt.source)
-			cells := app.tab().markdownTableCells(3, nil, nil)
-			if len(cells) != len(tt.want) {
-				t.Fatalf("cells = %q, want %q", cells, tt.want)
+	app := setupPrivateAppWithDoc(t, "| First | Second |\n| --- | --- |\n"+
+		"| plain | [label](https://example.org/a_(b)) |\n| | **bold** |\n| 日本語 | é |")
+	for i, want := range [][]string{{"plain", "label ↗"}, {"", "bold"}, {"日本語", "é"}} {
+		cells := app.tab().markdownTableCells(i+3, nil, nil)
+		if len(cells) != len(want) {
+			t.Fatalf("row %d cells = %q, want %q", i+3, cells, want)
+		}
+		for j, cell := range cells {
+			if got := ansi.Strip(cell); got != want[j] {
+				t.Fatalf("row %d cell %d = %q, want %q", i+3, j, got, want[j])
 			}
-			for i, cell := range cells {
-				if got := ansi.Strip(cell); got != tt.want[i] {
-					t.Fatalf("cell %d = %q, want %q", i, got, tt.want[i])
-				}
-			}
-		})
+		}
 	}
 }
 
@@ -489,24 +481,23 @@ func TestMarkdownThematicBreaks(t *testing.T) {
 			if !line.thematicBreak {
 				t.Fatal("parser did not mark thematic break")
 			}
-			for _, width := range []int{12, 70} {
-				line.previewWidth = width
-				view := line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
-				if !strings.ContainsRune(view, '─') || ansi.StringWidth(view) != width {
-					t.Fatalf("rule at width %d: %q", width, view)
-				}
-				if !hasForeground(view, mdHrStyle.GetForeground(), "─") {
-					t.Fatal("rule lost its muted color")
-				}
-				start := parsed.offsets[2] + line.sourceOffset(3, false)
-				end := parsed.offsets[2] + line.sourceOffset(9, true)
-				if got := parsed.copySourceRange(start, end); got != marker {
-					t.Fatalf("rule copy = %q, want source %q", got, marker)
-				}
+			width := 12
+			line.previewWidth = width
+			view := line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
+			if !strings.ContainsRune(view, '─') || ansi.StringWidth(view) != width {
+				t.Fatalf("rule at width %d: %q", width, view)
+			}
+			if !hasForeground(view, mdHrStyle.GetForeground(), "─") {
+				t.Fatal("rule lost its muted color")
+			}
+			start := parsed.offsets[2] + line.sourceOffset(3, false)
+			end := parsed.offsets[2] + line.sourceOffset(9, true)
+			if got := parsed.copySourceRange(start, end); got != marker {
+				t.Fatalf("rule copy = %q, want source %q", got, marker)
 			}
 			inline := []gitpkg.InlineSegment{{Content: marker, Changed: true}}
 			changed := lipgloss.NewStyle().Background(lipgloss.Color("#286028"))
-			view := line.render(inline, lipgloss.NewStyle(), changed, nil)
+			view = line.render(inline, lipgloss.NewStyle(), changed, nil)
 			for _, cells := range uv.NewStyledString(view).Lines(ansi.GraphemeWidth) {
 				for _, cell := range cells {
 					if cell.Content == "─" && !sameColor(cell.Style.Bg, changed.GetBackground()) {

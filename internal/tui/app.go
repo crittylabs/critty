@@ -5909,16 +5909,6 @@ func (m *AppModel) contentBounds() (left, top, right, bottom int) {
 	return left, top, right, bottom
 }
 
-// finishButtonRect returns the screen rectangle of the Submit button in the
-// top bar.
-func (m *AppModel) finishButtonRect() (mouseRect, bool) {
-	if len(m.tabs) == 0 || m.tab().state == nil || m.tab().selecting {
-		return mouseRect{}, false
-	}
-	_, layout := m.renderReviewScreen()
-	return layout.rect(buttonFinish), layout.has(buttonFinish)
-}
-
 func (m *AppModel) handleMouseWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	if p := m.folder.pane; p != nil && m.modal == noModal {
 		left, top, right, bottom := m.contentBounds()

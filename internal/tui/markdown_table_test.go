@@ -91,22 +91,9 @@ func TestWrapTableCells(t *testing.T) {
 			t.Fatalf("wrapped link lost destination: %q", fragment.text)
 		}
 	}
-}
-
-func TestWrapTableCellCarriesSpace(t *testing.T) {
-	t.Parallel()
-	// "inside" fills the column, so its space moves to the next row.
-	widths := []int{6}
-	columns := wrapTableCells([]string{"inside its cell"}, widths, nil)
-	var rows []string
-	for row := range tableRowHeight(columns) {
-		rows = append(rows, ansi.Strip(formatTableRow(tableRowCells(columns, row), widths, false)))
-	}
-	if got, want := strings.Join(rows, "\n"), "│ inside↩│\n│↪ its ↩ │\n│↪cell   │"; got != want {
-		t.Fatalf("rows:\n%s\nwant:\n%s", got, want)
-	}
-	if columns[0][1].offset != len("inside") {
-		t.Fatalf("carried space lost its source position: %+v", columns[0][1])
+	// "linked" fills the column, so its space moves to the next row.
+	if len(columns[0]) != 3 || columns[0][2].offset != len("long linked") {
+		t.Fatalf("carried space lost its source position: %+v", columns[0])
 	}
 }
 

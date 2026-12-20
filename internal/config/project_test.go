@@ -93,7 +93,7 @@ func TestProjectDirectoryLinkedWorktreeAndReviewRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ dir, want string }{{component, component}, {scratch, scratch}} {
-		cfg, err := LoadForDirectory(tc.dir)
+		cfg, err := LoadForDirectoryWithTrust(tc.dir, Unknown)
 		if err != nil || cfg.ProjectRoot != tc.want || cfg.TrustRoot != tc.want {
 			t.Fatalf("document project = %+v, error = %v, want %q", cfg, err, tc.want)
 		}

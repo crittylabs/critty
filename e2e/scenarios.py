@@ -2814,15 +2814,30 @@ if __name__ == "__main__":
                     cwd=repo,
                     check=True,
                 )
-            configure(root, binary, Path(args.tmux).resolve())
-            scenarios()
-            sys.dont_write_bytecode = True
-            from tmux_launchers import verify
-
-            verify(binary, Path(args.tmux).resolve())
-            from tmux_image_probe import verify as verify_image_probe
-
-            verify_image_probe(binary, Path(args.tmux).resolve())
+            tmux_binary = Path(args.tmux).resolve()
+            configure(root, binary, tmux_binary)
+            # Each companion suite owns its own temporary state and tmux server.
+            # Run them in separate processes because launcher tests fork a PTY.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                companion_suites = [
+                    pool.submit(
+                        subprocess.run,
+                        [
+                            sys.executable,
+                            "-B",
+                            str(Path(__file__).with_name(script)),
+                            "--binary",
+                            str(binary),
+                            "--tmux",
+                            str(tmux_binary),
+                        ],
+                        check=True,
+                    )
+                    for script in ("tmux_launchers.py", "tmux_image_probe.py")
+                ]
+                scenarios()
+                for suite in companion_suites:
+                    suite.result()
         finally:
             if args.keep:
                 print(f"Fixtures and logs: {root}")

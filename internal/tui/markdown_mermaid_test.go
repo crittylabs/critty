@@ -124,8 +124,10 @@ func TestRenderedPreviewDiffNavigation(t *testing.T) {
 }
 
 func TestGeneratedPreviewRefreshKeepsIdenticalPixels(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"diagram.md", "diagram.mmd", "attachment.md"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			path := filepath.Join(root, name)
 			const diagram = "flowchart LR\n A-->B\n"
@@ -141,10 +143,8 @@ func TestGeneratedPreviewRefreshKeepsIdenticalPixels(t *testing.T) {
 			}
 			write(path, []byte(source), 0600)
 			script := filepath.Join(root, "merman")
-			write(script, []byte("#!/bin/sh\nprintf x >> \"$RENDER_CALLS\"\ncp \"$RENDER_PNG\" \"$6\"\n"), 0700)
+			write(script, []byte("#!/bin/sh\nprintf x >> \"${0%/*}/calls\"\ncp \"${0%/*}/result.png\" \"$6\"\n"), 0700)
 			pngPath, calls := filepath.Join(root, "result.png"), filepath.Join(root, "calls")
-			t.Setenv("RENDER_PNG", pngPath)
-			t.Setenv("RENDER_CALLS", calls)
 			write(pngPath, previewPNG(t, 40, 20), 0600)
 			cfg := AppConfig{ReadOnly: true, MermaidMerman: script, MermaidMmdr: "off"}
 			app := NewFileBrowser(path, root, false, cfg)

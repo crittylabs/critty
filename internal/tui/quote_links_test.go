@@ -300,12 +300,15 @@ func TestReferenceMenuGroupsDestinationsAndSkipsHeadings(t *testing.T) {
 		t.Fatalf("grouped menu = %q", got)
 	}
 	lines := strings.Split(ansi.Strip(menu), "\n")
-	// The guide's keys follow the close button and the destinations.
-	if len(regions) != 9 || regions[4].action.key == nil ||
-		!strings.Contains(lines[regions[1].rect.top], "First") ||
-		!strings.Contains(lines[regions[2].rect.top], "Second") ||
-		!strings.Contains(lines[regions[3].rect.top], "Other") {
-		t.Fatalf("mouse regions should cover only destinations: %+v", regions)
+	var destinations []string
+	for _, region := range regions {
+		if region.action.pick {
+			destinations = append(destinations, lines[region.rect.top])
+		}
+	}
+	if len(destinations) != 3 || !strings.Contains(destinations[0], "First") ||
+		!strings.Contains(destinations[1], "Second") || !strings.Contains(destinations[2], "Other") {
+		t.Fatalf("mouse regions should cover only destinations: %q", destinations)
 	}
 	app.linkChoices.move(1)
 	if got := app.linkChoices.rows[app.linkChoices.selected].destination; got != "Second" {

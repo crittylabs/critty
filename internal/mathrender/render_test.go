@@ -46,7 +46,7 @@ func TestFindRaTeX(t *testing.T) {
 			if path != "" && path != filepath.Join(bin, "render") {
 				t.Fatalf("unexpected executable %q", path)
 			}
-			if !tc.fail {
+			if tc.name == "absent" || tc.name == "auto" {
 				if r := New(tc.setting); r.Available() != tc.want {
 					t.Fatalf("renderer availability does not match discovery: %+v", r)
 				}

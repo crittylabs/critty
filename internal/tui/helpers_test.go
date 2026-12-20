@@ -345,13 +345,14 @@ func takeEvent(t *testing.T, ch chan FinishEvent) FinishEvent {
 func newGitRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	configPath := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(configPath, []byte("[user]\n\tname = Test\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", configPath)
 	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	runGitIn(t, dir, "init", "-q")
-	runGitIn(t, dir, "config", "user.email", "test@example.com")
-	runGitIn(t, dir, "config", "user.name", "Test")
-	runGitIn(t, dir, "config", "commit.gpgsign", "false")
 	t.Chdir(dir)
 	return dir
 }

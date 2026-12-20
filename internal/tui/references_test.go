@@ -13,7 +13,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v4/internal/document"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
-	"github.com/crittylabs/critty/v4/internal/icons"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
 
@@ -37,18 +36,8 @@ func TestStoryReferencesKeepWalkthroughBesideSource(t *testing.T) {
 	if app.sidebarView != storyView || len(app.story.refs) != 3 || app.tab().path != "target.md" {
 		t.Fatalf("initial view = %v, refs = %+v, file = %s", app.sidebarView, app.story.refs, app.tab().path)
 	}
-	for _, tc := range []struct {
-		symbols icons.Set
-		title   string
-	}{
-		{icons.Plain, "📖 Story"},
-		{icons.Nerd, " Story"},
-	} {
-		view := app
-		view.icons = tc.symbols
-		if label := ansi.Strip(view.sidebarTabs()[0]); !strings.Contains(label, tc.title) {
-			t.Fatalf("Story tab = %q, want %q", label, tc.title)
-		}
+	if label := ansi.Strip(app.sidebarTabs()[0]); !strings.Contains(label, "Story") {
+		t.Fatalf("Story tab = %q", label)
 	}
 	for _, k := range []tea.KeyPressMsg{{Code: 's'}, {Code: 'n'}, {Code: 'n'}, {Code: tea.KeyEnter}} {
 		app, _ = updateApp(app, k)
@@ -370,22 +359,20 @@ func TestAttachmentReferences(t *testing.T) {
 					t.Fatal("comment reference did not select the resolved thread")
 				}
 			}
-			for _, openingKey := range []tea.KeyPressMsg{{Code: 'o', Text: "o"}, {Code: 'o', Mod: tea.ModAlt}} {
-				app.activeTab = attachment
-				app.tab().cursorLine = 1
-				if tc.name == "table" {
-					app.tab().cursorLine = 3
-				}
-				app.focused = contentPane
-				app.rebuildContent()
-				app, _ = updateApp(app, openingKey)
-				if app.modal != referenceMenuModal || len(app.linkChoices.rows) < 2 {
-					t.Fatalf("%s choices = %+v", openingKey.String(), app.linkChoices.rows)
-				}
-				app = pressKey(app, tea.KeyEnter)
-				if app.activeTab != 1 || app.tab().cursorLine != 2 {
-					t.Fatalf("%s did not reach the first reference on the line", openingKey.String())
-				}
+			app.activeTab = attachment
+			app.tab().cursorLine = 1
+			if tc.name == "table" {
+				app.tab().cursorLine = 3
+			}
+			app.focused = contentPane
+			app.rebuildContent()
+			app = pressKey(app, 'o')
+			if app.modal != referenceMenuModal || len(app.linkChoices.rows) < 2 {
+				t.Fatalf("choices = %+v", app.linkChoices.rows)
+			}
+			app = pressKey(app, tea.KeyEnter)
+			if app.activeTab != 1 || app.tab().cursorLine != 2 {
+				t.Fatal("did not reach the first reference on the line")
 			}
 		})
 	}

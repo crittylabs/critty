@@ -192,11 +192,12 @@ func TestCalloutTitleTint(t *testing.T) {
 
 func TestMarkdownCalloutFolds(t *testing.T) {
 	const source = "> [!note]- **Outer**\n> Outer body\n>\n> > [!tip]+ Inner\n> > Inner body\n\n" +
+		"> [!note]- Lazy title\nLazy continuation\n\n" +
 		"Outside\n\n> [!info] Plain\n> Always visible\n"
 	app := newViewNavigationApp(t, source)
 	display := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
 	if got := display(); !strings.Contains(got, "✎ Outer ›") || strings.Contains(got, "Outer body") ||
-		strings.Contains(got, "Inner") || !strings.Contains(got, "Outside") || !strings.Contains(got, "Always visible") {
+		strings.Contains(got, "Inner") || strings.Contains(got, "Lazy continuation") || !strings.Contains(got, "Outside") || !strings.Contains(got, "Always visible") {
 		t.Fatalf("initial folds: %q", got)
 	}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -223,13 +224,6 @@ func TestMarkdownCalloutFolds(t *testing.T) {
 	app.toggleMarkdownSource()
 	if got := display(); strings.Contains(got, "Inner body") {
 		t.Fatalf("source view reset a fold: %q", got)
-	}
-}
-
-func TestCalloutFoldIncludesLazyContinuation(t *testing.T) {
-	app := newViewNavigationApp(t, "> [!note]- Title\nLazy continuation\n\nOutside\n")
-	if got := ansi.Strip(app.contentViewport.GetContent()); strings.Contains(got, "Lazy continuation") || !strings.Contains(got, "Outside") {
-		t.Fatalf("closed callout: %q", got)
 	}
 }
 

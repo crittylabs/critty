@@ -632,14 +632,14 @@ func TestBrowserPinnedTabs(t *testing.T) {
 	if !app.focusViewedButton() {
 		t.Fatal("could not focus the pin button")
 	}
-	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "SPC unpin this file") {
-		t.Fatalf("missing unpin shortcut: %q", got)
+	app = pressKey(app, ' ')
+	if app.tab().pinned {
+		t.Fatal("Space did not unpin the file")
 	}
 	app = pressKey(app, ' ')
-	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "SPC pin this file") {
-		t.Fatalf("missing pin shortcut: %q", got)
+	if !app.tab().pinned {
+		t.Fatal("Space did not pin the file")
 	}
-	app = pressKey(app, ' ')
 	app.icons = icons.Nerd
 	app.renderFileTree()
 	row := terminalRowCells(app.fileTree.lines[2], 0)

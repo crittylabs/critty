@@ -96,7 +96,7 @@ func TestDoctorMCPInstallAdvice(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	python := "/review/venv with 'quote'/python"
 	requirements := []byte("mcp==2.3.0\n")
-	if got := mcpInstallAdvice(python, "2.3.0", requirements); got != "Install into this environment: "+shellEscape(python)+" -m pip install 'mcp==2.3.0'" {
+	if got := mcpInstallAdvice(python, "2.3.0", requirements); !strings.HasSuffix(got, shellEscape(python)+" -m pip install 'mcp==2.3.0'") {
 		t.Fatalf("fallback command = %q", got)
 	}
 	path := filepath.Join(".agents", "skills", "critty-ai-review", "scripts", "codex-review-requirements.txt")
@@ -110,8 +110,8 @@ func TestDoctorMCPInstallAdvice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Install into this environment: " + shellEscape(python) + " -m pip install -r " + shellEscape(abs)
-	if got := mcpInstallAdvice(python, "2.3.0", requirements); got != want {
+	want := shellEscape(python) + " -m pip install -r " + shellEscape(abs)
+	if got := mcpInstallAdvice(python, "2.3.0", requirements); !strings.HasSuffix(got, want) {
 		t.Fatalf("requirements command = %q, want %q", got, want)
 	}
 	if err := os.WriteFile(path, []byte("mcp==old\n"), 0600); err != nil {

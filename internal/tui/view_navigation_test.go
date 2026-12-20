@@ -13,6 +13,7 @@ import (
 )
 
 func TestSingleFileViewSidebar(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, content string
 		outline, nerd bool
@@ -68,6 +69,7 @@ func TestSingleFileViewSidebar(t *testing.T) {
 }
 
 func TestDirectoryViewResizesSidebar(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := NewFileBrowser(root, root, true, AppConfig{ReadOnly: true})
 	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
@@ -96,6 +98,7 @@ func TestDirectoryViewResizesSidebar(t *testing.T) {
 }
 
 func TestSingleFileViewOutlineInteraction(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "# Root\n\n## Child\n\n## Sibling\n")
 	left, top, _, _ := app.commentBounds()
 	app = clickMouse(app, left+3, top+1)
@@ -126,6 +129,7 @@ func TestSingleFileViewOutlineInteraction(t *testing.T) {
 }
 
 func TestSingleFileViewOutlineAvailability(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "# Root\n\n## Child\n")
 	plain := filepath.Join(filepath.Dir(app.tab().path), "plain.md")
 	if err := os.WriteFile(plain, []byte("Example text.\n"), 0o600); err != nil {
@@ -170,6 +174,7 @@ func followViewTestLink(t *testing.T, app *AppModel, destination string) {
 }
 
 func TestViewNavigationHistory(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "[Next](next.md#details%26actions)\n"+strings.Repeat("start\n", 100))
 	start := app.tab().path
 	dir := filepath.Dir(start)
@@ -219,6 +224,7 @@ func TestViewNavigationHistory(t *testing.T) {
 }
 
 func TestViewNavigationExistingTabsAndAnchors(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "# Start\n"+strings.Repeat("start\n", 80))
 	path := filepath.Join(filepath.Dir(app.tab().path), "existing.md")
 	app.tabs = append(app.tabs, FileTab{path: path, doc: document.FromContent(path, []byte("# Existing\n\n## Details\n"+strings.Repeat("text\n", 80))), state: &fileReview{}, cursorLine: 40, contentOffset: 30})
@@ -304,6 +310,7 @@ func TestViewNavigationFailuresAndExternalLinks(t *testing.T) {
 }
 
 func TestViewHeadingFragments(t *testing.T) {
+	t.Parallel()
 	content := "---\ntitle: metadata\n---\n# Hello, *World*!\n\n## Hello, World!\n\n## 日本語\n\n```md\n# Hidden\n```\n"
 	tab := FileTab{path: "notes.md", doc: document.FromContent("notes.md", []byte(content))}
 	for _, tc := range []struct {
@@ -322,6 +329,7 @@ func TestViewHeadingFragments(t *testing.T) {
 }
 
 func TestViewHTMLFragments(t *testing.T) {
+	t.Parallel()
 	content := strings.Join([]string{
 		"---",
 		"sample: '<span id=\"metadata\">'",
@@ -373,6 +381,7 @@ func TestViewHTMLFragments(t *testing.T) {
 }
 
 func TestViewNavigationReloadAndStaleLoads(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "# Start\n")
 	path := filepath.Join(filepath.Dir(app.tab().path), "next.md")
 	if err := os.WriteFile(path, []byte("# Next\nold\n"), 0o600); err != nil {

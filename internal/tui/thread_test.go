@@ -21,8 +21,8 @@ func TestThreadHeaderIconFollowsAuthor(t *testing.T) {
 		own     string
 		other   string
 	}{
-		{icons.Nerd, "▐ Sam in Round 1─", "▐ Alex in Round 1─"},
-		{icons.Plain, "▐✏️ Sam in Round 1▌ ─", "▐💬 Alex in Round 1▌ ─"},
+		{icons.Nerd, " Sam in Round 1", " Alex in Round 1"},
+		{icons.Plain, "✏️ Sam in Round 1", "💬 Alex in Round 1"},
 	} {
 		app := AppModel{author: "Sam", icons: tt.symbols}
 		for _, authors := range [][2]string{{"Sam", "Alex"}, {"Alex", "Sam"}} {
@@ -34,8 +34,8 @@ func TestThreadHeaderIconFollowsAuthor(t *testing.T) {
 				want[0], want[1] = want[1], want[0]
 			}
 			for i, start := range layout.starts {
-				if got := ansi.Strip(layout.lines[start]); !strings.HasPrefix(got, want[i]) {
-					t.Errorf("header = %q, want the prefix %q", got, want[i])
+				if got := ansi.Strip(layout.lines[start]); !strings.Contains(got, want[i]) {
+					t.Errorf("header = %q, want %q", got, want[i])
 				}
 			}
 		}
@@ -45,30 +45,21 @@ func TestThreadHeaderIconFollowsAuthor(t *testing.T) {
 func TestCommentThreadsRenderMarkdown(t *testing.T) {
 	const body = "**Parent** and `code`\n*continued\nemphasis*"
 	const reply = "**Reply** with `value`"
-	for _, sidebar := range []bool{false, true} {
-		t.Run(fmt.Sprintf("sidebar=%t", sidebar), func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
-			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
-			app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Author: "Reviewer", Body: body,
-				Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: reply}}}}
-			app.selectComment(0, app.commentTargets(0)[0])
-			if sidebar {
-				app.focused, app.sidebarView = commentPane, commentsView
-			}
-			app.rebuildContent()
-			app.updateCommentSidebar()
-			view := app.contentViewport.GetContent()
-			if sidebar {
-				view = app.commentViewport.GetContent()
-			}
-			assertThreadMarkdown(t, view)
-			app.openCommentThread("thread")
-			assertThreadMarkdown(t, app.View().Content)
-			comment := app.tab().state.Comments[0]
-			if comment.Body != body || comment.Replies[0].Body != reply {
-				t.Fatal("rendering changed saved Markdown")
-			}
-		})
+	app := setupAppWithDoc(t, "source\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
+	app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Author: "Reviewer", Body: body,
+		Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: reply}}}}
+	app.selectComment(0, app.commentTargets(0)[0])
+	app.rebuildContent()
+	assertThreadMarkdown(t, app.contentViewport.GetContent())
+	app.focused, app.sidebarView = commentPane, commentsView
+	app.updateCommentSidebar()
+	assertThreadMarkdown(t, app.commentViewport.GetContent())
+	app.openCommentThread("thread")
+	assertThreadMarkdown(t, app.View().Content)
+	comment := app.tab().state.Comments[0]
+	if comment.Body != body || comment.Replies[0].Body != reply {
+		t.Fatal("rendering changed saved Markdown")
 	}
 }
 

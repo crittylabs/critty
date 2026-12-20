@@ -9,6 +9,7 @@ import (
 )
 
 func TestViewerSelectionAndLineKeys(t *testing.T) {
+	t.Parallel()
 	for _, readOnly := range []bool{false, true} {
 		for _, toggle := range []tea.KeyPressMsg{
 			{Code: tea.KeySpace, Mod: tea.ModCtrl},
@@ -46,6 +47,7 @@ func TestViewerSelectionAndLineKeys(t *testing.T) {
 }
 
 func TestCancelRangeSelection(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		start func(AppModel) AppModel
@@ -98,6 +100,7 @@ func TestCancelRangeSelection(t *testing.T) {
 }
 
 func TestCancelKeyClosesDialogWithoutSelection(t *testing.T) {
+	t.Parallel()
 	for _, cancel := range []rune{'c', 'g'} {
 		t.Run(fmt.Sprintf("C-%c", cancel), func(t *testing.T) {
 			app := setupPrivateAppWithDoc(t, "first\nsecond")
@@ -114,6 +117,7 @@ func TestCancelKeyClosesDialogWithoutSelection(t *testing.T) {
 }
 
 func TestTextareaPrefixCancellation(t *testing.T) {
+	t.Parallel()
 	app := newKillRingApp("draft")
 	editorControl(&app, 'x')
 	editorMessage(&app, tea.KeyPressMsg{Code: 'z', Text: "z"})
@@ -146,6 +150,7 @@ func TestTextareaPrefixCancellation(t *testing.T) {
 }
 
 func TestSelectAllFileContent(t *testing.T) {
+	t.Parallel()
 	const source = "first\n\n**second**\nlast\n"
 	app := setupPrivateAppWithDoc(t, source)
 	app.readOnly = true
@@ -169,6 +174,7 @@ func TestSelectAllFileContent(t *testing.T) {
 }
 
 func TestSelectAllFileContentUsesCurrentDiffSide(t *testing.T) {
+	t.Parallel()
 	app := patchApp(t, "diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n"+
 		"@@ -1,2 +1,2 @@\n-before\n+after\n common\n\\ No newline at end of file\n")
 	app.tab().cursorLine, app.tab().cursorSide = 1, "old"
@@ -182,6 +188,7 @@ func TestSelectAllFileContentUsesCurrentDiffSide(t *testing.T) {
 }
 
 func TestViewerHorizontalKeys(t *testing.T) {
+	t.Parallel()
 	content := "| ID | Description | Notes |\n| --- | --- | --- |\n| 1 | " + strings.Repeat("word ", 20) + " | " + strings.Repeat("note ", 20) + " |"
 	for _, readOnly := range []bool{false, true} {
 		t.Run(fmt.Sprint(readOnly), func(t *testing.T) {
@@ -224,6 +231,7 @@ func TestViewerHorizontalKeys(t *testing.T) {
 }
 
 func TestViewerKeysPreserveInputEditing(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "first\nsecond\nthird")
 	app.tab().cursorLine = 2
 	app = pressKey(app, 'f')

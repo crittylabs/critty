@@ -17,7 +17,7 @@ import (
 // Run this test binary as an editor so help probing is tested without depending
 // on an installed editor or starting a GUI.
 func TestSourceEditorHelper(t *testing.T) {
-	mode := os.Getenv("CRITTY_TEST_EDITOR")
+	mode := os.Getenv("TEST_CRITTY_SOURCE_EDITOR")
 	if mode == "" {
 		return
 	}
@@ -42,7 +42,7 @@ func TestSourceEditorHelper(t *testing.T) {
 func TestSourceEditorArgumentsAndProbeCache(t *testing.T) {
 	for _, mode := range []string{"code", "stderr", "nvi", "plain", "slow"} {
 		t.Run(mode, func(t *testing.T) {
-			t.Setenv("CRITTY_TEST_EDITOR", mode)
+			t.Setenv("TEST_CRITTY_SOURCE_EDITOR", mode)
 			if mode == "slow" {
 				timeout := editorProbeTimeout
 				editorProbeTimeout = 100 * time.Millisecond
@@ -70,7 +70,7 @@ func TestSourceEditorArgumentsAndProbeCache(t *testing.T) {
 				t.Fatal("probe was not cached")
 			}
 			// A second launch must reuse the result even if the helper changes.
-			t.Setenv("CRITTY_TEST_EDITOR", "plain")
+			t.Setenv("TEST_CRITTY_SOURCE_EDITOR", "plain")
 			again, err := sourceEditorCommand(path, 40)
 			if err != nil || !reflect.DeepEqual(again.Args, want) {
 				t.Fatal("probe cache was not reused")
@@ -141,77 +141,58 @@ func TestFinishExternalEditReplacesCommentAndRemovesFile(t *testing.T) {
 	}
 }
 
-func TestReturningFromSourceEditorReloadsViewedFile(t *testing.T) {
+func TestReturningFromSourceEditorReloadsFile(t *testing.T) {
 	t.Setenv("EDITOR", "true")
 	body := "\nKeep the cursor here.\n" + strings.Repeat("Text.\n", 80)
-	root := t.TempDir()
-	path := filepath.Join(root, "view.md")
-	if err := os.WriteFile(path, []byte("# Before\n"+body), 0600); err != nil {
-		t.Fatal(err)
-	}
-	app := NewFileBrowser(path, root, false, AppConfig{})
-	app, _ = updateApp(app, app.loadDocuments()())
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
-	app.tab().cursorLine = 3
-	app.rebuildContent()
-	app.contentViewport.SetYOffset(25)
-	_, prepare := app.updateMessage(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
-	ready := prepare().(sourceEditorReadyMsg)
-	if ready.err != nil || ready.reloadPath != app.tab().path {
-		t.Fatalf("opening a viewed file did not request a reload: %v", ready.err)
-	}
-	old := app.tab().doc
-	if err := os.Chtimes(path, time.Unix(100, 0), time.Unix(100, 0)); err != nil {
-		t.Fatal(err)
-	}
-	app, cmd := updateApp(app, sourceEditorFinishedMsg{reloadPath: ready.reloadPath})
-	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if app.tab().doc != old || app.tab().cursorLine != 3 || app.contentViewport.YOffset() != 25 {
-		t.Fatal("unchanged viewed file was rebuilt or moved")
-	}
-	edited := "# After\n" + body
-	if err := os.WriteFile(app.tab().path, []byte(edited), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	model, reload := app.updateMessage(sourceEditorFinishedMsg{reloadPath: ready.reloadPath})
-	if reload == nil {
-		t.Fatal("returning from the editor did not start a reload")
-	}
-	app, _ = updateApp(model.(AppModel), reload())
-	if app.tab().doc.Content != edited || app.tab().cursorLine != 3 || app.contentViewport.YOffset() != 25 || app.reload.watch {
-		t.Fatal("viewer did not reload in place with Watch off")
-	}
-}
-
-func TestReturningFromSourceEditorReloadsReview(t *testing.T) {
-	t.Setenv("EDITOR", "true")
-	body := "\nKeep the cursor here.\n" + strings.Repeat("Text.\n", 80)
-	app := setupPrivateAppWithDoc(t, "# Before\n"+body)
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
-	app.tab().cursorLine = 3
-	app.rebuildContent()
-	app.contentViewport.SetYOffset(25)
-	ready := browserTestMessage[sourceEditorReadyMsg](t, app.openFocusedSourceEditor(app.tab()))
-	if ready.err != nil || ready.reloadPath != app.tab().path {
-		t.Fatalf("opening live review source did not request reload: %v", ready.err)
-	}
-	old := app.tab().doc
-	if err := os.Chtimes(ready.reloadPath, time.Unix(100, 0), time.Unix(100, 0)); err != nil {
-		t.Fatal(err)
-	}
-	app, cmd := updateApp(app, sourceEditorFinishedMsg{reloadPath: ready.reloadPath})
-	app, _ = updateApp(app, browserTestMessage[reloadMsg](t, cmd))
-	if app.tab().doc != old || app.tab().cursorLine != 3 || app.contentViewport.YOffset() != 25 {
-		t.Fatal("unchanged review was rebuilt or moved")
-	}
-	edited := "# After\n" + body
-	if err := os.WriteFile(app.tab().path, []byte(edited), 0600); err != nil {
-		t.Fatal(err)
-	}
-	app, cmd = updateApp(app, sourceEditorFinishedMsg{reloadPath: ready.reloadPath})
-	app, _ = updateApp(app, browserTestMessage[reloadMsg](t, cmd))
-	if app.tab().doc.Content != edited || app.tab().cursorLine != 3 || app.contentViewport.YOffset() != 25 || app.reload.watch {
-		t.Fatal("review did not reload in place with Watch off")
+	for _, view := range []bool{false, true} {
+		t.Run(fmt.Sprintf("view=%t", view), func(t *testing.T) {
+			var app AppModel
+			if view {
+				root := t.TempDir()
+				path := filepath.Join(root, "view.md")
+				if err := os.WriteFile(path, []byte("# Before\n"+body), 0600); err != nil {
+					t.Fatal(err)
+				}
+				app = NewFileBrowser(path, root, false, AppConfig{})
+				app, _ = updateApp(app, app.loadDocuments()())
+			} else {
+				app = setupPrivateAppWithDoc(t, "# Before\n"+body)
+			}
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+			app.tab().cursorLine = 3
+			app.rebuildContent()
+			app.contentViewport.SetYOffset(25)
+			_, prepare := app.updateMessage(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
+			ready := browserTestMessage[sourceEditorReadyMsg](t, prepare)
+			if ready.err != nil || ready.reloadPath != app.tab().path {
+				t.Fatalf("opening live source did not request reload: %v", ready.err)
+			}
+			old := app.tab().doc
+			if err := os.Chtimes(ready.reloadPath, time.Unix(100, 0), time.Unix(100, 0)); err != nil {
+				t.Fatal(err)
+			}
+			reload := func() {
+				var cmd tea.Cmd
+				app, cmd = updateApp(app, sourceEditorFinishedMsg{reloadPath: ready.reloadPath})
+				if view {
+					app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+				} else {
+					app, _ = updateApp(app, browserTestMessage[reloadMsg](t, cmd))
+				}
+			}
+			reload()
+			if app.tab().doc != old || app.tab().cursorLine != 3 || app.contentViewport.YOffset() != 25 {
+				t.Fatal("unchanged file was rebuilt or moved")
+			}
+			edited := "# After\n" + body
+			if err := os.WriteFile(ready.reloadPath, []byte(edited), 0600); err != nil {
+				t.Fatal(err)
+			}
+			reload()
+			if app.tab().doc.Content != edited || app.tab().cursorLine != 3 || app.contentViewport.YOffset() != 25 || app.reload.watch {
+				t.Fatal("source did not reload in place with Watch off")
+			}
+		})
 	}
 	snapshot := prepareSnapshotEditor("note.md", 1, "Snapshot")
 	if snapshot.cleanup != nil {

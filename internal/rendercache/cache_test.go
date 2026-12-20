@@ -1,6 +1,7 @@
 package rendercache
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -52,19 +53,21 @@ func TestCacheExpiryAndRenewal(t *testing.T) {
 		t.Fatal("expired result still occupies the cache")
 	}
 	cache.Store(2, "renewed", 10, time.Minute, nil)
-	item := cache.items[2]
-	before := item.Value.(entry[int, string]).expires
+	before := cache.items[2].Value.(entry[int, string]).expires
 	store := func(value string) string {
-		return cache.Store(2, value, 10, time.Hour, func(cached string) bool { return cached == value })
+		return cache.Store(2, value, 10, time.Hour, func(cached string) bool { return strings.EqualFold(cached, value) })
 	}
-	if kept := store("renewed"); kept != "renewed" || cache.items[2] != item {
+	if kept := store("RENEWED"); kept != "renewed" {
 		t.Fatal("an equivalent result replaced the cached one")
 	}
-	if item.Value.(entry[int, string]).expires.Before(before.Add(58 * time.Minute)) {
+	if cache.items[2].Value.(entry[int, string]).expires.Before(before.Add(58 * time.Minute)) {
 		t.Fatal("reevaluation did not extend the lifetime")
 	}
-	if kept := store("changed"); kept != "changed" || cache.items[2] == item {
+	if kept := store("changed"); kept != "changed" {
 		t.Fatal("a different result did not replace the cached one")
+	}
+	if got, ok := cache.Get(2); !ok || got != "changed" {
+		t.Fatalf("changed result was not cached: %q", got)
 	}
 	cache.Store(2, "disabled", 10, 0, nil)
 	if _, ok := cache.Get(2); ok {

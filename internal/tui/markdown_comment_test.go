@@ -13,16 +13,19 @@ func TestMarkdownCommentsInViewAndSource(t *testing.T) {
 		"Read %%inline note%% this.\n\n" +
 		"<!-- Hidden HTML block -->\n" +
 		"A <!-- inline HTML note --> B.\n\n" +
-		"Code: `%%shown%%` and `<!-- shown -->`.\n"
+		"Code: `%%shown%%` and `<!-- shown -->`.\n\n" +
+		"%%hidden inline%% **Visible text**\n\n" +
+		"~~~md\n%% literal example\n%%\n~~~\n\n" +
+		"%% kanban:settings\n```\n{\"kanban-plugin\":\"board\"}\n```\n%%\n"
 	app := newViewNavigationApp(t, content)
 	display := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
 	got := display()
-	for _, text := range []string{"Hidden first", "Hidden second", "inline note", "Hidden HTML", "inline HTML"} {
+	for _, text := range []string{"Hidden first", "Hidden second", "inline note", "Hidden HTML", "inline HTML", "kanban", "hidden inline"} {
 		if strings.Contains(got, text) {
 			t.Errorf("view contains hidden text %q: %q", text, got)
 		}
 	}
-	for _, text := range []string{"Read  this.", "A  B.", "%%shown%%", "<!-- shown -->"} {
+	for _, text := range []string{"Read  this.", "A  B.", "%%shown%%", "<!-- shown -->", "%% literal example", "Visible text"} {
 		if !strings.Contains(got, text) {
 			t.Errorf("view omitted %q: %q", text, got)
 		}
@@ -31,8 +34,11 @@ func TestMarkdownCommentsInViewAndSource(t *testing.T) {
 		t.Errorf("cursor = %d, want first visible line", app.tab().cursorLine)
 	}
 	app.toggleMarkdownSource()
-	if got := display(); !strings.Contains(got, "%%inline note%%") || !strings.Contains(got, "<!-- Hidden HTML block -->") {
-		t.Errorf("source view: %q", got)
+	got = display()
+	for _, text := range []string{"%%inline note%%", "<!-- Hidden HTML block -->", "%% kanban:settings", "{\"kanban-plugin\":\"board\"}"} {
+		if !strings.Contains(got, text) {
+			t.Errorf("source view omitted %q: %q", text, got)
+		}
 	}
 }
 
@@ -49,23 +55,6 @@ func TestMarkdownCommentsStayMutedInReview(t *testing.T) {
 		if !sameColor(cells[index].Fg, mdHrStyle.GetForeground()) {
 			t.Errorf("review comment %q is not muted: %q", needle, view)
 		}
-	}
-}
-
-func TestObsidianCommentContainsCodeFence(t *testing.T) {
-	const settings = "%% kanban:settings\n```\n{\"kanban-plugin\":\"board\"}\n```\n%%"
-	const example = "~~~md\n%% literal example\n%%\n~~~"
-	const inline = "%%hidden inline%% **Visible text**"
-	app := newViewNavigationApp(t, "# Board\n\n"+inline+"\n\n"+example+"\n\n"+settings+"\n")
-	display := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
-	rendered := display()
-	if !strings.Contains(rendered, "%% literal example") || !strings.Contains(rendered, "Visible text") ||
-		strings.Contains(rendered, "kanban") || strings.Contains(rendered, "hidden inline") {
-		t.Fatalf("reading view = %q", rendered)
-	}
-	app.toggleMarkdownSource()
-	if got := display(); !strings.Contains(got, "%% kanban:settings") || !strings.Contains(got, "{\"kanban-plugin\":\"board\"}") {
-		t.Fatalf("source view = %q", got)
 	}
 }
 

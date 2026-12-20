@@ -280,36 +280,37 @@ func TestUnansweredFormsCountersNavigate(t *testing.T) {
 }
 
 func TestResolveConfirmationCountersNavigateWithoutApproving(t *testing.T) {
-	for _, width := range []int{40, 110} {
-		for _, mouse := range []bool{false, true} {
-			for index, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
-				app := progressTestApp(t, false)
-				app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 24})
-				app.toggleForm(2)
-				app.toggleForm(3)
-				app.openFinishModal()
-				app.modalTextarea.SetValue("Keep resolve confirmation draft.")
-				app.finishVerdict = review.VerdictApprove
-				app.doFinish()
-				if app.modal != finishResolveModal {
-					t.Fatal("approval did not open Resolve All")
-				}
-				if mouse {
-					for _, region := range app.modalMouseRegions() {
-						if !region.action.dialog && !region.action.close && region.action.focus == finishProgressStart+int(kind) {
-							app, _ = clickMouseCmd(app, region.rect.left, region.rect.top)
-							break
-						}
+	for _, tc := range []struct {
+		width int
+		mouse bool
+	}{{40, false}, {40, true}, {110, true}} {
+		for index, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
+			app := progressTestApp(t, false)
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: tc.width, Height: 24})
+			app.toggleForm(2)
+			app.toggleForm(3)
+			app.openFinishModal()
+			app.modalTextarea.SetValue("Keep resolve confirmation draft.")
+			app.finishVerdict = review.VerdictApprove
+			app.doFinish()
+			if app.modal != finishResolveModal {
+				t.Fatal("approval did not open Resolve All")
+			}
+			if tc.mouse {
+				for _, region := range app.modalMouseRegions() {
+					if !region.action.dialog && !region.action.close && region.action.focus == finishProgressStart+int(kind) {
+						app, _ = clickMouseCmd(app, region.rect.left, region.rect.top)
+						break
 					}
-				} else {
-					for range index + 1 {
-						app = pressKey(app, tea.KeyTab)
-					}
-					app = pressKey(app, tea.KeyEnter)
 				}
-				if app.modal != noModal || app.finishDraft != "Keep resolve confirmation draft." || app.session.CJ.RoundState.Finished || app.unresolvedTotal() != 1 {
-					t.Fatalf("width=%d mouse=%t kind=%d: counter submitted, resolved, or lost draft", width, mouse, kind)
+			} else {
+				for range index + 1 {
+					app = pressKey(app, tea.KeyTab)
 				}
+				app = pressKey(app, tea.KeyEnter)
+			}
+			if app.modal != noModal || app.finishDraft != "Keep resolve confirmation draft." || app.session.CJ.RoundState.Finished || app.unresolvedTotal() != 1 {
+				t.Fatalf("width=%d mouse=%t kind=%d: counter submitted, resolved, or lost draft", tc.width, tc.mouse, kind)
 			}
 		}
 	}

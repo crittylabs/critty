@@ -19,49 +19,52 @@ import (
 )
 
 func TestEditorMetaAnglesMoveToInputEnds(t *testing.T) {
-	for _, constructor := range []struct {
-		name   string
-		newApp func() AppModel
+	// Both review constructors use the same modal textarea. Exercise its
+	// encodings once, and verify the code-review route with a legacy pair.
+	for _, tc := range []struct {
+		name, begin, end string
+		codeReview       bool
 	}{
-		{"document", func() AppModel { return NewApp("test.md", AppConfig{}) }},
-		{"code", func() AppModel { return NewCodeReviewApp(nil, "", AppConfig{}) }},
+		{"legacy", "\x1b<", "\x1b>", false},
+		{"CSI-u", "\x1b[44;4u", "\x1b[46;4u", false},
+		{"alternate codes", "\x1b[44:60;4u", "\x1b[46:62;4u", false},
+		{"shifted codes", "\x1b[60;4u", "\x1b[62;4u", false},
+		{"control home/end", "\x1b[1;5H", "\x1b[1;5F", false},
+		{"code review", "\x1b<", "\x1b>", true},
 	} {
-		for _, tc := range []struct{ name, begin, end string }{
-			{"legacy", "\x1b<", "\x1b>"},
-			{"CSI-u", "\x1b[44;4u", "\x1b[46;4u"},
-			{"alternate codes", "\x1b[44:60;4u", "\x1b[46:62;4u"},
-			{"shifted codes", "\x1b[60;4u", "\x1b[62;4u"},
-			{"control home/end", "\x1b[1;5H", "\x1b[1;5F"},
-		} {
-			t.Run(constructor.name+"/"+tc.name, func(t *testing.T) {
-				app := constructor.newApp()
-				app.modal = fileCommentModal
-				app.modalTextarea.SetWidth(40)
-				app.modalTextarea.SetHeight(6)
-				app.modalTextarea.SetValue("first\nsecond\nthird")
-				app.modalTextarea.Focus()
-				app.modalTextarea.MoveToBegin()
-				app.modalTextarea.CursorDown()
-				app.modalTextarea.SetCursorColumn(2)
-				for _, step := range []struct {
-					sequence    string
-					row, column int
-				}{
-					{tc.begin, 0, 0}, {tc.end, 2, 5},
-				} {
-					var decoder uv.EventDecoder
-					n, event := decoder.Decode([]byte(step.sequence))
-					key, ok := event.(uv.KeyPressEvent)
-					if !ok || n != len(step.sequence) {
-						t.Fatalf("decode %q: %v", step.sequence, event)
-					}
-					editorMessage(&app, tea.KeyPressMsg(key))
-					if app.modalTextarea.Line() != step.row || app.modalTextarea.Column() != step.column {
-						t.Fatalf("%s: cursor = %d:%d, want %d:%d", key.String(), app.modalTextarea.Line(), app.modalTextarea.Column(), step.row, step.column)
-					}
+		t.Run(tc.name, func(t *testing.T) {
+			var app AppModel
+			if tc.codeReview {
+				app = NewCodeReviewApp(nil, "", AppConfig{})
+			} else {
+				app = NewApp("test.md", AppConfig{})
+			}
+			app.modal = fileCommentModal
+			app.modalTextarea.SetWidth(40)
+			app.modalTextarea.SetHeight(6)
+			app.modalTextarea.SetValue("first\nsecond\nthird")
+			app.modalTextarea.Focus()
+			app.modalTextarea.MoveToBegin()
+			app.modalTextarea.CursorDown()
+			app.modalTextarea.SetCursorColumn(2)
+			for _, step := range []struct {
+				sequence    string
+				row, column int
+			}{
+				{tc.begin, 0, 0}, {tc.end, 2, 5},
+			} {
+				var decoder uv.EventDecoder
+				n, event := decoder.Decode([]byte(step.sequence))
+				key, ok := event.(uv.KeyPressEvent)
+				if !ok || n != len(step.sequence) {
+					t.Fatalf("decode %q: %v", step.sequence, event)
 				}
-			})
-		}
+				editorMessage(&app, tea.KeyPressMsg(key))
+				if app.modalTextarea.Line() != step.row || app.modalTextarea.Column() != step.column {
+					t.Fatalf("%s: cursor = %d:%d, want %d:%d", key.String(), app.modalTextarea.Line(), app.modalTextarea.Column(), step.row, step.column)
+				}
+			}
+		})
 	}
 }
 

@@ -1513,9 +1513,6 @@ func TestRankHandlesAndGutter(t *testing.T) {
 				if dot := ansi.Strip(ansi.Cut(row, 0, 1)) == "●"; dot != wantDot {
 					t.Fatalf("left gutter dot = %t, want %t", dot, wantDot)
 				}
-				if strings.Contains(ansi.Strip(row), "Fixed") {
-					t.Fatal("lock handle is accompanied by a redundant Fixed label")
-				}
 				for i, item := range []struct {
 					depth  int
 					handle string

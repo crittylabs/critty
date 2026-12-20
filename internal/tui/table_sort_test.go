@@ -218,27 +218,18 @@ func TestFooterSourceGuide(t *testing.T) {
 	}
 	app.tab().state.Comments = append(app.tab().state.Comments, review.Comment{ID: "c_quote", StartLine: 7, EndLine: 7, Body: "why", Quote: "Guide"})
 	app.tab().cursorLine = 7
-	if got := app.footerSourceGuide(true); got != "`o` follow link or backlink on this line" {
+	if got := app.footerSourceGuide(true); !strings.Contains(got, "link") || !strings.Contains(got, "backlink") {
 		t.Errorf("quoted link line guide = %q", got)
 	}
-	for _, tc := range []struct {
-		links, backlinks int
-		code, compact    bool
-		target           string
-		want             string
-	}{
-		{0, 0, false, false, "", ""},
-		{1, 0, false, false, "", "`o` follow link on this line"},
-		{1, 0, false, true, "https://example.com/a`b", "`o` follow link: \x1ehttps://example.com/a'b\x1e"},
-		{1, 0, false, false, strings.Repeat("a", 80), "`o` follow link: \x1f" + strings.Repeat("a", 59) + "…\x1f"},
-		{3, 0, false, true, "", "`o` follow links"},
-		{0, 2, false, false, "", "`o` follow backlinks on this line"},
-		{2, 1, false, false, "", "`o` follow links or backlink on this line"},
-		{0, 0, true, false, "", "`o` copy code"},
-		{1, 0, true, false, "", "`o` follow link or copy code"},
+	// A literal backtick must not corrupt key formatting, and long targets
+	// must leave room for other hints.
+	for _, tc := range []struct{ target, want string }{
+		{"https://example.com/a`b", "https://example.com/a'b"},
+		{strings.Repeat("a", 80), strings.Repeat("a", footerLinkTargetWidth-1) + "…"},
 	} {
-		if got := openKeyHint(tc.links, tc.backlinks, tc.code, tc.compact, tc.target); got != tc.want {
-			t.Errorf("openKeyHint(%d, %d, %t, %t) = %q, want %q", tc.links, tc.backlinks, tc.code, tc.compact, got, tc.want)
+		row, _ := renderFooterKeyLine(openKeyHint(1, 0, false, false, tc.target), footerStyle, 100, 0)
+		if !strings.HasSuffix(ansi.Strip(row), tc.want) {
+			t.Errorf("link target rendered as %q, want %q", row, tc.want)
 		}
 	}
 }

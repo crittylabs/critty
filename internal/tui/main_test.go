@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -30,13 +31,17 @@ func runIsolated(m *testing.M) int {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}()
-	for _, key := range []string{"TMUX", "TMUX_PANE"} {
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(key, "TMUX") && !strings.HasPrefix(key, "HERDR_") && !strings.HasPrefix(key, "HC_TERMINAL_") && !strings.HasPrefix(key, "CRITTY_") {
+			continue
+		}
 		if err := os.Unsetenv(key); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
 	}
-	for _, key := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME"} {
+	for _, key := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
 		if err := os.Setenv(key, dir); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1

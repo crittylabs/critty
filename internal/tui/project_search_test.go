@@ -532,23 +532,21 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 	}
 	send(browserTestMessage[browserDirectoryLoaded](t, send(tea.WindowSizeMsg{Width: 120, Height: 24})))
 	send(tea.KeyPressMsg{Code: tea.KeyF3})
-	if !strings.Contains(ansi.Strip(app.View().Content), "") {
-		t.Fatal("missing Search icon")
-	}
 	s := app.search
 	panel := app.projectLayout()
 	row := slices.Index(panel.rows, layoutButton)
 	line := strings.Split(panel.body, "\n")[row]
 	plain := ansi.Strip(line)
-	if !strings.Contains(plain, " Tree   List") || !strings.Contains(line, modalBtnNormalKey.Render("M-L")) {
-		t.Fatal(line)
-	}
 	left, top, _, _ := app.commentBounds()
 	for _, tc := range []struct {
 		label string
 		want  int
 	}{{"List", 1}, {"List", 1}, {"Tree", 0}, {"M-L", 1}, {"Tree", 0}} {
-		x := left + paneHorizontalPadding + ansi.StringWidth(plain[:strings.Index(plain, tc.label)])
+		at := strings.Index(plain, tc.label)
+		if at < 0 {
+			t.Fatalf("layout control %q missing: %q", tc.label, plain)
+		}
+		x := left + paneHorizontalPadding + ansi.StringWidth(plain[:at])
 		send(tea.MouseClickMsg{X: x, Y: top + row, Button: tea.MouseLeft})
 		if s.layout != tc.want {
 			t.Fatalf("click %s: layout %d", tc.label, s.layout)

@@ -17,6 +17,7 @@ import (
 )
 
 func TestViewedKeepsFinalSourceRowReadable(t *testing.T) {
+	t.Parallel()
 	const last = "Final source fragment."
 	app := setupPrivateAppWithDoc(t, strings.Repeat("Previous line\n", 40)+last)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 54, Height: 24})
@@ -32,6 +33,7 @@ func TestViewedKeepsFinalSourceRowReadable(t *testing.T) {
 }
 
 func TestViewedSurvivesResumeAndClearsOnReload(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "# Source\n")
 	attachment := filepath.Join(t.TempDir(), "notes.md")
 	if err := os.WriteFile(attachment, []byte("# Notes\n"), 0600); err != nil {
@@ -118,6 +120,7 @@ func TestViewedSurvivesResumeAndClearsOnReload(t *testing.T) {
 }
 
 func TestViewedAlignsFormAndDocumentAttachments(t *testing.T) {
+	t.Parallel()
 	app, _ := formTestApp(t)
 	app.addDocuments([]review.AttachedDocument{{ID: "notes", Name: "notes.md", Content: "Notes\n"}})
 	app.fileTree.viewport.SetWidth(40)
@@ -139,6 +142,7 @@ func TestViewedAlignsFormAndDocumentAttachments(t *testing.T) {
 }
 
 func TestViewedUsesBothSidesOfPatch(t *testing.T) {
+	t.Parallel()
 	const path = "internal/pkg/test.go"
 	const original = "diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n"
 	app := patchApp(t, original)
@@ -187,6 +191,7 @@ func TestViewedUsesBothSidesOfPatch(t *testing.T) {
 }
 
 func TestViewedButtonFocusAndOpenThreads(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "Last line")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app = pressKey(app, tea.KeyEnd)
@@ -243,6 +248,7 @@ func TestViewedButtonFocusAndOpenThreads(t *testing.T) {
 }
 
 func TestViewedFilesAreSkippedByReviewNavigation(t *testing.T) {
+	t.Parallel()
 	var diff strings.Builder
 	for _, name := range []string{"first.txt", "middle.txt", "last.txt"} {
 		diff.WriteString("diff --git a/" + name + " b/" + name + "\n--- a/" + name + "\n+++ b/" + name + "\n@@ -1 +1 @@\n-old\n+new\n")
@@ -311,6 +317,7 @@ func TestViewedFilesAreSkippedByReviewNavigation(t *testing.T) {
 }
 
 func TestFileTreeReviewKeysMatchContentNavigation(t *testing.T) {
+	t.Parallel()
 	var diff strings.Builder
 	for _, path := range []string{"first.txt", "middle.txt", "last.txt"} {
 		diff.WriteString("diff --git a/" + path + " b/" + path + "\n--- a/" + path + "\n+++ b/" + path + "\n@@ -1 +1 @@\n-old\n+new\n")
@@ -362,6 +369,7 @@ func TestFileTreeReviewKeysMatchContentNavigation(t *testing.T) {
 }
 
 func TestGitHubViewedKeepsOpenThreads(t *testing.T) {
+	t.Parallel()
 	const path = "note.txt"
 	app := patchApp(t, "diff --git a/note.txt b/note.txt\n--- a/note.txt\n+++ b/note.txt\n@@ -1 +1 @@\n-old\n+new\n")
 	snapshot := github.Snapshot{

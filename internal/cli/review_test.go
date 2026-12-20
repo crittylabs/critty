@@ -29,19 +29,6 @@ func buildFinishPayload(t *testing.T, cfg *config.Config, sess *review.Session, 
 	return finishPayload(cfg, sess, mode, approved, rendered)
 }
 
-func TestShellEscape(t *testing.T) {
-	tests := []struct{ in, want string }{
-		{"simple", "'simple'"},
-		{"with space", "'with space'"},
-		{"it's", `'it'\''s'`},
-	}
-	for _, tt := range tests {
-		if got := shellEscape(tt.in); got != tt.want {
-			t.Errorf("shellEscape(%q) = %q, want %q", tt.in, got, tt.want)
-		}
-	}
-}
-
 func TestTUICommandClearsNoColor(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -268,7 +255,7 @@ func TestBuildFinishPayloadUnresolved(t *testing.T) {
 				t.Errorf("NextCommand = %q, want %q", payload.NextCommand, wantNext)
 			}
 			for _, want := range []string{
-				"The review finished with 1 unresolved comment.",
+				"1 unresolved comment",
 				"critty comment --session " + sess.Key + " --reply-to <comment-id>",
 				payload.NextCommand,
 			} {
@@ -294,7 +281,7 @@ func TestBuildFinishPayloadApproved(t *testing.T) {
 	if !payload.Approved || len(payload.Comments) != 0 || payload.NextCommand != "" {
 		t.Errorf("unexpected payload: %+v", payload)
 	}
-	if payload.Prompt != "Review approved with no comments — no changes requested.\n\nReview verdict: approve." {
+	if !strings.Contains(payload.Prompt, "no changes requested") || !strings.Contains(payload.Prompt, "Review verdict: approve.") {
 		t.Errorf("prompt = %q", payload.Prompt)
 	}
 

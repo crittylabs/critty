@@ -301,12 +301,14 @@ func TestDriftedMouseRespectsKeyboardFolds(t *testing.T) {
 }
 
 func TestCommentDisplayKeysInViewAndReview(t *testing.T) {
-	for _, width := range []int{18, 80} {
+	for _, width := range []int{18, 100} {
 		for _, readOnly := range []bool{false, true} {
 			t.Run(fmt.Sprintf("width=%d/readOnly=%t", width, readOnly), func(t *testing.T) {
 				app := setupAppWithDoc(t, "source\n")
 				app.readOnly = readOnly
+				app.tab().state.Comments = []review.Comment{{ID: "resolved", StartLine: 1, EndLine: 1, Resolved: true, Body: "feedback"}}
 				app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 40})
+				originalWidth := app.contentViewport.Width()
 				app = pressKey(app, 'O')
 				if !app.openAll || app.viewMode {
 					t.Fatal("O did not enable Open all")
@@ -318,6 +320,22 @@ func TestCommentDisplayKeysInViewAndReview(t *testing.T) {
 				app = pressKey(app, 'V')
 				if app.viewMode || !app.openAll {
 					t.Fatal("V did not restore the previous expansion")
+				}
+				if readOnly || width != 100 {
+					return
+				}
+				for _, opened := range []bool{false, true} {
+					app.openAll = opened
+					app.rebuildContent()
+					app = pressKey(app, 'V')
+					app = pressKey(app, 'O')
+					if app.viewMode || !app.openAll || app.contentViewport.Width() != originalWidth || !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "feedback") {
+						t.Fatal("O did not leave View and open all comments")
+					}
+				}
+				app = pressKey(app, 'O')
+				if app.openAll || app.viewMode || strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "feedback") {
+					t.Fatal("O did not return to default display")
 				}
 			})
 		}
@@ -428,27 +446,6 @@ func TestReadingViewKeepsDeletedCommentAnchors(t *testing.T) {
 			app = pressKey(app, 'V')
 			if !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "deleted line comment") {
 				t.Fatal("leaving View lost the deleted comment body")
-			}
-		})
-	}
-}
-
-func TestOpenAllLeavesView(t *testing.T) {
-	for _, opened := range []bool{false, true} {
-		t.Run(fmt.Sprintf("previousOpenAll=%t", opened), func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
-			app.tab().state.Comments = []review.Comment{{ID: "resolved", StartLine: 1, EndLine: 1, Resolved: true, Body: "resolved body"}}
-			app.openAll = opened
-			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
-			width := app.contentViewport.Width()
-			app = pressKey(app, 'V')
-			app = pressKey(app, 'O')
-			if app.viewMode || !app.openAll || app.contentViewport.Width() != width || !strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "resolved body") {
-				t.Fatal("O did not leave View and open all comments")
-			}
-			app = pressKey(app, 'O')
-			if app.openAll || app.viewMode || strings.Contains(ansi.Strip(app.contentViewport.GetContent()), "resolved body") {
-				t.Fatal("O did not return to default display")
 			}
 		})
 	}

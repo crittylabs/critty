@@ -13,6 +13,7 @@ import (
 )
 
 func TestViewFileLoadsMoreFromTheContentPane(t *testing.T) {
+	t.Parallel()
 	for _, method := range []string{"keyboard", "mouse"} {
 		t.Run(method, func(t *testing.T) {
 			root := t.TempDir()
@@ -61,6 +62,7 @@ func TestViewFileLoadsMoreFromTheContentPane(t *testing.T) {
 }
 
 func TestViewFilePageSplitsLongUTF8LineAtRuneBoundary(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "long.txt")
 	prefix := strings.Repeat("x", viewPageBytes-1)
 	body := prefix + "界\r\nlast"
@@ -78,6 +80,7 @@ func TestViewFilePageSplitsLongUTF8LineAtRuneBoundary(t *testing.T) {
 }
 
 func TestFileBrowserISearchOffersTheNextPage(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "a.txt")
 	first := "needle\n" + strings.Repeat("line\n", viewPageLines-1)
@@ -128,6 +131,7 @@ func TestFileBrowserISearchOffersTheNextPage(t *testing.T) {
 }
 
 func TestFileBrowserISearchDeclinesTheNextPageWithCancelKeys(t *testing.T) {
+	t.Parallel()
 	for _, key := range []rune{'c', 'g'} {
 		t.Run(string(key), func(t *testing.T) {
 			root := t.TempDir()
@@ -152,6 +156,7 @@ func TestFileBrowserISearchDeclinesTheNextPageWithCancelKeys(t *testing.T) {
 }
 
 func TestViewFilePageKeepsFocusAndRejectsAChangedFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "logs.txt")
 	body := strings.Repeat("A line\n", 3*viewPageLines)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

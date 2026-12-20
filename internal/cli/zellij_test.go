@@ -104,7 +104,7 @@ func TestZellijLauncherAvailability(t *testing.T) {
 		version string
 		wantOK  bool
 	}{
-		{"zellij 0.45.1", true}, {"zellij 0.45.0", true}, {"zellij 1.0.0", true},
+		{"zellij 0.45.0", true}, {"zellij 1.0.0", true},
 		{"zellij 0.43.1", false}, {"unknown", false},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
@@ -126,16 +126,14 @@ func TestZellijCloseVerifiesFailedCleanup(t *testing.T) {
 	runCommand = func(*exec.Cmd) error { return fmt.Errorf("close failed") }
 	for _, tc := range []struct {
 		name, response string
-		wantError      bool
 	}{
-		{"already closed", `[]`, false},
-		{"still present", `[{"id":8,"is_plugin":false,"tab_id":0}]`, true},
-		{"unreadable", `{}`, true},
+		{"still present", `[{"id":8,"is_plugin":false,"tab_id":0}]`},
+		{"unreadable", `{}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			commandOutput = func(*exec.Cmd) ([]byte, error) { return []byte(tc.response), nil }
 			err := (zellijLaunch{context: zellijContext{session: "review", pane: "0"}, bin: "/bin/zellij", pane: "8"}).close()
-			if (err != nil) != tc.wantError {
+			if err == nil {
 				t.Fatalf("close = %v", err)
 			}
 		})

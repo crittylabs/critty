@@ -11,6 +11,7 @@ import (
 )
 
 func TestZellijOwnersUsesNearestServer(t *testing.T) {
+	t.Parallel()
 	target := Target{Kind: "zellij", Workspace: "inner", Pane: "0"}
 	chain := map[int]processInfo{
 		500: {400, "agent"}, 400: {300, "/bin/zsh"},

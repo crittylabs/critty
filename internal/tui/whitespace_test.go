@@ -14,6 +14,7 @@ const whitespacePatch = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1
 	"diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -10 +10 @@\n-bar()\r\n+\tbar()\n"
 
 func TestWhitespaceToggleAcrossFiles(t *testing.T) {
+	t.Parallel()
 	m := patchApp(t, whitespacePatch)
 	if !strings.Contains(ansi.Strip(m.renderHeader()), "Diff:▤ ") {
 		t.Fatal("whitespace control should always be present")
@@ -50,6 +51,7 @@ func TestWhitespaceToggleAcrossFiles(t *testing.T) {
 }
 
 func TestWhitespaceControlKeepsHeaderPositions(t *testing.T) {
+	t.Parallel()
 	m := patchApp(t, whitespacePatch)
 	_, before := m.renderReviewScreen()
 	if !before.has(buttonWhitespace) {
@@ -70,6 +72,7 @@ func TestWhitespaceControlKeepsHeaderPositions(t *testing.T) {
 }
 
 func TestWhitespaceToggleKeepsOldComments(t *testing.T) {
+	t.Parallel()
 	m := patchApp(t, whitespacePatch)
 	m.tabs[1].state.Comments = []review.Comment{{ID: "old", Side: "old", StartLine: 10, EndLine: 10, Body: "keep this"}}
 	m = pressKey(pressKey(m, 'D'), 'W')
@@ -86,6 +89,7 @@ func TestWhitespaceToggleKeepsOldComments(t *testing.T) {
 }
 
 func TestWhitespaceKeyInInput(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"comment", "search", "help"} {
 		t.Run(mode, func(t *testing.T) {
 			m := patchApp(t, whitespacePatch)
@@ -97,21 +101,17 @@ func TestWhitespaceKeyInInput(t *testing.T) {
 			case "help":
 				m = pressAltKey(m, '?')
 			}
-			updated, _ := m.Update(tea.KeyPressMsg{Code: 'w', Text: "w"})
-			switch v := updated.(type) {
-			case AppModel:
-				m = v
-			case *AppModel:
-				m = *v
+			for _, key := range "DW" {
+				m, _ = updateApp(m, tea.KeyPressMsg{Code: key, Text: string(key)})
 			}
 			if m.ignoreWhitespace {
 				t.Fatal("input toggled whitespace mode")
 			}
-			if mode == "comment" && m.modalTextarea.Value() != "w" {
-				t.Fatal("w not entered")
+			if mode == "comment" && m.modalTextarea.Value() != "DW" {
+				t.Fatal("shortcut text not entered")
 			}
-			if mode == "search" && m.fileSelect.input.Value() != "w" {
-				t.Fatal("w not searched")
+			if mode == "search" && m.fileSelect.input.Value() != "DW" {
+				t.Fatal("shortcut text not searched")
 			}
 		})
 	}

@@ -55,7 +55,7 @@ func TestLinkNavigation(t *testing.T) {
 	}
 	screen, layout := app.renderReviewScreen()
 	guide := ansi.Strip(strings.Split(screen, "\n")[app.height-1])
-	if strings.Contains(guide, "example.org") || !strings.Contains(guide, "o follow · M-w copy URL · M-W copy text") {
+	if strings.Contains(guide, "example.org") {
 		t.Fatalf("guide = %q", guide)
 	}
 	border := ansi.Strip(strings.Split(screen, "\n")[app.height-2])

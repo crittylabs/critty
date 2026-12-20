@@ -22,10 +22,10 @@ func TestParseNameStatusZ(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "modified with spaces",
-			out:  "M\x00docs/user guide.md\x00",
+			name: "modified non-ASCII path with spaces",
+			out:  "M\x00docs/界 guide.md\x00",
 			want: []FileChange{
-				{Path: "docs/user guide.md", Status: StatusModified},
+				{Path: "docs/界 guide.md", Status: StatusModified},
 			},
 		},
 		{
@@ -50,13 +50,6 @@ func TestParseNameStatusZ(t *testing.T) {
 			want: []FileChange{
 				{Path: "copy file.txt", OldPath: "src file.txt", Status: StatusRenamed},
 				{Path: "added.txt", Status: StatusAdded},
-			},
-		},
-		{
-			name: "non-ASCII path",
-			out:  "M\x00\u30c6\u30b9\u30c8 \u30e1\u30e2.txt\x00",
-			want: []FileChange{
-				{Path: "\u30c6\u30b9\u30c8 \u30e1\u30e2.txt", Status: StatusModified},
 			},
 		},
 	}

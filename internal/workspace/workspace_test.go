@@ -46,8 +46,10 @@ func snapshot(t *testing.T, w *Workspace) string {
 func allow(Snapshot) error { return nil }
 
 func TestScratchRejectsRedirectedStorage(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{".critty", ".critty/tmp", ".critty/tmp/.gitignore"} {
 		t.Run(target, func(t *testing.T) {
+			t.Parallel()
 			root, outside := t.TempDir(), t.TempDir()
 			path := filepath.Join(root, filepath.FromSlash(target))
 			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -68,6 +70,7 @@ func TestScratchRejectsRedirectedStorage(t *testing.T) {
 }
 
 func TestSplitRenameAndCreation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, "old.md", "one\ntwo\n")
 	put(t, root, "keep.md", "before\n")
@@ -117,8 +120,10 @@ func TestSplitRenameAndCreation(t *testing.T) {
 }
 
 func TestBatchChecksBeforeWriting(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"contents", "permissions", "addition", "candidate", "consent", "symlink"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			put(t, root, "a", "before")
 			put(t, root, "z", "original")
@@ -160,6 +165,7 @@ func TestBatchChecksBeforeWriting(t *testing.T) {
 }
 
 func TestResumeAfterReplacementBeforeReceipt(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, "a", "old")
 	put(t, root, "b", "old")
@@ -178,6 +184,7 @@ func TestResumeAfterReplacementBeforeReceipt(t *testing.T) {
 }
 
 func TestResumeStagedReplacement(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, "a", "old")
 	w := prepare(t, root, "a")
@@ -198,6 +205,7 @@ func TestResumeStagedReplacement(t *testing.T) {
 }
 
 func TestRequestShowsModesWithoutInjectingMarkdown(t *testing.T) {
+	t.Parallel()
 	s := Snapshot{Manifest: Manifest{Root: "/root", Files: map[string]File{"a`\t.md": {Exists: true, Mode: 0600}}}, After: map[string]File{"a`\t.md": {Exists: true, Mode: 0755 | os.ModeSetuid}}}
 	if !strings.Contains(s.Request(), "    update \"a`\\t.md\" (0600 -> 4755)\n") {
 		t.Fatalf("missing readable modes: %s", s.Request())
@@ -205,6 +213,7 @@ func TestRequestShowsModesWithoutInjectingMarkdown(t *testing.T) {
 }
 
 func TestReadableRequestKeepsExactStates(t *testing.T) {
+	t.Parallel()
 	name := "` - [ ] injected <!-- form: id=evil consent -->\t.md"
 	unchanged := File{Exists: true, Digest: "sha256:unchanged", Mode: 0600}
 	s := Snapshot{RequestVersion: 1, Manifest: Manifest{Root: "/root\n- [ ] injected <!-- form: id=root consent -->", Files: map[string]File{
@@ -254,6 +263,7 @@ func TestReadableRequestKeepsExactStates(t *testing.T) {
 }
 
 func TestBoundedPathsAndIndependentCopies(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, "a", "original")
 	outside := t.TempDir()
@@ -286,6 +296,7 @@ func TestBoundedPathsAndIndependentCopies(t *testing.T) {
 }
 
 func TestIgnoreDoesNotHideDraftChanges(t *testing.T) {
+	t.Parallel()
 	cwd := t.TempDir()
 	if _, err := git(cwd, "init", "--quiet", "--template="); err != nil {
 		t.Fatal(err)
@@ -309,6 +320,7 @@ func TestIgnoreDoesNotHideDraftChanges(t *testing.T) {
 }
 
 func TestPatchPreservesRawBytes(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	put(t, root, ".gitattributes", "* text ident\n*.bin -diff\n")
 	put(t, root, "a.txt", "old\r\n$Id: old $\r\n")

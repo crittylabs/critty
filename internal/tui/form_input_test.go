@@ -225,23 +225,21 @@ func TestPathCompletionMouseAfterResize(t *testing.T) {
 }
 
 func TestFileInputRejectsDirectories(t *testing.T) {
+	app := pathCompletionApp(t, "type=file")
+	if err := os.Symlink(filepath.Join(app.session.Meta.CWD, "dir"), filepath.Join(app.session.Meta.CWD, "link")); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"dir/", "missing/", "dir", "link", "."} {
-		t.Run(path, func(t *testing.T) {
-			app := pathCompletionApp(t, "type=file")
-			if err := os.Symlink(filepath.Join(app.session.Meta.CWD, "dir"), filepath.Join(app.session.Meta.CWD, "link")); err != nil {
-				t.Fatal(err)
-			}
-			app.modalTextarea.SetValue(path)
-			app.saveFormText()
-			if app.modal != formTextModal || app.forms.Documents[0].Answers["path"].Human || app.clipboardStatus == "" {
-				t.Fatalf("invalid file saved: modal=%v answer=%+v error=%q", app.modal, app.forms.Documents[0].Answers["path"], app.clipboardStatus)
-			}
-			app.modalTextarea.SetValue("missing/new file.md")
-			app.saveFormText()
-			if app.modal != noModal || app.forms.Documents[0].Answers["path"].Value != "missing/new file.md" {
-				t.Fatal("nonexistent file could not be saved")
-			}
-		})
+		app.modalTextarea.SetValue(path)
+		app.saveFormText()
+		if app.modal != formTextModal || app.forms.Documents[0].Answers["path"].Human || app.clipboardStatus == "" {
+			t.Fatalf("invalid file %q saved: modal=%v answer=%+v error=%q", path, app.modal, app.forms.Documents[0].Answers["path"], app.clipboardStatus)
+		}
+	}
+	app.modalTextarea.SetValue("missing/new file.md")
+	app.saveFormText()
+	if app.modal != noModal || app.forms.Documents[0].Answers["path"].Value != "missing/new file.md" {
+		t.Fatal("nonexistent file could not be saved")
 	}
 }
 
@@ -300,19 +298,24 @@ func TestPathExistenceNotices(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		initAdaptiveStyles(dark)
 		for _, tt := range []struct {
-			annotation, path, notice string
-			blocked, parentMissing   bool
+			annotation, path, notice           string
+			blocked, parentMissing, bothThemes bool
 		}{
-			{"type=file", "new.md", "File does not exist", false, false},
-			{"type=directory", "new-dir/", "Directory does not exist", false, false},
-			{"type=path", "new/child", "Parent directory does not exist", false, true},
-			{"type=file existing", "new.md", "File does not exist", true, false},
-			{"type=directory existing", "new-dir/", "Directory does not exist", true, false},
-			{"type=path existing", "new/child", "Parent directory does not exist", true, true},
-			{"type=file existing", "readme.md", "", false, false},
-			{"type=directory existing", "dir", "", false, false},
-			{"type=directory", "readme.md", "", true, false},
+			{"type=file", "new.md", "File does not exist", false, false, true},
+			{"type=directory", "new-dir/", "Directory does not exist", false, false, false},
+			{"type=path", "new/child", "Parent directory does not exist", false, true, true},
+			{"type=file existing", "new.md", "File does not exist", true, false, true},
+			{"type=directory existing", "new-dir/", "Directory does not exist", true, false, false},
+			{"type=path existing", "new/child", "Parent directory does not exist", true, true, false},
+			{"type=file existing", "readme.md", "", false, false, true},
+			{"type=directory existing", "dir", "", false, false, false},
+			{"type=directory", "readme.md", "", true, false, false},
 		} {
+			// The other color scheme needs a representative of each notice
+			// color and the valid path with no notice.  Validation is theme-independent.
+			if dark && !tt.bothThemes {
+				continue
+			}
 			t.Run(fmt.Sprintf("dark=%t/%s/%s", dark, tt.annotation, tt.path), func(t *testing.T) {
 				app := pathCompletionApp(t, tt.annotation)
 				app.modalTextarea.SetValue(tt.path)
@@ -336,6 +339,16 @@ func TestPathExistenceNotices(t *testing.T) {
 				app.saveFormText()
 				if (app.modal == formTextModal) != tt.blocked || app.forms.Documents[0].Answers["path"].Human == tt.blocked {
 					t.Fatalf("save blocked=%t, modal=%v answer=%+v", tt.blocked, app.modal, app.forms.Documents[0].Answers["path"])
+				}
+				if tt.annotation == "type=file existing" && tt.blocked && !dark {
+					if app.clipboardStatus == "" {
+						t.Fatal("rejected missing path has no error")
+					}
+					app.discardTextModal()
+					app.toggleForm(1)
+					if notice, _ := app.pathNotice(); notice != "" {
+						t.Fatalf("reopened input kept the previous error: %q", notice)
+					}
 				}
 			})
 		}
@@ -375,19 +388,5 @@ func TestExistingPathSelectionsRequireValidInput(t *testing.T) {
 				t.Fatalf("valid selected path was not saved: %+v", answer)
 			}
 		})
-	}
-}
-
-func TestPathNoticeDoesNotKeepPreviousError(t *testing.T) {
-	app := pathCompletionApp(t, "type=file existing")
-	app.modalTextarea.SetValue("missing.md")
-	app.saveFormText()
-	if app.clipboardStatus == "" {
-		t.Fatal("missing path was accepted")
-	}
-	app.discardTextModal()
-	app.toggleForm(1)
-	if notice, _ := app.pathNotice(); notice != "" {
-		t.Fatalf("reopened input kept the previous error: %q", notice)
 	}
 }

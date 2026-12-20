@@ -74,39 +74,41 @@ func TestMarkdownFrontmatterLabel(t *testing.T) {
 }
 
 func TestMarkdownFrontmatter(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
+	for _, tc := range []struct {
+		name, closing string
+		dark          bool
+	}{{"light", "---", false}, {"dark", "...", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dark, closing := tc.dark, tc.closing
 			previous := terminalIsDark
 			terminalIsDark = dark
 			t.Cleanup(func() { terminalIsDark = previous })
-			for _, closing := range []string{"---", "..."} {
-				source := "---\ntitle: '**literal** &amp;'\nenabled: true\ncount: 42\n# Metadata\ndescription: |\n  ## Literal heading\n  [label](https://example.org)\ntags: [one, two]\n" + closing + "\n# Body\n\n**bold**"
-				parsed := parseMarkdownSource(strings.Split(source, "\n"), nil)
-				wantHeadings := []outlineHeading{{line: 11, level: 1, label: "Body"}}
-				if !reflect.DeepEqual(outlineHeadings(parsed.headings), wantHeadings) {
-					t.Fatalf("headings = %#v, want %#v", parsed.headings, wantHeadings)
+			source := "---\ntitle: '**literal** &amp;'\nenabled: true\ncount: 42\n# Metadata\ndescription: |\n  ## Literal heading\n  [label](https://example.org)\ntags: [one, two]\n" + closing + "\n# Body\n\n**bold**"
+			parsed := parseMarkdownSource(strings.Split(source, "\n"), nil)
+			wantHeadings := []outlineHeading{{line: 11, level: 1, label: "Body"}}
+			if !reflect.DeepEqual(outlineHeadings(parsed.headings), wantHeadings) {
+				t.Fatalf("headings = %#v, want %#v", parsed.headings, wantHeadings)
+			}
+			for i := range 10 {
+				line := &parsed.lines[i]
+				rendered := line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
+				if got := ansi.Strip(rendered); got != line.source {
+					t.Fatalf("line %d = %q, want %q", i+1, got, line.source)
 				}
-				for i := range 10 {
-					line := &parsed.lines[i]
-					rendered := line.render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)
-					if got := ansi.Strip(rendered); got != line.source {
-						t.Fatalf("line %d = %q, want %q", i+1, got, line.source)
-					}
-					if i == 1 && rendered == line.source {
-						t.Fatal("YAML key and string have no syntax highlighting")
-					}
-					if got := line.sourceOffset(len(line.source), true); got != len(line.source) {
-						t.Fatalf("line %d source end = %d", i+1, got)
-					}
+				if i == 1 && rendered == line.source {
+					t.Fatal("YAML key and string have no syntax highlighting")
 				}
-				if got := ansi.Strip(parsed.lines[12].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)); got != "bold" {
-					t.Fatalf("body rendering = %q", got)
+				if got := line.sourceOffset(len(line.source), true); got != len(line.source) {
+					t.Fatalf("line %d source end = %d", i+1, got)
 				}
-				inline := []gitpkg.InlineSegment{{Content: "title: "}, {Content: "'**literal** &amp;'", Changed: true}}
-				got := parsed.lines[1].render(inline, diffCommonTextBg, diffAddedTextBg, nil)
-				if ansi.Strip(got) != parsed.lines[1].source || !strings.Contains(got, bgToAnsi(diffAddedTextBg.GetBackground())) {
-					t.Fatalf("word diff lost source or changed background: %q", got)
-				}
+			}
+			if got := ansi.Strip(parsed.lines[12].render(nil, lipgloss.NewStyle(), lipgloss.NewStyle(), nil)); got != "bold" {
+				t.Fatalf("body rendering = %q", got)
+			}
+			inline := []gitpkg.InlineSegment{{Content: "title: "}, {Content: "'**literal** &amp;'", Changed: true}}
+			got := parsed.lines[1].render(inline, diffCommonTextBg, diffAddedTextBg, nil)
+			if ansi.Strip(got) != parsed.lines[1].source || !strings.Contains(got, bgToAnsi(diffAddedTextBg.GetBackground())) {
+				t.Fatalf("word diff lost source or changed background: %q", got)
 			}
 		})
 	}

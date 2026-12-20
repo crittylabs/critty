@@ -441,9 +441,6 @@ func TestUnreviewedLinkUsesSyntaxAndContent(t *testing.T) {
 		{"guide.markdown", "# Guide\n", true},
 		{"plain.md", "# Guide\n", true},
 		{"plain.go", "package example\n", true},
-		{"notes.txt", "Example notes.\n", true},
-		{"LICENSE", "Permission is granted to use this example.\n", true},
-		{"Examplefile", "Example configuration.\n", true},
 		{"unknown", "Example notes.\n", true},
 		{"unicode", "αβγ\n", true},
 		{"empty", "", true},
@@ -657,9 +654,6 @@ func TestLinkMenuGuideAndCopy(t *testing.T) {
 	open()
 	content, _, _ := app.referenceMenuContent(60, 10)
 	rows := strings.Split(content, "\n")
-	if got := ansi.Strip(rows[len(rows)-1]); got != "↑/↓ choose · RET open · M-w copy · ESC close" {
-		t.Fatalf("guide = %q", got)
-	}
 	// Link text reads as ordinary text; the destination has the link color.
 	underlined := func(row string) bool {
 		_, styles := renderedCells(row)

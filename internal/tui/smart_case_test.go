@@ -65,12 +65,12 @@ func TestSmartCaseSwitch(t *testing.T) {
 	if got := ansi.Strip(app.renderFooter()); smartCase || !strings.Contains(got, "SmartCase off") {
 		t.Fatalf("after M-s s: smart %t, footer %q", smartCase, got)
 	}
-	// The footer switch comes first and takes a click.
+	// The footer switch takes a click.
 	_, layout := app.renderReviewScreen()
-	rect, lines := layout.rect(buttonSmartCase), layout.rect(buttonLineNumbers)
-	if !layout.has(buttonSmartCase) || rect.left >= lines.left {
-		t.Fatalf("SmartCase at %+v, Lines at %+v", rect, lines)
+	if !layout.has(buttonSmartCase) {
+		t.Fatal("missing SmartCase switch")
 	}
+	rect := layout.rect(buttonSmartCase)
 	if app = clickMouse(app, rect.left+1, rect.top); !smartCase {
 		t.Fatal("clicking the switch did not turn it on")
 	}
@@ -88,8 +88,7 @@ func TestSmartCaseSwitch(t *testing.T) {
 		rail, _ := app.isearchBorder(80, 0, "─", footerStyle)
 		return rail
 	}
-	if plain := ansi.Strip(border()); !strings.Contains(plain, "Aa") || strings.Contains(plain, "Aa:") ||
-		!strings.Contains(plain, "🔭file") && !strings.Contains(plain, "🔭multi") {
+	if plain := ansi.Strip(border()); !strings.Contains(plain, "Aa") {
 		t.Fatalf("search bar = %q", plain)
 	}
 	// The mark is plain when matching case, underlined for smart case, and

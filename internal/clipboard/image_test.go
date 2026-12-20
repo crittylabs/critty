@@ -46,6 +46,7 @@ func TestMacClipboardBridge(t *testing.T) {
 		{"file", `pb.writeObjects($.NSArray.arrayWithObject($.NSURL.fileURLWithPath(` + string(quotedPath) + `)));`, true, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			// Use a private pasteboard; never read or overwrite the user's clipboard.
 			script := strings.Replace(macImageScript, "const pb = $.NSPasteboard.generalPasteboard;", "const pb = $.NSPasteboard.pasteboardWithUniqueName;\n"+tt.setup, 1)
 			out, err := run(context.Background(), "osascript", "-l", "JavaScript", "-e", script)

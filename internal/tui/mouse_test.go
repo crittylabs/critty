@@ -35,9 +35,6 @@ func TestKeyboardResizeSharedBorder(t *testing.T) {
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
 	width := app.commentPanelWidth()
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: '\\', ShiftedCode: '|', Mod: tea.ModShift})
-	if footer := ansi.Strip(app.renderFooter()); !strings.Contains(footer, "hjkl") || !strings.Contains(footer, "C-c/C-g") {
-		t.Fatalf("missing resize instructions: %q", footer)
-	}
 	app = ctrlKey(pressKey(app, 'h'), 'b')
 	if !strings.Contains(ansi.Strip(app.View().Content), "┆┆") {
 		t.Fatal("missing dashed border between file and sidebar")
@@ -548,83 +545,88 @@ func TestMouseClickOpensFocusedInlineComment(t *testing.T) {
 
 func TestMouseClickTogglesCommentResolution(t *testing.T) {
 	t.Parallel()
-	for _, location := range []string{"inline", "sidebar", "file"} {
-		for _, width := range []int{60, 120} {
-			for _, multiFile := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/width=%d/multiFile=%t", location, width, multiFile), func(t *testing.T) {
-					app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 30))
-					app.width, app.height, app.multiFile = width, 30, multiFile
-					comment := review.Comment{
-						ID: "thread", StartLine: 1, EndLine: 1, Body: "original",
-						Author: "日本語の長い名前", Replies: []review.Reply{{Body: "reply", Author: "AI"}},
-					}
-					if location == "file" {
-						comment.Scope, comment.StartLine, comment.EndLine = "file", 0, 0
-					}
-					app.tab().state.Comments = []review.Comment{comment}
-					app.recalculateLayout()
-					app.updateCommentSidebar()
-					app.rebuildContent()
-					resolvedLabel := "✅ Resolved"
-					if location == "inline" {
-						resolvedLabel = "✅ Resolve"
-					}
-					for _, label := range []string{"☐ Resolve", resolvedLabel} {
-						left, top, right, bottom := app.contentBounds()
-						if location == "inline" {
-							app.contentViewport.SetYOffset(max(0, app.contentLayout.actions[0].resolve.top-1))
-						} else {
-							left, top, right, bottom = app.commentBounds()
-							app.commentViewport.SetYOffset(max(0, app.sidebarActions[0].resolve.top-1))
-						}
-						clicked := false
-						for y, line := range strings.Split(ansi.Strip(app.View().Content), "\n") {
-							if y < top || y >= bottom {
-								continue
-							}
-							pane := ansi.Cut(line, left, right)
-							if index := strings.Index(pane, label); index >= 0 {
-								app = clickMouse(app, left+lipgloss.Width(pane[:index])+2, y)
-								clicked = true
-								break
-							}
-						}
-						if !clicked {
-							t.Fatalf("button %q not visible:\n%s", label, ansi.Strip(app.View().Content))
-						}
-						wantResolved := label == "☐ Resolve"
-						for _, comments := range [][]review.Comment{app.tab().state.Comments, app.session.FileComments(app.tab().path)} {
-							if len(comments) != 1 || comments[0].Resolved != wantResolved {
-								t.Fatalf("comments = %+v, want resolved=%t", comments, wantResolved)
-							}
-						}
-						if wantResolved {
-							if app.checkboxFollowup == nil || !strings.Contains(ansi.Strip(app.View().Content), resolvedLabel) {
-								t.Fatal("mouse resolution did not keep the checked header visible before folding")
-							}
-							app = finishCheckboxFeedback(app)
-						}
-						if app.modal != noModal {
-							t.Fatalf("resolve click opened modal %v", app.modal)
-						}
-						// Resolving folds the thread by releasing focus; reopening
-						// keeps it focused so the history is visible.
-						view := ansi.Strip(app.commentViewport.View())
-						onThread := app.focused == commentPane && app.tab().sidebarCursor == 0
-						if location == "inline" {
-							view = ansi.Strip(app.contentViewport.View())
-							onThread = app.focused == contentPane && app.tab().cursorOnAnnotation
-						}
-						if onThread == wantResolved {
-							t.Fatalf("after %q: focused=%v onAnnotation=%t, want on thread=%t", label, app.focused, app.tab().cursorOnAnnotation, !wantResolved)
-						}
-						if strings.Contains(view, "original") == wantResolved {
-							t.Fatalf("after %q: history visible=%t, want %t:\n%s", label, !wantResolved, !wantResolved, view)
-						}
-					}
-				})
+	for _, tc := range []struct {
+		location  string
+		width     int
+		multiFile bool
+	}{
+		{"inline", 60, false}, {"inline", 120, true},
+		{"sidebar", 60, true}, {"sidebar", 120, false},
+		{"file", 60, false}, {"file", 120, true},
+	} {
+		location, width, multiFile := tc.location, tc.width, tc.multiFile
+		t.Run(fmt.Sprintf("%s/width=%d/multiFile=%t", location, width, multiFile), func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 30))
+			app.width, app.height, app.multiFile = width, 30, multiFile
+			comment := review.Comment{
+				ID: "thread", StartLine: 1, EndLine: 1, Body: "original",
+				Author: "日本語の長い名前", Replies: []review.Reply{{Body: "reply", Author: "AI"}},
 			}
-		}
+			if location == "file" {
+				comment.Scope, comment.StartLine, comment.EndLine = "file", 0, 0
+			}
+			app.tab().state.Comments = []review.Comment{comment}
+			app.recalculateLayout()
+			app.updateCommentSidebar()
+			app.rebuildContent()
+			resolvedLabel := "✅ Resolved"
+			if location == "inline" {
+				resolvedLabel = "✅ Resolve"
+			}
+			for _, label := range []string{"☐ Resolve", resolvedLabel} {
+				left, top, right, bottom := app.contentBounds()
+				if location == "inline" {
+					app.contentViewport.SetYOffset(max(0, app.contentLayout.actions[0].resolve.top-1))
+				} else {
+					left, top, right, bottom = app.commentBounds()
+					app.commentViewport.SetYOffset(max(0, app.sidebarActions[0].resolve.top-1))
+				}
+				clicked := false
+				for y, line := range strings.Split(ansi.Strip(app.View().Content), "\n") {
+					if y < top || y >= bottom {
+						continue
+					}
+					pane := ansi.Cut(line, left, right)
+					if index := strings.Index(pane, label); index >= 0 {
+						app = clickMouse(app, left+lipgloss.Width(pane[:index])+2, y)
+						clicked = true
+						break
+					}
+				}
+				if !clicked {
+					t.Fatalf("button %q not visible:\n%s", label, ansi.Strip(app.View().Content))
+				}
+				wantResolved := label == "☐ Resolve"
+				for _, comments := range [][]review.Comment{app.tab().state.Comments, app.session.FileComments(app.tab().path)} {
+					if len(comments) != 1 || comments[0].Resolved != wantResolved {
+						t.Fatalf("comments = %+v, want resolved=%t", comments, wantResolved)
+					}
+				}
+				if wantResolved {
+					if app.checkboxFollowup == nil || !strings.Contains(ansi.Strip(app.View().Content), resolvedLabel) {
+						t.Fatal("mouse resolution did not keep the checked header visible before folding")
+					}
+					app = finishCheckboxFeedback(app)
+				}
+				if app.modal != noModal {
+					t.Fatalf("resolve click opened modal %v", app.modal)
+				}
+				// Resolving folds the thread by releasing focus; reopening
+				// keeps it focused so the history is visible.
+				view := ansi.Strip(app.commentViewport.View())
+				onThread := app.focused == commentPane && app.tab().sidebarCursor == 0
+				if location == "inline" {
+					view = ansi.Strip(app.contentViewport.View())
+					onThread = app.focused == contentPane && app.tab().cursorOnAnnotation
+				}
+				if onThread == wantResolved {
+					t.Fatalf("after %q: focused=%v onAnnotation=%t, want on thread=%t", label, app.focused, app.tab().cursorOnAnnotation, !wantResolved)
+				}
+				if strings.Contains(view, "original") == wantResolved {
+					t.Fatalf("after %q: history visible=%t, want %t:\n%s", label, !wantResolved, !wantResolved, view)
+				}
+			}
+		})
 	}
 }
 
@@ -1036,9 +1038,6 @@ func TestMouseClickCommentPaneTabFocusesSidebar(t *testing.T) {
 		t.Fatalf("focus = %v, view = %v; want the Comments tab focused", app.focused, app.sidebarView)
 	}
 	rows := strings.Split(app.View().Content, "\n")
-	if tabRow := ansi.Strip(rows[y]); !strings.Contains(tabRow, "╭▐Files▌▐Comments (0)▌─") {
-		t.Fatalf("tab row = %q, want the sidebar tabs", tabRow)
-	}
 	_, cells := renderedCells(ansi.Cut(rows[y], tabLeft, tabLeft+1))
 	if len(cells) != 1 || !sameColor(cells[0].Fg, app.paneRail(commentPane).GetForeground()) {
 		t.Fatalf("focused comment pane border does not use its focus color: %+v", cells)

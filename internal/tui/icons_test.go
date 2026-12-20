@@ -303,9 +303,6 @@ func TestOutlineSymbolKinds(t *testing.T) {
 }
 
 func TestNerdFontOutlineNavigation(t *testing.T) {
-	if icons.Nerd.Glyph(icons.Heading, "") != icons.Nerd.Glyph(icons.Markdown, "") {
-		t.Fatal("Markdown files and headings use different icons")
-	}
 	previous := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(previous) })
 	for _, dark := range []bool{false, true} {

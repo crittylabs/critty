@@ -12,6 +12,7 @@ import (
 )
 
 func TestWikiNoteEmbedRows(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".obsidian"), 0o700); err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func TestWikiNoteEmbedRows(t *testing.T) {
 }
 
 func TestWikiNoteEmbedWholeNoteAndCycle(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	host := filepath.Join(root, "Host.md")
 	writeWikiFixture(t, host, "![[Note]]\n")
@@ -83,6 +85,7 @@ func TestWikiNoteEmbedWholeNoteAndCycle(t *testing.T) {
 }
 
 func TestWikiNoteEmbedSplitDiff(t *testing.T) {
+	t.Parallel()
 	app := patchApp(t, "diff --git a/note.md b/note.md\n--- a/note.md\n+++ b/note.md\n"+
 		"@@ -1,4 +1,5 @@\n ![[#Part]]\n \n # Part\n-old\n+new\n+next\n")
 	app.split = true

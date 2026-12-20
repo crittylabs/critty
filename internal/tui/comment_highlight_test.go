@@ -203,48 +203,54 @@ func TestMarkdownCommentSourceAndSuggestionHighlighting(t *testing.T) {
 func TestEditorCodeHighlightingPreservesLayout(t *testing.T) {
 	previous := terminalIsDark
 	t.Cleanup(func() { terminalIsDark = previous })
-	for _, dark := range []bool{false, true} {
-		terminalIsDark = dark
-		for _, width := range []int{12, 60} {
-			for _, selected := range []bool{false, true} {
-				t.Run(fmt.Sprintf("dark=%t/width=%d/selected=%t", dark, width, selected), func(t *testing.T) {
-					app := NewApp("main.go", AppConfig{})
-					app.modal = commentModal
-					app.modalTextarea.SetWidth(width)
-					app.modalTextarea.SetHeight(6)
-					app.modalTextarea.Focus()
-					app.modalTextarea.SetValue("```suggestion\nvar count = 42\nvar name = \"界 é value with spaces\"\n```")
-					app.modalTextarea.MoveToBegin()
-					if selected {
-						app.modalTextarea.SelectAll()
-					}
-					before := app.modalTextarea.View()
-					cursor := app.modalTextarea.Cursor()
-					value := app.modalTextarea.Value()
-					after, _ := app.editorView()
-					if ansi.Strip(before) != ansi.Strip(after) || !reflect.DeepEqual(cursor, app.modalTextarea.Cursor()) || value != app.modalTextarea.Value() {
-						t.Fatalf("highlighting changed editor layout, cursor or source:\n%q\n%q", before, after)
-					}
-					_, oldStyles := renderedCells(before)
-					_, newStyles := renderedCells(after)
-					colored := false
-					for i := range oldStyles {
-						if !reflect.DeepEqual(oldStyles[i].Fg, newStyles[i].Fg) {
-							colored = true
-							if selected {
-								t.Fatalf("selection foreground changed at %d", i)
-							}
-						}
-						if !reflect.DeepEqual(oldStyles[i].Bg, newStyles[i].Bg) {
-							t.Fatalf("editor background changed at %d", i)
-						}
-					}
-					if !selected && !colored {
-						t.Fatal("code was not highlighted while editing")
-					}
-				})
+	// Every pair of background, width and selection states is represented.
+	for _, tc := range []struct {
+		dark     bool
+		width    int
+		selected bool
+	}{
+		{false, 12, false},
+		{false, 60, true},
+		{true, 12, true},
+		{true, 60, false},
+	} {
+		t.Run(fmt.Sprintf("dark=%t/width=%d/selected=%t", tc.dark, tc.width, tc.selected), func(t *testing.T) {
+			terminalIsDark = tc.dark
+			app := NewApp("main.go", AppConfig{})
+			app.modal = commentModal
+			app.modalTextarea.SetWidth(tc.width)
+			app.modalTextarea.SetHeight(6)
+			app.modalTextarea.Focus()
+			app.modalTextarea.SetValue("```suggestion\nvar count = 42\nvar name = \"界 é value with spaces\"\n```")
+			app.modalTextarea.MoveToBegin()
+			if tc.selected {
+				app.modalTextarea.SelectAll()
 			}
-		}
+			before := app.modalTextarea.View()
+			cursor := app.modalTextarea.Cursor()
+			value := app.modalTextarea.Value()
+			after, _ := app.editorView()
+			if ansi.Strip(before) != ansi.Strip(after) || !reflect.DeepEqual(cursor, app.modalTextarea.Cursor()) || value != app.modalTextarea.Value() {
+				t.Fatalf("highlighting changed editor layout, cursor or source:\n%q\n%q", before, after)
+			}
+			_, oldStyles := renderedCells(before)
+			_, newStyles := renderedCells(after)
+			colored := false
+			for i := range oldStyles {
+				if !reflect.DeepEqual(oldStyles[i].Fg, newStyles[i].Fg) {
+					colored = true
+					if tc.selected {
+						t.Fatalf("selection foreground changed at %d", i)
+					}
+				}
+				if !reflect.DeepEqual(oldStyles[i].Bg, newStyles[i].Bg) {
+					t.Fatalf("editor background changed at %d", i)
+				}
+			}
+			if !tc.selected && !colored {
+				t.Fatal("code was not highlighted while editing")
+			}
+		})
 	}
 }
 

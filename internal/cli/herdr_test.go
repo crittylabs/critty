@@ -123,25 +123,12 @@ func TestNearestMultiplexerContextChoosesClosest(t *testing.T) {
 
 	tmux := tmuxContext{session: "tmux", pane: "%1"}
 	herdr := herdrContext{workspace: "w1", tab: "w1:t1", pane: "w1:p1"}
-	for _, tt := range []struct {
-		name         string
-		inner, outer reviewMultiplexerContext
-	}{
-		{"Herdr inside tmux", herdr, tmux},
-		{"tmux inside Herdr", tmux, herdr},
-		{"tmux inside cmux", tmux, cmuxContext{workspace: "w1", surface: "s1"}},
-		{"tmux inside Zellij", tmux, zellijContext{session: "review", pane: "0"}},
-		{"Zellij inside tmux", zellijContext{session: "review", pane: "0"}, tmux},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			got := walkAncestorContexts([]multiplexerDetector{
-				staticMultiplexerDetector{contexts: map[int]reviewMultiplexerContext{300: tt.outer}},
-				staticMultiplexerDetector{contexts: map[int]reviewMultiplexerContext{400: tt.inner}},
-			})
-			if got != tt.inner {
-				t.Errorf("walkAncestorContexts() = %+v, want %+v", got, tt.inner)
-			}
-		})
+	got := walkAncestorContexts([]multiplexerDetector{
+		staticMultiplexerDetector{contexts: map[int]reviewMultiplexerContext{300: tmux}},
+		staticMultiplexerDetector{contexts: map[int]reviewMultiplexerContext{400: herdr}},
+	})
+	if got != herdr {
+		t.Errorf("walkAncestorContexts() = %+v, want %+v", got, herdr)
 	}
 }
 

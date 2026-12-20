@@ -228,37 +228,38 @@ func TestHeaderLabelsSurviveSessionReload(t *testing.T) {
 }
 
 func TestApplyHeaderFlags(t *testing.T) {
-	for _, cmd := range []*cobra.Command{rootCmd, reviewCmd, resumeCmd, planCmd} {
-		for _, value := range []string{"Display name", ""} {
-			t.Run(cmd.Name()+"/"+value, func(t *testing.T) {
-				oldProject, oldTopic := reviewProjectName, reviewTopic
-				projectFlag, topicFlag := cmd.Flags().Lookup("project"), cmd.Flags().Lookup("topic")
-				oldProjectChanged, oldTopicChanged := projectFlag.Changed, topicFlag.Changed
-				t.Cleanup(func() {
-					reviewProjectName, reviewTopic = oldProject, oldTopic
-					projectFlag.Changed, topicFlag.Changed = oldProjectChanged, oldTopicChanged
-				})
-				project, topic := "Saved project", "Saved topic"
-				sess := &review.Session{Meta: review.SessionEntry{Project: &project, Topic: &topic}}
-				applyHeaderFlags(sess)
-				if *sess.Meta.Project != project || *sess.Meta.Topic != topic {
-					t.Fatal("omitted flags replaced saved labels")
-				}
-				if err := cmd.Flags().Set("project", value); err != nil {
-					t.Fatal(err)
-				}
-				applyHeaderFlags(sess)
-				if *sess.Meta.Project != value || *sess.Meta.Topic != topic {
-					t.Fatal("project override affected the topic or was ignored")
-				}
-				if err := cmd.Flags().Set("topic", value); err != nil {
-					t.Fatal(err)
-				}
-				applyHeaderFlags(sess)
-				if *sess.Meta.Project != value || *sess.Meta.Topic != value {
-					t.Fatal("topic override affected the project or was ignored")
-				}
+	for _, tc := range []struct {
+		cmd   *cobra.Command
+		value string
+	}{{rootCmd, "Display name"}, {reviewCmd, ""}, {resumeCmd, "Display name"}, {planCmd, ""}} {
+		t.Run(tc.cmd.Name()+"/"+tc.value, func(t *testing.T) {
+			oldProject, oldTopic := reviewProjectName, reviewTopic
+			projectFlag, topicFlag := tc.cmd.Flags().Lookup("project"), tc.cmd.Flags().Lookup("topic")
+			oldProjectChanged, oldTopicChanged := projectFlag.Changed, topicFlag.Changed
+			t.Cleanup(func() {
+				reviewProjectName, reviewTopic = oldProject, oldTopic
+				projectFlag.Changed, topicFlag.Changed = oldProjectChanged, oldTopicChanged
 			})
-		}
+			project, topic := "Saved project", "Saved topic"
+			sess := &review.Session{Meta: review.SessionEntry{Project: &project, Topic: &topic}}
+			applyHeaderFlags(sess)
+			if *sess.Meta.Project != project || *sess.Meta.Topic != topic {
+				t.Fatal("omitted flags replaced saved labels")
+			}
+			if err := tc.cmd.Flags().Set("project", tc.value); err != nil {
+				t.Fatal(err)
+			}
+			applyHeaderFlags(sess)
+			if *sess.Meta.Project != tc.value || *sess.Meta.Topic != topic {
+				t.Fatal("project override affected the topic or was ignored")
+			}
+			if err := tc.cmd.Flags().Set("topic", tc.value); err != nil {
+				t.Fatal(err)
+			}
+			applyHeaderFlags(sess)
+			if *sess.Meta.Project != tc.value || *sess.Meta.Topic != tc.value {
+				t.Fatal("topic override affected the project or was ignored")
+			}
+		})
 	}
 }

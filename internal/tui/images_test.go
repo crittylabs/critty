@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"image/gif"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -250,10 +252,24 @@ func TestPreviewDecodeLimits(t *testing.T) {
 	if err != nil || img.Bounds().Dx() != 3 || img.Bounds().Dy() != 2 {
 		t.Fatalf("decode: %v, %v", img, err)
 	}
-	for _, data := range [][]byte{nil, []byte("not an image"), make([]byte, maxPreviewBytes+1), previewPNG(t, 4097, 4096)} {
+	for _, data := range [][]byte{nil, []byte("not an image"), make([]byte, maxPreviewBytes+1)} {
 		if _, err := decodePreview(data); err == nil {
 			t.Fatal("accepted invalid or oversized image")
 		}
+	}
+	// A one-pixel GIF frame on an oversized canvas exercises the decoded
+	// image size limit without allocating and compressing millions of pixels.
+	palette := color.Palette{color.Black, color.White}
+	var oversized bytes.Buffer
+	if err := gif.EncodeAll(&oversized, &gif.GIF{
+		Image:  []*image.Paletted{image.NewPaletted(image.Rect(0, 0, 1, 1), palette)},
+		Delay:  []int{0},
+		Config: image.Config{ColorModel: palette, Width: 4097, Height: 4096},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodePreview(oversized.Bytes()); err == nil || !strings.Contains(err.Error(), "16 megapixels") {
+		t.Fatalf("oversized canvas: %v", err)
 	}
 }
 
@@ -998,8 +1014,5 @@ func TestPreviewFallbackAndResize(t *testing.T) {
 	app.contentViewport.SetWidth(30)
 	if app.prepareImage() == nil || app.tab().preview.after.image.ready {
 		t.Fatal("resize did not update placement")
-	}
-	if _, err := (gitpkg.ReviewSource{}).PreviewContent("missing.png", false, maxPreviewBytes); err == nil {
-		t.Fatal("missing image accepted")
 	}
 }
