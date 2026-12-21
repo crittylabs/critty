@@ -534,6 +534,9 @@ func (m *AppModel) rebuildDocumentContent() {
 				} else if isChanged && len(inlineChanges) == 0 {
 					row = inlineDiffBackground(diffChangedLineBg, row)
 				}
+				if columns != nil && (!ruled || len(wrappedLines) < len(rows)-1) {
+					row = m.paintTableSelection(t, tb, lineNum, row)
+				}
 				wrappedLines = append(wrappedLines, row)
 			}
 			for wi, row := range wrappedLines {

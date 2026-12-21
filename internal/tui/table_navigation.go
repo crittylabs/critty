@@ -94,27 +94,32 @@ func (m *AppModel) focusTableCellAtMouse(mouse tea.Mouse) bool {
 	if mouse.Button != tea.MouseLeft || view == nil {
 		return false
 	}
-	left, top, right, bottom := m.contentBounds()
-	if resize.area == tableStory {
-		left, top, right, bottom = m.commentBounds()
-		left += paneHorizontalPadding
-	}
+	left, top, right, bottom := m.tableMouseBounds(resize.area)
 	if mouse.X < left || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom {
 		return false
 	}
 	x, row := mouse.X-left, mouse.Y-top+view.contentViewport.YOffset()
+	if row < 0 || row >= len(view.contentLayout.rows) {
+		return false
+	}
 	layout := &view.contentLayout
-	selection := layout.textSelectionAt(view.activeTab, x, row, view.contentViewport.Width())
-	if !selection.active {
+	target := layout.rows[row]
+	block := layout.horizontalBlockAtLine(target.line)
+	if target.annotation || target.side != "" || block == nil || len(block.tableWidths) == 0 || x < block.left {
 		return false
 	}
-	point := selection.anchor
+	position := x - block.left + block.window.offset
+	for col := range block.tableWidths {
+		if position == block.columnDivider(col) {
+			return false // Preserve divider resizing.
+		}
+	}
+	point, ok := tableMouseCell(layout, block, x, row)
+	if !ok {
+		return false
+	}
 	span := layout.textSpans[point.span]
-	block := layout.horizontalBlockAtLine(span.ref.line)
-	if span.tableCell == 0 || span.ref.side != "" || block == nil || span.tableCell > len(block.tableWidths) ||
-		x == span.left || span.tableCell == len(block.tableWidths) && x == span.right-1 {
-		return false
-	}
+	text := span.row == row && x >= span.left+2 && x < span.left+2+span.tableTextWidth
 	tab := view.tab()
 	column := span.tableCell - 1
 	sourceColumn := view.pointSourceColumn(point)
@@ -124,17 +129,28 @@ func (m *AppModel) focusTableCellAtMouse(mouse tea.Mouse) bool {
 	}
 	wrappedRow := span.row - layout.lineRanges[span.ref.line].start
 	resize.key, resize.line, resize.column = tab.tableWidthKey(block.startLine), span.ref.line, column
-	resize.searching = false
+	resize.searching, resize.selection = false, nil
 	view.setTableCellCursor(resize.line, sourceColumn)
 	m.reflowTableResize(resize.area)
-	if view.caretMode && !resize.sizing {
+	if resize.sizing {
+		return true
+	}
+	if text || view.caretMode {
 		row := view.contentLayout.lineRanges[resize.line].start + wrappedRow
 		for i, current := range view.contentLayout.textSpans {
 			if current.ref == span.ref && current.tableCell == span.tableCell && current.row == row {
 				view.focusTablePoint(textPoint{span: i, offset: min(point.offset, len(current.text))})
+				if text {
+					view.textSelection.dragging = true
+					resize.textDrag = true
+					view.rebuildContent()
+				}
 				break
 			}
 		}
+	}
+	if !text {
+		resize.selectDrag = true
 	}
 	return true
 }
@@ -147,15 +163,7 @@ func (m *AppModel) moveTableCellRow(step int) {
 		return
 	}
 	_, layout := m.tableResizeView(resize.area)
-	var rows []int
-	for _, target := range layout.rows {
-		if target.annotation || target.side != "" || target.line < block.startLine || target.line > block.endLine || target.line == block.startLine+1 {
-			continue
-		}
-		if len(rows) == 0 || rows[len(rows)-1] != target.line {
-			rows = append(rows, target.line)
-		}
-	}
+	rows := displayedTableRows(layout, block)
 	if index := slices.Index(rows, resize.line); index >= 0 {
 		resize.line = rows[max(0, min(index+step, len(rows)-1))]
 		m.focusTableCell()
@@ -166,10 +174,14 @@ func (m *AppModel) tableNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	resize := m.tableResize
 	view := m.tablePane(resize.area)
 	if msg.String() == "alt+h" {
+		resize.selection = nil
 		m.selectTableCell()
 		return true, nil
 	}
 	if key.Matches(msg, keys.Copy) {
+		if resize.selection != nil {
+			return true, m.copyTableSelection()
+		}
 		if resize.area == tableStory && view != nil {
 			return true, m.copyStoryViewerSelection()
 		}
@@ -187,6 +199,7 @@ func (m *AppModel) tableNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	}
 	if view != nil {
 		if key.Matches(msg, keys.CaretMode) {
+			resize.selection = nil
 			view.toggleCaretMode()
 			if view.caretMode {
 				if p, ok := view.caretPoint(); !ok || view.contentLayout.textSpans[p.span].tableCell != resize.column+1 {
@@ -195,16 +208,32 @@ func (m *AppModel) tableNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			} else if view.tab().cursorLine != resize.line {
 				m.focusTableCell()
 			}
+			m.reflowTableResize(resize.area)
 			return true, nil
 		}
 		switch msg.String() {
 		case "ctrl+s", "/", "ctrl+r", "?":
+			resize.selection = nil
 			view.rememberCaretColumn()
 			view.clearTextSelection()
 			resize.searching = true
 			view.startISearch(msg.String() == "ctrl+s" || msg.String() == "/")
 			return true, nil
 		case "enter", "q", "ctrl+g", "ctrl+c", "esc":
+			if resize.selection != nil && key.Matches(msg, keys.Cancel, keys.CancelSelection) {
+				resize.selection = nil
+				m.reflowTableResize(resize.area)
+				return true, nil
+			}
+			if (view.hasTextSelection() || view.textSelection.marking) && key.Matches(msg, keys.Cancel, keys.CancelSelection) {
+				if view.caretMode {
+					view.handleCaretKey(msg)
+				} else {
+					view.clearTextSelection()
+				}
+				m.syncTableMode()
+				return true, nil
+			}
 			return false, nil
 		}
 		if view.caretMode && view.handleCaretKey(msg) {
@@ -212,11 +241,36 @@ func (m *AppModel) tableNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			return true, nil
 		}
 	}
+	if key.Matches(msg, keys.VisualMode) {
+		if resize.selection == nil {
+			m.startTableCellSelection()
+			if resize.selection != nil {
+				resize.selection.marking = true
+			}
+			m.focusTableCell()
+		} else {
+			resize.selection = nil
+			m.reflowTableResize(resize.area)
+		}
+		return true, nil
+	}
+	if key.Matches(msg, keys.SelectVertical, keys.SelectHorizontal) {
+		if resize.selection == nil {
+			m.startTableCellSelection()
+		}
+		msg.Mod &^= tea.ModShift
+	} else if key.Matches(msg, keys.Up, keys.Down, keys.HorizontalLeft, keys.HorizontalRight) && resize.selection != nil && !resize.selection.marking {
+		resize.selection = nil
+	}
 	switch {
 	case key.Matches(msg, keys.Up):
 		m.moveTableCellRow(-1)
 	case key.Matches(msg, keys.Down):
 		m.moveTableCellRow(1)
+	case key.Matches(msg, keys.HorizontalLeft):
+		m.moveTableCellColumn(-1)
+	case key.Matches(msg, keys.HorizontalRight):
+		m.moveTableCellColumn(1)
 	default:
 		return false, nil
 	}
@@ -259,7 +313,7 @@ func (m *AppModel) selectTableCell() {
 // containing point and leaves table mode when point leaves the original table.
 func (m *AppModel) syncTableMode() {
 	resize := m.tableResize
-	if resize == nil || resize.dragging || resize.sizing || m.activePaneSearch() != nil {
+	if resize == nil || resize.dragging || resize.selectDrag || resize.textDrag || resize.sizing || m.activePaneSearch() != nil {
 		return
 	}
 	if resize.area == tableStory && !m.storyFocused() || resize.area != tableStory && m.focused != contentPane {

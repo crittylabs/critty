@@ -90,6 +90,21 @@ func TestLimitedClipboardOutput(t *testing.T) {
 	}
 }
 
+func TestMacRichClipboardWrite(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("AppKit requires macOS")
+	}
+	// Exercise both types on a private pasteboard without touching the system clipboard.
+	script := strings.Replace(macWriteRichTextScript, "const pb = $.NSPasteboard.generalPasteboard;", "const pb = $.NSPasteboard.pasteboardWithUniqueName;", 1)
+	script = strings.Replace(script, "\n}", `
+  if (ObjC.unwrap(pb.stringForType($.NSPasteboardTypeString)) !== content.text ||
+      ObjC.unwrap(pb.stringForType($.NSPasteboardTypeHTML)) !== content.html) throw Error('pasteboard mismatch');
+}`, 1)
+	if !writeMacRichText(context.Background(), script, "| A | B |\n| --- | --- |", "<table><tr><td>A</td><td>B</td></tr></table>") {
+		t.Fatal("could not write both clipboard types")
+	}
+}
+
 func TestLinuxClipboardFormats(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires a POSIX shell")

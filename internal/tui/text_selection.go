@@ -25,6 +25,7 @@ type contentTextSpan struct {
 	tableSource         string
 	tableContinuation   bool
 	tableCell           int // one-based table column, zero outside a cell
+	tableTextWidth      int // display width of the cell fragment, excluding padding and borders
 	literal             bool
 	mapped              bool
 	wikiEmbed           bool
@@ -154,8 +155,6 @@ func (layout renderedContentLayout) textSelectionAt(tab, x, row, width int) cont
 }
 
 func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
-	hadText := m.hasTextSelection()
-	previous := m.textSelection.cursor
 	left, top, _, bottom := m.contentBounds()
 	if autoScroll && mouse.Y <= top {
 		m.contentViewport.ScrollUp(1)
@@ -163,7 +162,13 @@ func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 		m.contentViewport.ScrollDown(1)
 	}
 	row := min(max(mouse.Y, top), bottom-1) - top + m.contentViewport.YOffset()
-	m.textSelection.extend(mouse.X-left, row)
+	m.extendTextSelection(mouse.X-left, row)
+}
+
+func (m *AppModel) extendTextSelection(x, row int) {
+	hadText := m.hasTextSelection()
+	previous := m.textSelection.cursor
+	m.textSelection.extend(x, row)
 	if hadText != m.hasTextSelection() {
 		m.recalculateLayout()
 	} else if previous == m.textSelection.cursor {

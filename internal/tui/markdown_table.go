@@ -317,7 +317,8 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 					offset = line.displayOffset(line.cells[i-1][1])
 				}
 			}
-			text = "│ " + text + strings.Repeat(" ", max(0, widths[i]-ansi.StringWidth(text))) + " "
+			textWidth := ansi.StringWidth(text)
+			text = "│ " + text + strings.Repeat(" ", max(0, widths[i]-textWidth)) + " "
 			if i == len(columns)-1 {
 				text += "│"
 			}
@@ -328,6 +329,7 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 				offset: offset, source: line.source, tableSource: source, literal: true, mapped: true,
 				tableContinuation: row > 0,
 				tableCell:         i + 1,
+				tableTextWidth:    textWidth,
 			})
 		}
 		left += widths[i] + 3
@@ -374,26 +376,31 @@ func (cell *markdownLine) tableValueStyle(span [2]int, base lipgloss.Style) lipg
 	return base.Foreground(textColors.cyan)
 }
 
+func (parsed *markdownLine) tableCellTokens(span [2]int) []markdownToken {
+	var tokens []markdownToken
+	for _, token := range parsed.displayTokens() {
+		if token.decoration != noDecoration && token.start >= span[0] && token.start <= span[1] {
+			tokens = append(tokens, token)
+			continue
+		}
+		from, to := max(span[0], token.start), min(span[1], token.end)
+		if from >= to {
+			continue
+		}
+		part := token
+		if len(token.text) == token.end-token.start {
+			part.text = token.text[from-token.start : to-token.start]
+		}
+		part.start, part.end = from, to
+		tokens = append(tokens, part)
+	}
+	return tokens
+}
+
 func (parsed *markdownLine) renderTableCells(inline []gitpkg.InlineSegment, base, changed lipgloss.Style, links []linkSpan) []string {
 	var cells []string
 	for _, span := range parsed.cells {
-		cell := markdownLine{literal: true, source: parsed.source, changedLinks: parsed.changedLinks}
-		for _, token := range parsed.displayTokens() {
-			if token.decoration != noDecoration && token.start >= span[0] && token.start <= span[1] {
-				cell.tokens = append(cell.tokens, token)
-				continue
-			}
-			from, to := max(span[0], token.start), min(span[1], token.end)
-			if from >= to {
-				continue
-			}
-			part := token
-			if len(token.text) == token.end-token.start {
-				part.text = token.text[from-token.start : to-token.start]
-			}
-			part.start, part.end = from, to
-			cell.tokens = append(cell.tokens, part)
-		}
+		cell := markdownLine{literal: true, source: parsed.source, changedLinks: parsed.changedLinks, tokens: parsed.tableCellTokens(span)}
 		for _, token := range cell.tokens {
 			if token.style&markdownRendered != 0 {
 				cell.previewTokens = cell.tokens

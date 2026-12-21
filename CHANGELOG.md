@@ -6,7 +6,12 @@
 
 - Press `T` to focus a cell and move between cells in all four directions, following the displayed row order.  Click a cell to focus it at the clicked text position.  Sorting and column resizing operate on that cell's column.  Toggle horizontal row lines with `-` or `_`.
 - Select the complete cell with `M-h` and copy its Markdown text with `M-w`.  Switch to Caret browsing or start an incremental search from the cell.  Table mode ends when the caret or accepted search match leaves the table.
+- Select rectangular cell ranges with Shift and the arrow keys or by dragging from cell padding.  Copy the selected cells as a Markdown table with the original column headers.  On local macOS, the clipboard also carries an HTML table of the exact selected cells for spreadsheet applications.  Drag from text or use Caret browsing to select individual characters.
 - Browse Story attachments in the sidebar using Caret and incremental search, including outside tables, while keeping your location in the reviewed file.
+
+### Select ranges with Shift and arrow keys
+
+- Use Shift+Up/Down to select source lines, or Shift with any arrow key to select text in Caret browsing, including in tables and Story attachments.  Shift+Left/Right starts Caret browsing from the line cursor.  Use `C-u` / `C-d` for half-page navigation.
 
 ### Fixed
 

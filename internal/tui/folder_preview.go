@@ -664,6 +664,13 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 	}
 	if m.focused == contentPane && !p.isearch.active {
+		if key.Matches(msg, keys.Copy) && p.hasTextSelection() {
+			p.killRing = m.killRing
+			cmd := p.copySelectedText()
+			m.killRing = p.killRing
+			m.locationError = p.locationError
+			return true, cmd
+		}
 		if p.handleCaretKey(msg) {
 			return true, nil
 		}

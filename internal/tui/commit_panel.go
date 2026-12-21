@@ -450,6 +450,13 @@ func (m *AppModel) commitPanelKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		if m.focused != commitPane {
 			return false, nil
 		}
+		if key.Matches(msg, keys.SelectVertical) {
+			if !m.comparison.lineSelecting {
+				m.comparison.lineSelecting = true
+				m.comparison.mark = m.comparison.cursor
+			}
+			msg.Mod &^= tea.ModShift
+		}
 		switch {
 		case key.Matches(msg, keys.NextTab) || msg.String() == "alt+right" || msg.String() == "alt+n":
 			return true, m.stepCommit(1)

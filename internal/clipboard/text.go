@@ -1,6 +1,7 @@
 package clipboard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,43 @@ import (
 	"github.com/atotto/clipboard"
 	"golang.org/x/net/html"
 )
+
+// WriteRichText writes both text and HTML on a local macOS pasteboard. The
+// caller can use the terminal clipboard when a native pasteboard is unavailable.
+func WriteRichText(text, html string) bool {
+	if runtime.GOOS != "darwin" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_CLIENT") != "" || os.Getenv("SSH_TTY") != "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return writeMacRichText(ctx, macWriteRichTextScript, text, html)
+}
+
+func writeMacRichText(ctx context.Context, script, text, html string) bool {
+	data, err := json.Marshal(struct {
+		Text string `json:"text"`
+		HTML string `json:"html"`
+	}{text, html})
+	if err != nil {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", script)
+	cmd.Stdin = bytes.NewReader(data)
+	cmd.WaitDelay = 200 * time.Millisecond
+	return cmd.Run() == nil
+}
+
+const macWriteRichTextScript = `ObjC.import('AppKit');
+function run() {
+  const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+  const content = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)));
+  const item = $.NSPasteboardItem.alloc.init;
+  if (!item.setStringForType(content.text, $.NSPasteboardTypeString) ||
+      !item.setStringForType(content.html, $.NSPasteboardTypeHTML)) throw Error('cannot encode clipboard content');
+  const pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  if (!pb.writeObjects($.NSArray.arrayWithObject(item))) throw Error('cannot write clipboard content');
+}`
 
 // ReadText reads plain text, discarding formatting from rich clipboard content.
 func ReadText() (string, error) {

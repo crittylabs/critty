@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -113,6 +114,130 @@ func TestTableModeCaret(t *testing.T) {
 	app = pressKey(app, tea.KeyDown)
 	if app.tableResize != nil || !app.caretMode || app.tab().cursorLine <= 3 {
 		t.Fatalf("caret outside table: mode %+v, caret %t, line %d", app.tableResize, app.caretMode, app.tab().cursorLine)
+	}
+}
+
+func TestShiftArrowFromTableCell(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "| Name | Details |\n| --- | --- |\n| Zulu | Last |\n| Alpha | First |\n\nOutside")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	app.tab().cursorLine = 3
+	app = pressKey(pressKey(app, 'T'), 's')
+	app = pressKey(app, tea.KeyUp) // Alpha appears above Zulu.
+	assertTableCell(t, app, 4, 0)
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift})
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	if app.caretMode || app.tableResize.selection == nil {
+		t.Fatal("Shift-arrows did not select a rectangle of cells")
+	}
+	assertTableCell(t, app, 3, 1)
+	if got := app.tableResize.selectedTableRows(); !slices.Equal(got, []int{4, 3}) {
+		t.Fatalf("selected rows = %v", got)
+	}
+	app = pressAltKey(app, 'w')
+	if got := app.killRing.current(); got != "| Name | Details |\n| --- | --- |\n| Alpha | First |\n| Zulu | Last |" {
+		t.Fatalf("copied rectangle = %q", got)
+	}
+	app = pressKey(app, tea.KeyF7)
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift})
+	if !app.caretMode || app.selectedText() != "L" || app.tableResize.selection != nil {
+		t.Fatalf("Shift+Right in Caret mode selected %q", app.selectedText())
+	}
+	app = pressKey(app, tea.KeyEscape)
+	if app.hasTextSelection() || app.tableResize == nil {
+		t.Fatal("Escape did not clear the selection while retaining table mode")
+	}
+	app = pressKey(app, tea.KeyF7)
+	app = pressKey(app, 'v')
+	app = pressKey(app, tea.KeyLeft)
+	app = pressKey(app, tea.KeyUp)
+	if got := app.tableResize.selectedTableRows(); !slices.Equal(got, []int{4, 3}) || app.tableResize.column != 0 {
+		t.Fatalf("marked rectangle rows = %v, column = %d", got, app.tableResize.column)
+	}
+	app = pressKey(app, 'v')
+	if app.tableResize.selection != nil {
+		t.Fatal("mark toggle did not clear the rectangle")
+	}
+}
+
+func TestTableMouseSelection(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "| Name | Details | Third |\n| --- | --- | --- |\n| Alpha | First | X |\n| Beta | Last | Y |\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	app.tab().cursorLine = 3
+	app = pressKey(app, 'T')
+	point := func(line, col, offset int) (int, int) {
+		t.Helper()
+		for _, span := range app.contentLayout.textSpans {
+			if span.ref.line == line && span.tableCell == col {
+				left, top, _, _ := app.contentBounds()
+				return left + span.left + offset, top + span.row - app.contentViewport.YOffset()
+			}
+		}
+		t.Fatal("missing table cell")
+		return 0, 0
+	}
+	x, y := point(3, 1, 1) // leading cell padding
+	app = pressMouse(app, x, y)
+	x, y = point(4, 2, 3)
+	app = moveMouse(app, x, y)
+	app = releaseMouse(app, x, y)
+	assertTableCell(t, app, 4, 1)
+	if app.tableResize.selection == nil {
+		t.Fatal("drag from padding did not select cells")
+	}
+	row := strings.Split(app.contentViewport.GetContent(), "\n")[app.contentLayout.lineRanges[3].start]
+	if style := sourceWordStyle(t, row, "Alpha"); !sameColor(style.Bg, textSelectionBg.GetBackground()) {
+		t.Fatal("selected cell was not highlighted")
+	}
+	if style := sourceWordStyle(t, row, "X"); sameColor(style.Bg, textSelectionBg.GetBackground()) {
+		t.Fatal("cell outside the rectangle was highlighted")
+	}
+	app = pressAltKey(app, 'w')
+	if got := app.killRing.current(); got != "| Name | Details |\n| --- | --- |\n| Alpha | First |\n| Beta | Last |" {
+		t.Fatalf("copied mouse rectangle = %q", got)
+	}
+	x, y = point(3, 1, 3) // inside Alpha
+	app = pressMouse(app, x, y)
+	x, y = point(3, 1, 6)
+	app = moveMouse(app, x, y)
+	app = releaseMouse(app, x, y)
+	if got := app.selectedText(); got != "lph" || app.tableResize.selection != nil {
+		t.Fatalf("text drag selected %q", got)
+	}
+	app = pressKey(app, tea.KeyF7)
+	x, y = point(4, 3, 10) // space beyond the last cell
+	app = pressMouse(app, x, y)
+	x, y = point(3, 2, 1)
+	app = moveMouse(app, x, y)
+	app = releaseMouse(app, x, y)
+	if app.caretMode || app.tableResize.selection == nil {
+		t.Fatal("padding drag in Caret mode did not start cell selection")
+	}
+	app = pressAltKey(app, 'w')
+	if got := app.killRing.current(); got != "| Details | Third |\n| --- | --- |\n| First | X |\n| Last | Y |" {
+		t.Fatalf("copied reverse rectangle = %q", got)
+	}
+}
+
+func TestTableSelectionText(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "| Name | Detail |\n| --- | --- |\n| **Bold** | `code` & text<br>next |\n")
+	for _, tc := range []struct {
+		name           string
+		rows           []int
+		first, last    int
+		markdown, rich string
+	}{
+		{"with header", []int{1, 3}, 0, 1, "| Name | Detail |\n| --- | --- |\n| **Bold** | `code` & text<br>next |", "<table><tr><th>Name</th><th>Detail</th></tr><tr><td>Bold</td><td>code &amp; text<br>next</td></tr></table>"},
+		{"data only", []int{3}, 1, 1, "| Detail |\n| --- |\n| `code` & text<br>next |", "<table><tr><td>code &amp; text<br>next</td></tr></table>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			markdown, rich := tableSelectionText(app.tab(), tc.rows, tc.first, tc.last, 1)
+			if markdown != tc.markdown {
+				t.Fatalf("Markdown = %q", markdown)
+			}
+			if rich != tc.rich {
+				t.Fatalf("HTML = %q", rich)
+			}
+		})
 	}
 }
 
@@ -260,6 +385,12 @@ func TestFolderTableNavigation(t *testing.T) {
 	if got := app.killRing.current(); got != "Needle" {
 		t.Fatalf("folder cell copy = %q", got)
 	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift})
+	app = pressAltKey(app, 'w')
+	if got := app.killRing.current(); got != "| Name | Details |\n| --- | --- |\n| Alpha | Needle |" {
+		t.Fatalf("folder rectangle copy = %q", got)
+	}
+	app = pressKey(app, tea.KeyRight)
 	app = pressKey(app, tea.KeyF7)
 	if c := app.View().Cursor; c == nil || !p.caretMode {
 		t.Fatal("folder caret is missing")
@@ -272,6 +403,14 @@ func TestFolderTableNavigation(t *testing.T) {
 	app = pressKey(app, tea.KeyEnter)
 	if app.tableResize != nil || p.tableResize != nil || p.isearch.active {
 		t.Fatal("folder search outside the table did not leave table mode")
+	}
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift})
+	if got := p.selectedText(); got != "e" {
+		t.Fatalf("folder Shift+Left selected %q", got)
+	}
+	app = pressAltKey(app, 'w')
+	if got := app.killRing.current(); got != "e" || p.hasTextSelection() {
+		t.Fatalf("folder Shift-arrow copy = %q", got)
 	}
 }
 
@@ -336,7 +475,14 @@ func TestStoryTableCaretAndISearch(t *testing.T) {
 	path, line := app.tab().path, app.tab().cursorLine
 	app.story.setCursor(app.story.layout.lineRanges[3].start)
 	app = pressKey(pressKey(app, 'T'), 'l')
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	app = pressAltKey(app, 'w')
+	if got := app.killRing.current(); got != "| Details |\n| --- |\n| Needle |\n| Last |" {
+		t.Fatalf("Story rectangle copy = %q", got)
+	}
+	app = pressKey(app, tea.KeyUp)
 	app = pressKey(app, tea.KeyF7)
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift})
 	p := app.story.viewer
 	left, top, right, bottom := app.commentBounds()
 	if c := app.View().Cursor; c == nil || c.X < left || c.X >= right || c.Y < top || c.Y >= bottom || !p.caretMode {
@@ -345,6 +491,10 @@ func TestStoryTableCaretAndISearch(t *testing.T) {
 	if point, ok := p.caretPoint(); !ok || p.contentLayout.textSpans[point.span].tableCell != 2 {
 		t.Fatal("Story caret did not start in the focused cell")
 	}
+	if got := p.selectedText(); got != "N" {
+		t.Fatalf("Story Shift+Right selected %q", got)
+	}
+	app = pressKey(app, tea.KeyEscape)
 	app = pressKey(app, tea.KeyDown)
 	if app.tableResize == nil || app.tableResize.line != 4 {
 		t.Fatalf("Story caret did not move to the next cell: %+v", app.tableResize)

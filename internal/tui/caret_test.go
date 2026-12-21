@@ -88,6 +88,43 @@ func TestCaretSelectCopyAndQuote(t *testing.T) {
 	}
 }
 
+func TestShiftArrowSelection(t *testing.T) {
+	app := setupAppWithDoc(t, "abc\ndef\nghi")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	app.tab().cursorLine = 1
+	app.rebuildContent()
+	shift := func(code rune) {
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: code, Mod: tea.ModShift})
+	}
+	shift(tea.KeyDown)
+	if tab := app.tab(); !tab.selecting || tab.selectAnchor != 1 || tab.cursorLine != 2 {
+		t.Fatalf("Shift+Down line selection: selecting=%t anchor=%d cursor=%d", tab.selecting, tab.selectAnchor, tab.cursorLine)
+	}
+	shift(tea.KeyUp)
+	if tab := app.tab(); !tab.selecting || tab.cursorLine != 1 {
+		t.Fatal("Shift+Up did not shrink the line selection")
+	}
+	app = pressKey(app, tea.KeyEscape)
+	shift(tea.KeyRight)
+	if !app.caretMode || app.selectedText() != "a" {
+		t.Fatalf("Shift+Right selected %q", app.selectedText())
+	}
+	shift(tea.KeyDown)
+	if got := app.selectedText(); got != "abc\nd" {
+		t.Fatalf("Shift+Down in Caret browsing selected %q", got)
+	}
+	shift(tea.KeyUp)
+	shift(tea.KeyLeft)
+	if app.hasTextSelection() {
+		t.Fatal("reversing the Shift-arrow movement did not clear the range")
+	}
+	shift(tea.KeyRight)
+	app = pressKey(app, tea.KeyRight)
+	if app.hasTextSelection() || app.cursorColumn() != 2 {
+		t.Fatal("unmodified arrow did not resume caret movement")
+	}
+}
+
 func TestCaretWrappedRowsAndScroll(t *testing.T) {
 	content := strings.Repeat("word ", 30) + "\n\nend"
 	app := setupAppWithDoc(t, content)

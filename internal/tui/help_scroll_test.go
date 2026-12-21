@@ -190,7 +190,7 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 		t.Fatalf("page down reached %d for a %d-row page", app.helpOffset, page)
 	}
 	app = pressAltKey(app, 'v')
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift})
+	app = ctrlKey(app, 'd')
 	app = ctrlKey(app, 'n')
 	if app.helpOffset != page/2+1 {
 		t.Fatalf("half page and one line reached %d", app.helpOffset)

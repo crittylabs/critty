@@ -68,7 +68,10 @@ func (m *AppModel) handleStoryNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd)
 	if m.modal != noModal || m.isearch.active || !m.storyFocused() {
 		return false, nil
 	}
-	if p := m.story.viewer; p != nil && p.caretMode {
+	if m.story.viewer == nil && key.Matches(msg, keys.SelectVertical, keys.SelectHorizontal) {
+		m.storyViewer()
+	}
+	if p := m.story.viewer; p != nil && (p.caretMode || key.Matches(msg, keys.SelectVertical, keys.SelectHorizontal)) {
 		p.focused = contentPane
 		if key.Matches(msg, keys.Copy) && p.hasTextSelection() {
 			return true, m.copyStoryViewerSelection()

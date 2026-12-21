@@ -85,11 +85,15 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 		return "", nil, nil
 	}
 	if resize := m.tableResize; resize != nil && !resize.dragging && m.activePaneSearch() == nil {
-		hint := "Table · `←``↓``↑``→` cell · `s` sort · `w` width · `-` row lines · `g` reset · `q` done"
+		hint := "Table · `←``↓``↑``→` cell · S-arrows select · `s` sort · `w` width · `-` row lines · `g` reset · `q` done"
 		if footerGuideWidth(hint) > m.width {
-			hint = "Table · `←``↓``↑``→` · `s` sort · `w` width · `-` lines · `g` reset · `q`"
+			hint = "Table · `←``↓``↑``→` · S-arrows select · `s` sort · `w` width · `-` lines · `g` reset · `q`"
 		}
-		if view := m.tablePane(resize.area); view != nil && view.caretMode {
+		if resize.selection != nil {
+			hint = "Table · `S-↑``S-↓``S-←``S-→` select cells · `M-w` copy table · `ESC` cancel"
+		} else if m.notice.text == "Copied table" {
+			hint = "Copied table · `←``↓``↑``→` cell · `q` done"
+		} else if view := m.tablePane(resize.area); view != nil && view.caretMode {
 			hint = "Table Caret · `F7` cells · `M-h` select cell · `M-w` copy · `q` done"
 		} else if m.hasTextSelection() || m.story.selection.hasText() || m.folder.pane != nil && m.folder.pane.hasTextSelection() {
 			hint = "Table · `M-w` copy cell · `←``↓``↑``→` move · `q` done"
@@ -306,7 +310,7 @@ func footerGuideKey(label string) (tea.KeyPressMsg, bool) {
 		key.Mod, label = tea.ModAlt, label[2:]
 	case strings.HasPrefix(label, "C-"):
 		key.Mod, label = tea.ModCtrl, label[2:]
-	case label == "S-Tab":
+	case strings.HasPrefix(label, "S-"):
 		key.Mod, label = tea.ModShift, label[2:]
 	}
 	switch strings.ToUpper(label) {

@@ -2116,6 +2116,14 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	// Content pane cursor movement (annotation-aware)
 	if m.focused == contentPane && (t.doc != nil || t.cursorOnAnnotation) {
+		if key.Matches(msg, keys.SelectVertical) {
+			if !t.selecting {
+				if cmd := m.toggleLineSelection(); !t.selecting {
+					return m, cmd
+				}
+			}
+			msg.Mod &^= tea.ModShift
+		}
 		moved := false
 		switch {
 		case key.Matches(msg, keys.PageDown):
@@ -2153,7 +2161,7 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 					t.cursorAnnoIdx = 0
 				} else if hasNext {
 					t.cursorLine, t.cursorSide = next.line, next.side
-				} else if m.focusViewedButton() {
+				} else if !t.selecting && m.focusViewedButton() {
 					return m, nil
 				}
 			}
@@ -6240,7 +6248,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "↑/↓ · k/j · C-p/C-n", desc: "move up/down"},
 		{keys: "←/→ · h/l · C-b/C-f", desc: "move by character in caret mode or scroll table/formula horizontally"},
 		{keys: "(/)", desc: "scroll left/right in a tree row, table, or formula without moving the caret"},
-		{keys: "S-↑/S-↓ · C-u/C-d", desc: "move by half a page"},
+		{keys: "C-u/C-d", desc: "move by half a page"},
+		{keys: "S-↑/S-↓ · S-←/S-→", desc: "extend line selection or select text in Caret browsing; S-←/S-→ starts Caret browsing"},
 		{keys: "PgUp/PgDn · M-v/C-v", desc: "move by a page in the file or Help"},
 		{keys: "Home/End · g/G · </> · M-</M->", desc: "go to top/bottom"},
 		{keys: "C-a/C-e · ^/$", desc: "go to left/right edge"},
@@ -6499,12 +6508,14 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "T · q", desc: "focus the cell at the cursor · return, keeping the changes"},
 		{keys: "←/↓/↑/→ · h/j/k/l · C-b/C-n/C-p/C-f", desc: "move between cells in displayed row order"},
 		{keys: "M-h · M-w", desc: "select the current cell's text · copy it"},
+		{keys: "S-arrows · v/C-SPC/C-@", desc: "select a rectangle of cells, or characters in Caret browsing"},
+		{keys: "M-w/Y · ESC", desc: "copy the rectangle as a Markdown table with column headers or cancel the selection"},
 		{keys: "F7/S-RET · C-s/C-r · / / ?", desc: "toggle Caret browsing or search in the document. Leave table mode on moving or accepting a match outside the table"},
 		{keys: "s", desc: "sort by the current cell's column: ascending, descending, then source order"},
 		{keys: "w", desc: "set the column's width.  The column keys adjust it, g restores the default, = fits the longest cell, Tab moves on, q returns"},
 		{keys: "-", desc: "show or hide lines between the table's rows"},
 		{keys: "g", desc: "reset the table: automatic widths, source order, no row lines"},
-		{keys: "click · drag", desc: "click a cell in table mode to focus it at the clicked column.  Outside table mode, click a header to sort.  Drag a divider to resize, or double-click it to fit"},
+		{keys: "click · drag", desc: "drag from text to select characters or from cell padding to select cells.  Drag a divider to resize, or double-click it to fit.  Outside table mode, click a header to sort"},
 	}, innerWidth}}, []helpGroup{{"Links", []helpItem{
 		{keys: "L · q/ESC", desc: "move to the next link and step through links from there · return.  L continues from where a search, the caret, or the last link stopped in the line; C-s/C-r search from the focused link"},
 		{keys: "↑/↓ · ←/→ · k/j · h/l · N/n · C-p/C-n · C-b/C-f", desc: "focus the previous or next link in the file"},

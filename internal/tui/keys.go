@@ -37,6 +37,8 @@ type keyMap struct {
 	Tab              key.Binding
 	Up               key.Binding
 	Down             key.Binding
+	SelectVertical   key.Binding
+	SelectHorizontal key.Binding
 	HalfPageUp       key.Binding
 	HalfPageDown     key.Binding
 	PageUp           key.Binding
@@ -101,8 +103,10 @@ var keys = keyMap{
 	Tab:              key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "toggle sidebar")),
 	Up:               key.NewBinding(key.WithKeys("up", "k", "ctrl+p"), key.WithHelp("k/C-p", "up")),
 	Down:             key.NewBinding(key.WithKeys("down", "j", "ctrl+n"), key.WithHelp("j/C-n", "down")),
-	HalfPageUp:       key.NewBinding(key.WithKeys("ctrl+u", "shift+up"), key.WithHelp("S-up", "half page up")),
-	HalfPageDown:     key.NewBinding(key.WithKeys("ctrl+d", "shift+down"), key.WithHelp("S-down", "half page down")),
+	SelectVertical:   key.NewBinding(key.WithKeys("shift+up", "shift+down")),
+	SelectHorizontal: key.NewBinding(key.WithKeys("shift+left", "shift+right")),
+	HalfPageUp:       key.NewBinding(key.WithKeys("ctrl+u"), key.WithHelp("C-u", "half page up")),
+	HalfPageDown:     key.NewBinding(key.WithKeys("ctrl+d"), key.WithHelp("C-d", "half page down")),
 	PageUp:           key.NewBinding(key.WithKeys("alt+v", "pgup"), key.WithHelp("M-v/PgUp", "page up")),
 	PageDown:         key.NewBinding(key.WithKeys("ctrl+v", "pgdown"), key.WithHelp("C-v/PgDn", "page down")),
 	Top:              key.NewBinding(key.WithKeys("g", "home", "<", "alt+<", "alt+shift+,", "alt+shift+<"), key.WithHelp("</M-<", "file top")),

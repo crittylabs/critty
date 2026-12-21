@@ -48,6 +48,9 @@ type tableResize struct {
 	sizing      bool
 	searching   bool
 	line        int
+	selection   *tableCellSelection
+	selectDrag  bool
+	textDrag    bool
 	doubleClick bool
 	moved       bool
 	x, y, width int
@@ -226,6 +229,28 @@ func (m *AppModel) resizingTable() (*FileTab, *horizontalBlockViewport) {
 
 func (m *AppModel) handleTableResizeInput(msg tea.Msg) (bool, tea.Cmd) {
 	resize := m.tableResize
+	if resize.selectDrag || resize.textDrag {
+		switch input := msg.(type) {
+		case tea.MouseMotionMsg:
+			if input.Button == tea.MouseLeft {
+				m.dragTableSelection(input.Mouse(), true)
+			}
+			return true, nil
+		case tea.MouseReleaseMsg:
+			if input.Button == tea.MouseLeft {
+				m.dragTableSelection(input.Mouse(), false)
+				resize.selectDrag, resize.textDrag = false, false
+			}
+			return true, nil
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseWheelMsg, tea.BlurMsg, tea.WindowSizeMsg:
+			if resize.textDrag {
+				if view := m.tablePane(resize.area); view != nil {
+					view.textSelection.dragging = false
+				}
+			}
+			resize.selectDrag, resize.textDrag = false, false
+		}
+	}
 	if resize.dragging {
 		switch input := msg.(type) {
 		case tea.MouseMotionMsg:
@@ -344,6 +369,7 @@ func (m *AppModel) resizeTableKey(key string) {
 		default:
 			return
 		}
+		resize.selection = nil
 		m.focusTableCell()
 		return
 	}

@@ -71,6 +71,10 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 		m.toggleCaretMode()
 		return true
 	}
+	extending := key.Matches(msg, keys.SelectVertical, keys.SelectHorizontal)
+	if !m.caretMode && extending && (m.embedded || key.Matches(msg, keys.SelectHorizontal)) && len(m.contentLayout.textSpans) > 0 {
+		m.toggleCaretMode()
+	}
 	wordMotion := msg.String() == "alt+b" || msg.String() == "alt+f"
 	p, ok := m.caretPoint()
 	if !ok {
@@ -83,13 +87,19 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 	hadText := m.hasTextSelection()
 	oldAnchor, oldCursor := s.anchor, s.cursor
 	oldRef := span.ref
+	if extending {
+		if !s.marking && !hadText {
+			s.anchor = p
+		}
+		msg.Mod &^= tea.ModShift
+	}
 	switch {
 	case key.Matches(msg, keys.VisualMode):
 		if !s.marking {
 			s.anchor = p
 		}
 		s.marking = !s.marking
-	case key.Matches(msg, keys.Cancel):
+	case key.Matches(msg, keys.Cancel), key.Matches(msg, keys.CancelSelection) && (hadText || s.marking):
 		s.marking = false
 		s.anchor = p
 	case wordMotion:
@@ -126,7 +136,7 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 		return false
 	}
 	s.wholeCell = false
-	if !s.marking && !key.Matches(msg, keys.VisualMode) {
+	if !s.marking && !extending && !key.Matches(msg, keys.VisualMode) {
 		s.anchor = p
 	}
 	s.active, s.tab, s.cursor, s.spans = true, m.activeTab, p, spans
