@@ -10,7 +10,8 @@ If `AGENTS.local.md` exists next to this file, read it before starting work and 
 
 - Create task scratch directories with `critty tmp create` and use the returned paths for temporary documents and results.
 - Write skills, tests, and other repository text in English regardless of the language used in development instructions.  Use other languages only where the content requires them, such as multilingual test cases.
-- Update `README.md` in the release preparation commit.  Whenever a release changes what users see, use the release candidate to recapture affected README screenshots and re-record affected demo videos.  For every minor or major release, recapture all README screenshots and re-record all README demo videos unless the user explicitly asks to skip some or all of them.  Update their links in the same commit.
+- Update `README.md` in the release preparation commit.  Use the release candidate to recapture affected README and guide screenshots and re-record affected demo videos as needed.  Update their links in the same commit.
+- Use minor releases for backward-compatible changes beyond bug fixes, and patch releases for bug fixes.
 - For major visual changes or headline features, propose recording new demos.
 - Follow [the recording trust procedure](demo/README.md#project-trust) for release screenshots and videos, including agent review round trips.
 - When a release changes project trust, verify the candidate with fresh configuration and with saved decisions from the previous supported version.  Exercise first-visit prompts, temporary and saved decisions, reopening through a launcher, and trust-dependent features.  Include any migration users need in the release notes.

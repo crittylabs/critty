@@ -92,7 +92,7 @@ Set [additional project markers](docs/configuration.md#project-roots) such as `.
 
 Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
 
-Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.  Drag a column divider to give a wide column more room, or press `T` to sort and resize columns from the keyboard.
+Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.  Drag a column divider to give a wide column more room.  Press `T` or click the triangle next to a hovered cell to navigate, sort, resize columns, toggle row lines, and select rectangular cell ranges for copying.
 
 Press `L` to step through a document's links without moving the cursor to each line.  The focused link shows where it leads right under it, and `RET` follows it.  A link to a document outside the project, such as a note in another vault, opens in a viewer of its own and returns you to where you were.
 

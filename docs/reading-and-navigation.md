@@ -30,9 +30,11 @@ Use `C-x /` or `M-#` to search across the project.  Narrow the results by path o
 
 Click a Markdown table header to sort in ascending order.  Click again to reverse the order and a third time to restore the original rows.  For example, you can compare working sets measured in KiB, MiB, and GiB.
 
-When a column is too narrow or too wide, drag its divider, or double-click the divider to fit the longest cell.  To do the same from the keyboard, press <kbd>T</kbd> on the table and move between columns with the arrow keys.  <kbd>s</kbd> sorts by the column, <kbd>w</kbd> sets its width, <kbd>-</kbd> shows or hides lines between rows, which helps when cells wrap, and <kbd>g</kbd> puts the table back as written.  <kbd>q</kbd> returns and keeps your changes.
+When a column is too narrow or too wide, drag its divider, or double-click the divider to fit the longest cell.  Press <kbd>T</kbd> or click the triangle next to a hovered cell to enter table mode.  Use the arrow keys or click to move between cells.  <kbd>s</kbd> sorts by the focused column, <kbd>w</kbd> sets its width, <kbd>-</kbd> or clicking a horizontal rule shows or hides lines between rows, and <kbd>g</kbd> puts the table back as written.  <kbd>q</kbd> returns and keeps your changes.
 
-![A pinned benchmark report with a Markdown table sorted by working set size](https://github.com/user-attachments/assets/cf438383-0927-4786-a910-3f8aceee3fcc "Captured with v4.0.0")
+Hold Shift while moving with the arrow keys, or drag from cell padding, to select a rectangular range.  Copy with <kbd>M-w</kbd> to get a Markdown table with the original column headers.  On local macOS, spreadsheet applications can paste the exact selected cells as an HTML table.
+
+![A pinned benchmark report with a sorted Markdown table and rectangular cell selection](https://github.com/user-attachments/assets/41f2b130-5ba7-4c8f-8bb1-2e291c614931 "Captured with v4.1.0")
 
 For a large text file, press `>` to reach **Load more** and press Enter or click to read the next page.  When forward incremental search reaches the end of the loaded text, press `y` to read another page or `n` to move to the next file.
 
@@ -68,7 +70,7 @@ Inspect a patch in unified or side-by-side view, with syntax highlighting for th
 
 ## Select and copy text
 
-To quote part of a line, drag across the text or press <kbd>F7</kbd> to turn on caret browsing.  Move the terminal cursor to the start, press <kbd>v</kbd>, then extend the selection by character or word.  Press <kbd>M-w</kbd> or <kbd>Y</kbd> to copy it.  Copies contain the source text, with wrapped rows joined and gutters and annotations left out.  Markdown retains its formatting and link targets, even when selecting part of a link label.  Text goes to the kill ring and system clipboard; system clipboard access requires terminal OSC 52 support.
+To quote part of a line, drag across the text or press <kbd>F7</kbd> to turn on caret browsing.  Move the terminal cursor to the start, press <kbd>v</kbd>, then extend the selection by character or word.  You can also hold Shift while using the arrow keys.  Press <kbd>M-w</kbd> or <kbd>Y</kbd> to copy it.  Copies contain the source text, with wrapped rows joined and gutters and annotations left out.  Markdown retains its formatting and link targets, even when selecting part of a link label.  Text goes to the kill ring and system clipboard; system clipboard access requires terminal OSC 52 support.
 
 Input fields select the same way: drag in the comment editor or a single-line input, copy with <kbd>M-w</kbd> or **Copy text**, paste the clipboard with <kbd>C-v</kbd> or <kbd>M-v</kbd>, and use <kbd>M-z</kbd> and <kbd>M-Z</kbd> to undo and redo successive edits.  In text fields, <kbd>C-y</kbd> yanks from the kill ring.
 
