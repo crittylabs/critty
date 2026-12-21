@@ -23,6 +23,7 @@ type contentTextSpan struct {
 	offset              int
 	source              string
 	tableSource         string
+	tableContinuation   bool
 	literal             bool
 	mapped              bool
 	wikiEmbed           bool
@@ -152,6 +153,7 @@ func (layout renderedContentLayout) textSelectionAt(tab, x, row, width int) cont
 
 func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 	hadText := m.hasTextSelection()
+	previous := m.textSelection.cursor
 	left, top, _, bottom := m.contentBounds()
 	if autoScroll && mouse.Y <= top {
 		m.contentViewport.ScrollUp(1)
@@ -162,6 +164,12 @@ func (m *AppModel) updateTextSelection(mouse tea.Mouse, autoScroll bool) {
 	m.textSelection.extend(mouse.X-left, row)
 	if hadText != m.hasTextSelection() {
 		m.recalculateLayout()
+	} else if previous == m.textSelection.cursor {
+		return
+	} else if layout := &m.contentLayout; layout.selectionBase != "" {
+		content := paintTextSelection(layout.selectionBase, m.textSelection, 0, layout.textSpans)
+		m.renderSourceDecorations(content, layout.selectionWidth)
+		return
 	}
 	m.rebuildContent()
 }
@@ -178,9 +186,12 @@ func (s *contentTextSelection) extend(x, row int) {
 		if distance < 0 {
 			distance = -distance
 		}
-		right := span.left + ansi.StringWidth(span.text)
-		if span.right > 0 {
-			right = span.right
+		if distance > bestRow {
+			continue
+		}
+		right := span.right
+		if right <= 0 {
+			right = span.left + ansi.StringWidth(span.text)
 		}
 		left := span.left
 		if span.clipRight > 0 {
@@ -751,6 +762,10 @@ func (s contentTextSelection) visibleRects(visible []contentTextSpan) []mouseRec
 			end = b.offset
 		}
 		x, y := span.left+ansi.StringWidth(span.text[:start]), span.left+ansi.StringWidth(span.text[:end])
+		if span.tableContinuation {
+			// The leading border is repeated on continuation rows for display.
+			x = max(x, span.left+1)
+		}
 		if span.clipRight > 0 {
 			x, y = max(x, span.clipLeft), min(y, span.clipRight)
 		}

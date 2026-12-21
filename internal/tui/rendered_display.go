@@ -27,7 +27,15 @@ func sourceLineBackground(current, selected bool) *lipgloss.Style {
 func (m *AppModel) setRenderedSourceContent(content string, width int, groups map[lineRef][]string) {
 	layout := &m.contentLayout
 	content = m.decorateCommentMarkers(content, layout, groups)
-	content = m.decorateTextSelection(content)
+	if m.textSelection.dragging {
+		layout.selectionBase, layout.selectionWidth = content, width
+	}
+	m.renderSourceDecorations(m.decorateTextSelection(content), width)
+}
+
+func (m *AppModel) renderSourceDecorations(content string, width int) {
+	layout := &m.contentLayout
+	layout.codeCopyButtons = nil
 	content = m.bracketMarkdownProjection(content)
 	content = m.highlightSourceRows(content, layout, width)
 	content = m.shadeMarkdownHeadings(content, layout, width)

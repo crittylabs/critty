@@ -5,6 +5,7 @@
 ### Fixed
 
 - The line cursor in Markdown tables no longer highlights the optional horizontal lines between rows.
+- Dragging to select text responds faster, especially in long Markdown tables.  The selection stays inside a cell's left border on wrapped rows.
 
 ## 4.0.0
 

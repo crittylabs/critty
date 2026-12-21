@@ -234,6 +234,48 @@ func TestWrappedMarkdownTableSelection(t *testing.T) {
 	}
 }
 
+func TestWrappedTableSelectionStaysInsideCell(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Date | Details |\n| --- | --- |\n| Today | First Second Third |\n")
+	app.width, app.height = 100, 30
+	app.hideLineNumbers = true
+	app.tab().setTableWidths(app.tab().tableWidthKey(1), []int{5, 7})
+	app.recalculateLayout()
+	app.rebuildContent()
+	var first, last contentTextSpan
+	for _, span := range app.contentLayout.textSpans {
+		if strings.Contains(span.text, "First") {
+			first = span
+		}
+		if strings.Contains(span.text, "Third") {
+			last = span
+		}
+	}
+	left, top, _, _ := app.contentBounds()
+	app = pressMouse(app, left+first.left+2, top+first.row)
+	app = moveMouse(app, left+last.left+4, top+last.row)
+	rows := strings.Split(app.contentViewport.GetContent(), "\n")
+	for row := first.row + 1; row <= last.row; row++ {
+		runes, styles := renderedCells(rows[row])
+		if runes[first.left] != '│' {
+			t.Fatalf("missing left border: %q", rows[row])
+		}
+		for _, style := range styles[:first.left+1] {
+			if sameColor(style.Bg, textSelectionBg.GetBackground()) {
+				t.Errorf("selection reached the left border or beyond: %q", rows[row])
+				break
+			}
+		}
+		if !sameColor(styles[first.left+2].Bg, textSelectionBg.GetBackground()) {
+			t.Errorf("missing selected cell content: %q", rows[row])
+		}
+	}
+	app = releaseMouse(app, left+last.left+4, top+last.row)
+	if got := app.selectedText(); got != "First Second Th" {
+		t.Fatalf("selected %q", got)
+	}
+}
+
 func TestMarkdownTableKeepsColumnsWhenResized(t *testing.T) {
 	t.Parallel()
 	content := "| PR | Notes |\n| --- | --- |\n| [日本語 é long label](https://example.org) | " + strings.Repeat("words ", 20) + " |\n"

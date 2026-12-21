@@ -83,6 +83,48 @@ func TestTextSelectionWrappedRowsAndBlankLines(t *testing.T) {
 	}
 }
 
+func TestDragTextReusesRenderedLayout(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "# Heading\n\n| Name | Details |\n| --- | --- |\n| Alpha | First<br>Second |\n| Beta | `code` |\n\n```text\nexample\n```\n")
+	app.width, app.height = 100, 30
+	app.recalculateLayout()
+	app.rebuildContent()
+	var first, last contentTextSpan
+	for _, span := range app.contentLayout.textSpans {
+		if strings.Contains(span.text, "First") {
+			first = span
+		}
+		if strings.Contains(span.text, "Second") {
+			last = span
+		}
+	}
+	left, top, _, _ := app.contentBounds()
+	app = pressMouse(app, left+first.left+2, top+first.row)
+	app = moveMouse(app, left+last.left+3, top+last.row)
+	spans := app.contentLayout.textSpans
+	buttons := len(app.contentLayout.codeCopyButtons)
+	if buttons == 0 || !app.hasTextSelection() {
+		t.Fatal("missing initial selection or code copy button")
+	}
+	for _, x := range []int{4, 6, 5} {
+		app = moveMouse(app, left+last.left+x, top+last.row)
+		if &app.contentLayout.textSpans[0] != &spans[0] {
+			t.Fatal("extending the drag rebuilt the source layout")
+		}
+		if len(app.contentLayout.codeCopyButtons) != buttons {
+			t.Fatal("extending the drag duplicated code copy buttons")
+		}
+	}
+	content, selected := app.contentViewport.GetContent(), app.selectedText()
+	app.rebuildContent()
+	if got := app.contentViewport.GetContent(); got != content {
+		t.Fatal("cached drag rendering differs from a full rebuild")
+	}
+	if got := app.selectedText(); got != selected || got != "First<br>Sec" {
+		t.Fatalf("selected text = %q, before rebuild = %q", got, selected)
+	}
+}
+
 func TestTextSelectionCopyButtonCancelAndLayoutChange(t *testing.T) {
 	for _, action := range []string{"button", "escape", "resize", "click", "scroll"} {
 		t.Run(action, func(t *testing.T) {

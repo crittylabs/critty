@@ -326,6 +326,7 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 				clipLeft: viewport.left, clipRight: viewport.left + viewport.window.width,
 				ref: lineRef{line: target.line, side: target.side}, text: text,
 				offset: offset, source: line.source, tableSource: source, literal: true, mapped: true,
+				tableContinuation: row > 0,
 			})
 		}
 		left += widths[i] + 3

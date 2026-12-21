@@ -380,6 +380,8 @@ func (r *mouseRect) translate(x, y int) {
 }
 
 type renderedContentLayout struct {
+	selectionBase    string // content before selection and source decorations, during a text drag
+	selectionWidth   int
 	frontmatter      *compactFrontmatterViewport
 	contextButtons   []contextButton
 	gutter           int
