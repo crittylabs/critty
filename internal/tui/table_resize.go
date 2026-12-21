@@ -337,7 +337,7 @@ func (m *AppModel) resizeTableKey(key string) {
 			if view := m.tableModeView(); view != nil {
 				view.cycleTableSort(view.currentSortableTable(), resize.column, resize.line)
 			}
-		case "-":
+		case "-", "_":
 			if view := m.tableModeView(); view != nil {
 				view.toggleTableRules()
 			}

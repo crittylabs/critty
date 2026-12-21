@@ -399,7 +399,7 @@ func TestTableRowRulesToggle(t *testing.T) {
 	if got, want := rows(), []string{"Name↑", rule, "a", rule, "b", rule, "c"}; !slices.Equal(got, want) {
 		t.Fatalf("sorted ruled rows = %q, want %q", got, want)
 	}
-	app = leaveTable(tableKey(app, '-'))
+	app = leaveTable(tableKey(app, '_'))
 	if got, want := rows(), []string{"Name↑", rule, "a", "b", "c"}; !slices.Equal(got, want) {
 		t.Fatalf("plain rows = %q, want %q", got, want)
 	}
