@@ -6526,7 +6526,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "F7/S-RET · C-s/C-r · / / ?", desc: "toggle Caret browsing or search in the document. Leave table mode on moving or accepting a match outside the table"},
 		{keys: "s", desc: "sort by the current cell's column: ascending, descending, then source order"},
 		{keys: "w", desc: "set the column's width.  The column keys adjust it, g restores the default, = fits the longest cell, Tab moves on, q returns"},
-		{keys: "-", desc: "show or hide lines between the table's rows"},
+		{keys: "-/_ · click horizontal rule", desc: "show or hide lines between the table's rows; click the permanent header rule to show them again"},
 		{keys: "g", desc: "reset the table: automatic widths, source order, no row lines"},
 		{keys: "click · drag", desc: "drag from text to select characters or from cell padding to select cells.  Drag a divider to resize, or double-click it to fit.  Outside table mode, click a header to sort"},
 	}, innerWidth}}, []helpGroup{{"Links", []helpItem{

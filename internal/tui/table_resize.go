@@ -307,7 +307,7 @@ func (m *AppModel) handleTableResizeInput(msg tea.Msg) (bool, tea.Cmd) {
 		m.resizeTableKey(input.String())
 		return true, nil
 	case tea.MouseClickMsg:
-		if m.focusTableCellAtMouse(input.Mouse()) {
+		if m.toggleTableRulesAtMouse(input.Mouse()) || m.focusTableCellAtMouse(input.Mouse()) {
 			return true, nil
 		}
 		m.leaveTableMode()

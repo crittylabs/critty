@@ -361,6 +361,53 @@ func TestTableRowRulesKeepCursorRow(t *testing.T) {
 	}
 }
 
+func TestTableRuleClickKeepsRowAbove(t *testing.T) {
+	t.Parallel()
+	prefix := strings.Repeat("filler\n\n", 16)
+	doc := prefix + "| Name | Note |\n| --- | --- |\n| G | last |\n| F | first<br>second |\n| E | note |\n| D | note |\n| C | note |\n| B | note |\n| A | note |\n" + strings.Repeat("\nfiller\n", 16)
+	app := setupPrivateAppWithDoc(t, doc)
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
+	header := strings.Count(prefix, "\n") + 1
+	app.tab().cursorLine = header
+	app.rebuildContent()
+	app = tableKey(app, 's') // the F row is now near the end of the table
+	key := app.tab().tableWidthKey(header)
+	clickRule := func(rule, anchor int, ruled bool) {
+		t.Helper()
+		before := app.contentLayout.lineRanges[anchor].start - app.contentViewport.YOffset()
+		left, top, _, _ := app.contentBounds()
+		block := app.horizontalBlockAtLine(anchor)
+		app = clickMouse(app, left+block.left+2, top+rule-app.contentViewport.YOffset())
+		if app.tableResize == nil || app.tab().tableRowRules[key] != ruled || app.tableResize.line != anchor {
+			t.Fatalf("rule click did not toggle table mode's row rules: %+v", app.tableResize)
+		}
+		if after := app.contentLayout.lineRanges[anchor].start - app.contentViewport.YOffset(); after != before {
+			t.Fatalf("row %d shifted from %d to %d", anchor, before, after)
+		}
+	}
+	app.contentViewport.SetYOffset(app.contentLayout.lineRanges[header].start - 2)
+	clickRule(app.contentLayout.lineRanges[header+1].start, header, true)
+	clickRule(app.contentLayout.lineRanges[header+1].start, header, false)
+	clickRule(app.contentLayout.lineRanges[header+1].start, header, true)
+	line := header + 3 // F, wrapped and sorted after five other rows
+	app.contentViewport.SetYOffset(app.contentLayout.lineRanges[line].start - 4)
+	rule := -1
+	for row, target := range app.contentLayout.rows {
+		if target.line == line && target.tableRule {
+			rule = row
+			break
+		}
+	}
+	if rule < 0 {
+		t.Fatal("missing rule below wrapped sorted row")
+	}
+	before := app.contentViewport.YOffset()
+	clickRule(rule, line, false)
+	if got := app.contentViewport.YOffset(); got >= before {
+		t.Fatal("removing preceding rules did not reduce the viewport offset")
+	}
+}
+
 func TestTableRowRulesToggle(t *testing.T) {
 	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "| Name | Note |\n| --- | --- |\n| b | one |\n| a | two |\n| c | three |\n\n| Other |\n| --- |\n| x |\n| y |\n")

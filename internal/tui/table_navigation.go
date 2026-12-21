@@ -86,6 +86,51 @@ func (m *AppModel) setTableCellCursor(line, column int) {
 	}
 }
 
+// A horizontal divider controls row rules throughout its table. Anchor the
+// source row immediately above it before the reflow adds or removes rules.
+func (m *AppModel) toggleTableRulesAtMouse(mouse tea.Mouse) bool {
+	resize := m.tableResize
+	view := m.tablePane(resize.area)
+	if mouse.Button != tea.MouseLeft || view == nil || resize.sizing {
+		return false
+	}
+	left, top, right, bottom := m.tableMouseBounds(resize.area)
+	if mouse.X < left || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom {
+		return false
+	}
+	x, row := mouse.X-left, mouse.Y-top+view.contentViewport.YOffset()
+	layout := &view.contentLayout
+	if row < 0 || row >= len(layout.rows) {
+		return false
+	}
+	target := layout.rows[row]
+	tab, block := view.tab(), layout.horizontalBlockAtLine(target.line)
+	if target.annotation || target.side != "" || block == nil || len(block.tableWidths) == 0 || tab.markdownSourceAt(target.line, false) ||
+		x < block.left || x >= block.left+min(block.window.width, block.window.contentWidth) {
+		return false
+	}
+	line := target.line
+	if target.line == block.startLine+1 {
+		line = block.startLine // The permanent rule below the header.
+	} else if !target.tableRule {
+		return false
+	}
+	before, ok := layout.lineRanges[line]
+	if !ok {
+		return false
+	}
+	screenRow := before.start - view.contentViewport.YOffset()
+	resize.key, resize.line = tab.tableWidthKey(block.startLine), line
+	resize.column = min(resize.column, len(block.tableWidths)-1)
+	resize.selection = nil
+	tab.toggleTableRowRules(resize.key)
+	m.focusTableCell()
+	if after, ok := view.contentLayout.lineRanges[line]; ok {
+		view.contentViewport.SetYOffset(max(0, after.start-screenRow))
+	}
+	return true
+}
+
 // A click inside a cell keeps table mode and remembers the clicked text
 // position. Dividers and clicks outside cells retain their usual actions.
 func (m *AppModel) focusTableCellAtMouse(mouse tea.Mouse) bool {

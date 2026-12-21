@@ -4,7 +4,7 @@
 
 ### Navigate Markdown tables
 
-- Press `T` or click the small triangle that appears when you hover over a cell to enter table mode.  Click the triangle again to leave table mode.  Move between cells in all four directions, following the displayed row order.  Click a cell to focus it at the clicked text position.  Sorting and column resizing operate on that cell's column.  Toggle horizontal row lines with `-` or `_`.
+- Press `T` or click the small triangle that appears when you hover over a cell to enter table mode.  Click the triangle again to leave table mode.  Move between cells in all four directions, following the displayed row order.  Click a cell to focus it at the clicked text position.  Sorting and column resizing operate on that cell's column.  Toggle horizontal row lines with `-`, `_`, or a click on a horizontal rule, keeping the row above the clicked rule in place where possible.
 - Select the complete cell with `M-h` and copy its Markdown text with `M-w`.  Switch to Caret browsing or start an incremental search from the cell.  Table mode ends when the caret or accepted search match leaves the table.
 - Select rectangular cell ranges with Shift and the arrow keys or by dragging from cell padding.  Copy the selected cells as a Markdown table with the original column headers.  On local macOS, the clipboard also carries an HTML table of the exact selected cells for spreadsheet applications.  Drag from text or use Caret browsing to select individual characters.
 - Browse Story attachments in the sidebar using Caret and incremental search, including outside tables, while keeping your location in the reviewed file.

@@ -259,6 +259,22 @@ func (m *AppModel) toggleTableRules() bool {
 	}
 	t := m.tab()
 	key := t.tableWidthKey(block.startLine)
+	// The lines above the cursor shift its row, so scroll by the same
+	// amount to keep the row where the user is looking.
+	before, anchored := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine)
+	screenRow := before.start - m.contentViewport.YOffset()
+	if m.textSelection.active {
+		m.clearTextSelection()
+	}
+	t.toggleTableRowRules(key)
+	m.rebuildContent()
+	if after, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine); anchored && ok {
+		m.contentViewport.SetYOffset(max(0, after.start-screenRow))
+	}
+	return true
+}
+
+func (t *FileTab) toggleTableRowRules(key tableWidthKey) {
 	if t.tableRowRules[key] {
 		delete(t.tableRowRules, key)
 	} else {
@@ -267,18 +283,6 @@ func (m *AppModel) toggleTableRules() bool {
 		}
 		t.tableRowRules[key] = true
 	}
-	if m.textSelection.active {
-		m.clearTextSelection()
-	}
-	// The lines above the cursor shift its row, so scroll by the same
-	// amount to keep the row where the user is looking.
-	before, anchored := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine)
-	screenRow := before.start - m.contentViewport.YOffset()
-	m.rebuildContent()
-	if after, ok := m.contentRenderedRange(t.cursorSide, t.cursorLine, t.cursorLine); anchored && ok {
-		m.contentViewport.SetYOffset(max(0, after.start-screenRow))
-	}
-	return true
 }
 
 func (block *horizontalBlockViewport) sortableTable() bool {

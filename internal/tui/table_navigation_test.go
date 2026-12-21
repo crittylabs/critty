@@ -467,6 +467,15 @@ func TestFolderTableNavigation(t *testing.T) {
 	if app.tableResize == nil || app.tableResize.area != tableFolder || app.tableResize.column != 1 {
 		t.Fatalf("folder marker did not focus its cell: %+v", app.tableResize)
 	}
+	key := p.tab().tableWidthKey(block.startLine)
+	for _, ruled := range []bool{true, false} {
+		left, top, _, _ := app.contentBounds()
+		row := p.contentLayout.lineRanges[block.startLine+1].start - p.contentViewport.YOffset()
+		app = clickMouse(app, left+block.left+2, top+row)
+		if app.tableResize == nil || p.tab().tableRowRules[key] != ruled || app.tableResize.line != block.startLine {
+			t.Fatalf("folder header rule click did not set row rules to %t", ruled)
+		}
+	}
 	for _, span := range p.contentLayout.textSpans {
 		if at := strings.Index(span.text, "Needle"); at >= 0 && span.tableCell > 0 {
 			left, top, _, _ := app.contentBounds()
@@ -571,6 +580,25 @@ func TestStoryTableNavigation(t *testing.T) {
 	if app.story.sourceLine(app.story.cursor) != 3 {
 		t.Fatal("Story cell did not follow sorted order")
 	}
+	left, top, _, _ := app.tableMouseBounds(tableStory)
+	p := app.story.viewer
+	block := p.horizontalBlockAtLine(1)
+	key := p.tab().tableWidthKey(1)
+	app = clickMouse(app, left+block.left+2, top+p.contentLayout.lineRanges[2].start-p.contentViewport.YOffset())
+	if app.tableResize == nil || !p.tab().tableRowRules[key] {
+		t.Fatal("Story header rule did not enable row rules")
+	}
+	for row, target := range p.contentLayout.rows {
+		if target.tableRule {
+			anchor := p.contentLayout.lineRanges[target.line].start - p.contentViewport.YOffset()
+			app = clickMouse(app, left+block.left+2, top+row-p.contentViewport.YOffset())
+			if app.tableResize == nil || p.tab().tableRowRules[key] || p.contentLayout.lineRanges[target.line].start-p.contentViewport.YOffset() != anchor {
+				t.Fatal("Story body rule did not toggle and preserve the row above")
+			}
+			return
+		}
+	}
+	t.Fatal("missing Story body rule")
 }
 
 func TestStoryTableCaretAndISearch(t *testing.T) {
