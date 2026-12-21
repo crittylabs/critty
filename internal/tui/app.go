@@ -1425,6 +1425,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, m.exitISearch(false))
 		}
 		if m.tableResize != nil && m.tableResize.searching && m.activePaneSearch() == nil {
+			if m.focusTableCellAtMouse(msg.Mouse()) {
+				return m, cmd
+			}
 			m.leaveTableMode()
 		}
 		model, clickCmd := m.handleMouseClick(msg)
@@ -6501,7 +6504,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "w", desc: "set the column's width.  The column keys adjust it, g restores the default, = fits the longest cell, Tab moves on, q returns"},
 		{keys: "-", desc: "show or hide lines between the table's rows"},
 		{keys: "g", desc: "reset the table: automatic widths, source order, no row lines"},
-		{keys: "click · drag", desc: "click a header to sort.  Drag a divider to resize, or double-click it to fit.  Any mouse action elsewhere returns first"},
+		{keys: "click · drag", desc: "click a cell in table mode to focus it at the clicked column.  Outside table mode, click a header to sort.  Drag a divider to resize, or double-click it to fit"},
 	}, innerWidth}}, []helpGroup{{"Links", []helpItem{
 		{keys: "L · q/ESC", desc: "move to the next link and step through links from there · return.  L continues from where a search, the caret, or the last link stopped in the line; C-s/C-r search from the focused link"},
 		{keys: "↑/↓ · ←/→ · k/j · h/l · N/n · C-p/C-n · C-b/C-f", desc: "focus the previous or next link in the file"},

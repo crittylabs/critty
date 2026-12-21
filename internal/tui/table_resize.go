@@ -267,9 +267,13 @@ func (m *AppModel) handleTableResizeInput(msg tea.Msg) (bool, tea.Cmd) {
 		}
 		m.resizeTableKey(input.String())
 		return true, nil
-	case tea.MouseClickMsg, tea.MouseWheelMsg:
-		// The mouse leaves table mode and then acts as usual.  Clicks on the
-		// footer guide arrive as key presses.
+	case tea.MouseClickMsg:
+		if m.focusTableCellAtMouse(input.Mouse()) {
+			return true, nil
+		}
+		m.leaveTableMode()
+		return false, nil
+	case tea.MouseWheelMsg:
 		m.leaveTableMode()
 		return false, nil
 	case tea.PasteMsg:

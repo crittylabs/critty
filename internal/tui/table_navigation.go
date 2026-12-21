@@ -51,17 +51,7 @@ func (m *AppModel) focusTableCell() {
 		return
 	}
 	if view := m.tablePane(resize.area); view != nil {
-		hadText := view.hasTextSelection()
-		view.textSelection = contentTextSelection{}
-		if hadText {
-			view.recalculateLayout()
-		}
-		tab.cursorLine, tab.cursorSide = resize.line, ""
-		tab.cursorOnAnnotation, tab.cursorOnForm, tab.selecting = false, false, false
-		view.lineColumn = lineColumn{path: tab.path, ref: lineRef{line: resize.line}, column: tableCellStart(tab, resize.line, resize.column)}
-		if !view.embedded {
-			view.updateCommentSidebar()
-		}
+		view.setTableCellCursor(resize.line, tableCellStart(tab, resize.line, resize.column))
 	} else if r, ok := m.story.layout.lineRanges[resize.line]; ok {
 		m.story.selection = contentTextSelection{}
 		m.story.setCursor(r.start)
@@ -79,6 +69,74 @@ func (m *AppModel) focusTableCell() {
 	} else {
 		m.story.revealCursor()
 	}
+}
+
+func (m *AppModel) setTableCellCursor(line, column int) {
+	hadText := m.hasTextSelection()
+	m.textSelection = contentTextSelection{}
+	if hadText {
+		m.recalculateLayout()
+	}
+	tab := m.tab()
+	tab.cursorLine, tab.cursorSide = line, ""
+	tab.cursorOnAnnotation, tab.cursorOnForm, tab.selecting = false, false, false
+	m.lineColumn = lineColumn{path: tab.path, ref: lineRef{line: line}, column: column}
+	if !m.embedded {
+		m.updateCommentSidebar()
+	}
+}
+
+// A click inside a cell keeps table mode and remembers the clicked text
+// position. Dividers and clicks outside cells retain their usual actions.
+func (m *AppModel) focusTableCellAtMouse(mouse tea.Mouse) bool {
+	resize := m.tableResize
+	view := m.tablePane(resize.area)
+	if mouse.Button != tea.MouseLeft || view == nil {
+		return false
+	}
+	left, top, right, bottom := m.contentBounds()
+	if resize.area == tableStory {
+		left, top, right, bottom = m.commentBounds()
+		left += paneHorizontalPadding
+	}
+	if mouse.X < left || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom {
+		return false
+	}
+	x, row := mouse.X-left, mouse.Y-top+view.contentViewport.YOffset()
+	layout := &view.contentLayout
+	selection := layout.textSelectionAt(view.activeTab, x, row, view.contentViewport.Width())
+	if !selection.active {
+		return false
+	}
+	point := selection.anchor
+	span := layout.textSpans[point.span]
+	block := layout.horizontalBlockAtLine(span.ref.line)
+	if span.tableCell == 0 || span.ref.side != "" || block == nil || span.tableCell > len(block.tableWidths) ||
+		x == span.left || span.tableCell == len(block.tableWidths) && x == span.right-1 {
+		return false
+	}
+	tab := view.tab()
+	column := span.tableCell - 1
+	sourceColumn := view.pointSourceColumn(point)
+	if parsed := tab.markdownParsedLine(span.ref.line, false); parsed != nil && column < len(parsed.cells) {
+		cell := parsed.cells[column]
+		sourceColumn = min(max(sourceColumn, cell[0]), cell[1])
+	}
+	wrappedRow := span.row - layout.lineRanges[span.ref.line].start
+	resize.key, resize.line, resize.column = tab.tableWidthKey(block.startLine), span.ref.line, column
+	resize.searching = false
+	view.setTableCellCursor(resize.line, sourceColumn)
+	m.reflowTableResize(resize.area)
+	if view.caretMode && !resize.sizing {
+		row := view.contentLayout.lineRanges[resize.line].start + wrappedRow
+		for i, current := range view.contentLayout.textSpans {
+			if current.ref == span.ref && current.tableCell == span.tableCell && current.row == row {
+				view.focusTablePoint(textPoint{span: i, offset: min(point.offset, len(current.text))})
+				break
+			}
+		}
+	}
+	return true
 }
 
 func (m *AppModel) moveTableCellRow(step int) {
@@ -131,8 +189,10 @@ func (m *AppModel) tableNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		if key.Matches(msg, keys.CaretMode) {
 			view.toggleCaretMode()
 			if view.caretMode {
-				view.focusTableCaret(resize.line, resize.column)
-			} else {
+				if p, ok := view.caretPoint(); !ok || view.contentLayout.textSpans[p.span].tableCell != resize.column+1 {
+					view.focusTableCaret(resize.line, resize.column)
+				}
+			} else if view.tab().cursorLine != resize.line {
 				m.focusTableCell()
 			}
 			return true, nil
@@ -258,10 +318,13 @@ func (m *AppModel) focusTableCaret(line, column int) {
 	spans := m.contentLayout.textSpans
 	for i, span := range spans {
 		if span.ref == (lineRef{line: line}) && span.tableCell == column+1 {
-			p := textPoint{span: i, offset: len("│ ")}
-			m.textSelection = contentTextSelection{active: true, tab: m.activeTab, anchor: p, cursor: p, spans: spans}
-			m.revealCaret()
+			m.focusTablePoint(textPoint{span: i, offset: len("│ ")})
 			return
 		}
 	}
+}
+
+func (m *AppModel) focusTablePoint(p textPoint) {
+	m.textSelection = contentTextSelection{active: true, tab: m.activeTab, anchor: p, cursor: p, spans: m.contentLayout.textSpans}
+	m.revealCaret()
 }

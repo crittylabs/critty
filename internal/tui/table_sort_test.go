@@ -305,8 +305,8 @@ func TestTableMode(t *testing.T) {
 	if app = ctrlKey(app, 'g'); app.tableResize != nil || len(app.tab().markdown.tableSorts) != 1 {
 		t.Fatalf("after C-g: mode %+v, sorts %v", app.tableResize, app.tab().markdown.tableSorts)
 	}
-	// The width keys take the same column keys, and the mouse leaves the
-	// mode from either state before it acts.
+	// The width keys take the same column keys. The wheel or a click
+	// outside a cell leaves the mode.
 	app = pressKey(pressKey(pressKey(app, 'T'), 'h'), 'w')
 	width := app.horizontalBlockAtLine(1).tableWidths[0]
 	app = ctrlKey(pressKey(pressKey(app, 'l'), 'l'), 'b')
@@ -317,7 +317,9 @@ func TestTableMode(t *testing.T) {
 	if app.tableResize != nil {
 		t.Fatal("the wheel should leave table mode")
 	}
-	app = clickMouse(pressKey(app, 'T'), 30, 8)
+	app = pressKey(app, 'T')
+	left, top, _, _ := app.contentBounds()
+	app = clickMouse(app, left+app.sourceGutterWidth(), top+app.contentLayout.lineRanges[6].start-app.contentViewport.YOffset())
 	if app.tableResize != nil {
 		t.Fatal("a click should leave table mode")
 	}

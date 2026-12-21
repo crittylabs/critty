@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v4/internal/document"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
@@ -115,6 +116,53 @@ func TestTableModeCaret(t *testing.T) {
 	}
 }
 
+func TestTableModeClickCell(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Name | Details |\n| --- | --- |\n| Zulu | First<br>Second |\n| Alpha | Last |\n\nOutside\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	app.tab().cursorLine = 3
+	app = pressKey(pressKey(app, 'T'), 's') // display Alpha before Zulu
+	clickWord := func(word string, index int) {
+		t.Helper()
+		for _, span := range app.contentLayout.textSpans {
+			if at := strings.Index(span.text, word); at >= 0 && span.tableCell > 0 {
+				left, top, _, _ := app.contentBounds()
+				x := span.left + ansi.StringWidth(span.text[:at]) + index
+				app = clickMouse(app, left+x, top+span.row-app.contentViewport.YOffset())
+				return
+			}
+		}
+		t.Fatalf("missing cell %q", word)
+	}
+	clickWord("Second", 2)
+	assertTableCell(t, app, 3, 1)
+	want := strings.Index(app.tab().doc.LineAt(3), "Second") + 2
+	if got := app.cursorColumn(); got != want {
+		t.Fatalf("wrapped click column = %d, want %d", got, want)
+	}
+	app = pressKey(app, tea.KeyF7)
+	if got := app.cursorColumn(); got != want {
+		t.Fatalf("caret started at %d, want clicked column %d", got, want)
+	}
+	clickWord("Last", 2)
+	assertTableCell(t, app, 4, 1)
+	want = strings.Index(app.tab().doc.LineAt(4), "Last") + 2
+	if got := app.cursorColumn(); got != want {
+		t.Fatalf("caret click column = %d, want %d", got, want)
+	}
+	app = pressKey(app, tea.KeyF7)
+	if got := app.cursorColumn(); got != want {
+		t.Fatalf("leaving Caret moved the clicked column to %d, want %d", got, want)
+	}
+	clickWord("Name", 1)
+	assertTableCell(t, app, 1, 0)
+	if sort := app.tab().markdown.tableSorts[1]; sort.column != 0 || sort.descending {
+		t.Fatalf("clicking the header changed the sort: %+v", sort)
+	}
+	app = pressKey(app, 'j')
+	assertTableCell(t, app, 4, 0)
+}
+
 func TestSelectEntireTableCell(t *testing.T) {
 	t.Parallel()
 	for _, value := range []string{"**Bold** [label](https://example.org) `code`", "<br>First<br>", "One \\| two", "日本語 é and words", ""} {
@@ -190,9 +238,19 @@ func TestFolderTableNavigation(t *testing.T) {
 	block := p.contentLayout.horizontalBlocks[0]
 	p.tab().cursorLine = block.startLine + 2
 	p.rebuildContent()
-	app = pressKey(pressKey(app, 'T'), 'l')
+	app = pressKey(app, 'T')
+	for _, span := range p.contentLayout.textSpans {
+		if at := strings.Index(span.text, "Needle"); at >= 0 && span.tableCell > 0 {
+			left, top, _, _ := app.contentBounds()
+			app = clickMouse(app, left+span.left+ansi.StringWidth(span.text[:at])+2, top+span.row-p.contentViewport.YOffset())
+			break
+		}
+	}
 	if app.tableResize == nil || app.tableResize.column != 1 || app.tableResize.area != tableFolder {
 		t.Fatalf("folder table mode: %+v", app.tableResize)
+	}
+	if got, want := p.cursorColumn(), strings.Index(p.tab().doc.LineAt(p.tab().cursorLine), "Needle")+2; got != want {
+		t.Fatalf("folder clicked column = %d, want %d", got, want)
 	}
 	app = pressAltKey(app, 'h')
 	if got := p.selectedText(); got != "Needle" {
@@ -240,9 +298,19 @@ func newStoryTableApp() AppModel {
 func TestStoryTableNavigation(t *testing.T) {
 	app := newStoryTableApp()
 	app.story.setCursor(app.story.layout.lineRanges[3].start)
-	app = pressKey(pressKey(app, 'T'), 'l')
+	app = pressKey(app, 'T')
+	for _, span := range app.story.layout.textSpans {
+		if at := strings.Index(span.text, "Needle"); at >= 0 && span.tableCell > 0 {
+			left, top, _, _ := app.commentBounds()
+			app = clickMouse(app, left+paneHorizontalPadding+span.left+ansi.StringWidth(span.text[:at])+2, top+span.row-app.story.viewport.YOffset())
+			break
+		}
+	}
 	if app.tableResize == nil || app.tableResize.column != 1 || app.tableResize.line != 3 || app.tableResize.area != tableStory {
 		t.Fatalf("Story table cell = %+v", app.tableResize)
+	}
+	if p := app.story.viewer; p.cursorColumn() != strings.Index(p.tab().doc.LineAt(3), "Needle")+2 {
+		t.Fatalf("Story clicked column = %d", p.cursorColumn())
 	}
 	app = pressKey(app, 'j')
 	if app.story.sourceLine(app.story.cursor) != 4 || app.tableResize.line != 4 {
