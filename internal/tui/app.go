@@ -215,6 +215,7 @@ type AppModel struct {
 	lineColumn    lineColumn
 	linkRefs      documentRefCache
 	tableClick    tableDividerClick
+	tableHover    *tea.Mouse
 	scrollDrag    *scrollbarDrag
 	wheelFrame    *wheelFrame
 	focused       pane
@@ -1056,11 +1057,22 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.forgetMovedColumn()
 	switch input := msg.(type) {
 	case tea.MouseClickMsg:
+		if m.activateTableHover(input.Mouse()) {
+			return m, nil
+		}
+		m.tableHover = nil
 		if input.Button != tea.MouseLeft || input.X != m.tableClick.x || input.Y != m.tableClick.y {
 			m.tableClick = tableDividerClick{}
 		}
 	case tea.KeyPressMsg, tea.MouseWheelMsg, tea.WindowSizeMsg, tea.BlurMsg:
 		m.tableClick = tableDividerClick{}
+		m.tableHover = nil
+	case tea.MouseMotionMsg:
+		m.tableHover = nil
+		if input.Button == tea.MouseNone {
+			mouse := input.Mouse()
+			m.tableHover = &mouse
+		}
 	}
 	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft &&
 		(click.Y >= m.height-2 || m.linkNav != nil) && !m.isearch.active {
@@ -4408,7 +4420,8 @@ func (m AppModel) placeModalCursor(v *tea.View, regions []modalMouseRegion) {
 
 func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 	if p := m.folder.pane; p != nil {
-		return m.renderDocumentPane(p.contentViewport.View(), viewportScrollThumb(0, p.contentViewport))
+		full, layout := m.renderDocumentPane(p.contentViewport.View(), viewportScrollThumb(0, p.contentViewport))
+		return m.renderTableHover(full), layout
 	}
 	if len(m.tabs) == 0 {
 		if m.browser != nil || m.sidebarView == projectSearchView {
@@ -4469,7 +4482,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 		full, layout.modalRegions = m.renderWithModalLayout(full, footerTop)
 	}
 
-	return full, layout
+	return m.renderTableHover(full), layout
 }
 
 type tabLabel struct {
@@ -6505,7 +6518,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		groups = append([][]helpGroup{{reviewForms}}, groups...)
 	}
 	groups = append(groups, []helpGroup{{"Tables", []helpItem{
-		{keys: "T · q", desc: "focus the cell at the cursor · return, keeping the changes"},
+		{keys: "T · click ▸ · q", desc: "enter table mode at the cursor or hovered cell · click ▸ again or press q to return"},
 		{keys: "←/↓/↑/→ · h/j/k/l · C-b/C-n/C-p/C-f", desc: "move between cells in displayed row order"},
 		{keys: "M-h · M-w", desc: "select the current cell's text · copy it"},
 		{keys: "S-arrows · v/C-SPC/C-@", desc: "select a rectangle of cells, or characters in Caret browsing"},

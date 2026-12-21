@@ -288,6 +288,95 @@ func TestTableModeClickCell(t *testing.T) {
 	assertTableCell(t, app, 4, 0)
 }
 
+func TestTableHoverEntersMode(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "| Item | Detail |\n| --- | --- |\n| Alpha | First<br>Second |\n| Beta | Last |\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
+	left, top, _, _ := app.contentBounds()
+	var first, second contentTextSpan
+	for _, span := range app.contentLayout.textSpans {
+		if span.ref.line == 3 && span.tableCell == 2 {
+			if span.tableContinuation {
+				second = span
+			} else {
+				first = span
+			}
+		}
+	}
+	if second.text == "" {
+		t.Fatal("missing wrapped cell")
+	}
+	markerX, markerY := left+first.left+1, top+first.row-app.contentViewport.YOffset()
+	app = hoverMouse(app, left+second.left+3, top+second.row-app.contentViewport.YOffset())
+	rows := strings.Split(app.View().Content, "\n")
+	if cell := terminalRowCells(rows[markerY], 0).At(markerX); cell == nil || cell.Content != "▸" {
+		t.Fatal("hover did not mark the first row of the cell")
+	}
+	if app.tableResize != nil {
+		t.Fatal("hover activated table mode")
+	}
+	app = hoverMouse(app, 0, 0)
+	if cell := terminalRowCells(strings.Split(app.View().Content, "\n")[markerY], 0).At(markerX); cell != nil && cell.Content == "▸" {
+		t.Fatal("hover marker persisted outside the table")
+	}
+	app = hoverMouse(app, left+second.left+3, top+second.row-app.contentViewport.YOffset())
+	app = hoverMouse(app, markerX, markerY)
+	app = applyActionFlashInput(app, tea.MouseClickMsg{X: markerX, Y: markerY, Button: tea.MouseLeft})
+	assertTableCell(t, app, 3, 1)
+	if app.actionFlash == nil {
+		t.Fatal("click did not flash the marker")
+	}
+	assertActionFlashCell(t, app, markerX, markerY)
+	rows = strings.Split(app.View().Content, "\n")
+	for _, point := range [][2]int{{markerX + 1, markerY}, {markerX + 1, markerY + 1}, {markerX - 2, markerY}} {
+		if cell := terminalRowCells(rows[point[1]], 0).At(point[0]); sameColor(cell.Style.Bg, headerSelection) {
+			t.Fatal("flash extended outside the marker")
+		}
+	}
+	app = applyActionFlashInput(app, actionFlashExpiredMsg{app.actionFlash})
+	if !strings.Contains(ansi.Strip(app.renderFooter()), "Table") {
+		t.Fatal("table mode did not replace activation feedback")
+	}
+	// The marker is still visible under the pointer in table mode.
+	target, ok := app.tableHoverTarget()
+	if !ok || target.line != 3 || target.column != 1 {
+		t.Fatal("missing hover marker in table mode")
+	}
+	app = applyActionFlashInput(app, tea.MouseClickMsg{X: target.marker.left, Y: target.marker.top, Button: tea.MouseLeft})
+	if app.tableResize != nil || app.actionFlash == nil || app.tab().cursorLine != 3 {
+		t.Fatal("clicking the marker again did not leave table mode at the focused row")
+	}
+	assertActionFlashCell(t, app, target.marker.left, target.marker.top)
+}
+
+func TestStoryTableHoverEntersMode(t *testing.T) {
+	app := newStoryTableApp()
+	app.focused = contentPane
+	left, top, _, _ := app.tableMouseBounds(tableStory)
+	for _, span := range app.story.layout.textSpans {
+		if span.ref.line == 3 && span.tableCell == 2 {
+			app = hoverMouse(app, left+span.left+3, top+span.row-app.story.viewport.YOffset())
+			target, ok := app.tableHoverTarget()
+			if !ok || target.area != tableStory {
+				t.Fatal("missing Story hover marker")
+			}
+			app = clickMouse(app, target.marker.left, target.marker.top)
+			if app.tableResize == nil || app.tableResize.area != tableStory || app.tableResize.line != 3 || app.tableResize.column != 1 || !app.storyFocused() {
+				t.Fatalf("Story marker did not focus the cell: %+v", app.tableResize)
+			}
+			target, ok = app.tableHoverTarget()
+			if !ok {
+				t.Fatal("missing Story marker in table mode")
+			}
+			app = clickMouse(app, target.marker.left, target.marker.top)
+			if app.tableResize != nil || !app.storyFocused() {
+				t.Fatal("Story marker did not leave table mode")
+			}
+			return
+		}
+	}
+	t.Fatal("missing Story table cell")
+}
+
 func TestSelectEntireTableCell(t *testing.T) {
 	t.Parallel()
 	for _, value := range []string{"**Bold** [label](https://example.org) `code`", "<br>First<br>", "One \\| two", "日本語 é and words", ""} {
@@ -363,7 +452,21 @@ func TestFolderTableNavigation(t *testing.T) {
 	block := p.contentLayout.horizontalBlocks[0]
 	p.tab().cursorLine = block.startLine + 2
 	p.rebuildContent()
-	app = pressKey(app, 'T')
+	for _, span := range p.contentLayout.textSpans {
+		if span.ref.line == block.startLine+2 && span.tableCell == 2 {
+			left, top, _, _ := app.contentBounds()
+			app = hoverMouse(app, left+span.left+3, top+span.row-p.contentViewport.YOffset())
+			target, ok := app.tableHoverTarget()
+			if !ok || target.area != tableFolder {
+				t.Fatal("missing folder hover marker")
+			}
+			app = clickMouse(app, target.marker.left, target.marker.top)
+			break
+		}
+	}
+	if app.tableResize == nil || app.tableResize.area != tableFolder || app.tableResize.column != 1 {
+		t.Fatalf("folder marker did not focus its cell: %+v", app.tableResize)
+	}
 	for _, span := range p.contentLayout.textSpans {
 		if at := strings.Index(span.text, "Needle"); at >= 0 && span.tableCell > 0 {
 			left, top, _, _ := app.contentBounds()

@@ -180,14 +180,28 @@ func (m *AppModel) startTableMode() {
 	}
 	if view := m.tablePane(area); view != nil {
 		column = tableColumnAt(tab, line, view.cursorColumn())
-		if view.caretMode {
-			view.toggleCaretMode()
-		}
 	}
 	if line == block.startLine+1 {
 		line = block.startLine
 	}
-	m.tableResize = &tableResize{tableDivider: tableDivider{area: area, path: tab.path, key: tab.tableWidthKey(block.startLine), column: min(column, len(block.tableWidths)-1)}, line: line}
+	m.enterTableMode(area, tab, block, line, column)
+}
+
+func (m *AppModel) enterTableMode(area tableResizeArea, tab *FileTab, block *horizontalBlockViewport, line, column int) {
+	resize := &tableResize{tableDivider: tableDivider{area: area, path: tab.path, key: tab.tableWidthKey(block.startLine), column: min(column, len(block.tableWidths)-1)}, line: line}
+	if area == tableStory {
+		m.focused = commentPane
+		m.storyViewer()
+	} else if area == tableFolder {
+		m.focusFolderPreview(contentPane)
+	} else {
+		m.focused = contentPane
+	}
+	m.viewedFocused = false
+	if view := m.tablePane(area); view != nil && view.caretMode {
+		view.toggleCaretMode()
+	}
+	m.tableResize = resize
 	m.focusTableCell()
 }
 
