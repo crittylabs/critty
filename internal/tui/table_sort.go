@@ -188,7 +188,7 @@ func (t *FileTab) sortedTableRows(first, end, column int, descending bool) []int
 	return order
 }
 
-func (m *AppModel) cycleTableSort(block *horizontalBlockViewport, column int) {
+func (m *AppModel) cycleTableSort(block *horizontalBlockViewport, column, cursorLine int) {
 	t := m.tab()
 	cache := t.markdown
 	start := block.startLine
@@ -207,7 +207,7 @@ func (m *AppModel) cycleTableSort(block *horizontalBlockViewport, column int) {
 		m.clearTextSelection()
 	}
 	m.focused = contentPane
-	t.cursorLine, t.cursorSide = start, ""
+	t.cursorLine, t.cursorSide = cursorLine, ""
 	t.cursorOnAnnotation, t.cursorOnForm = false, false
 	if !m.embedded {
 		m.updateCommentSidebar()
@@ -227,7 +227,7 @@ func (m *AppModel) sortTableAt(x, y int) bool {
 	pos := x - block.left + block.window.offset
 	for i, width := range block.tableWidths {
 		if pos > 0 && pos <= width+2 {
-			m.cycleTableSort(block, i)
+			m.cycleTableSort(block, i, block.startLine)
 			return true
 		}
 		pos -= width + 3

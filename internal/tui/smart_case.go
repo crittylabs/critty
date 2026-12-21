@@ -46,10 +46,7 @@ func (m *AppModel) handleMetaS(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 		return true, nil
 	}
-	if msg.String() != "alt+s" || m.isearch.active {
-		return false, nil
-	}
-	if p := m.folder.pane; p != nil && p.isearch.active {
+	if msg.String() != "alt+s" || m.activePaneSearch() != nil {
 		return false, nil
 	}
 	if m.modal == noModal && m.canProjectSearch() && m.sidebarView == projectSearchView && m.sidebarVisible() {

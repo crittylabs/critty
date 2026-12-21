@@ -664,6 +664,9 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 	}
 	if m.focused == contentPane && !p.isearch.active {
+		if p.handleCaretKey(msg) {
+			return true, nil
+		}
 		if step := markdownTabStep(msg.String()); step != 0 {
 			t := p.tab()
 			if t.stepPanelTab(lineRef{line: t.cursorLine, side: t.cursorSide}, step) {
@@ -713,6 +716,8 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	}
 	switch msg.String() {
 	case "/", "?", "ctrl+s", "ctrl+r":
+		p.rememberCaretColumn()
+		p.clearTextSelection()
 		p.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
 		return true, nil
 	}

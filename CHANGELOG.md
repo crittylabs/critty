@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Navigate Markdown tables
+
+- Press `T` to focus a cell and move between cells in all four directions, following the displayed row order.  Sorting and column resizing operate on that cell's column.
+- Select the complete cell with `M-h` and copy its Markdown text with `M-w`.  Switch to Caret browsing or start an incremental search from the cell.  Table mode ends when the caret or accepted search match leaves the table.
+- Browse Story attachments in the sidebar using Caret and incremental search, including outside tables, while keeping your location in the reviewed file.
+
 ### Fixed
 
 - The line cursor in Markdown tables no longer highlights the optional horizontal lines between rows.

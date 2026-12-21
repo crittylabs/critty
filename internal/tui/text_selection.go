@@ -24,6 +24,7 @@ type contentTextSpan struct {
 	source              string
 	tableSource         string
 	tableContinuation   bool
+	tableCell           int // one-based table column, zero outside a cell
 	literal             bool
 	mapped              bool
 	wikiEmbed           bool
@@ -40,6 +41,7 @@ type textPoint struct{ span, offset int }
 type contentTextSelection struct {
 	active, dragging bool
 	marking, hasGoal bool
+	wholeCell        bool
 	retained         *document.Document // source of a selection retained across panel switches
 	goalX            int
 	tab              int
@@ -267,6 +269,16 @@ func (m *AppModel) selectedSourceRanges() ([]selectedSourceRange, map[lineRef]st
 	if a == b {
 		return nil, nil
 	}
+	if s.wholeCell {
+		first, last := s.spans[a.span], s.spans[b.span]
+		tab := m.tab()
+		if line := tab.formattedLine(first.ref); line != nil && first.tableCell > 0 && first.tableCell <= len(line.cells) {
+			cell := line.cells[first.tableCell-1]
+			offset := tab.markdown.after.offsets[first.ref.line-1]
+			return []selectedSourceRange{{first, last, offset + cell[0], offset + cell[1], true}}, nil
+		}
+		return nil, nil
+	}
 	column := s.spans[a.span].column
 	var ranges []selectedSourceRange
 	rawLines := make(map[lineRef]string)
@@ -430,7 +442,11 @@ func (m *AppModel) cancelRangeSelection() {
 		m.clearCommitSelection()
 		return
 	}
-	m.story.selection = contentTextSelection{}
+	if m.story.viewer != nil {
+		m.clearStoryTextSelection()
+	} else {
+		m.story.selection = contentTextSelection{}
+	}
 	if m.caretMode && m.textSelection.active && m.textSelection.retained == nil {
 		m.textSelection.anchor = m.textSelection.cursor
 		m.textSelection.marking = false
@@ -467,6 +483,9 @@ func (m *AppModel) selectionNotice(msg tea.Msg, before bool, noticeBefore uint64
 }
 
 func (m *AppModel) copySelectedText() tea.Cmd {
+	if m.story.viewer != nil && m.story.selection.hasText() {
+		return m.copyStoryViewerSelection()
+	}
 	var text string
 	if m.story.selection.hasText() {
 		selection := m.story.selectionModel()
@@ -762,7 +781,12 @@ func (s contentTextSelection) visibleRects(visible []contentTextSpan) []mouseRec
 			end = b.offset
 		}
 		x, y := span.left+ansi.StringWidth(span.text[:start]), span.left+ansi.StringWidth(span.text[:end])
-		if span.tableContinuation {
+		if s.wholeCell {
+			x = span.left + 1
+			if strings.HasSuffix(span.text, "│") {
+				y--
+			}
+		} else if span.tableContinuation {
 			// The leading border is repeated on continuation rows for display.
 			x = max(x, span.left+1)
 		}

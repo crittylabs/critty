@@ -92,6 +92,9 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 			return nil, false
 		}
 		current := showCursor && t.sourceCursorOn(lineRef{line: target.line, side: target.side})
+		if current && target.side == "" && m.tableFocusOnLine(t, target.line) {
+			current = false
+		}
 		if target.endOfFile {
 			return sourceLineBackground(current, false), false
 		}

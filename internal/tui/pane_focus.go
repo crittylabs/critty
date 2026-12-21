@@ -14,6 +14,9 @@ func (m *AppModel) activePaneSearch() *AppModel {
 	if p := m.folder.pane; p != nil && p.isearch.active {
 		return p
 	}
+	if p := m.story.viewer; p != nil && p.isearch.active {
+		return p
+	}
 	return nil
 }
 
@@ -37,7 +40,7 @@ func (m *AppModel) canFocusPane(target paneFocus, searching bool) bool {
 		if m.sidebarView == filesView {
 			return !m.singleFileView()
 		}
-		return !searching || m.sidebarView == commentsView && len(m.tabs) > 0
+		return !searching || (m.sidebarView == commentsView || m.sidebarView == storyView) && len(m.tabs) > 0
 	default:
 		return false
 	}
@@ -108,6 +111,9 @@ func (m *AppModel) focusPane(destination paneFocus) tea.Cmd {
 		search.isearchInput.Blur()
 	}
 	search.endISearch(true, false)
+	if search == m.story.viewer {
+		m.syncStoryViewer()
+	}
 	// A cross-file search preview can show an outline that the origin lacks.
 	if !m.canFocusPane(destination, true) {
 		destination = origin
@@ -117,6 +123,10 @@ func (m *AppModel) focusPane(destination paneFocus) tea.Cmd {
 	target := m
 	if m.focused == contentPane && m.folder.pane != nil {
 		target = m.folder.pane
+	} else if m.storyFocused() {
+		if p := m.storyViewer(); p != nil {
+			target = p
+		}
 	}
 	target.isearch.isearchOptions = state.isearchOptions
 	target.startISearch(state.forward)

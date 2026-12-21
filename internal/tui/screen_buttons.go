@@ -133,6 +133,10 @@ func (m *AppModel) pressScreenButton(id screenButton) (tea.Cmd, bool) {
 	case buttonLineNumbers:
 		m.toggleLineNumbers()
 	case buttonCaret:
+		if m.storyFocused() {
+			_, cmd := m.handleStoryNavigationKey(tea.KeyPressMsg{Code: tea.KeyF7})
+			return cmd, true
+		}
 		m.toggleCaretMode()
 	case buttonImages:
 		return m.toggleImages(), true

@@ -40,6 +40,8 @@ type storySidebar struct {
 	cursor        int
 	reference     int
 	back, forward []storyVisit
+	viewer        *AppModel // embedded document viewer while navigating or searching text
+	lineColumn    lineColumn
 }
 
 func (m *AppModel) selectStoryStartFile() {
@@ -73,6 +75,22 @@ func (m *AppModel) layoutStory() {
 		story.tab.attachment = story.document
 		story.tab.syntax, story.tab.symbols = m.syntax, m.icons
 	}
+	if p := story.viewer; p != nil {
+		if m.storyViewerActive() {
+			p.width, p.height = m.width, m.height
+			p.contentViewport.SetWidth(width)
+			p.contentViewport.SetHeight(m.commentViewport.Height())
+			p.focused = commentPane
+			if m.storyFocused() {
+				p.focused = contentPane
+			}
+			p.rebuildContent()
+			m.syncStoryViewer()
+			return
+		}
+		m.syncStoryViewer()
+		return
+	}
 	line := story.sourceLine(story.cursor)
 	// Give the document renderer its own viewport and tab state. The other
 	// tabs are available for reference lookup while the diff stays in place.
@@ -96,14 +114,26 @@ func (m *AppModel) layoutStory() {
 		pane.frontmatterCursor = line
 	}
 	pane.rebuildDocumentContent()
-	offset := story.viewport.YOffset()
+	m.setStoryRendering(&pane, index, line, story.viewport.YOffset(), false)
+}
+
+func (m *AppModel) setStoryRendering(pane *AppModel, index, line, offset int, interactive bool) {
+	story := &m.story
+	var selectedURI string
+	if interactive && story.reference >= 0 && story.reference < len(story.refs) {
+		selectedURI = story.refs[story.reference].uri
+	}
+	width := pane.contentViewport.Width()
 	story.tab = *pane.tab()
 	content := pane.contentViewport.GetContent()
 	if state := m.tabs[index].state; state != nil {
 		content = pane.decorateCommentQuotes(content, width, state.Comments, m.explicitBacklinks(&m.tabs[index]))
 	}
 	story.layout, story.viewport = pane.contentLayout, pane.contentViewport
-	if retained := story.selection.retained; retained != nil && retained != story.tab.doc ||
+	if interactive {
+		story.selection = pane.textSelection
+		story.selection.tab = 0
+	} else if retained := story.selection.retained; retained != nil && retained != story.tab.doc ||
 		retained == nil && story.selection.active && !slices.Equal(story.selection.spans, story.layout.textSpans) {
 		story.selection = contentTextSelection{}
 	}
@@ -139,6 +169,21 @@ func (m *AppModel) layoutStory() {
 		}
 	}
 	cursor := story.cursor
+	if interactive {
+		if p, ok := pane.caretPoint(); ok {
+			cursor = pane.contentLayout.textSpans[p.span].row
+		} else if r, ok := story.layout.lineRanges[line]; ok {
+			cursor = r.start
+		}
+		story.setCursor(cursor)
+		if selectedURI != "" {
+			if i := slices.IndexFunc(story.refs, func(ref storyReference) bool { return ref.row == story.cursor && ref.uri == selectedURI }); i >= 0 {
+				story.reference = i
+			}
+		}
+		story.lineColumn = pane.lineColumn
+		return
+	}
 	if line > 0 && story.sourceLine(cursor) != line {
 		if replacement, ok := story.layout.lineRanges[line]; ok {
 			cursor = replacement.start
@@ -175,6 +220,19 @@ func (story *storySidebar) selectionModel() AppModel {
 func (m *AppModel) clearStoryTextSelection() {
 	hadText := m.story.selection.hasText()
 	m.story.selection = contentTextSelection{}
+	if p := m.story.viewer; p != nil {
+		if p.caretMode && p.textSelection.active && p.textSelection.retained == nil {
+			p.textSelection.anchor = p.textSelection.cursor
+			p.textSelection.marking, p.textSelection.dragging, p.textSelection.wholeCell = false, false, false
+			m.story.selection = p.textSelection
+			m.story.selection.tab = 0
+			if hadText {
+				p.rebuildContent()
+			}
+		} else {
+			p.clearTextSelection()
+		}
+	}
 	if hadText {
 		m.recalculateLayout()
 	}
@@ -207,6 +265,7 @@ func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
 	}
 	row := min(max(mouse.Y, top), bottom-1) - top + story.viewport.YOffset()
 	s.extend(mouse.X-left-paneHorizontalPadding, row)
+	m.syncStoryMouseSelection()
 	if hadText != s.hasText() {
 		m.recalculateLayout()
 	}
@@ -321,6 +380,7 @@ func (m *AppModel) moveStoryToRow(row, screenRow int) {
 	story.setCursor(row)
 	story.viewport.SetYOffset(story.cursor - screenRow)
 	story.revealCursor()
+	m.moveStoryViewerToCursor()
 	m.sourceFlash.start(story.tab.path, story.sourceLine(story.cursor), true)
 }
 
@@ -375,7 +435,11 @@ func (story *storySidebar) sourceLine(row int) int {
 }
 
 func (story *storySidebar) setCursor(row int) {
+	previous := story.sourceLine(story.cursor)
 	story.cursor = max(0, min(row, len(story.layout.rows)-1))
+	if previous != story.sourceLine(story.cursor) {
+		story.lineColumn = lineColumn{}
+	}
 	story.tab.markdown.leaveFootnote(lineRef{line: story.sourceLine(story.cursor)})
 	story.reference = -1
 	for i, ref := range story.refs {
@@ -396,6 +460,10 @@ func (story *storySidebar) revealCursor() {
 
 func (story *storySidebar) scroll(rows int) {
 	story.viewport.SetYOffset(story.viewport.YOffset() + rows)
+	if p := story.viewer; p != nil {
+		p.contentViewport.SetYOffset(story.viewport.YOffset())
+		return
+	}
 	top := story.viewport.YOffset()
 	cursor := max(top, min(story.cursor, top+story.viewport.Height()-1))
 	if cursor != story.cursor {
@@ -421,7 +489,11 @@ func (m *AppModel) scrollStoryTable(line, direction int, atEdge bool, x int) boo
 	}
 	offset := table.window.clamp(table.window.offset + direction*max(1, table.window.width/2))
 	if offset != table.window.offset {
-		story.tab.setHorizontalOffset(table.startLine, offset)
+		if p := story.viewer; p != nil {
+			p.tab().setHorizontalOffset(table.startLine, offset)
+		} else {
+			story.tab.setHorizontalOffset(table.startLine, offset)
+		}
 		m.layoutStory()
 	}
 	return true
@@ -472,6 +544,7 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !m.storyFocused() {
 		return nil, false
 	}
+	previous := story.cursor
 	switch {
 	case key.Matches(msg, keys.Up):
 		story.setCursor(story.cursor - 1)
@@ -545,6 +618,9 @@ func (m *AppModel) handleStoryKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, false
 	}
 	story.revealCursor()
+	if story.cursor != previous {
+		m.moveStoryViewerToCursor()
+	}
 	return nil, true
 }
 

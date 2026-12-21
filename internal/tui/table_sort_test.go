@@ -307,7 +307,7 @@ func TestTableMode(t *testing.T) {
 	}
 	// The width keys take the same column keys, and the mouse leaves the
 	// mode from either state before it acts.
-	app = pressKey(pressKey(app, 'T'), 'w')
+	app = pressKey(pressKey(pressKey(app, 'T'), 'h'), 'w')
 	width := app.horizontalBlockAtLine(1).tableWidths[0]
 	app = ctrlKey(pressKey(pressKey(app, 'l'), 'l'), 'b')
 	if got := app.horizontalBlockAtLine(1).tableWidths[0]; got != width+1 {

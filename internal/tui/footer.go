@@ -84,10 +84,15 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 	if m.width <= 0 {
 		return "", nil, nil
 	}
-	if resize := m.tableResize; resize != nil && !resize.dragging {
-		hint := "Table · `←``→` column · `s` sort · `w` width · `-` row lines · `g` reset · `q` done"
+	if resize := m.tableResize; resize != nil && !resize.dragging && m.activePaneSearch() == nil {
+		hint := "Table · `←``↓``↑``→` cell · `s` sort · `w` width · `-` row lines · `g` reset · `q` done"
 		if footerGuideWidth(hint) > m.width {
-			hint = "Table · `←``→` · `s` sort · `w` width · `-` lines · `g` reset · `q`"
+			hint = "Table · `←``↓``↑``→` · `s` sort · `w` width · `-` lines · `g` reset · `q`"
+		}
+		if view := m.tablePane(resize.area); view != nil && view.caretMode {
+			hint = "Table Caret · `F7` cells · `M-h` select cell · `M-w` copy · `q` done"
+		} else if m.hasTextSelection() || m.story.selection.hasText() || m.folder.pane != nil && m.folder.pane.hasTextSelection() {
+			hint = "Table · `M-w` copy cell · `←``↓``↑``→` move · `q` done"
 		}
 		if resize.sizing {
 			hint = "Column width · `←``→` width · `Tab` next · `S-Tab` previous · `=` fit · `g` reset · `q` done"
@@ -112,6 +117,9 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 	}
 	if m.isearch.active && m.modal == noModal {
 		return m.renderISearchPrompt() + strings.Repeat("\n ", max(0, m.isearch.echoRows-1)), nil, nil
+	}
+	if p := m.story.viewer; p != nil && p.isearch.active && m.modal == noModal {
+		return p.renderISearchPrompt() + strings.Repeat("\n ", max(0, p.isearch.echoRows-1)), nil, nil
 	}
 	if p := m.folder.pane; p != nil && m.modal == noModal && !m.controlXPending {
 		if p.isearch.active {
@@ -508,6 +516,13 @@ func (m AppModel) footerFocusGuide() string {
 			return "`M-w` copy · `RET` comment · `ESC` cancel"
 		}
 		return "`M-w` copy · `ESC` cancel selection"
+	}
+	if m.storyFocused() {
+		guide := "`F7` Caret · `C-s` search"
+		if block := m.story.layout.horizontalBlockAtLine(m.story.sourceLine(m.story.cursor)); block != nil && len(block.tableWidths) > 0 {
+			guide = "`T` table · " + guide
+		}
+		return guide
 	}
 	if m.focused == commitPane {
 		return "`M-n`/`M-p` switch commit · `n`/`N` jump to message"

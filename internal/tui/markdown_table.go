@@ -105,11 +105,11 @@ func formatTableRowWithMarker(cells []tableRowCell, colWidths []int, isHeader bo
 			}
 		}
 		padding := max(0, fill-ansi.StringWidth(end))
-		cellStyle := style
+		cellText := style.Render(lead + text + strings.Repeat(" ", padding) + end)
 		if i == focus {
-			cellStyle = style.Reverse(true)
+			cellText = fillMarkdownCursor(cellText, width+2)
 		}
-		row.WriteString(cellStyle.Render(lead + text + strings.Repeat(" ", padding) + end))
+		row.WriteString(cellText)
 		row.WriteString(pipe)
 	}
 	return row.String()
@@ -300,18 +300,18 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 	source := ansi.Strip(line.render(nil, diffCommonTextBg, diffAddedTextBg, nil))
 	left := viewport.left - viewport.window.offset
 	for i, column := range columns {
-		if i >= len(line.cells) {
-			break
+		start, end := len(source), len(source)
+		if i < len(line.cells) {
+			start = line.displayOffset(line.cells[i][0])
+			end = line.displayOffset(line.cells[i][1])
 		}
-		start := line.displayOffset(line.cells[i][0])
-		end := line.displayOffset(line.cells[i][1])
 		for row := range tableRowHeight(columns) {
 			offset, text := end, ""
 			if row < len(column) {
 				text = ansi.Strip(column[row].text)
 				offset = start + column[row].offset
 			}
-			if row == 0 {
+			if row == 0 && i < len(line.cells) {
 				offset = 0
 				if i > 0 {
 					offset = line.displayOffset(line.cells[i-1][1])
@@ -327,6 +327,7 @@ func (l *renderedContentLayout) addTableSpans(firstRow, diffColumn int, columns 
 				ref: lineRef{line: target.line, side: target.side}, text: text,
 				offset: offset, source: line.source, tableSource: source, literal: true, mapped: true,
 				tableContinuation: row > 0,
+				tableCell:         i + 1,
 			})
 		}
 		left += widths[i] + 3

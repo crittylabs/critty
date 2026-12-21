@@ -965,6 +965,10 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.dismissFooterNoticeOnInput(msg, noticeBefore)
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
 		cmd := tea.Batch(cmd, app.syncFolderPreview())
+		app.syncTableMode()
+		if p := app.story.viewer; p != nil && (app.storyFocused() || p.isearch.active || !app.storyViewerActive()) {
+			app.syncStoryViewer()
+		}
 		if previousFolder != nil && previousFolder != app.folder.pane {
 			cmd = tea.Batch(cmd, app.releaseRetiredMarkdownImages(previousFolder.tabs))
 		}
@@ -1081,8 +1085,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	if m.tableResize != nil && m.handleTableResizeInput(msg) {
-		return m, nil
+	if m.tableResize != nil {
+		if handled, cmd := m.handleTableResizeInput(msg); handled {
+			return m, cmd
+		}
 	}
 	if m.linkNav != nil {
 		if handled, cmd := m.handleLinkNavInput(msg); handled {
@@ -1418,6 +1424,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.isearch.active && m.modal == noModal && msg.Mouse().Button == tea.MouseLeft {
 			cmd = tea.Batch(cmd, m.exitISearch(false))
 		}
+		if m.tableResize != nil && m.tableResize.searching && m.activePaneSearch() == nil {
+			m.leaveTableMode()
+		}
 		model, clickCmd := m.handleMouseClick(msg)
 		return model, tea.Batch(cmd, clickCmd)
 	case tea.MouseMotionMsg:
@@ -1456,7 +1465,7 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKeyPress(msg)
 	case tea.PasteMsg:
 		m.controlXPending = false
-		if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
+		if p := m.activePaneSearch(); p != nil && p != &m && m.modal == noModal {
 			if p.isearch.editing {
 				p.isearchInput.paste(msg.Content)
 			} else {
@@ -1548,9 +1557,32 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
-		if handled, cmd := p.handleISearchKey(msg); handled {
+		handled, cmd := p.handleISearchKey(msg)
+		if handled {
 			return m, cmd
 		}
+		if handled, next := m.tableKeyAfterSearch(msg); handled {
+			return m, tea.Batch(cmd, next)
+		}
+		model, next := m.handleKeyPress(msg)
+		return model, tea.Batch(cmd, next)
+	}
+	if p := m.story.viewer; p != nil && p.isearch.active && m.modal == noModal {
+		p.killRing = m.killRing
+		handled, cmd := p.handleISearchKey(msg)
+		m.killRing = p.killRing
+		m.syncStoryViewer()
+		if handled {
+			return m, cmd
+		}
+		if handled, next := m.tableKeyAfterSearch(msg); handled {
+			return m, tea.Batch(cmd, next)
+		}
+		model, next := m.handleKeyPress(msg)
+		return model, tea.Batch(cmd, next)
+	}
+	if handled, cmd := m.handleStoryNavigationKey(msg); handled {
+		return m, cmd
 	}
 	if m.isearchPagePrompt() {
 		return m, m.answerISearchPageKey(msg)
@@ -1709,6 +1741,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if handled {
 			return m, cmd
 		}
+		if handled, next := m.tableKeyAfterSearch(msg); handled {
+			return m, tea.Batch(cmd, next)
+		}
 		model, next := m.handleKeyPress(msg)
 		return model, tea.Batch(cmd, next)
 	}
@@ -1823,6 +1858,9 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		handled, cmd := m.handleISearchKey(msg)
 		if handled {
 			return m, cmd
+		}
+		if handled, next := m.tableKeyAfterSearch(msg); handled {
+			return m, tea.Batch(cmd, next)
 		}
 		if cmd != nil {
 			// The key left the search; keep its save notice while handling the key.
@@ -4806,6 +4844,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 				selection.link = m.referenceAt(mouse.X, mouse.Y)
 				story.selection = selection
 				m.focused = commentPane
+				m.syncStoryMouseSelection()
 				m.rebuildContent()
 				return m, nil
 			}
@@ -5453,6 +5492,7 @@ func (m *AppModel) handleMouseRelease(msg tea.MouseReleaseMsg) (tea.Model, tea.C
 	if m.modal == noModal && m.story.selection.dragging && msg.Mouse().Button == tea.MouseLeft {
 		m.updateStoryTextSelection(msg.Mouse(), false)
 		m.story.selection.dragging = false
+		m.syncStoryMouseSelection()
 		if !m.story.selection.hasText() {
 			uri := m.story.selection.link
 			m.clearStoryTextSelection()
@@ -5817,7 +5857,11 @@ func (m AppModel) renderSidebarPane() string {
 		view, footer = panel.body, panel.footer
 		thumbs = append(thumbs, panel.thumb)
 	case storyView:
-		view = m.renderStoryJumpFlash(m.story.view(m.focused == commentPane, !m.readOnly))
+		if m.storyViewerActive() {
+			view = m.renderStoryJumpFlash(m.story.viewport.View())
+		} else {
+			view = m.renderStoryJumpFlash(m.story.view(m.focused == commentPane, !m.readOnly))
+		}
 		thumbs = append(thumbs, viewportScrollThumb(0, m.story.viewport))
 	case filesView:
 		view = m.renderFilesSidebar()
@@ -6449,9 +6493,11 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		groups = append([][]helpGroup{{reviewForms}}, groups...)
 	}
 	groups = append(groups, []helpGroup{{"Tables", []helpItem{
-		{keys: "T · q", desc: "work on the Markdown table at the cursor, starting at its first column · return, keeping the changes"},
-		{keys: "←/→ · h/l · C-b/C-f", desc: "move to the previous or next column"},
-		{keys: "s", desc: "sort by the column: ascending, descending, then source order"},
+		{keys: "T · q", desc: "focus the cell at the cursor · return, keeping the changes"},
+		{keys: "←/↓/↑/→ · h/j/k/l · C-b/C-n/C-p/C-f", desc: "move between cells in displayed row order"},
+		{keys: "M-h · M-w", desc: "select the current cell's text · copy it"},
+		{keys: "F7/S-RET · C-s/C-r · / / ?", desc: "toggle Caret browsing or search in the document. Leave table mode on moving or accepting a match outside the table"},
+		{keys: "s", desc: "sort by the current cell's column: ascending, descending, then source order"},
 		{keys: "w", desc: "set the column's width.  The column keys adjust it, g restores the default, = fits the longest cell, Tab moves on, q returns"},
 		{keys: "-", desc: "show or hide lines between the table's rows"},
 		{keys: "g", desc: "reset the table: automatic widths, source order, no row lines"},
@@ -6524,6 +6570,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		items := []helpItem{
 			{keys: "s/t · click Story", desc: "focus the sidebar / switch views"},
 			{keys: "↑/↓ · PgUp/PgDn", desc: "move by row / scroll the walkthrough"},
+			{keys: "F7/S-RET · C-s/C-r · / / ?", desc: "toggle Caret browsing or search the Story"},
 			{keys: "←/→ · horizontal wheel · ◀/▶", desc: "scroll a table or compact frontmatter"},
 			{keys: "n/N", desc: "select the next or previous reference"},
 			{keys: "enter · o/M-o · click", desc: "follow a reference within Story or switch to its file"},

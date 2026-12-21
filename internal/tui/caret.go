@@ -125,6 +125,7 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 	default:
 		return false
 	}
+	s.wholeCell = false
 	if !s.marking && !key.Matches(msg, keys.VisualMode) {
 		s.anchor = p
 	}
@@ -133,7 +134,7 @@ func (m *AppModel) handleCaretKey(msg tea.KeyPressMsg) bool {
 	t := m.tab()
 	t.cursorLine, t.cursorSide = next.ref.line, next.ref.side
 	hasText := m.hasTextSelection()
-	if hadText != hasText || key.Matches(msg, keys.VisualMode) {
+	if !m.embedded && (hadText != hasText || key.Matches(msg, keys.VisualMode)) {
 		// Only the footer can change size during selection. Keep the
 		// rendered Story and editor layout when resizing the file pane.
 		if h := m.mainPaneHeight(); h != m.contentViewport.Height() {
@@ -234,15 +235,33 @@ func (m *AppModel) revealCaret() {
 }
 
 func (m *AppModel) contentCaret() *tea.Cursor {
-	if m.folder.pane != nil || m.modal != noModal || m.isearch.active {
+	if m.modal != noModal || m.activePaneSearch() != nil || m.tableResize != nil && m.tableResize.sizing {
 		return nil
 	}
+	if p := m.story.viewer; p != nil && m.storyFocused() {
+		left, top, _, bottom := m.commentBounds()
+		left += paneHorizontalPadding
+		return p.caretInBounds(left, top, left+p.contentViewport.Width(), bottom)
+	}
+	if m.focused != contentPane {
+		return nil
+	}
+	left, top, right, bottom := m.contentBounds()
+	if p := m.folder.pane; p != nil {
+		if p.isearch.active {
+			return nil
+		}
+		return p.caretInBounds(left, top, right, bottom)
+	}
+	return m.caretInBounds(left, top, right, bottom)
+}
+
+func (m *AppModel) caretInBounds(left, top, right, bottom int) *tea.Cursor {
 	p, ok := m.caretPoint()
 	if !ok {
 		return nil
 	}
 	span := m.contentLayout.textSpans[p.span]
-	left, top, right, bottom := m.contentBounds()
 	x := span.left + ansi.StringWidth(span.text[:p.offset])
 	limit := right - left
 	if cols := m.contentLayout.columns; span.column == 0 && span.row < len(cols) && cols[span.row].split > 0 {
@@ -265,5 +284,9 @@ func (m *AppModel) contentCaret() *tea.Cursor {
 }
 
 func (m AppModel) caretButton() string {
-	return m.renderFooterStatus(m.footerToggle(m.caretMode), "Caret")
+	active := m.caretMode
+	if m.storyFocused() {
+		active = m.story.viewer != nil && m.story.viewer.caretMode
+	}
+	return m.renderFooterStatus(m.footerToggle(active), "Caret")
 }

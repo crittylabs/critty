@@ -157,7 +157,7 @@ func (m AppModel) isearchBorder(width, top int, fill string, rail lipgloss.Style
 		{"↑", "↑", isearchPrevious},
 		{"↓", "↓", isearchNext},
 	}
-	if m.isearch.target == searchFiles {
+	if m.isearch.target == searchFiles && !m.isStoryViewer() {
 		buttons = append(buttons, button{scopeIcon + scope, scopeIcon, isearchFiles})
 	}
 	buttons = append(buttons, button{close, close, isearchKeep})
@@ -237,16 +237,13 @@ func placeBorderButtons(labels []string, total, width, top int, fill string, rai
 
 // Put the controls inside the existing frame, keeping the query in the echo area.
 func (m AppModel) renderISearchFrame(screen string, footerTop int, layout *renderedScreenLayout) string {
-	viewer := m
-	if p := m.folder.pane; p != nil && p.isearch.active {
-		viewer = *p
-	}
-	if !viewer.isearch.active || m.modal != noModal {
+	viewer := m.activePaneSearch()
+	if viewer == nil || m.modal != noModal {
 		return screen
 	}
 	left, width, row, pane := 1, m.contentPaneWidth()-2, footerTop-1, contentPane
 	switch {
-	case viewer.isearch.target.sidebar() && m.sidebarVisible():
+	case (viewer.isearch.target.sidebar() || viewer.isStoryViewer()) && m.sidebarVisible():
 		left, width, pane = m.contentPaneWidth()+1, m.commentPanelWidth()-2, commentPane
 	case viewer.isearch.target == searchCommitLog:
 		left, width, row, pane = 1, m.width-2, m.headerHeight()-1, commitPane
@@ -294,7 +291,10 @@ func (m *AppModel) handleISearchMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		if region.action.isButton() {
 			m.flashActionRegions(screen, []mouseRect{region.rect})
 		}
-		return true, viewer.applyISearchMouse(region.action, mouse.X)
+		viewer.killRing = m.killRing
+		cmd := viewer.applyISearchMouse(region.action, mouse.X)
+		m.killRing = viewer.killRing
+		return true, cmd
 	}
 	if target, ok := m.paneFocusAt(mouse); ok && target != m.currentPaneFocus() && m.canFocusPane(target, true) {
 		return true, m.focusPane(target)
@@ -520,6 +520,9 @@ func (s isearchState) findMatches(text string) [][]int {
 // isearchAllFiles reports whether the search covers every tab.  A selection
 // cannot leave its file, so selecting confines the search to the origin.
 func (m *AppModel) isearchAllFiles() bool {
+	if m.isStoryViewer() {
+		return false
+	}
 	s := &m.isearch
 	if s.browser != nil {
 		return s.allFiles && !s.browser.hasSelection()
@@ -946,7 +949,7 @@ func (m *AppModel) toggleISearch(key string) {
 	case "r":
 		s.mode = toggledMode(s.mode, isearchRegexp)
 	case "m":
-		if s.target != searchFiles {
+		if s.target != searchFiles || m.isStoryViewer() {
 			return
 		}
 		if s.browser == nil || !s.browser.hasSelection() {
@@ -1612,6 +1615,9 @@ func (m AppModel) isearchPromptLabel(width int) string {
 		style = isearchFailingStyle
 	}
 	target := m.isearch.target.paneLabel()
+	if m.isStoryViewer() {
+		target = "Story"
+	}
 	if target == "" {
 		return ansi.Truncate(style.Render(label+": "), width, "…")
 	}

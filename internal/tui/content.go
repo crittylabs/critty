@@ -504,17 +504,18 @@ func (m *AppModel) rebuildDocumentContent() {
 				cells := t.markdownTableCells(lineNum, m.documentLinkSpans(lineNum, false), inlineChanges)
 				m.highlightTableCells(t.markdown.after, lineRef{line: lineNum}, cells)
 				columns = wrapTableCells(cells, tb.colWidths, &t.markdown.after.lines[lineNum-1])
+				focusColumn := m.tableFocusColumn(t, tb, lineNum)
 				for row := range tableRowHeight(columns) {
 					cells := tableRowCells(columns, row)
 					if !isHeader {
-						rows = append(rows, formatTableRow(cells, tb.colWidths, false))
+						rows = append(rows, formatTableRowWithMarker(cells, tb.colWidths, false, -1, "", focusColumn))
 						continue
 					}
 					var sorted *tableSort
 					if sort, ok := t.markdown.tableSorts[lineNum]; ok && row == 0 {
 						sorted = &sort
 					}
-					rows = append(rows, formatHeaderRow(cells, tb.colWidths, sorted, m.icons, m.tableFocusColumn(t, tb)))
+					rows = append(rows, formatHeaderRow(cells, tb.colWidths, sorted, m.icons, focusColumn))
 				}
 				if ruled = !isHeader && tb.ruledUntil != 0 && lineNum != tb.ruledUntil; ruled {
 					rows = append(rows, formatTableSep(tb.colWidths))
