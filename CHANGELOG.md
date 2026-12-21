@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The line cursor in Markdown tables no longer highlights the optional horizontal lines between rows.
+
 ## 4.0.0
 
 ### Project trust

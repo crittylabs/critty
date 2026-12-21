@@ -536,10 +536,12 @@ func (m *AppModel) rebuildDocumentContent() {
 				wrappedLines = append(wrappedLines, row)
 			}
 			for wi, row := range wrappedLines {
+				target := lineTarget
 				prefix := m.sourceRowGutter(lineNum, false, min(wi, 1), marker, numStr)
 				if ruled && wi == len(wrappedLines)-1 {
 					// The line between rows continues no text.
 					prefix = strings.Repeat(" ", ansi.StringWidth(prefix))
+					target.tableRule = true
 				}
 				if columns == nil {
 					layout.addTextSpan(len(layout.rows), 0, 0, prefix+row, lineTarget)
@@ -548,7 +550,7 @@ func (m *AppModel) rebuildDocumentContent() {
 					span.left = tb.viewport.left - tb.viewport.window.offset
 					span.clipLeft, span.clipRight = tb.viewport.left, tb.viewport.left+tb.viewport.window.width
 				}
-				layout.appendBlock(&b, prefix+tb.viewport.render(row), lineTarget)
+				layout.appendBlock(&b, prefix+tb.viewport.render(row), target)
 			}
 			if columns != nil {
 				layout.addTableSpans(firstRow, 0, columns, tb.colWidths, &t.markdown.after.lines[lineNum-1], lineTarget, tb.viewport)

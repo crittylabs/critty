@@ -407,3 +407,33 @@ func TestTableRowRulesToggle(t *testing.T) {
 		t.Fatal("toggle applied outside a table")
 	}
 }
+
+func TestTableRowRuleCursorHighlight(t *testing.T) {
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "| Name |\n| --- |\n| first<br>continued |\n| last |\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 24})
+	app.focused = contentPane
+	app.tab().cursorLine = 3
+	app.rebuildContent()
+	app = leaveTable(tableKey(app, '-'))
+	rows := func() []string {
+		return strings.Split(app.contentViewport.GetContent(), "\n")
+	}
+	start := app.contentLayout.lineRanges[3].start
+	for i, word := range []string{"first", "continued"} {
+		if style := sourceWordStyle(t, rows()[start+i], word); !sameColor(style.Bg, buttonBackground) {
+			t.Errorf("%q lacks the cursor background: %+v", word, style)
+		}
+	}
+	rule := rows()[start+2]
+	if !strings.Contains(ansi.Strip(rule), "─") {
+		t.Fatalf("missing row rule: %q", rule)
+	}
+	app = pressKey(app, 'j')
+	if app.tab().cursorLine != 4 {
+		t.Fatalf("cursor moved to line %d, want 4", app.tab().cursorLine)
+	}
+	if got := rows()[start+2]; got != rule {
+		t.Errorf("row rule changes with the cursor: %q vs %q", rule, got)
+	}
+}

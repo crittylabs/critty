@@ -5563,6 +5563,7 @@ func (m *AppModel) updateMouseSelection(mouse tea.Mouse, autoScroll bool) tea.Cm
 type contentMouseTarget struct {
 	panelInset      int
 	passive         bool // repeated context maps to a source line without extending its scroll range
+	tableRule       bool // generated separator between table body rows
 	endOfFile       bool
 	line            int
 	side            string

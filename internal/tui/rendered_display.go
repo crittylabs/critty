@@ -80,7 +80,7 @@ func (m *AppModel) sourceRowHighlights() func(contentMouseTarget) (*lipgloss.Sty
 	}
 	selectedLine := m.selectedLineAt()
 	return func(target contentMouseTarget) (*lipgloss.Style, bool) {
-		if target.line <= 0 || target.annotation || target.passive || contextSide(target.side) {
+		if target.line <= 0 || target.annotation || target.passive || target.tableRule || contextSide(target.side) {
 			return nil, false
 		}
 		current := showCursor && t.sourceCursorOn(lineRef{line: target.line, side: target.side})
