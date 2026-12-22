@@ -48,7 +48,7 @@ func viewPins(mode *reviewMode) ([]review.AttachedDocument, error) {
 func resolveBrowserPin(dir, path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		inTree := filepath.Join(dir, path)
-		if _, err := os.Stat(inTree); err == nil {
+		if _, err := os.Lstat(inTree); err == nil {
 			path = inTree
 		}
 	}
@@ -56,11 +56,11 @@ func resolveBrowserPin(dir, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	info, err := os.Stat(abs)
+	info, err := os.Lstat(abs)
 	if err != nil {
 		return "", fmt.Errorf("--pin: %w", err)
 	}
-	if !info.Mode().IsRegular() {
+	if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
 		return "", fmt.Errorf("--pin requires a regular file: %s", path)
 	}
 	return abs, nil

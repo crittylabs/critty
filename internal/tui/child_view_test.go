@@ -40,8 +40,17 @@ func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
 	browser := NewFileBrowser(filepath.Join(project, "inside.md"), project, false, AppConfig{})
 	browser.setProjectAccess(project, config.Trusted)
 	browser.openBrowserRow(treeRow{path: link}, true)
-	if cmd := browser.prepareBrowserTree(); cmd != nil || browser.modal != openViewerModal {
-		t.Fatalf("opening link in Files: modal = %v, command = %v", browser.modal, cmd)
+	loaded := browserTestMessage[viewLinkLoadedMsg](t, browser.prepareBrowserTree())
+	browser, _ = updateApp(browser, loaded)
+	if browser.tab().path != link || !browser.tab().hasSymlink() || browser.tab().doc.Content != filepath.Join(vault, "notes", "note.md") {
+		t.Fatalf("opening link in Files: tab = %s, content = %q", browser.tab().path, browser.tab().doc.Content)
+	}
+	choices := browser.markdownDestinations(1, false)
+	if len(choices) != 1 {
+		t.Fatalf("link choices = %v", choices)
+	}
+	if cmd, ok := browser.activateReference(choices[0].uri); !ok || cmd != nil || browser.modal != openViewerModal {
+		t.Fatalf("following link in Files: modal = %v, command = %v", browser.modal, cmd)
 	}
 	if browser.pendingLocation.path != filepath.Join(vault, "notes", "note.md") || browser.childViewer.root != vault {
 		t.Fatalf("child viewer = %+v, location = %+v", browser.childViewer, browser.pendingLocation)
@@ -51,7 +60,7 @@ func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
 	} else if ready := cmd().(sourceEditorReadyMsg); ready.err != nil || !slices.Equal(ready.cmd.Args[1:], []string{"view", filepath.Join(vault, "notes", "note.md")}) {
 		t.Fatalf("child viewer command = %+v", ready)
 	}
-	if browser.tab().path != filepath.Join(project, "inside.md") {
+	if browser.tab().path != link {
 		t.Fatal("Files changed the original viewer's document")
 	}
 	app := NewFileBrowser(link, project, false, AppConfig{})

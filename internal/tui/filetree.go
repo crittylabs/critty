@@ -40,6 +40,7 @@ type treeRow struct {
 	more      bool
 	up        bool
 	untracked bool
+	symlink   bool
 	tabIndex  int // index into AppModel.tabs for files
 }
 
@@ -68,6 +69,7 @@ type treeNode struct {
 	tabIndex int
 	more     bool
 	up       bool
+	symlink  bool
 	children []*treeNode
 }
 
@@ -126,7 +128,7 @@ func visibleTreeRows(root *treeNode, collapsed map[string]bool) []treeRow {
 	var walk func(node *treeNode, depth int)
 	walk = func(node *treeNode, depth int) {
 		for _, child := range node.children {
-			row := treeRow{name: child.name, path: child.path, depth: depth, isDir: child.isDir, up: child.up, tabIndex: child.tabIndex}
+			row := treeRow{name: child.name, path: child.path, depth: depth, isDir: child.isDir, up: child.up, tabIndex: child.tabIndex, symlink: child.symlink}
 			if child.isDir {
 				row.collapsed = collapsed[child.path]
 			}
@@ -311,6 +313,14 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 	if row.untracked {
 		style = style.Foreground(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#5D6671"), lipgloss.Color("#A0A7B0")))
 	}
+	symlink := !row.isDir && row.symlink
+	if !row.isDir && row.tabIndex >= 0 && (m.tabs[row.tabIndex].doc != nil || m.browser == nil) {
+		symlink = m.tabs[row.tabIndex].hasSymlink()
+	}
+	if symlink {
+		style = style.Foreground(symlinkColor())
+		icon = m.symlinkIcon()
+	}
 	text := icon + style.Render(label)
 	if row.isDir && row.path == "" {
 		text += m.branchLabel(lipgloss.NewStyle().Foreground(textSecondary))
@@ -323,7 +333,11 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 			text += " " + unreadDotStyle.Render("●")
 		}
 		if m.isViewed(row.path) {
-			text = lipgloss.NewStyle().Foreground(viewedForeground()).Render(ansi.Strip(text))
+			foreground := viewedForeground()
+			if symlink {
+				foreground = symlinkColor()
+			}
+			text = lipgloss.NewStyle().Foreground(foreground).Render(ansi.Strip(text))
 		}
 	}
 	return text

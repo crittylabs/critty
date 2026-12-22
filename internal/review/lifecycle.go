@@ -36,6 +36,7 @@ type SnapshotFile struct {
 	Textconv     git.Textconv `json:"textconv,omitzero"`
 	Content      string       `json:"content"`
 	Partial      bool         `json:"partial,omitempty"`
+	Symlink      bool         `json:"symlink,omitempty"`
 	OutsideScope bool         `json:"outside_scope,omitempty"`
 	Reference    string       `json:"reference,omitempty"` // worktree, index, or commit ID
 }

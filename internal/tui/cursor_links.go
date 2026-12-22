@@ -128,6 +128,18 @@ type documentRefCache struct {
 
 func (m *AppModel) markdownDestinations(line int, before bool) []referenceChoice {
 	t := m.tab()
+	if t.symlinkSide(before) {
+		ref := lineRef{line: line}
+		text := t.doc.LineAt(line)
+		if before {
+			ref.side = "old"
+			text = t.beforeSourceLines()[line]
+		}
+		if uri := m.symlinkDestination(t, ref); uri != "" && text != "" {
+			return []referenceChoice{{uri: uri, text: text, end: len(text)}}
+		}
+		return nil
+	}
 	var choices []referenceChoice
 	source := t.doc.Content
 	raw := t.doc.LineAt(line)

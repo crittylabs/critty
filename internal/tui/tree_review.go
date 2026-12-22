@@ -43,7 +43,7 @@ func (m AppModel) TreeReviewRequest() TreeReviewStart {
 		return request
 	}
 	tab := view.tab()
-	if !regularFile(tab.path) || (!within(request.Root, tab.path) && !tab.pinned) {
+	if !viewableFile(tab.path) || (!within(request.Root, tab.path) && !tab.pinned) {
 		return request
 	}
 	request.Path = tab.path
@@ -77,10 +77,14 @@ func (m *AppModel) addTreeReviewTabs() {
 		}
 		tab := m.newViewTab(abs, nil)
 		tab.pinned = pinned[path]
-		if !regularFile(abs) {
+		if !viewableFile(abs) {
 			tab.outsideChanges = true
 			if snapshot, ok := m.session.CJ.RoundState.Files[path]; ok {
 				tab.doc = document.FromContent(abs, []byte(snapshot.Content))
+				tab.doc.Symlink = snapshot.Symlink
+				if snapshot.Symlink {
+					tab.isBinary = false
+				}
 			}
 		}
 		m.tabs = append(m.tabs, tab)
@@ -88,7 +92,7 @@ func (m *AppModel) addTreeReviewTabs() {
 }
 
 func (t *FileTab) treeReviewSnapshot() review.SnapshotFile {
-	snapshot := review.SnapshotFile{Partial: t.viewPage != nil || t.doc == nil}
+	snapshot := review.SnapshotFile{Partial: t.viewPage != nil || t.doc == nil, Symlink: t.symlinkSide(false)}
 	if t.doc != nil && !t.isBinary {
 		snapshot.Content = t.originalMarkdownDocument().Content
 	}
@@ -135,6 +139,9 @@ func (m AppModel) canCommentOnTreeFile(tab *FileTab) bool {
 }
 
 func (m AppModel) treeReviewContains(path string) bool {
+	if isSymlink(path) {
+		path = filepath.Dir(path)
+	}
 	path, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return false

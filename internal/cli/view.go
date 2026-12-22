@@ -39,28 +39,33 @@ func defaultFileView(args []string) bool {
 
 // Resolve the file before loading project configuration or launching a child
 // process, so the selected project and file agree even through a symlink.
-func resolveViewFile(mode *reviewMode, args []string) ([]string, error) {
-	if mode.code() || mode.docDirectory {
-		return args, nil
+func resolveViewFile(args []string) ([]string, error) {
+	file, line, column, err := documentFocus(args)
+	if err != nil {
+		return nil, err
 	}
-	abs, err := filepath.Abs(mode.docPath)
+	abs, err := filepath.Abs(file)
 	if err != nil {
 		return nil, err
 	}
 	path, err := filepath.EvalSymlinks(abs)
 	if err != nil {
+		if info, statErr := os.Lstat(abs); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return args, nil // a dangling or cyclic link can still be inspected
+		}
+		if os.IsNotExist(err) {
+			return args, nil // preserve normal input validation errors
+		}
 		return nil, err
 	}
 	if path == abs {
 		return args, nil
 	}
-	mode.docPath = path
 	args = []string{path}
-	if mode.focusLine > 0 {
-		mode.focusPath = path
-		position := "+" + strconv.Itoa(mode.focusLine)
-		if mode.focusColumn > 0 {
-			position += ":" + strconv.Itoa(mode.focusColumn)
+	if line > 0 {
+		position := "+" + strconv.Itoa(line)
+		if column > 0 {
+			position += ":" + strconv.Itoa(column)
 		}
 		args = append(args, position)
 	}

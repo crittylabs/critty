@@ -74,6 +74,7 @@ func (m AppModel) departedRoundPaths() string {
 }
 
 func (m *AppModel) applyRoundDiff(t *FileTab) {
+	wasSymlink := t.hasSymlink()
 	t.roundDiff = nil
 	t.enteredRound = false
 	if m.showRound {
@@ -82,9 +83,23 @@ func (m *AppModel) applyRoundDiff(t *FileTab) {
 		if !found && t.diff != nil {
 			// A newly reviewed tracked file contributes its ordinary Git patch.
 			t.roundDiff = t.diff
+			t.roundOldSymlink = t.oldSymlink
 		} else {
 			t.roundDiff = gitpkg.CompareText(snapshot.Content, t.doc.Content)
+			t.roundOldSymlink = snapshot.Symlink
+			if snapshot.Symlink != t.symlinkSide(false) {
+				removed := gitpkg.CompareText(snapshot.Content, "")
+				t.roundDiff = gitpkg.CompareText("", t.doc.Content)
+				t.roundDiff.DeletedAfter = removed.DeletedAfter
+			}
+			if snapshot.Symlink {
+				t.roundDiff.OldLinkTarget = snapshot.Content
+			}
 		}
+	}
+	if wasSymlink != t.hasSymlink() {
+		t.resetHighlightCache()
+		t.markdown = nil
 	}
 	t.applyWhitespace(m.ignoreWhitespace)
 }

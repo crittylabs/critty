@@ -128,6 +128,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	var child *treeNode
 	if reveal != start {
 		child = browserNode(reveal, false)
+		child.symlink = isSymlink(reveal)
 	}
 	browser.setSearchScope(browser.searchRoot, cfg.RootMarkers)
 	browser.root = browser.addDirectory(start, child)
@@ -290,12 +291,6 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 	}
 	if path := browser.openPath; path != "" {
 		browser.openPath = ""
-		if !m.treeReview() {
-			if target := physicalFile(path); target != path && regularFile(target) &&
-				(m.outsideProject(target) || !m.access.contains(target)) {
-				return m.askChildViewer(filepath.Base(path), target, 0, false)
-			}
-		}
 		if len(m.tabs) > 0 && m.sourcePath(m.tab().path) == path {
 			browser.stepPath = ""
 			if browser.focusFile {
@@ -514,19 +509,24 @@ func (files *browserRGFiles) read() {
 		if !filepath.IsLocal(path) {
 			continue
 		}
-		for child := filepath.Join(files.root, path); child != files.root; {
-			dir, name := filepath.Dir(child), filepath.Base(child)
-			names := files.children[dir]
-			if names == nil {
-				names = make(map[string]bool)
-				files.children[dir] = names
-			}
-			if names[name] {
-				break
-			}
-			names[name] = true
-			child = dir
+		files.addPath(filepath.Join(files.root, path))
+	}
+	files.readSymlinks(ctx)
+}
+
+func (files *browserRGFiles) addPath(path string) {
+	for child := path; child != files.root; {
+		dir, name := filepath.Dir(child), filepath.Base(child)
+		names := files.children[dir]
+		if names == nil {
+			names = make(map[string]bool)
+			files.children[dir] = names
 		}
+		if names[name] {
+			break
+		}
+		names[name] = true
+		child = dir
 	}
 }
 
@@ -701,7 +701,9 @@ func (m *AppModel) appendBrowserEntries(path string, end, moreRow int) {
 			dir.node.children = append(dir.node.children, browser.addDirectory(path, nil))
 			tree.collapsed[path] = browser.reveal == "" || !within(path, browser.reveal)
 		} else {
-			dir.node.children = append(dir.node.children, browserNode(path, false))
+			node := browserNode(path, false)
+			node.symlink = entry.Type()&os.ModeSymlink != 0
+			dir.node.children = append(dir.node.children, node)
 		}
 	}
 	if pinned != nil {

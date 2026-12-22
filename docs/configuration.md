@@ -345,7 +345,7 @@ boundaries.  The reviewed or browsed scope depends on how you open Critty.
 | Mode | Scope |
 | --- | --- |
 | `critty view FILE` | The file's project in Files and Search, resolving symbolic links to the file. |
-| `critty review FILE` | The specified document, with its project's configuration and trust. |
+| `critty review FILE` | The specified document or symbolic link, with its project's configuration and trust. |
 | `critty view DIR`, `critty review --tree DIR` | The explicitly selected directory, even when its project marker is above it. |
 | Git diff view or review | The whole Git worktree, even when started from a marked component. |
 
@@ -504,11 +504,11 @@ affect the exit status.
 
 The Files tree in `critty view` follows Git's ignore rules in worktrees.
 It shows tracked files and untracked files that Git does not ignore.
-Untracked filenames use a muted color.
+Untracked filenames use a muted color.  Symbolic link names use amber and a distinct icon.
 The tree omits directories with no listed files anywhere below them.
 Files opened directly also remain visible.
 
-Outside Git worktrees, the Files tree lists files with ripgrep when available.
+Outside Git worktrees, the Files tree lists files with ripgrep when available and includes symbolic links without traversing their targets.
 Files shows hidden paths and uses the same ignore rules as ripgrep-backed
 project search, including `.ignore` and `.rgignore`.  Search has its own Hidden
 toggle.  Without ripgrep, Files lists entries from the filesystem.

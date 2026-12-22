@@ -47,6 +47,10 @@ type FileTab struct {
 	markdownSourceView    bool
 	markdownLineOverride  lineRef
 	oldPath               string
+	symlink               bool // new side of a Git change
+	oldSymlink            bool // old side of a Git change
+	roundOldSymlink       bool // old side of a round comparison
+	binaryTransition      bool // type change between a link and binary file
 	status                string
 	textconv              gitpkg.Textconv
 	loadErr               error
@@ -240,12 +244,33 @@ func markdownPath(path string) bool {
 // detectLanguage selects the lexer once per document so repeated highlight
 // passes and the outline share it.
 func (ft *FileTab) detectLanguage() {
+	if ft.hasSymlink() {
+		ft.lexer, ft.isMarkdown, ft.isCode = nil, false, false
+		return
+	}
 	ft.lexer = ft.codeLexer(ft.doc.Content)
 	ft.isMarkdown = ft.markdownFile()
 	ft.isCode = !ft.isMarkdown && isCodeLexer(ft.lexer)
 }
 
+func (ft *FileTab) hasSymlink() bool {
+	return ft.symlinkSide(true) || ft.symlinkSide(false)
+}
+
+func (ft *FileTab) symlinkSide(before bool) bool {
+	if before {
+		if ft.roundDiff != nil {
+			return ft.roundOldSymlink
+		}
+		return ft.oldSymlink
+	}
+	return ft.symlink || ft.doc != nil && ft.doc.Symlink
+}
+
 func (ft *FileTab) markdownFile() bool {
+	if ft.hasSymlink() {
+		return false
+	}
 	if ft.attachment != nil && ft.attachment.Story {
 		return true
 	}
@@ -280,6 +305,16 @@ func (ft *FileTab) syntaxPath() string {
 // highlightSource renders the document once and keeps display-ready lines,
 // their plain text and widths, and the masked source the outline reads.
 func (ft *FileTab) highlightSource() {
+	if ft.symlinkSide(false) {
+		ft.chromaLines = make([]string, len(ft.doc.Lines))
+		ft.plainLines = make([]string, len(ft.doc.Lines))
+		ft.displayWidths = make([]int, len(ft.doc.Lines))
+		for i, raw := range ft.doc.Lines {
+			line := displaySourceText(strings.ReplaceAll(raw, "\x1b", "^["))
+			ft.chromaLines[i], ft.plainLines[i], ft.displayWidths[i] = line, line, ansi.StringWidth(line)
+		}
+		return
+	}
 	var mask *outlineMask
 	var observers []func(chroma.Token)
 	if language := outlineLanguage(ft.lexer); language != "" && language != "ruby" && ft.doc.Known == nil {
@@ -307,7 +342,15 @@ func (ft *FileTab) highlightDeleted() {
 	highlight := newCodeHighlighter(ft.lexer)
 	ft.deletedLineCache = make(map[int][]string, len(ft.deletedAfter))
 	for afterLine, dels := range ft.deletedAfter {
-		ft.deletedLineCache[afterLine] = highlightDeletedLines(highlight, dels)
+		if ft.symlinkSide(true) {
+			lines := make([]string, len(dels))
+			for i, del := range dels {
+				lines[i] = strings.ReplaceAll(del.Content, "\x1b", "^[")
+			}
+			ft.deletedLineCache[afterLine] = lines
+		} else {
+			ft.deletedLineCache[afterLine] = highlightDeletedLines(highlight, dels)
+		}
 	}
 }
 

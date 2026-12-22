@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Open documents through symbolic links with the settings and trust of the target project, including Obsidian Bases queries.  Opening a file link outside the current project from Files offers a separate viewer.
+- Open a file through a symbolic link using the target project's settings and trust, including Obsidian Bases queries.  Files lists symbolic links, including dangling links and links to directories, with an amber name and a distinct icon.  Select a link to read and follow its target path.  Following a link outside the current project offers a separate viewer.
+- Review symbolic links using their stored target paths.  Follow either side of a changed link with `o` or a click.  Diffs show both sides when a symbolic link replaces a regular file or vice versa, including the text side of a change involving a binary file.
 
 ## 4.1.0
 

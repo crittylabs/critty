@@ -55,6 +55,94 @@ func TestBatchDiffsKeepFileBoundaries(t *testing.T) {
 	}
 }
 
+func TestSymlinkTypeChanges(t *testing.T) {
+	dir := newRepo(t)
+	link := func(path, target string) {
+		t.Helper()
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, dir, "target", []byte("referent content\n"))
+	link("retarget.md", "old")
+	link("to-file.md", "old")
+	link("to-binary", "old")
+	writeFile(t, dir, "to-link.md", []byte("one\ntwo\n"))
+	writeFile(t, dir, "binary-to-link", []byte("\x00binary"))
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-qm", "base")
+	link("retarget.md", "target")
+	link("to-link.md", "missing")
+	link("binary-to-link", "target")
+	link("untracked.md", "missing")
+	for _, path := range []string{"to-file.md", "to-binary"} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, dir, "to-file.md", []byte("one\ntwo\n"))
+	writeFile(t, dir, "to-binary", []byte("\x00binary"))
+	check := func(source ReviewSource) {
+		t.Helper()
+		files, err := source.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		diffs, err := source.Diffs(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			switch file.Path {
+			case "retarget.md", "to-link.md", "binary-to-link", "untracked.md":
+				if !file.Symlink {
+					t.Fatalf("missing new link mode for %s", file.Path)
+				}
+				data, err := source.Content(file.Path)
+				if err != nil || string(data) != map[string]string{"retarget.md": "target", "to-link.md": "missing", "binary-to-link": "target", "untracked.md": "missing"}[file.Path] {
+					t.Fatalf("link %s content = %q, %v", file.Path, data, err)
+				}
+			case "to-file.md", "to-binary":
+				if !file.OldSymlink || file.Symlink || diffs[file.Path].OldLinkTarget != "old" || len(diffs[file.Path].DeletedAfter[0]) != 1 {
+					t.Fatalf("link-to-file change lost old side: %+v, %+v", file, diffs[file.Path])
+				}
+			}
+		}
+		if diff := diffs["to-link.md"]; len(diff.DeletedAfter[0]) != 2 || !diff.ChangedLines[1] {
+			t.Fatalf("file-to-link change lost a side: %+v", diff)
+		}
+		if diff := diffs["to-binary"]; diff == nil || diff.OldLinkTarget != "old" {
+			t.Fatalf("link-to-binary lost the link: %+v", diff)
+		}
+	}
+	check(ReviewSource{Scope: "all", Base: "HEAD"})
+	runGit(t, dir, "add", ".")
+	check(ReviewSource{Scope: "staged"})
+	raw, err := gitCommand("diff", "--cached", "--no-ext-diff", "--no-textconv", "--binary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch, err := ParseRemotePatch(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := patch.File("to-link.md"); f == nil || !f.Change.Symlink || f.Content != "missing" || len(f.Diff.DeletedAfter[0]) != 2 {
+		t.Fatalf("patch file-to-link change = %+v", f)
+	}
+	if f := patch.File("to-file.md"); f == nil || !f.Change.OldSymlink || f.Diff.OldLinkTarget != "old" || f.Content != "one\ntwo\n" {
+		t.Fatalf("patch link-to-file change = %+v", f)
+	}
+	runGit(t, dir, "commit", "-qm", "change")
+	source, err := ResolveCommit("HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(source)
+}
+
 func TestResolveCommit(t *testing.T) {
 	dir := newRepo(t)
 	writeFile(t, dir, "file.txt", []byte("root\n"))

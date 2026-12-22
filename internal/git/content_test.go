@@ -34,8 +34,8 @@ func TestTextContentsPreserveBytesAndRevision(t *testing.T) {
 	for _, tc := range []struct{ scope, plain, link string }{
 		{"range", "no final newline", "plain.txt"},
 		{"staged", "staged\n", "plain.txt"},
-		{"all", "working\n", "working\n"},
-		{"unstaged", "working\n", "working\n"},
+		{"all", "working\n", "plain.txt"},
+		{"unstaged", "working\n", "plain.txt"},
 	} {
 		t.Run(tc.scope, func(t *testing.T) {
 			s := ReviewSource{Scope: tc.scope, Head: "HEAD"}

@@ -227,15 +227,16 @@ func runReviewInput(args []string, viewOnly bool) error {
 	if len(reviewPins) != 0 {
 		return fmt.Errorf("--pin requires --tree")
 	}
-	mode, err := resolveReviewMode(args)
-	if err != nil {
-		return err
-	}
-	if viewOnly {
-		args, err = resolveViewFile(mode, args)
+	if viewOnly && len(args) > 0 && !reviewCode && !reviewNull && reviewDiff == "" {
+		var err error
+		args, err = resolveViewFile(args)
 		if err != nil {
 			return err
 		}
+	}
+	mode, err := resolveReviewMode(args)
+	if err != nil {
+		return err
 	}
 	if err := prepareDocuments(mode); err != nil {
 		return err

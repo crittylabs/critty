@@ -53,6 +53,8 @@ type FileChange struct {
 	Path        string
 	Status      ChangeStatus
 	OldPath     string // for renames
+	OldSymlink  bool   `json:",omitempty"`
+	Symlink     bool   `json:",omitempty"`
 	Binary      bool
 	BinarySizes *BinarySizes `json:",omitempty"`
 }
@@ -69,10 +71,14 @@ func (f FileChange) IsBinary() bool {
 	return f.Binary || f.Status == StatusBinary
 }
 
+func (f FileChange) IsMixedSymlink() bool {
+	return f.IsBinary() && f.Status == StatusModified && f.OldSymlink != f.Symlink
+}
+
 // IsRasterImage identifies files that the viewer displays as images even
 // when Git reports line counts, such as a rename with identical contents.
 func (f FileChange) IsRasterImage() bool {
-	return f.Textconv.Command == "" && imageinfo.SupportedPath(f.Path)
+	return !f.Symlink && !f.OldSymlink && f.Textconv.Command == "" && imageinfo.SupportedPath(f.Path)
 }
 
 // ReviewStatus preserves the Crit-compatible status for binary files.
@@ -85,6 +91,7 @@ func (f FileChange) ReviewStatus() string {
 
 // DiffInfo contains parsed diff information for a single file.
 type DiffInfo struct {
+	OldLinkTarget string `json:",omitempty"`
 	// PairedLines maps added source lines to similar deleted lines.  Zero marks
 	// an unpaired addition; missing entries retain legacy positional alignment.
 	PairedLines   map[int]int             `json:",omitempty"`
@@ -163,6 +170,9 @@ func diffInfo(files []*gitdiff.File) *DiffInfo {
 	}
 
 	for _, f := range files {
+		if f.OldMode == 0120000 && !f.IsNew {
+			info.OldLinkTarget, _ = patchLinkTarget(f, true)
+		}
 		for _, frag := range f.TextFragments {
 			newLine := frag.NewPosition
 			oldLine := frag.OldPosition
@@ -383,7 +393,7 @@ func splitInlineWord(word string) []string {
 	return tokens
 }
 
-// parseNameStatusZ parses NUL-separated `git diff --name-status -z` output:
+// parseNameStatusZ parses NUL-separated `git diff --name-status -z` or `--raw -z` output:
 // each entry is a status token followed by one path, or two paths for
 // renames and copies.
 func parseNameStatusZ(out string) []FileChange {
@@ -399,6 +409,14 @@ func parseNameStatusZ(out string) []FileChange {
 
 		fc := FileChange{Path: tokens[i+1]}
 		i += 2
+		if strings.HasPrefix(status, ":") {
+			fields := strings.Fields(strings.TrimPrefix(status, ":"))
+			if len(fields) != 5 {
+				continue
+			}
+			fc.OldSymlink, fc.Symlink = fields[0] == "120000", fields[1] == "120000"
+			status = fields[4]
+		}
 		switch {
 		case status == "A":
 			fc.Status = StatusAdded

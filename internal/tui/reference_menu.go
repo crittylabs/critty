@@ -135,6 +135,9 @@ func (m *AppModel) referencePathLabel(path string) string {
 // linkDestinationLabel names where a link leads, or returns "" for a URI that
 // stands for something other than a destination.
 func (m *AppModel) linkDestinationLabel(uri string) string {
+	if path, ok := symlinkDestinationPath(uri); ok {
+		return path
+	}
 	if location, ok := m.linkedSource(uri); ok {
 		target := m.referencePathLabel(location.path)
 		if location.line > 0 {
@@ -400,6 +403,9 @@ func (m *AppModel) handleReferenceMenuKey(msg tea.KeyPressMsg) (tea.Model, tea.C
 // referenceChoiceText is what copying a choice yields: the reference as it
 // would be written, or the code of a copy action.
 func referenceChoiceText(row referenceChoice) string {
+	if path, ok := symlinkDestinationPath(row.uri); ok {
+		return path
+	}
 	if row.copyCode != "" {
 		return row.copyCode
 	}

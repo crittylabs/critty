@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"path/filepath"
 	"strings"
 
@@ -8,6 +9,14 @@ import (
 
 	"github.com/crittylabs/critty/v4/internal/icons"
 )
+
+func symlinkColor() color.Color {
+	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#805100"), lipgloss.Color("#FFD166"))
+}
+
+func (m AppModel) symlinkIcon() string {
+	return lipgloss.NewStyle().Foreground(symlinkColor()).Render(m.icons.Glyph(icons.Symlink, "↗ "))
+}
 
 // Colors follow nvim-web-devicons 0dc0cfb0c6858041174a53c7aa4adaf65e994b3c,
 // lua/nvim-web-devicons/{default,light}/icons_by_file_extension.lua.

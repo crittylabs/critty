@@ -1198,7 +1198,7 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, width int, base, changed lipgloss.Style, decorate func(string) (string, bool)) []string {
 	var b strings.Builder
 	for _, segment := range segments {
-		content := displaySourceText(segment.Content)
+		content := displaySourceText(strings.ReplaceAll(segment.Content, "\x1b", "^["))
 		style := base
 		if segment.Changed {
 			style = changed

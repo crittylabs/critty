@@ -104,7 +104,7 @@ func ReadCommitDetails(commits []Commit) ([]CommitDetails, error) {
 		if err != nil {
 			return nil, err
 		}
-		names, err := commitStatRecords(batch, "--name-status")
+		names, err := commitStatRecords(batch, "--raw")
 		if err != nil {
 			return nil, err
 		}
@@ -174,7 +174,7 @@ func (s ReviewSource) Fingerprint(files []FileChange) (string, error) {
 			if file.Status == StatusDeleted {
 				continue
 			}
-			info, err := os.Stat(file.Path)
+			info, err := os.Lstat(file.Path)
 			if err != nil {
 				return "", err
 			}
@@ -277,7 +277,7 @@ func (s ReviewSource) diffArgs() []string {
 }
 
 func (s ReviewSource) Files() ([]FileChange, error) {
-	out, err := gitCommand(append(s.diffArgs(), "--name-status", "-z", "--")...)
+	out, err := gitCommand(append(s.diffArgs(), "--raw", "-z", "--")...)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +296,11 @@ func (s ReviewSource) Files() ([]FileChange, error) {
 			return nil, err
 		}
 		for _, path := range paths {
-			files = append(files, FileChange{Path: path, Status: StatusUntracked})
+			info, err := os.Lstat(path)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, FileChange{Path: path, Status: StatusUntracked, Symlink: info.Mode()&os.ModeSymlink != 0})
 		}
 	}
 	paths := make([]string, len(files))
@@ -309,6 +313,9 @@ func (s ReviewSource) Files() ([]FileChange, error) {
 	}
 	var sizes []binarySizeRequest
 	for i := range files {
+		if files[i].Symlink || files[i].OldSymlink {
+			continue
+		}
 		conversion := conversions[files[i].Path]
 		files[i].Textconv = conversion
 		if conversion.Command != "" {
@@ -330,11 +337,15 @@ func (s ReviewSource) Diffs(changes []FileChange) (map[string]*DiffInfo, error) 
 	diffs := make(map[string]*DiffInfo, len(changes))
 	paths := make(map[string]bool, len(changes))
 	for _, change := range changes {
-		if change.IsBinary() || change.Status == StatusUntracked {
+		if change.IsBinary() && !change.IsMixedSymlink() || change.Status == StatusUntracked {
 			continue
 		}
 		if change.OldPath != "" || len(s.TextconvDrivers) > 0 {
-			diff, err := s.Diff(change.Path, change.OldPath)
+			source := s
+			if change.Symlink || change.OldSymlink {
+				source.TextconvDrivers = nil
+			}
+			diff, err := source.Diff(change.Path, change.OldPath)
 			if err != nil {
 				return nil, err
 			}
@@ -343,27 +354,42 @@ func (s ReviewSource) Diffs(changes []FileChange) (map[string]*DiffInfo, error) 
 		}
 		paths[change.Path] = true
 	}
-	if len(paths) == 0 {
-		return diffs, nil
-	}
-	// Renamed pairs were handled above.  Other additions and deletions must
-	// remain separate, as they were in per-file diffs.
-	args := append(s.diffArgs(), "--no-renames", "--")
-	out, err := gitCommand(args...)
-	if err != nil {
-		return nil, err
-	}
-	files, _, err := gitdiff.Parse(strings.NewReader(out))
-	if err != nil {
-		return nil, err
-	}
-	for _, file := range files {
-		path := file.NewName
-		if file.IsDelete {
-			path = file.OldName
+	if len(paths) > 0 {
+		// Git emits two patches at one path when the file type changes.
+		args := append(s.diffArgs(), "--no-renames", "--")
+		out, err := gitCommand(args...)
+		if err != nil {
+			return nil, err
 		}
-		if paths[path] {
-			diffs[path] = diffInfo([]*gitdiff.File{file})
+		files, _, err := gitdiff.Parse(strings.NewReader(out))
+		if err != nil {
+			return nil, err
+		}
+		grouped := make(map[string][]*gitdiff.File)
+		for _, file := range files {
+			path := file.NewName
+			if file.IsDelete {
+				path = file.OldName
+			}
+			if paths[path] {
+				grouped[path] = append(grouped[path], file)
+			}
+		}
+		for path, group := range grouped {
+			diffs[path] = diffInfo(group)
+		}
+	}
+	for _, change := range changes {
+		if change.OldSymlink && diffs[change.Path] != nil {
+			path := change.Path
+			if change.OldPath != "" {
+				path = change.OldPath
+			}
+			target, err := s.BeforeContent(path)
+			if err != nil {
+				return nil, err
+			}
+			diffs[change.Path].OldLinkTarget = string(target)
 		}
 	}
 	return diffs, nil
@@ -416,6 +442,10 @@ func (s ReviewSource) Content(path string) ([]byte, error) {
 		out, err := gitCommand("show", s.Head+":"+path)
 		return []byte(out), err
 	default:
+		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			return []byte(target), err
+		}
 		return os.ReadFile(path)
 	}
 }

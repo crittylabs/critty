@@ -134,7 +134,7 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 	tab := m.tab()
 	before := tab.cursorSide == "old"
 	// Form labels already apply their own focused code palette.
-	markdownCursor := tab.isMarkdown && !tab.markdownSourceAt(tab.cursorLine, before) &&
+	focusedDiffCursor := tab.hasSymlink() && tab.displayDiff() != nil || tab.isMarkdown && !tab.markdownSourceAt(tab.cursorLine, before) &&
 		(tab.displayDiff() != nil || m.formRows[tab.path][tab.cursorLine].item == nil && tab.markdownParsedLine(tab.cursorLine, before).hasInlineCode())
 	paint := func(row string, width int, style *lipgloss.Style, selected bool, x, y int, target contentMouseTarget) string {
 		hasButton := button != nil && button.Y == y && button.X == x+layout.gutter-1
@@ -145,7 +145,7 @@ func (m *AppModel) highlightSourceRows(content string, layout *renderedContentLa
 		if parsed := tab.markdownParsedLine(target.line, target.side == "old"); parsed != nil && parsed.previewScroll != nil && parsed.previewScroll.compactEdges {
 			width = min(width, ansi.StringWidth(row))
 		}
-		if markdownCursor && style != nil && style.GetBackground() == buttonBackground {
+		if focusedDiffCursor && style != nil && style.GetBackground() == buttonBackground {
 			return fillMarkdownCursor(row, width)
 		}
 		return fillSourceBackground(row, width, style)

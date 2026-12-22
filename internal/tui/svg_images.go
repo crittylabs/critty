@@ -45,7 +45,7 @@ func mermaidFilePath(path string) bool {
 
 func (m AppModel) textFilePreview() bool {
 	t := m.tab()
-	return !t.isBinary && !t.outsideChanges && t.textconv.Command == "" &&
+	return !t.hasSymlink() && !t.isBinary && !t.outsideChanges && t.textconv.Command == "" &&
 		(imageinfo.SVGPath(t.path) || mermaidFilePath(t.path) && m.mermaid.Available())
 }
 

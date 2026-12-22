@@ -18,7 +18,11 @@ Use `critty view --focus main.go:64 src` to open `src/main.go` at line 64 with `
 
 To browse a file's parent directory, run `critty view --focus "$file" "$(dirname "$file")"`.  This works with absolute and relative paths.  For relative paths, Critty first looks for a match under the selected root from the working directory, then tries the path relative to the root.
 
-When you open a symbolic link to a file directly, Critty opens the target in its own project, using that project's configuration and trust.  Opening a symbolic link to a file outside the current project from Files offers a separate viewer.  Press <kbd>q</kbd> to return to the original viewer.
+When you open a symbolic link directly, Critty opens the target in its own project, using that project's configuration and trust.  A dangling or cyclic link opens as a document containing its target path.
+
+Files displays symbolic links with amber names and a link icon, including links to directories.  Select a link to read the stored path.  Click the path or press <kbd>o</kbd> to follow it.  A link outside the current project offers a separate viewer.  Press <kbd>q</kbd> to return to the original viewer.  To inspect a link directly, use `critty view --focus LINK DIR` with its containing directory or open it in Files.
+
+In Git diffs and document reviews, the stored path is reviewable text.  A changed symbolic link has a destination on either side of the diff, and a type change between a link and a regular file shows the link path alongside the file's changes.  The header identifies a binary file on the other side of a type change.  Following a destination opens the corresponding live filesystem path.
 
 Use `--attachment FILE` to pin a file alongside the directory, even if it lives outside the tree.  Repeat the option to pin more files.  To start on an attachment, pass its original path to `--focus`.
 

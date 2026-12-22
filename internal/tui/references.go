@@ -304,6 +304,18 @@ func (line *markdownLine) intersectsCode(start, end int) bool {
 
 func (m *AppModel) documentLinkSpans(line int, before bool) []linkSpan {
 	t := m.tab()
+	if t.symlinkSide(before) {
+		ref := lineRef{line: line}
+		text := t.doc.LineAt(line)
+		if before {
+			ref.side = "old"
+			text = t.beforeSourceLines()[line]
+		}
+		if uri := m.symlinkDestination(t, ref); uri != "" && text != "" {
+			return []linkSpan{{start: 0, end: len(text), uri: uri}}
+		}
+		return nil
+	}
 	if t.isCode {
 		return nil
 	}
@@ -451,6 +463,9 @@ func (m *AppModel) referenceAt(x, y int) string {
 
 // Content links activate on release so dragging their labels can select text.
 func (m *AppModel) activateReference(uri string) (tea.Cmd, bool) {
+	if path, ok := symlinkDestinationPath(uri); ok {
+		return m.followSymlinkDestination(path), true
+	}
 	if p := m.folder.pane; p != nil && m.folder.onNote(p.tab().cursorLine) {
 		return m.followFolderNoteLink(uri), true
 	}

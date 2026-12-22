@@ -57,7 +57,7 @@ func (m *AppModel) restoreRound() error {
 				return err
 			}
 		}
-		files[tab.path] = review.SnapshotFile{Content: doc.Content, Partial: doc.Known != nil, Textconv: tab.textconv}
+		files[tab.path] = review.SnapshotFile{Content: doc.Content, Partial: doc.Known != nil || tab.binaryTransition && !tab.symlink, Textconv: tab.textconv, Symlink: tab.symlinkSide(false)}
 	}
 	rawDiff := ""
 	if m.patch != nil {

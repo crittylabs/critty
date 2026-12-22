@@ -148,7 +148,7 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 			return m.restartViewWatch()
 		}
 	}
-	if !regularFile(path) {
+	if !viewableFile(path) {
 		return m.reportLocationError("File does not exist on disk.")
 	}
 	return m.loadViewLink(viewLinkLoadedMsg{path: path, fragment: fragment, wiki: wiki})
@@ -176,7 +176,7 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		focusLine = max(focusLine, msg.location.line)
 	}
 	return func() tea.Msg {
-		if msg.fromBrowser && !regularFile(msg.path) {
+		if msg.fromBrowser && !viewableFile(msg.path) {
 			msg.err = fmt.Errorf("not a regular file")
 			return msg
 		}
@@ -202,7 +202,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			tab.viewPage = msg.page
 			return nil
 		}
-		if (!msg.force || tab.hasLivePreviews()) && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash &&
+		if (!msg.force || tab.hasLivePreviews()) && msg.doc != nil && tab.doc != nil && msg.doc.Hash == tab.originalMarkdownDocument().Hash && msg.doc.Symlink == tab.doc.Symlink &&
 			msg.page == nil && tab.viewPage == nil {
 			return nil
 		}
@@ -300,7 +300,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 
 func (m *AppModel) newViewTab(path string, doc *document.Document) FileTab {
 	tab := FileTab{path: path, syntax: m.syntax, symbols: m.icons, doc: doc, state: &fileReview{}, cursorLine: 1, viewDocument: true,
-		isBinary: imagePath(path) && !strings.HasSuffix(strings.ToLower(path), ".svg")}
+		isBinary: !isSymlink(path) && imagePath(path) && !strings.HasSuffix(strings.ToLower(path), ".svg")}
 	if !tab.isBinary {
 		tab.ensureHighlightCache()
 	}

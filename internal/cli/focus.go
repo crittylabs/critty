@@ -72,7 +72,7 @@ func validateReviewInputArgs(cmd *cobra.Command, args []string) error {
 func documentFocus(args []string) (path string, line, column int, err error) {
 	switch len(args) {
 	case 1:
-		if _, err := os.Stat(args[0]); err == nil {
+		if _, err := os.Lstat(args[0]); err == nil {
 			return args[0], 0, 0, nil
 		}
 		return parseFocus(args[0])
@@ -124,6 +124,14 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 	if err != nil {
 		return err
 	}
+	entryPath := func(name string) string {
+		full, err := filepath.Abs(name)
+		if err != nil {
+			return ""
+		}
+		return filepath.Join(canonicalProjectDirectory(filepath.Dir(full)), filepath.Base(full))
+	}
+	entry := entryPath(abs)
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = resolved
 	}
@@ -176,7 +184,7 @@ func resolveFocusLocation(mode *reviewMode, path string, line, column int) error
 	} else {
 		found := false
 		for _, file := range mode.files {
-			if !match(file.Path) {
+			if entryPath(file.Path) != entry {
 				continue
 			}
 			found, path = true, file.Path
@@ -239,7 +247,7 @@ func resolveDirectoryFocus(mode *reviewMode, path string, line, column int) erro
 	}
 	if !filepath.IsAbs(path) {
 		rel, err := filepath.Rel(dir, target)
-		_, statErr := os.Stat(target)
+		_, statErr := os.Lstat(target)
 		if err != nil || !filepath.IsLocal(rel) || os.IsNotExist(statErr) {
 			target = filepath.Join(dir, path)
 		}
@@ -267,7 +275,7 @@ func resolveDirectoryFocus(mode *reviewMode, path string, line, column int) erro
 }
 
 func validateDocumentPath(path string, line int) (directory bool, err error) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return false, fmt.Errorf("file not found: %s", path)
 	}
@@ -280,7 +288,7 @@ func validateDocumentPath(path string, line int) (directory bool, err error) {
 		}
 		return true, nil
 	}
-	if !info.Mode().IsRegular() {
+	if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
 		return false, fmt.Errorf("not a regular file: %s", path)
 	}
 	if line > 0 {

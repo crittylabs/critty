@@ -17,6 +17,7 @@ type Document struct {
 	Hash       string
 	LineEnding string       // LF or CRLF when all line endings agree
 	Known      map[int]bool // nil for complete documents
+	Symlink    bool
 }
 
 func (d *Document) HasLine(n int) bool {
@@ -32,9 +33,27 @@ func Load(path string) (*Document, error) {
 	return FromContent(path, data), nil
 }
 
+// LoadEntry reads a filesystem entry, preserving the contents of a symbolic link.
+func LoadEntry(path string) (*Document, error) {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return nil, err
+		}
+		doc := FromContent(path, []byte(target))
+		doc.Symlink = true
+		return doc, nil
+	}
+	return Load(path)
+}
+
 // FileHasLine checks a source location without loading the entire file.
 // Like Document.HasLine, it includes the cursor row after a final newline.
 func FileHasLine(path string, line int) (bool, error) {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		doc, err := LoadEntry(path)
+		return err == nil && doc.HasLine(line), err
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return false, err

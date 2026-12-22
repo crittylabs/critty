@@ -64,6 +64,19 @@ func (m *AppModel) setMarkdownView(source bool, override lineRef) tea.Cmd {
 
 func (m AppModel) headerSyntax(style lipgloss.Style) string {
 	t := m.tab()
+	if t.hasSymlink() {
+		label := "Symlink"
+		fileType := "File"
+		if t.binaryTransition {
+			fileType = "Binary"
+		}
+		if t.symlinkSide(true) && !t.symlinkSide(false) && !t.isDeleted {
+			label = "Symlink → " + fileType
+		} else if t.symlinkSide(false) && !t.symlinkSide(true) && t.status == "modified" {
+			label = fileType + " → Symlink"
+		}
+		return style.Render(m.icons.Glyph(icons.DividerLeft, "·") + " " + label + " ")
+	}
 	if t.doc == nil || t.lexer == nil {
 		return ""
 	}

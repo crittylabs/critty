@@ -48,18 +48,24 @@ func (m *AppModel) viewedRevision(tab *FileTab) (string, error) {
 		Status        string
 		OldPath       string
 		Before, After string
+		OldSymlink    bool `json:",omitempty"`
+		Symlink       bool `json:",omitempty"`
 	}{
 		Diff: tab.diff, Textconv: tab.textconv, Status: tab.status, OldPath: tab.oldPath,
+		OldSymlink: tab.oldSymlink, Symlink: tab.symlinkSide(false),
 	}
 	switch {
 	case tab.attachment != nil:
 		revision.After = tab.attachment.Revision
 		revision.Content = sha256.Sum256([]byte(tab.attachment.Content))
-	case tab.isBinary && m.patch != nil:
+	case (tab.isBinary || tab.binaryTransition) && m.patch != nil:
 		revision.After = m.patch.File(tab.path).BinaryRevision
-	case tab.isBinary:
+		if tab.binaryTransition && tab.doc != nil {
+			revision.Content = sha256.Sum256([]byte(tab.doc.Content))
+		}
+	case tab.isBinary || tab.binaryTransition:
 		source := m.imageSource()
-		if tab.status != "" && tab.status != "added" && tab.status != "untracked" {
+		if tab.status != "" && tab.status != "added" && tab.status != "untracked" && !tab.oldSymlink {
 			path := tab.oldPath
 			if path == "" {
 				path = tab.path
@@ -70,12 +76,15 @@ func (m *AppModel) viewedRevision(tab *FileTab) (string, error) {
 			}
 			revision.Before = id
 		}
-		if !tab.isDeleted {
+		if !tab.isDeleted && !tab.symlink {
 			id, err := source.PreviewObjectID(tab.path, false)
 			if err != nil {
 				return "", err
 			}
 			revision.After = id
+		}
+		if tab.binaryTransition && tab.doc != nil {
+			revision.Content = sha256.Sum256([]byte(tab.doc.Content))
 		}
 	case tab.doc != nil:
 		revision.Content = sha256.Sum256([]byte(tab.doc.Content))

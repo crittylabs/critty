@@ -106,7 +106,7 @@ func loadReviewSession(key string) (*review.Session, *reviewMode, error) {
 			mode.docPath = rebaseSessionPath(mode.docPath, previous, cwd)
 			sess.Meta.Args = []string{mode.docPath}
 		}
-		if _, err := os.Stat(mode.docPath); os.IsNotExist(err) {
+		if _, err := os.Lstat(mode.docPath); os.IsNotExist(err) {
 			if snapshot, ok := sess.CJ.RoundState.Files[review.NormalizePath(mode.docPath)]; ok && !snapshot.Partial {
 				mode.documentSnapshot = &snapshot
 			}

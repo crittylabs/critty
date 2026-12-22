@@ -62,7 +62,8 @@ func parsePatch(r io.Reader, useLocalObjects bool) (*Patch, error) {
 		return nil, fmt.Errorf("no file changes found in diff")
 	}
 	p := &Patch{Raw: string(raw)}
-	seen := make(map[string]bool)
+	seen := make(map[string]int)
+	groups := make(map[string][]*gitdiff.File)
 	for _, f := range files {
 		path := f.NewName
 		if f.IsDelete {
@@ -72,11 +73,9 @@ func parsePatch(r io.Reader, useLocalObjects bool) (*Patch, error) {
 			return nil, fmt.Errorf("invalid diff path %q", path)
 		}
 		path = filepath.ToSlash(filepath.Clean(path))
-		if seen[path] {
-			return nil, fmt.Errorf("duplicate diff path %q; supply a single combined diff", path)
-		}
-		seen[path] = true
 		pf := PatchFile{Change: FileChange{Path: path, Binary: f.IsBinary}, Diff: diffInfo([]*gitdiff.File{f})}
+		pf.Change.OldSymlink = !f.IsNew && f.OldMode == 0120000
+		pf.Change.Symlink = !f.IsDelete && (f.NewMode == 0120000 || f.NewMode == 0 && pf.Change.OldSymlink)
 		pf.BinaryRevision = patchBinaryRevision(f)
 		pf.Change.BinarySizes = patchBinarySizes(f)
 		switch {
@@ -93,10 +92,66 @@ func parsePatch(r io.Reader, useLocalObjects bool) (*Patch, error) {
 			if err != nil {
 				return nil, fmt.Errorf("reading diff for %s: %w", path, err)
 			}
+			if pf.Change.Symlink && pf.Known != nil {
+				if target, complete := patchLinkTarget(f, false); complete {
+					pf.Content, pf.Known = target, nil
+				}
+			}
 		}
+		if i, exists := seen[path]; exists {
+			previous := &p.Files[i]
+			// A Git type change is emitted as a deletion and an addition at
+			// the same path. Keep both sides in a single reviewable file.
+			if previous.Change.Status != StatusDeleted || pf.Change.Status != StatusAdded || previous.Change.OldSymlink == pf.Change.Symlink {
+				return nil, fmt.Errorf("duplicate diff path %q; supply a single combined diff", path)
+			}
+			pf.Change.Status = StatusModified
+			pf.Change.OldSymlink = previous.Change.OldSymlink
+			pf.Change.Binary = pf.Change.Binary || previous.Change.Binary
+			if pf.BinaryRevision == "" {
+				pf.BinaryRevision = previous.BinaryRevision
+			}
+			pf.Diff = diffInfo(append(groups[path], f))
+			*previous = pf
+			continue
+		}
+		seen[path] = len(p.Files)
+		groups[path] = []*gitdiff.File{f}
 		p.Files = append(p.Files, pf)
 	}
 	return p, nil
+}
+
+// A link target may contain multiple lines. Only make a patch-only target
+// navigable when we know its full bytes, including the end of the last line.
+func patchLinkTarget(file *gitdiff.File, before bool) (string, bool) {
+	var target strings.Builder
+	next := int64(1)
+	complete := false
+	for _, fragment := range file.TextFragments {
+		position, count := fragment.NewPosition, fragment.NewLines
+		if before {
+			position, count = fragment.OldPosition, fragment.OldLines
+		}
+		if count == 0 {
+			continue
+		}
+		if position != next {
+			return "", false
+		}
+		for _, line := range fragment.Lines {
+			if before && line.Old() || !before && line.New() {
+				target.WriteString(line.Line)
+				complete = line.NoEOL()
+			}
+		}
+		next += count
+	}
+	complete = complete || before && file.IsDelete || !before && file.IsNew
+	if !complete {
+		return "", false
+	}
+	return target.String(), true
 }
 
 func patchBinarySizes(file *gitdiff.File) *BinarySizes {

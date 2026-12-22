@@ -34,6 +34,10 @@ type viewPageLoadedMsg struct {
 }
 
 func readViewDocument(path string, focusLine int) (*document.Document, *viewFilePage, bool, error) {
+	if isSymlink(path) {
+		doc, err := document.LoadEntry(path)
+		return doc, nil, false, err
+	}
 	if imagePath(path) {
 		doc, err := document.Load(path)
 		return doc, nil, false, err

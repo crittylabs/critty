@@ -87,7 +87,7 @@ func newSourceWatcher(ctx context.Context, source *gitpkg.ReviewSource, files []
 		return nil, err
 	}
 	for path := range w.files {
-		info, err := os.Stat(path)
+		info, err := os.Lstat(path)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			w.Close()
 			return nil, err
@@ -222,7 +222,7 @@ func (w *sourceWatcher) wait() (bool, bool, error) {
 			path := filepath.Clean(event.Name)
 
 			if w.files[path] {
-				info, err := os.Stat(path)
+				info, err := os.Lstat(path)
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
 					return false, false, err
 				}
@@ -240,7 +240,7 @@ func (w *sourceWatcher) wait() (bool, bool, error) {
 				}
 				paths[path] = true
 			} else if w.tree && within(w.root, path) && !within(filepath.Join(w.root, ".git"), path) {
-				info, statErr := os.Stat(path)
+				info, statErr := os.Lstat(path)
 				if statErr == nil && info.IsDir() && !event.Has(fsnotify.Create) {
 					continue
 				}

@@ -106,6 +106,15 @@ func regularFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+func isSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
+func viewableFile(path string) bool {
+	return isSymlink(path) || regularFile(path)
+}
+
 func (m *AppModel) reportLocationError(reason string) tea.Cmd {
 	m.locationError = headerLabel(reason)
 	return tea.Raw("\a")
@@ -115,6 +124,20 @@ func (m *AppModel) openFocusedSourceEditor(tab *FileTab) tea.Cmd {
 	m.locationError = ""
 	if tab.path == overallCommentsPath {
 		return nil
+	}
+	before := tab.cursorSide == "old" || tab.isDeleted
+	if tab.symlinkSide(before) {
+		var target string
+		if before && tab.displayDiff() != nil {
+			target = tab.displayDiff().OldLinkTarget
+		} else if !before && tab.doc != nil && tab.doc.Known == nil {
+			target = tab.doc.Content
+		}
+		if target == "" {
+			return m.reportLocationError("The complete symbolic link target is unavailable.")
+		}
+		name, line := tab.path, max(1, tab.cursorLine)
+		return func() tea.Msg { return prepareSnapshotEditor(name, line, target) }
 	}
 	if tab.searchFile {
 		scope, path, line := tab.searchScope, tab.path, max(1, tab.cursorLine)

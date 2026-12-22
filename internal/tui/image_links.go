@@ -213,7 +213,7 @@ func (t *FileTab) imageTarget(before bool) imageTarget {
 // imageTargets follows the same Before/After order as the inline preview.
 // A standalone image and an added or deleted file have only one target.
 func (t *FileTab) imageTargets() []imageTarget {
-	if !(imagePath(t.path) || mermaidFilePath(t.path)) || t.outsideChanges {
+	if t.hasSymlink() || !(imagePath(t.path) || mermaidFilePath(t.path)) || t.outsideChanges {
 		return nil
 	}
 	var targets []imageTarget

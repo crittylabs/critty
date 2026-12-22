@@ -431,14 +431,18 @@ func TestLinkedViewFileProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{link + ":2:3"}
-	mode, err := resolveReviewMode(args)
+	mode, err := resolveReviewMode([]string{link})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg, err := loadReviewConfig(mode); err != nil || cfg.TrustRoot != project {
 		t.Fatalf("review configuration = %+v, %v", cfg, err)
 	}
-	args, err = resolveViewFile(mode, args)
+	args, err = resolveViewFile(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mode, err = resolveReviewMode(args)
 	if err != nil || !slices.Equal(args, []string{target, "+2:3"}) || mode.docPath != target || mode.focusPath != target {
 		t.Fatalf("viewer mode = %+v, arguments = %v, error = %v", mode, args, err)
 	}

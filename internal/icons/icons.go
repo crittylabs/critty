@@ -158,10 +158,12 @@ const (
 	PlayCircle
 	SortAscending
 	SortDescending
+	Symlink
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
 var glyphs = [...]string{
+	Symlink: "\uf481",
 	// The bars grow from top to bottom in md-sort_reverse_variant.
 	SortAscending: "\U000f033c", SortDescending: "\U000f04bf",
 	ArrowRight: "\uea9c", ArrowUp: "\ueaa1", ArrowDown: "\uea9a",

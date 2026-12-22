@@ -207,7 +207,9 @@ func (m *AppModel) directoryListing(msg folderLoaded) FileTab {
 			m.folder.entries = m.folder.entries[:len(m.folder.entries)-1]
 		}
 		for _, entry := range d.entries[d.next:] {
-			m.folder.entries = append(m.folder.entries, browserNode(filepath.Join(dir, entry.Name()), entry.IsDir()))
+			node := browserNode(filepath.Join(dir, entry.Name()), entry.IsDir())
+			node.symlink = entry.Type()&os.ModeSymlink != 0
+			m.folder.entries = append(m.folder.entries, node)
 		}
 	} else if node := findTreeDir(m.fileTree.root, msg.target.path); node != nil {
 		m.folder.entries = node.children
@@ -239,6 +241,8 @@ func (m *AppModel) writeDirectoryEntry(md *strings.Builder, entry *treeNode, inf
 		name += "/"
 		destination += "/"
 		icon = m.icons.Glyph(icons.FolderClosed, disclosureGlyph(true))
+	} else if entry.symlink || entry.tabIndex >= 0 && m.tabs[entry.tabIndex].hasSymlink() {
+		icon = m.icons.Glyph(icons.Symlink, "↗ ")
 	} else if m.icons == icons.Nerd {
 		binary := entry.tabIndex >= 0 && m.tabs[entry.tabIndex].isBinary
 		icon = m.icons.Glyph(fileIcon(name, binary), "")

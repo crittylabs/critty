@@ -501,7 +501,7 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 		symbols:    icons.Set(cfg.NerdFonts),
 		path:       filePath,
 		cursorLine: 1,
-		isBinary:   imagePath(filePath) && !imageinfo.SVGPath(filePath),
+		isBinary:   !isSymlink(filePath) && (cfg.DocumentSnapshot == nil || !cfg.DocumentSnapshot.Symlink) && imagePath(filePath) && !imageinfo.SVGPath(filePath),
 	}
 	tab.languagePath, _ = filepath.Abs(filePath)
 
@@ -599,7 +599,7 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 			if pf := cfg.Patch.File(f.Path); pf != nil {
 				diff = pf.Diff
 			}
-		} else if !f.IsBinary() {
+		} else if !f.IsBinary() || f.IsMixedSymlink() {
 			if cfg.Source != nil {
 				diff, diffErr = diffs[f.Path], loadErr
 			} else {
@@ -613,10 +613,12 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 		ft.syntax = cfg.Syntax
 		ft.symbols = icons.Set(cfg.NerdFonts)
 		ft.oldPath = f.OldPath
+		ft.oldSymlink, ft.symlink = f.OldSymlink, f.Symlink
+		ft.binaryTransition = f.IsMixedSymlink()
 		ft.textconv = f.Textconv
 		ft.loadErr = diffErr
 		ft.status = f.Status.String()
-		ft.isBinary = f.IsBinary() || cfg.Patch == nil && f.IsRasterImage()
+		ft.isBinary = f.IsBinary() && !ft.binaryTransition || cfg.Patch == nil && f.IsRasterImage()
 		ft.binarySizes = f.BinarySizes
 		if ft.isBinary && ft.binarySizes == nil && f.Status == gitpkg.StatusUntracked && cfg.Patch == nil {
 			if info, err := os.Lstat(f.Path); err == nil && info.Mode().IsRegular() {
@@ -776,6 +778,10 @@ func (m AppModel) loadDocuments() tea.Cmd {
 				loaded.documents[tab.path] = doc
 				continue
 			}
+			if tab.binaryTransition && !tab.symlink {
+				loaded.documents[tab.path] = &document.Document{Path: tab.path, Known: map[int]bool{}}
+				continue
+			}
 			if m.source != nil && tab.attachment == nil && tab.path != overallCommentsPath {
 				files = append(files, gitpkg.FileChange{Path: tab.path, Textconv: tab.textconv})
 				continue
@@ -800,8 +806,15 @@ func (m AppModel) loadDocuments() tea.Cmd {
 }
 
 func (m AppModel) loadDocument(path string) (*document.Document, error) {
+	for _, tab := range m.tabs {
+		if tab.path == path && tab.binaryTransition && !tab.symlink {
+			return &document.Document{Path: path, Known: map[int]bool{}}, nil
+		}
+	}
 	if path == m.filePath && m.documentSnapshot != nil {
-		return document.FromContent(path, []byte(m.documentSnapshot.Content)), nil
+		doc := document.FromContent(path, []byte(m.documentSnapshot.Content))
+		doc.Symlink = m.documentSnapshot.Symlink
+		return doc, nil
 	}
 	if path == overallCommentsPath {
 		return overallCommentsDocument(), nil
@@ -832,7 +845,7 @@ func (m AppModel) loadDocument(path string) (*document.Document, error) {
 		return nil, fmt.Errorf("file absent from diff: %s", path)
 	}
 	if !m.staged {
-		return document.Load(path)
+		return document.LoadEntry(path)
 	}
 	content, err := gitpkg.FileContentFromIndex(path)
 	if err != nil {
@@ -4540,6 +4553,9 @@ func (m *AppModel) tabStyle(i int, label tabLabel) lipgloss.Style {
 	if label.preview {
 		return style.Foreground(textColors.brightCyan)
 	}
+	if label.tab.hasSymlink() {
+		return style.Foreground(symlinkColor())
+	}
 	if label.tab.attachment != nil {
 		style = style.Foreground(warning)
 		if i == m.activeTab {
@@ -4588,6 +4604,9 @@ func (m *AppModel) renderTabWithName(labels []tabLabel, i, width int, fill bool)
 	}
 	if !tab.preview && m.isViewed(file.path) {
 		style = style.Foreground(viewedForeground()).Background(viewedBackground(i == m.activeTab)).Bold(false)
+		if file.hasSymlink() {
+			style = style.Foreground(symlinkColor())
+		}
 		label = ansi.Strip(label)
 	}
 	if file.unread {

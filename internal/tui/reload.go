@@ -240,7 +240,7 @@ func readReloadInputs(source *gitpkg.ReviewSource, filePath string, frozen bool,
 		}
 	}
 	for _, path := range paths {
-		info, err := os.Stat(path)
+		info, err := os.Lstat(path)
 		if err != nil {
 			return nil, "", err
 		}
@@ -552,7 +552,8 @@ func tabContentChanged(before, after FileTab) bool {
 	}
 	return content(before) != content(after) || !reflect.DeepEqual(before.diff, after.diff) ||
 		before.binaryRevision != after.binaryRevision || before.status != after.status || before.isBinary != after.isBinary || before.isDeleted != after.isDeleted ||
-		before.outsideChanges != after.outsideChanges || before.oldPath != after.oldPath || before.textconv != after.textconv
+		before.outsideChanges != after.outsideChanges || before.oldPath != after.oldPath || before.textconv != after.textconv ||
+		before.oldSymlink != after.oldSymlink || before.symlinkSide(false) != after.symlinkSide(false) || before.binaryTransition != after.binaryTransition
 }
 
 func (m *AppModel) reloadContentChanged(next *AppModel) bool {
@@ -670,6 +671,7 @@ func (m *AppModel) addHistoryTabs(keepSnapshots bool) {
 		tab.state = &fileReview{Comments: file.Comments}
 		if ok && !snapshot.Partial {
 			tab.doc = document.FromContent(path, []byte(snapshot.Content))
+			tab.doc.Symlink = snapshot.Symlink
 			tab.ensureHighlightCache()
 		}
 		m.tabs = append(m.tabs, tab)

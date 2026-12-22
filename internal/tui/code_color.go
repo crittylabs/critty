@@ -214,6 +214,15 @@ func (t *FileTab) codeSwatches(raw string) codeColors {
 
 func (m *AppModel) sourceLineDecorator(t *FileTab, ref lineRef, raw string) func(string) (string, bool) {
 	search := m.isearchDecorator(ref)
+	if uri := m.symlinkDestination(t, ref); uri != "" && raw != "" {
+		return func(styled string) (string, bool) {
+			styled = linkedText(uri, lipgloss.NewStyle().Underline(true).Render(styled))
+			if search != nil {
+				return search(styled)
+			}
+			return styled, false
+		}
+	}
 	swatches := t.codeSwatches(raw)
 	if len(swatches) == 0 {
 		return search
