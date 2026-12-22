@@ -320,6 +320,8 @@ func (m *AppModel) prepareReviewSearchFile() tea.Cmd {
 	index := m.activeTab
 	if pending := m.pendingReviewISearchFile(); pending >= 0 {
 		index = pending
+	} else if pending := m.pendingFolderReviewSearchFile(); pending >= 0 {
+		index = pending
 	}
 	tab := &m.tabs[index]
 	if !tab.searchFile || tab.doc != nil || tab.loadErr != nil || tab.searchLoading {

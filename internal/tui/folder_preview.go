@@ -736,7 +736,7 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	case "/", "?", "ctrl+s", "ctrl+r":
 		p.rememberCaretColumn()
 		p.clearTextSelection()
-		p.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
+		m.startFolderISearch(msg.String() == "/" || msg.String() == "ctrl+s")
 		return true, nil
 	}
 	if s := msg.String(); len(s) == 1 && s[0] >= '1' && s[0] <= '9' {

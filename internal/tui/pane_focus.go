@@ -129,7 +129,11 @@ func (m *AppModel) focusPane(destination paneFocus) tea.Cmd {
 		}
 	}
 	target.isearch.isearchOptions = state.isearchOptions
-	target.startISearch(state.forward)
+	if target == m.folder.pane {
+		m.startFolderISearch(state.forward)
+	} else {
+		target.startISearch(state.forward)
+	}
 	target.isearch.query, target.isearch.history, target.isearch.ring = state.query, state.history, state.ring
 	if state.editing {
 		target.isearchInput = input

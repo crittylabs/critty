@@ -24,9 +24,10 @@ func (s *browserISearch) hasSelection() bool {
 }
 
 type browserSearchScan struct {
-	id     uint64
-	after  string
-	cancel context.CancelFunc
+	id        uint64
+	after     string
+	directory bool
+	cancel    context.CancelFunc
 }
 
 type browserSearchResult struct {
@@ -64,10 +65,14 @@ func (search *browserISearch) cancelScan() {
 }
 
 func (m *AppModel) scanBrowserSearch(after string) {
+	m.scanBrowserSearchFrom(after, false)
+}
+
+func (m *AppModel) scanBrowserSearchFrom(after string, directory bool) {
 	s := &m.isearch
 	s.browser.cancelScan()
 	m.browser.searchID++
-	s.browser.scan = &browserSearchScan{id: m.browser.searchID, after: after}
+	s.browser.scan = &browserSearchScan{id: m.browser.searchID, after: after, directory: directory}
 	s.failing = false
 }
 
@@ -138,12 +143,15 @@ func (m *AppModel) startBrowserSearchScan() tea.Cmd {
 	scan := s.browser.scan
 	ctx, cancel := context.WithCancel(context.Background())
 	scan.cancel = cancel
-	root, after, forward, id := m.browser.root.path, scan.after, s.forward, scan.id
-	query := isearchState{isearchOptions: s.isearchOptions, query: s.query, re: s.re}
+	return browserSearchCommand(ctx, cancel, m.browser.root.path, scan.after, scan.directory, s.forward, scan.id, *s)
+}
+
+func browserSearchCommand(ctx context.Context, cancel context.CancelFunc, root, after string, directory, forward bool, id uint64, state isearchState) tea.Cmd {
+	query := isearchState{isearchOptions: state.isearchOptions, query: state.query, re: state.re}
 	return func() tea.Msg {
 		defer cancel()
 		result := browserSearchResult{id: id}
-		walkBrowserSearch(ctx, root, after, forward, func(path string) bool {
+		walkBrowserSearch(ctx, root, after, directory, forward, func(path string) bool {
 			if query.re.timedOut.Load() {
 				return true
 			}
@@ -171,7 +179,10 @@ func (m *AppModel) startBrowserSearchScan() tea.Cmd {
 
 // Walk in the same depth-first order as an expanded tree, seeking directly to
 // the current file's branch before reading entries on the requested side.
-func walkBrowserSearch(ctx context.Context, root, after string, forward bool, visit func(string) bool) {
+func walkBrowserSearch(ctx context.Context, root, after string, directory, forward bool, visit func(string) bool) {
+	if directory && after == root && !forward {
+		return
+	}
 	var anchor []string
 	if after != "" && after != root && within(root, after) {
 		rel, err := filepath.Rel(root, after)
@@ -195,9 +206,9 @@ func walkBrowserSearch(ctx context.Context, root, after string, forward bool, vi
 		}
 		if len(from) > 0 {
 			index, present := slices.BinarySearchFunc(entries, from[0], func(entry os.DirEntry, name string) int {
-				return compareBrowserEntry(entry.Name(), entry.IsDir(), name, len(from) > 1)
+				return compareBrowserEntry(entry.Name(), entry.IsDir(), name, len(from) > 1 || directory)
 			})
-			if present && len(from) > 1 && walk(filepath.Join(dir, from[0]), from[1:]) {
+			if present && (len(from) > 1 || directory && forward) && walk(filepath.Join(dir, from[0]), from[1:]) {
 				return true
 			}
 			i = index
@@ -227,6 +238,9 @@ func walkBrowserSearch(ctx context.Context, root, after string, forward bool, vi
 }
 
 func (m *AppModel) finishBrowserSearch(result browserSearchResult) {
+	if m.finishFolderBrowserSearch(result) {
+		return
+	}
 	s := &m.isearch
 	if !s.active || s.browser == nil || s.browser.scan == nil || s.browser.scan.id != result.id {
 		return
@@ -306,6 +320,10 @@ func (m *AppModel) repeatBrowserISearch(forward bool) {
 	}
 	matches := m.isearchMatches()
 	if !s.found {
+		if s.folderOrigin != nil {
+			m.scanBrowserSearchFrom(s.folderOrigin.visit.folder.target.dir, true)
+			return
+		}
 		if match, ok := m.firstFromOrigin(matches, forward); ok {
 			m.isearchLand(match, true)
 			return

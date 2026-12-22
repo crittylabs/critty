@@ -1024,12 +1024,13 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 	settle := func(app *AppModel) tea.Cmd {
 		app.dismissFooterNoticeOnInput(msg, noticeBefore)
 		selectionCmd := app.selectionNotice(msg, selectionBefore, noticeBefore)
-		cmd := tea.Batch(cmd, app.syncFolderPreview())
+		cmd := tea.Batch(cmd, app.syncFolderPreview(), app.prepareFolderSearch())
 		app.syncTableMode()
 		if p := app.story.viewer; p != nil && (app.storyFocused() || p.isearch.active || !app.storyViewerActive()) {
 			app.syncStoryViewer()
 		}
 		if previousFolder != nil && previousFolder != app.folder.pane {
+			previousFolder.isearch.cancelFolderScan()
 			cmd = tea.Batch(cmd, app.releaseRetiredMarkdownImages(previousFolder.tabs))
 		}
 		app.updateFinishVerdictOnInput(emptyBefore)
@@ -6514,7 +6515,13 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		{keys: "terminal paste · C-v/M-v (M-e)", desc: "paste into the query or read the clipboard while editing"},
 	}, innerWidth}
 
-	if m.browser != nil {
+	if m.folder.pane != nil {
+		if m.isearch.allFiles {
+			search.items[0].desc = "search the directory index, then file contents; repeat to wrap through files"
+		} else {
+			search.items[0].desc = "search the directory index; use M-s m to continue through files"
+		}
+	} else if m.browser != nil {
 		if m.isearch.allFiles {
 			search.items[0].desc = "search file contents in tree order; repeat to wrap"
 		} else {

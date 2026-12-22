@@ -11,6 +11,7 @@
 - Open the global configuration file in `$EDITOR` with `M-,` and get a reboot reminder if its contents change.  Use the Exit menu (`Q` or `C-x C-c`) to submit, cancel, abort, or reboot Critty.  Confirm or edit the executable path before rebooting, with `Tab` completion for PATH commands and executable file paths.  The default follows the original path, including tool-manager symlinks, with a fallback to PATH.  Reboot applies configuration changes and continues a saved review in the same terminal while its agent waits for the result.
 - Use the Ignored control in the lower-right border of the Files or Search sidebar to show or hide ignored files.  Both views share the switch, and ignored filenames use a muted color in the Files tree and file tabs.  Tracked files and non-ignored dotfiles remain visible, and `.git` metadata is excluded.
 - Directory previews and the Files tree update their colors if the terminal reports its background after the initial render.  Headings, inline code, the end-of-note label, and the selection no longer retain colors for the wrong background.  Inline code and disclosure markers use darker foregrounds on light backgrounds for readability.
+- Start incremental multi-file searches from a directory index and continue into file contents in tree order.  Repeating or wrapping the file search skips directory indexes.
 
 ## 4.1.0
 

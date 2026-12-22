@@ -452,3 +452,132 @@ func TestPinnedFileAndFolderPreview(t *testing.T) {
 		t.Fatalf("persistent folder search history = %v, %v", saved, err)
 	}
 }
+
+func TestFolderISearchContinuesThroughFilesWithoutReturningToIndex(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"a.txt": "needle\n", "needle.txt": "other\n", "z.txt": "needle\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	app.focusFolderPreview(contentPane)
+	origin := app.folder.pane.tab().cursorLine
+	app = ctrlKey(app, 's')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
+	if p := app.folder.pane; p == nil || !p.isearch.found || !p.isearchAllFiles() {
+		t.Fatal("multi-file search should find the index entry first")
+	}
+	repeat := func(key rune, want string) {
+		t.Helper()
+		app, cmd = updateApp(app, tea.KeyPressMsg{Code: key, Mod: tea.ModCtrl})
+		// The Markdown index contains both link text and its destination.
+		if p := app.folder.pane; p != nil && p.isearch.folderStart.scan == nil {
+			app, cmd = updateApp(app, tea.KeyPressMsg{Code: key, Mod: tea.ModCtrl})
+		}
+		app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+		if app.folder.pane != nil || app.tab().path != filepath.Join(root, want) || !app.isearch.found {
+			t.Fatalf("search did not land in %s", want)
+		}
+	}
+	repeat('s', "a.txt")
+	app, cmd = updateApp(app, tea.PasteMsg{Content: ".txt"})
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if !app.isearch.failing || app.folder.pane != nil {
+		t.Fatal("editing the query must not make the index a search target again")
+	}
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'h', Mod: tea.ModCtrl})
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if !app.isearch.found || app.tab().path != filepath.Join(root, "a.txt") {
+		t.Fatal("editing should search again from the original directory boundary")
+	}
+	repeat('s', "z.txt")
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if !app.isearch.failing {
+		t.Fatal("expected failure before wrapping")
+	}
+	repeat('s', "a.txt")
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
+	app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+	if !app.isearch.failing || app.folder.pane != nil {
+		t.Fatal("reverse search should skip the index")
+	}
+	repeat('r', "z.txt")
+	app = ctrlKey(app, 'g')
+	if p := app.folder.pane; p == nil || p.tab().cursorLine != origin || p.isearch.active || len(app.tabs) != 0 {
+		t.Fatal("cancellation should restore the original index and cursor")
+	}
+	app = ctrlKey(app, 's')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "needle"})
+	repeat('s', "a.txt")
+	app = pressKey(app, tea.KeyEnter)
+	if len(app.browsing.back) != 1 || app.browsing.back[0].folder == nil {
+		t.Fatal("accepting the match should retain the folder in navigation history")
+	}
+}
+
+func TestReviewFolderISearchContinuesThroughReviewTabs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("b", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("b/x.go", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := newFileTreeTestApp()
+	app.orderTabsByTree()
+	if _, ok := app.followLink("../../b/"); !ok {
+		t.Fatal("directory link ignored")
+	}
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, app.syncFolderPreview()))
+	app.focusFolderPreview(contentPane)
+	app = ctrlKey(app, 's')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "one"})
+	if app.folder.pane != nil || !app.isearch.active || !app.isearch.found || app.tab().path != "b/x.go" {
+		t.Fatal("search should enter the first reviewed file after the folder")
+	}
+	app = ctrlKey(app, 's')
+	if app.tab().path != "root.go" {
+		t.Fatal("search should continue in review order")
+	}
+	app = ctrlKey(app, 'g')
+	if app.folder.pane == nil || app.folder.target.path != "b" || app.activePaneSearch() != nil {
+		t.Fatal("cancel should restore the review folder")
+	}
+}
+
+func TestFolderISearchStartsAtDirectoryBoundary(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a", "b", "c"} {
+		dir := filepath.Join(root, name)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("needle"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		key  rune
+		want string
+	}{{'s', "b"}, {'r', "a"}} {
+		app := NewFileBrowser(root, root, true, AppConfig{})
+		app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+		app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+		app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+		app.openBrowserDirectory(filepath.Join(root, "b"))
+		app, _ = updateApp(app, browserTestMessage[folderLoaded](t, app.syncFolderPreview()))
+		app.focusFolderPreview(contentPane)
+		app = ctrlKey(app, tc.key)
+		app, cmd = updateApp(app, tea.PasteMsg{Content: "needle"})
+		app, _ = updateApp(app, browserTestMessage[browserSearchResult](t, cmd))
+		if app.folder.pane != nil || !app.isearch.found || app.tab().path != filepath.Join(root, tc.want, "file.txt") {
+			t.Fatalf("search direction %c did not start at the directory's position in the tree", tc.key)
+		}
+	}
+}

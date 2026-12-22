@@ -262,7 +262,12 @@ func (m *AppModel) tableNavigationKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			view.rememberCaretColumn()
 			view.clearTextSelection()
 			resize.searching = true
-			view.startISearch(msg.String() == "ctrl+s" || msg.String() == "/")
+			forward := msg.String() == "ctrl+s" || msg.String() == "/"
+			if view == m.folder.pane {
+				m.startFolderISearch(forward)
+			} else {
+				view.startISearch(forward)
+			}
 			return true, nil
 		case "enter", "q", "ctrl+g", "ctrl+c", "esc":
 			if resize.selection != nil && key.Matches(msg, keys.Cancel, keys.CancelSelection) {

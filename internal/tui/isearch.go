@@ -390,28 +390,30 @@ func (t isearchTarget) modalSearch() bool { return t == searchHelp || t == searc
 // current match.
 type isearchState struct {
 	isearchOptions
-	active   bool
-	echoRows int
-	target   isearchTarget
-	layout   *searchLayout
-	editor   editorSearchIndex
-	browser  *browserISearch
-	forward  bool
-	prefix   bool // M-s was pressed and awaits a toggle key
-	query    string
-	history  []string      // queries before each typed or captured unit
-	ring     int           // 1-based position from the newest recalled history entry, or 0
-	editing  bool          // the query is being edited in a line editor
-	re       *searchRegexp // nil while the query is empty or invalid
-	invalid  bool
-	failing  bool
-	wrapped  bool
-	found    bool
-	match    isearchMatch
-	count    int // matches in the searched tabs
-	position int // 1-based position of the current match, or 0
-	files    int // tabs with matches
-	file     int // 1-based position of the current match's tab among them
+	active       bool
+	echoRows     int
+	target       isearchTarget
+	layout       *searchLayout
+	editor       editorSearchIndex
+	browser      *browserISearch
+	folderStart  *folderISearch
+	folderOrigin *folderSearchOrigin
+	forward      bool
+	prefix       bool // M-s was pressed and awaits a toggle key
+	query        string
+	history      []string      // queries before each typed or captured unit
+	ring         int           // 1-based position from the newest recalled history entry, or 0
+	editing      bool          // the query is being edited in a line editor
+	re           *searchRegexp // nil while the query is empty or invalid
+	invalid      bool
+	failing      bool
+	wrapped      bool
+	found        bool
+	match        isearchMatch
+	count        int // matches in the searched tabs
+	position     int // 1-based position of the current match, or 0
+	files        int // tabs with matches
+	file         int // 1-based position of the current match's tab among them
 
 	originTab          int
 	origin             lineRef
@@ -524,6 +526,9 @@ func (m *AppModel) isearchAllFiles() bool {
 		return false
 	}
 	s := &m.isearch
+	if s.folderStart != nil {
+		return s.allFiles && !m.tab().selecting
+	}
 	if s.browser != nil {
 		return s.allFiles && !s.browser.hasSelection()
 	}
@@ -809,6 +814,10 @@ func (m *AppModel) refreshISearchContent() {
 // startISearchEdit opens the query in a line editor, as Emacs does for
 // `M-e`, so the user can move within it instead of deleting back to a point.
 func (m *AppModel) startISearchEdit() tea.Cmd {
+	if folder := m.isearch.folderStart; folder != nil && folder.scan != nil {
+		m.isearch.cancelFolderScan()
+		folder.requested = true
+	}
 	m.isearchInput = newLineEditor(m.isearch.query, 0)
 	m.isearch.editing, m.isearch.prefix = true, false
 	m.refreshISearchLayout()
@@ -1045,6 +1054,7 @@ func (m *AppModel) isearchCapture(word bool) {
 	if s.browser != nil {
 		s.browser.cancelScan()
 	}
+	s.cancelFolderScan()
 	s.history = append(s.history, s.query)
 	s.query += piece
 	re, err := s.compile(s.query)
@@ -1093,10 +1103,14 @@ func nextWord(s string) string {
 func (m *AppModel) isearchFromOrigin() {
 	s := &m.isearch
 	s.re, s.invalid, s.failing, s.wrapped, s.found = nil, false, false, false, false
+	s.cancelFolderScan()
+	fromFolder := s.folderOrigin != nil && m.isearchAllFiles()
 	if s.browser != nil {
 		s.browser.cancelScan()
 		s.browser.more = false
-		m.restoreBrowserSearchOrigin()
+		if !fromFolder {
+			m.restoreBrowserSearchOrigin()
+		}
 	}
 	if s.query == "" {
 		m.restoreISearchOrigin()
@@ -1109,6 +1123,10 @@ func (m *AppModel) isearchFromOrigin() {
 		return
 	}
 	s.re = re
+	if fromFolder && s.browser != nil {
+		m.scanBrowserSearchFrom(s.folderOrigin.visit.folder.target.dir, true)
+		return
+	}
 	if m.pendingReviewISearchFile() >= 0 {
 		s.count, s.position, s.files, s.file = 0, 0, 0, 0
 		m.refreshISearchContent()
@@ -1116,6 +1134,10 @@ func (m *AppModel) isearchFromOrigin() {
 	}
 	match, ok := m.firstFromOrigin(m.isearchMatches(), s.forward)
 	if !ok && m.offerISearchPage() {
+		return
+	}
+	if !ok && s.folderStart != nil && m.isearchAllFiles() {
+		m.requestFolderSearch(false)
 		return
 	}
 	if !ok && s.browser != nil && m.isearchAllFiles() {
@@ -1128,6 +1150,9 @@ func (m *AppModel) isearchFromOrigin() {
 // firstFromOrigin finds the first match from the origin line in the search
 // direction, including matches on that line.
 func (m *AppModel) firstFromOrigin(matches []isearchMatch, forward bool) (isearchMatch, bool) {
+	if folder := m.isearch.folderOrigin; folder != nil && m.isearchAllFiles() {
+		return firstFromFolder(matches, folder.visit.folder.target.index, forward)
+	}
 	origin := isearchMatch{tab: m.isearch.originTab, index: m.originIndex()}
 	var match isearchMatch
 	ok := false
@@ -1181,10 +1206,22 @@ func (m *AppModel) isearchRepeat(forward bool) {
 			return
 		}
 	}
+	if s.folderStart != nil && m.isearchAllFiles() {
+		if s.folderStart.scan != nil && forward == s.forward {
+			return
+		}
+		s.cancelFolderScan()
+		if s.failing && forward == s.forward {
+			m.requestFolderSearch(true)
+			return
+		}
+	}
 	matches := m.isearchMatches()
 	if len(matches) == 0 {
 		s.forward = forward
-		m.offerISearchPage()
+		if !m.offerISearchPage() && s.folderStart != nil && m.isearchAllFiles() {
+			m.requestFolderSearch(false)
+		}
 		return
 	}
 	wrap := s.failing && s.forward == forward
@@ -1216,6 +1253,10 @@ func (m *AppModel) isearchRepeat(forward bool) {
 	}
 	if !ok {
 		if m.offerISearchPage() {
+			return
+		}
+		if s.folderStart != nil && m.isearchAllFiles() {
+			m.requestFolderSearch(false)
 			return
 		}
 		s.failing = true
@@ -1362,12 +1403,23 @@ func (m *AppModel) endISearch(cancel, record bool) tea.Cmd {
 	if record && s.query != "" {
 		cmd = m.recordISearch()
 	}
+	s.cancelFolderScan()
+	s.folderStart = nil
+	folder := s.folderOrigin
+	s.folderOrigin = nil
 	s.active, s.re = false, nil
 	s.mode, s.caseFold = isearchRegexp, false
 	if search := s.browser; search != nil {
 		search.cancelScan()
 		if cancel {
+			if folder != nil {
+				search.origin = folder.previous
+			}
 			m.restoreBrowserSearchOrigin()
+		} else if folder != nil {
+			m.browsing.back = appendViewVisit(m.browsing.back, folder.visit)
+			m.browsing.forward = nil
+			cmd = tea.Batch(cmd, m.restartViewWatch())
 		} else if len(m.tabs) > 0 && (search.origin == nil || m.tab().path != search.origin.tab.path) {
 			if search.origin != nil {
 				m.browsing.back = appendViewVisit(m.browsing.back, *search.origin)
@@ -1378,7 +1430,9 @@ func (m *AppModel) endISearch(cancel, record bool) tea.Cmd {
 		s.browser = nil
 		m.recalculateLayout()
 		m.rebuildContent()
-		if !cancel && len(m.tabs) > 0 {
+		if cancel && folder != nil {
+			m.restoreFolderSearchOrigin(folder)
+		} else if !cancel && len(m.tabs) > 0 {
 			m.scrollToCursor()
 		}
 		return cmd
@@ -1418,7 +1472,11 @@ func (m *AppModel) endISearch(cancel, record bool) tea.Cmd {
 		return cmd
 	}
 	if cancel {
-		m.restoreISearchOrigin()
+		if folder != nil {
+			m.restoreFolderSearchOrigin(folder)
+		} else {
+			m.restoreISearchOrigin()
+		}
 		return cmd
 	}
 	m.rebuildContent()
@@ -1658,13 +1716,13 @@ func (m AppModel) isearchPrompt() (string, int) {
 		status = " [incomplete input]"
 	case s.re != nil && s.re.timedOut.Load():
 		status = " [match timed out]"
-	case m.pendingReviewISearchFile() >= 0:
+	case m.pendingReviewISearchFile() >= 0 || s.folderStart != nil && s.folderStart.requested:
 		status = " [loading reference files]"
 	case s.browser != nil && m.browsing.pendingPage != nil && len(m.tabs) > 0 && m.browsing.pendingPage == m.tab().viewPage:
 		status = " [loading next page]"
-	case s.browser != nil && s.browser.scan != nil:
+	case s.browser != nil && s.browser.scan != nil || s.folderStart != nil && s.folderStart.scan != nil:
 		status = " [searching files]"
-	case s.re != nil && allFiles && s.browser == nil:
+	case s.re != nil && allFiles && s.browser == nil && s.folderStart == nil:
 		status = fmt.Sprintf(" (%d/%d, file %d/%d)", s.position, s.count, s.file, s.files)
 	case s.re != nil:
 		status = fmt.Sprintf(" (%d/%d)", s.position, s.count)
