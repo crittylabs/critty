@@ -10,6 +10,9 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi/kitty"
+
+	"github.com/crittylabs/critty/v4/internal/config"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestCommentEditorPreviewsImagesAfterTypingPause(t *testing.T) {
@@ -86,6 +89,78 @@ func TestCommentEditorPreviewsImagesAfterTypingPause(t *testing.T) {
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'j'})
 	if app.editorImages.active {
 		t.Fatal("closing the editor should clear its image state")
+	}
+}
+
+func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
+	root := newGitRepo(t)
+	if err := os.Mkdir("scratch", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	story := filepath.Join(root, "scratch", "story.md")
+	if err := os.WriteFile(story, []byte("Story\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := setupPrivateAppWithDoc(t, "Story\n")
+	app.tab().attachment = &review.AttachedDocument{Source: story, Name: "story.md", Story: true}
+	app.session.Meta.Workdir = root
+	app.setProjectAccess(root, config.Trusted)
+	t.Cleanup(app.access.cancel)
+	if app.allowsPreviewDocument() {
+		t.Fatal("untracked scratch directory must be outside the project boundary")
+	}
+	app.images.enabled = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
+	app.openFileComment()
+	if app.modal != fileCommentModal {
+		t.Fatal("file comment editor did not open")
+	}
+	app.clipboardPending = true
+	app.clipboardID++
+	app, _ = updateApp(app, clipboardImageMsg{id: app.clipboardID, data: previewPNG(t, 160, 80)})
+	app, _ = updateApp(app, editorImagesMsg{seq: app.editorImages.seq})
+	if len(app.editorImages.refs) != 1 {
+		t.Fatalf("pasted image refs: %v", app.editorImages.refs)
+	}
+	key := app.editorImages.refs[0].key
+	side := app.commentImages[key]
+	if side == nil || !side.attempted {
+		t.Fatal("pasted review image was not scheduled for preview")
+	}
+	msg := app.loadCommentImage(key)().(imageLoadedMsg)
+	if msg.err != nil {
+		t.Fatalf("loading pasted image: %v", msg.err)
+	}
+	app, _ = updateApp(app, imageTransmittedMsg{msg})
+	if side.image == nil {
+		t.Fatal("pasted image was not transmitted")
+	}
+	app, _ = updateApp(app, imageReadyMsg{comment: &key, columns: side.image.columns, rows: side.image.rows})
+	if _, cells := linkCells(app.View().Content, key.target.uri()); len(cells) == 0 {
+		t.Fatal("pasted image preview did not appear in the file comment editor")
+	}
+	if problem := app.imageTargetProblem(key.target); problem != "" {
+		t.Fatalf("opening pasted image: %s", problem)
+	}
+	if msg := app.loadLightboxImage(key.target)().(lightboxLoadedMsg); msg.err != nil {
+		t.Fatalf("loading pasted image in lightbox: %v", msg.err)
+	}
+	outside := filepath.Join(root, "scratch", "outside.png")
+	if err := os.WriteFile(outside, previewPNG(t, 8, 4), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outsideKey := commentImageKey{target: imageTarget{path: outside}, width: key.width}
+	outsideSide := app.commentImageSide(outsideKey)
+	app.prepareCommentImages()
+	if outsideSide.attempted || app.imageTargetProblem(outsideKey.target) == "" {
+		t.Fatal("unrelated image crossed the project boundary")
+	}
+	escaping := filepath.Join(app.session.Dir, "attachments", "escape.png")
+	if err := os.Symlink(outside, escaping); err != nil {
+		t.Fatal(err)
+	}
+	if app.allowsImageDocument(escaping) || app.allowsLocalImage(escaping) {
+		t.Fatal("attachment symlink escaped the review directory")
 	}
 }
 

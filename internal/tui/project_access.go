@@ -246,13 +246,20 @@ func (m *AppModel) allowsLocalImage(path string) bool {
 	if err != nil {
 		return false
 	}
-	if m.access.contains(abs) {
-		return true
-	}
-	if m.session == nil || m.session.Dir == "" {
+	return m.access.contains(abs) || m.isSessionAttachment(abs)
+}
+
+// Session attachments belong to the review even when its current document
+// is outside the project boundary. Resolve both paths to reject escaping links.
+func (m *AppModel) isSessionAttachment(path string) bool {
+	if path == "" || m.session == nil || m.session.Dir == "" {
 		return false
 	}
 	dir, err := filepath.EvalSymlinks(m.session.Dir)
+	if err != nil {
+		return false
+	}
+	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
@@ -260,8 +267,12 @@ func (m *AppModel) allowsLocalImage(path string) bool {
 	return err == nil && within(filepath.Join(dir, "attachments"), real)
 }
 
+func (m *AppModel) allowsImageDocument(path string) bool {
+	return m.allowsPreviewDocument() || m.isSessionAttachment(path)
+}
+
 func (m *AppModel) imageTargetProblem(target imageTarget) string {
-	if !m.allowsPreviewDocument() {
+	if !m.allowsPreviewDocument() && (target.url != "" || !m.isSessionAttachment(target.path)) {
 		return previewBoundaryMessage
 	}
 	if target.url != "" {

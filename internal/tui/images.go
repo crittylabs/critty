@@ -736,7 +736,7 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 }
 
 func (m AppModel) loadFilePreview(path string, dark bool, msg imageLoadedMsg) imageLoadedMsg {
-	if !m.allowsPreviewDocument() || !m.allowsPreviewFile(path, msg.before) {
+	if !m.allowsImageDocument(path) || !m.allowsPreviewFile(path, msg.before) {
 		msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 		return msg
 	}

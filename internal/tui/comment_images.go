@@ -400,7 +400,7 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 			}
 			msg := imageReadyMsg{comment: &key, columns: cols, rows: rows}
 			cmds = append(cmds, m.images.place(*img, msg))
-		} else if !side.attempted && loading < 2 && m.allowsPreviewDocument() {
+		} else if !side.attempted && loading < 2 && m.allowsImageDocument(key.target.path) {
 			side.attempted = true
 			loading++
 			cmds = append(cmds, m.loadCommentImage(key))
