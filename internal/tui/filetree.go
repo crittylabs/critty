@@ -313,7 +313,8 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 	if row.untracked {
 		style = style.Foreground(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#5D6671"), lipgloss.Color("#A0A7B0")))
 	}
-	if !row.isDir && m.ignoredFilePath(row.path) {
+	ignored := !row.isDir && m.ignoredFilePath(row.path)
+	if ignored {
 		style = style.Foreground(ignoredFileColor())
 	}
 	symlink := !row.isDir && row.symlink
@@ -321,8 +322,8 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 		symlink = m.tabs[row.tabIndex].hasSymlink()
 	}
 	if symlink {
-		style = style.Foreground(symlinkColor())
-		icon = m.symlinkIcon()
+		style = style.Foreground(symlinkColor(ignored))
+		icon = m.symlinkIcon(ignored)
 	}
 	text := icon + style.Render(label)
 	if row.isDir && row.path == "" {
@@ -338,7 +339,7 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 		if m.isViewed(row.path) {
 			foreground := viewedForeground()
 			if symlink {
-				foreground = symlinkColor()
+				foreground = symlinkColor(ignored)
 			}
 			text = lipgloss.NewStyle().Foreground(foreground).Render(ansi.Strip(text))
 		}

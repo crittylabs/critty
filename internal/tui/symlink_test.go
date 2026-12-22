@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,6 +61,65 @@ func TestBrowserSymlinkEntries(t *testing.T) {
 	if visible["ignored-link"] || visible["ignored-dir"] || files.children[filepath.Join(root, "dir-link")] != nil {
 		t.Fatalf("ignore rule or directory-link traversal failed: %v", visible)
 	}
+
+	app := NewFileBrowser(root, root, true, AppConfig{NerdFonts: true})
+	app.browser.includeIgnored = true
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	app.folder = folderPreview{}
+	for _, name := range []string{"broken.md", "ignored-link"} {
+		path := filepath.Join(root, name)
+		doc, _, _, err := readViewDocument(path, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.tabs = append(app.tabs, app.newViewTab(path, doc))
+	}
+	app.syncBrowserTree()
+	defer initAdaptiveStylesWithBackground(terminalIsDark, terminalBackground)
+	for _, dark := range []bool{false, true} {
+		initAdaptiveStyles(dark)
+		if sameColor(symlinkColor(true), symlinkColor(false)) || sameColor(symlinkColor(true), ignoredFileColor()) {
+			t.Fatal("ignored links need a distinct muted amber")
+		}
+		for i, name := range []string{"broken.md", "ignored-link"} {
+			ignored := i == 1
+			path := filepath.Join(root, name)
+			row := slices.IndexFunc(app.fileTree.rows, func(row treeRow) bool { return row.path == path })
+			if row < 0 || app.ignoredFilePath(path) != ignored {
+				t.Fatalf("unexpected ignored status for %s", name)
+			}
+			app.setTreeCursor(row)
+			line := app.fileTree.lines[row]
+			for _, word := range []string{name, app.icons.Glyph(icons.Symlink, "")} {
+				if got := sourceWordStyle(t, line, word).Fg; !sameColor(got, symlinkColor(ignored)) {
+					t.Errorf("dark=%t: %s tree foreground = %v, want %v", dark, word, got, symlinkColor(ignored))
+				}
+			}
+			for _, active := range []int{0, 1} {
+				app.activeTab = active
+				line := app.renderTabWidth(app.tabLabels(), i, 35)
+				if got := sourceWordStyle(t, line, name).Fg; !sameColor(got, symlinkColor(ignored)) {
+					t.Errorf("dark=%t active=%t: %s tab foreground = %v, want %v", dark, active == i, name, got, symlinkColor(ignored))
+				}
+			}
+			app.activeTab = i
+			app.focused = contentPane
+			app.rebuildContent()
+			runes, styles := renderedCells(app.contentViewport.GetContent())
+			plain := string(runes)
+			at := strings.Index(plain, "missing")
+			if at < 0 {
+				t.Fatal("missing rendered link target")
+			}
+			start := len([]rune(plain[:at]))
+			for _, style := range styles[start : start+len("missing")] {
+				if !sameColor(style.Bg, symlinkTargetStyle().GetBackground()) || style.Underline == uv.UnderlineNone {
+					t.Errorf("dark=%t: %s target character has style %+v", dark, name, style)
+				}
+			}
+		}
+	}
 }
 
 func TestSymlinkReviewLinks(t *testing.T) {
@@ -103,12 +163,17 @@ index 1111111..2222222 120000
 				if cell.Link.URL != oldURI {
 					continue
 				}
-				common = common || cell.Style.Bg == buttonBackground
-				changed = changed || cell.Style.Bg == diffFocusedDeletedText
+				isCommon := sameColor(cell.Style.Bg, symlinkTargetStyle().GetBackground())
+				isChanged := sameColor(cell.Style.Bg, diffFocusedDeletedText)
+				if (!isCommon && !isChanged) || cell.Style.Underline == uv.UnderlineNone {
+					t.Fatalf("split=%v: link character lost its background or underline: %v", split, cell.Style)
+				}
+				common = common || isCommon
+				changed = changed || isChanged
 			}
 		}
 		if !common || !changed {
-			t.Fatalf("split=%v: selected link did not use both focused backgrounds (common=%t changed=%t)", split, common, changed)
+			t.Fatalf("split=%v: selected link did not use amber and focused diff backgrounds (common=%t changed=%t)", split, common, changed)
 		}
 		for _, before := range []bool{false, true} {
 			choices := app.markdownDestinations(1, before)

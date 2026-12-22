@@ -10,12 +10,15 @@ import (
 	"github.com/crittylabs/critty/v4/internal/icons"
 )
 
-func symlinkColor() color.Color {
+func symlinkColor(ignored bool) color.Color {
+	if ignored {
+		return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#8E7959"), lipgloss.Color("#AE986C"))
+	}
 	return lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#805100"), lipgloss.Color("#FFD166"))
 }
 
-func (m AppModel) symlinkIcon() string {
-	return lipgloss.NewStyle().Foreground(symlinkColor()).Render(m.icons.Glyph(icons.Symlink, "↗ "))
+func (m AppModel) symlinkIcon(ignored bool) string {
+	return lipgloss.NewStyle().Foreground(symlinkColor(ignored)).Render(m.icons.Glyph(icons.Symlink, "↗ "))
 }
 
 // Colors follow nvim-web-devicons 0dc0cfb0c6858041174a53c7aa4adaf65e994b3c,

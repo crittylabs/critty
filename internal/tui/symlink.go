@@ -7,7 +7,20 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
+
+func symlinkTargetStyle() lipgloss.Style {
+	background := lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#F7DFAC"), lipgloss.Color("#61491E"))
+	return lipgloss.NewStyle().Background(background)
+}
+
+func (t *FileTab) inlineDiffCommonStyle(before bool) lipgloss.Style {
+	if t.symlinkSide(before) {
+		return symlinkTargetStyle()
+	}
+	return diffCommonTextBg
+}
 
 func (m *AppModel) symlinkDestination(t *FileTab, ref lineRef) string {
 	before := ref.side == "old"

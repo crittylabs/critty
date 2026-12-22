@@ -4623,10 +4623,11 @@ func (m *AppModel) tabStyle(i int, label tabLabel) lipgloss.Style {
 	if label.preview {
 		return style.Foreground(textColors.brightCyan)
 	}
+	ignored := m.ignoredFilePath(label.tab.path)
 	if label.tab.hasSymlink() {
-		return style.Foreground(symlinkColor())
+		return style.Foreground(symlinkColor(ignored))
 	}
-	if m.ignoredFilePath(label.tab.path) {
+	if ignored {
 		return style.Foreground(ignoredFileColor())
 	}
 	if label.tab.attachment != nil {
@@ -4677,9 +4678,10 @@ func (m *AppModel) renderTabWithName(labels []tabLabel, i, width int, fill bool)
 	}
 	if !tab.preview && m.isViewed(file.path) {
 		style = style.Foreground(viewedForeground()).Background(viewedBackground(i == m.activeTab)).Bold(false)
+		ignored := m.ignoredFilePath(file.path)
 		if file.hasSymlink() {
-			style = style.Foreground(symlinkColor())
-		} else if m.ignoredFilePath(file.path) {
+			style = style.Foreground(symlinkColor(ignored))
+		} else if ignored {
 			style = style.Foreground(ignoredFileColor())
 		}
 		label = ansi.Strip(label)

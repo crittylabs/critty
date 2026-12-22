@@ -361,7 +361,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				}
 				rows = t.markdownWrapRows(del.OldLineNum, true, content, textWidth, decorate)
 			} else {
-				rows = deletedDisplayLines(del.Content, cached, del.Inline, textWidth, decorate)
+				rows = deletedDisplayLines(del.Content, cached, del.Inline, textWidth, t.inlineDiffCommonStyle(true), decorate)
 			}
 			for wi, content := range rows {
 				if isSidebarHighlight {
@@ -512,7 +512,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				content := t.markdownDisplayLine(lineNum, false, line, inlineChanges, m.documentLinkSpans(lineNum, false))
 				rows = t.markdownWrapRows(lineNum, false, content, textWidth, decorate)
 			} else {
-				rows = inlineDiffDisplayLines(inlineChanges, textWidth, diffCommonTextBg, diffAddedTextBg, decorate)
+				rows = inlineDiffDisplayLines(inlineChanges, textWidth, t.inlineDiffCommonStyle(false), diffAddedTextBg, decorate)
 			}
 			for wi, styledLine := range rows {
 				appendWrappedRow(m.sourceRowGutter(lineNum, false, wi, marker, numStr)+styledLine, lineTarget, wi, len(rows))
@@ -1098,7 +1098,7 @@ func sourceLineHighlight(style lipgloss.Style, content string) string {
 }
 
 type inlineColorOptions struct {
-	foreground, override, adjustContrast, markdownCursor bool
+	foreground, override, adjustContrast, markdownCursor, underline bool
 }
 
 func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOptions) string {
@@ -1107,12 +1107,16 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 	if opts.foreground {
 		fgAnsi = fgToAnsi(style.GetForeground())
 	}
-	if bgAnsi == "" && fgAnsi == "" {
+	underlineAnsi := ""
+	if opts.underline {
+		underlineAnsi = ansi.Style{}.Underline(true).String()
+	}
+	if bgAnsi == "" && fgAnsi == "" && underlineAnsi == "" {
 		return style.Render(content)
 	}
 	var patched strings.Builder
 	patched.Grow(len(content) + len(bgAnsi) + len(fgAnsi))
-	var nextBg, nextFg string
+	var nextBg, nextFg, nextUnderline string
 	var focusedCode color.Color
 	var focusedCodeFg string
 	if opts.markdownCursor {
@@ -1129,6 +1133,7 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 		if cmd != 'm' {
 			return
 		}
+		nextUnderline = underlineAnsi
 		next := content[offset+1:]
 		if opts.adjustContrast || opts.markdownCursor || opts.override {
 			uv.ReadStyle(params, &pen)
@@ -1205,17 +1210,18 @@ func paintInlineColors(style lipgloss.Style, content string, opts inlineColorOpt
 	for offset = range len(content) {
 		parser.Advance(content[offset])
 		patched.WriteByte(content[offset])
-		if nextBg != "" || nextFg != "" {
+		if nextBg != "" || nextFg != "" || nextUnderline != "" {
 			patched.WriteString(nextBg)
 			patched.WriteString(nextFg)
-			nextBg, nextFg = "", ""
+			patched.WriteString(nextUnderline)
+			nextBg, nextFg, nextUnderline = "", "", ""
 		}
 		if contrastAnsi != "" {
 			patched.WriteString(contrastAnsi)
 			contrastAnsi = ""
 		}
 	}
-	return bgAnsi + fgAnsi + patched.String() + "\033[0m"
+	return bgAnsi + fgAnsi + underlineAnsi + patched.String() + "\033[0m"
 }
 
 // inlineDiffDisplayLines renders an inline diff wrapped to width.  decorate,
@@ -1237,9 +1243,9 @@ func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, width int, base, ch
 	return strings.Split(lipgloss.Wrap(line, width, ""), "\n")
 }
 
-func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, width int, decorate func(string) (string, bool)) []string {
+func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, width int, base lipgloss.Style, decorate func(string) (string, bool)) []string {
 	if len(inline) > 0 {
-		return inlineDiffDisplayLines(inline, width, diffCommonTextBg, diffDeletedTextBg, decorate)
+		return inlineDiffDisplayLines(inline, width, base, diffDeletedTextBg, decorate)
 	}
 	display := content
 	if cached != "" {
