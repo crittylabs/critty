@@ -1,13 +1,197 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/crittylabs/critty/v4/internal/config"
 )
+
+func TestHelpFromCommentEditorPreservesDraft(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "source\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app.openFileComment()
+	app.modalTextarea.SetValue("Draft comment")
+	app.modalTextarea.CursorStart()
+	app = pressAltKey(app, '?')
+	if !strings.Contains(ansi.Strip(app.View().Content), "Keyboard Help") {
+		t.Fatal("M-? did not open Help from a comment editor")
+	}
+	app = pressKey(app, 'q')
+	if app.modal != fileCommentModal || app.modalTextarea.Value() != "Draft comment" || app.modalTextarea.Column() != 0 || !app.modalTextarea.Focused() {
+		t.Fatal("closing Help did not restore the comment editor and its draft")
+	}
+}
+
+func TestDialogHelpFooter(t *testing.T) {
+	previous := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(previous) })
+	for _, dark := range []bool{true, false} {
+		initAdaptiveStyles(dark)
+		app := setupPrivateAppWithDoc(t, "source\n")
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+		app.openFileComment()
+		app.modalTextarea.SetValue("Draft comment")
+		for _, modal := range []modalType{fileCommentModal, discardChangesModal} {
+			if modal == discardChangesModal {
+				app = pressKey(app, tea.KeyEscape)
+			}
+			screen, layout := app.renderReviewScreen()
+			if len(layout.footerKeys) == 0 || layout.footerKeys[0].key.String() != "alt+?" {
+				t.Fatal("missing clickable Help guide")
+			}
+			rect := layout.footerKeys[0].rect
+			_, want := renderedCells(app.renderFooter())
+			_, got := renderedCells(strings.Split(screen, "\n")[rect.top])
+			for i := range len("M-?") {
+				if !sameColor(got[i].Fg, want[i].Fg) || !sameColor(got[i].Bg, want[i].Bg) {
+					t.Fatalf("Help guide dimmed (dark=%t, modal=%v)", dark, modal)
+				}
+			}
+			app = clickMouse(app, rect.left, rect.top)
+			if app.dialogHelp == nil {
+				t.Fatal("clicking the Help guide did not open Help")
+			}
+			app = pressAltKey(app, '?')
+			if app.dialogHelp != nil || app.modal != modal || app.modalTextarea.Value() != "Draft comment" {
+				t.Fatal("Help did not return to the original dialog")
+			}
+		}
+	}
+}
+
+func TestHelpOverDialogSearchAndResize(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "source\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app.openFileComment()
+	app.modalTextarea.SetValue("Draft query")
+	app.startEditorSearch()
+	app = typeSearch(app, "query")
+	app = pressAltKey(app, '?')
+	app = pressKey(app, '/')
+	app, _ = updateApp(app, tea.PasteMsg{Content: "paste"})
+	if app.dialogHelp == nil || !app.dialogHelp.search.active || !app.dialogHelp.search.found || app.View().Cursor == nil {
+		t.Fatal("Help search was not active over the editor search")
+	}
+	app = pressAltKey(app, 'e')
+	help := app.dialogHelp
+	help.clipboardID++
+	app, _ = updateApp(app, helpLineEditorPasteMsg{overlay: help, paste: lineEditorPasteMsg{id: help.clipboardID, text: " extra"}})
+	if !strings.Contains(help.searchInput.Value(), "extra") || app.modalTextarea.Value() != "Draft query" {
+		t.Fatal("Help clipboard text reached the wrong editor")
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 70, Height: 20})
+	app = pressAltKey(app, '?')
+	if app.dialogHelp != nil || app.modal != fileCommentModal || !app.isearch.active || app.isearch.query != "query" || app.modalTextarea.Value() != "Draft query" {
+		t.Fatal("Help did not restore the editor search after resizing")
+	}
+	app, _ = updateApp(app, helpLineEditorPasteMsg{overlay: help, paste: lineEditorPasteMsg{id: help.clipboardID, text: "late"}})
+	if app.modalTextarea.Value() != "Draft query" || app.isearch.query != "query" {
+		t.Fatal("late Help clipboard result reached the original editor")
+	}
+}
+
+func TestHelpOverDialogs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(*AppModel)
+		want modalType
+	}{
+		{"go to line", func(m *AppModel) { m.openGotoLine(); m.lineInput.paste("12") }, gotoLineModal},
+		{"file picker", func(m *AppModel) { m.openFileSelect() }, fileSelectModal},
+		{"submit", func(m *AppModel) { m.openFinishModal(); m.modalTextarea.SetValue("Overall draft") }, finishModal},
+		{"discard confirmation", func(m *AppModel) {
+			m.openFileComment()
+			m.modalTextarea.SetValue("Draft")
+			m.handleTextModal(tea.KeyPressMsg{Code: tea.KeyEscape})
+		}, discardChangesModal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, "source\n")
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			if tc.want == fileSelectModal {
+				app = newFileSelectApp()
+				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			}
+			tc.open(&app)
+			if app.modal != tc.want {
+				t.Fatalf("dialog=%v want %v", app.modal, tc.want)
+			}
+			focus, draft, line := app.modalFocus, app.modalTextarea.Value(), app.lineInput.Value()
+			app = pressAltKey(app, '?')
+			if app.dialogHelp == nil || !strings.Contains(ansi.Strip(app.View().Content), "Keyboard Help") {
+				t.Fatal("Help not shown")
+			}
+			h := app.dialogHelp.model(app)
+			_, regions := h.renderWithModalLayout(app.helpBackground().Content)
+			for _, region := range regions {
+				if region.action.close {
+					app = clickMouse(app, region.rect.left, region.rect.top)
+					break
+				}
+			}
+			if app.dialogHelp != nil || app.modal != tc.want || app.modalFocus != focus || app.modalTextarea.Value() != draft || app.lineInput.Value() != line {
+				t.Fatal("Help close did not restore the original dialog")
+			}
+		})
+	}
+}
+
+func TestHelpOverTrustPrompt(t *testing.T) {
+	p := &trustPrompt{root: "/project", decision: config.Unknown, size: tea.WindowSizeMsg{Width: 100, Height: 30}}
+	p.Update(tea.KeyPressMsg{Code: '?', Mod: tea.ModAlt})
+	if p.help == nil || !strings.Contains(ansi.Strip(p.View().Content), "Keyboard Help") {
+		t.Fatal("Help not shown in startup trust prompt")
+	}
+	p.Update(tea.KeyPressMsg{Code: 'y'})
+	if p.decision != config.Unknown {
+		t.Fatal("Help input changed the trust decision")
+	}
+	p.Update(tea.KeyPressMsg{Code: '?', Mod: tea.ModAlt})
+	if p.help != nil || !strings.Contains(ansi.Strip(p.View().Content), "Trust this project?") {
+		t.Fatal("Help did not return to the startup trust prompt")
+	}
+}
+
+func TestHelpOverTrustDialogAndLightbox(t *testing.T) {
+	app := setupPrivateAppWithDoc(t, "source\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.setProjectAccess(root, config.Untrusted)
+	t.Cleanup(app.access.cancel)
+	app.openTrustDialog()
+	prompt := app.trustDialog
+	app = pressAltKey(app, '?')
+	if app.dialogHelp == nil || !strings.Contains(ansi.Strip(app.View().Content), "Keyboard Help") {
+		t.Fatal("Help not shown over trust dialog")
+	}
+	app = pressKey(app, 'y')
+	app = pressKey(app, tea.KeyEscape)
+	if app.dialogHelp != nil || app.trustDialog != prompt || app.access.trusted {
+		t.Fatal("Help changed the trust dialog or decision")
+	}
+	app.trustDialog = nil
+	app.access = nil
+	app.images.enabled = true
+	app.openLightbox(imageTarget{path: "photo.png"}, nil)
+	app = loadLightbox(app, 42, 80, 60)
+	app.lightbox.zoom = 175
+	app = pressAltKey(app, '?')
+	if app.dialogHelp == nil || !strings.Contains(ansi.Strip(app.View().Content), "Keyboard Help") {
+		t.Fatal("Help not shown over lightbox")
+	}
+	app = pressAltKey(app, '?')
+	if app.dialogHelp != nil || app.modal != lightboxModal || app.lightbox.zoom != 175 || app.lightbox.target.path != "photo.png" {
+		t.Fatal("Help changed the lightbox")
+	}
+}
 
 func TestHelpISearch(t *testing.T) {
 	app := newISearchApp(t, 3)

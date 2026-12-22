@@ -319,6 +319,7 @@ type AppModel struct {
 	finishFromResolve    bool // `R` opened the finish dialog with no thread left
 	modalReferenceOffset int
 	helpOffset           int
+	dialogHelp           *helpOverlay
 	discardReturn        modalType
 	deleteReturn         modalType
 	pendingDelete        int
@@ -887,6 +888,9 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if handled, cmd := m.handleHelpOverlay(msg); handled {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case actionFlashExpiredMsg:
 		if m.actionFlash == msg.flash {
@@ -1091,11 +1095,14 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if click, ok := msg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft &&
-		(click.Y >= m.height-2 || m.linkNav != nil) && !m.isearch.active {
+		(click.Y >= m.height-2 || m.linkNav != nil) && (!m.isearch.active || m.modal != noModal) {
 		if m.modal == noModal || click.X != m.modalOpeningClick.X || click.Y != m.modalOpeningClick.Y ||
 			time.Since(m.modalOpenedAt) >= modalClickGuard {
 			screen, layout := m.renderReviewScreen()
-			if region, ok := layout.footerKeyAt(click.Mouse()); ok {
+			if region, ok := layout.footerKeyAt(click.Mouse()); ok && (!m.isearch.active || key.Matches(region.key, keys.Help)) {
+				if handled, cmd := m.handleHelpOverlay(region.key); handled {
+					return m, cmd
+				}
 				m.flashActionRegions(screen, []mouseRect{region.rect})
 				// Keep the click feedback when the key also has a visible control.
 				m.actionInput = false
@@ -1343,6 +1350,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.isearch.target == searchEditor && m.width != oldWidth {
 			m.indexEditorSearch()
+		}
+		if m.dialogHelp != nil {
+			m.dialogHelp.resize(m)
 		}
 		if m.isearch.target == searchHelp {
 			if m.width != oldWidth {
@@ -1730,26 +1740,20 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.rebuildContent()
 	}
 	m.setFileTreeHover("")
-	if m.modal == helpModal || m.isearch.target == searchEditor {
-		if m.isearch.active {
-			handled, cmd := m.handleISearchKey(msg)
-			if handled {
-				return m, cmd
-			}
-			model, next := m.handleKeyPress(msg)
-			return model, tea.Batch(cmd, next)
+	if m.modal == helpModal {
+		close, cmd := m.helpKey(msg)
+		if close {
+			m.modal = noModal
 		}
-		switch msg.String() {
-		case "/", "ctrl+s", "?", "ctrl+r":
-			m.startISearch(msg.String() == "/" || msg.String() == "ctrl+s")
-		default:
-			if msg.String() == "q" || key.Matches(msg, keys.Help, keys.Cancel) {
-				m.modal = noModal
-			} else {
-				m.navigateHelp(msg)
-			}
+		return m, cmd
+	}
+	if m.isearch.target == searchEditor && m.isearch.active {
+		handled, cmd := m.handleISearchKey(msg)
+		if handled {
+			return m, cmd
 		}
-		return m, nil
+		model, next := m.handleKeyPress(msg)
+		return model, tea.Batch(cmd, next)
 	}
 	if m.modal == discardChangesModal {
 		return m.handleDiscardChangesModal(msg)
@@ -4349,6 +4353,9 @@ func (c *cachedView) render(m *AppModel) tea.View {
 }
 
 func (m AppModel) View() tea.View {
+	if m.dialogHelp != nil {
+		return m.dialogHelp.view(m, m.helpBackground())
+	}
 	if m.trustDialog != nil {
 		return m.trustDialog.View()
 	}
@@ -4498,7 +4505,7 @@ func (m AppModel) renderReviewScreen() (string, renderedScreenLayout) {
 			underlying := m
 			underlying.modal = underlyingModal
 			underlying.modalFocus = 0
-			full = underlying.renderWithModal(full)
+			full, _ = underlying.renderWithModalLayout(full, footerTop)
 		}
 		full, layout.modalRegions = m.renderWithModalLayout(full, footerTop)
 	}
@@ -6297,7 +6304,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 	if !m.readOnly {
 		basics.items = append(basics.items, helpItem{keys: "C-//M-_ · M-z/M-Z · C-z/C-y", desc: "Undo / Redo"})
 	}
-	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help"})
+	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help from a pane or dialog · press again to return"})
 
 	jumps := helpGroup{"Search and jumps", []helpItem{
 		{keys: "//? · C-s/C-r", desc: "search forward/backward in the focused pane or Help"},
@@ -6731,28 +6738,35 @@ func (m *AppModel) revealHelpMatch() {
 
 func (m *AppModel) handleHelpClick(mouse tea.Mouse) (tea.Model, tea.Cmd) {
 	_, layout := m.renderReviewScreen()
-	if dismissesModal(layout.modalRegions, mouse) {
-		if m.isearch.target == searchEditor {
-			return m, m.exitISearch(true)
-		}
+	if dismissesModal(layout.modalRegions, mouse) && m.isearch.target == searchEditor {
+		return m, m.exitISearch(true)
+	}
+	close, cmd := m.clickHelpRegions(layout.modalRegions, mouse)
+	if close {
+		m.modal = noModal
+	}
+	return m, cmd
+}
+
+func (m *AppModel) clickHelpRegions(regions []modalMouseRegion, mouse tea.Mouse) (bool, tea.Cmd) {
+	if dismissesModal(regions, mouse) {
 		var cmd tea.Cmd
 		if m.isearch.active {
 			cmd = m.exitISearch(false)
 		}
-		m.modal = noModal
-		return m, cmd
+		return true, cmd
 	}
-	for _, region := range layout.modalRegions {
+	for _, region := range regions {
 		if region.rect.contains(mouse) {
 			if region.action.search != 0 {
-				return m, m.applyISearchMouse(region.action.search, mouse.X-region.rect.left)
+				return false, m.applyISearchMouse(region.action.search, mouse.X-region.rect.left)
 			}
 			if region.action.scrollable {
 				m.scrollHelp(region.action.scrollOffset)
 			}
 		}
 	}
-	return m, nil
+	return false, nil
 }
 
 func (m AppModel) helpScrollBounds() (page, last int) {
@@ -7392,13 +7406,13 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 	dialog := image.Rect(mx, my, mx+modalW, my+modalH)
 	menu, menuRect := m.completionLayout(regions, bgW, bgH)
 	popup := image.Rect(menuRect.left, menuRect.top, menuRect.right, menuRect.bottom)
-	var warningArea image.Rectangle
+	var activeFooter image.Rectangle
 	if len(footerTop) > 0 {
-		if _, _, warning, _ := m.footerEcho(); warning {
-			warningArea = image.Rect(0, footerTop[0], m.footerEchoWidth(), bgH)
+		if echo, _, warning, _ := m.footerEcho(); warning || echo == footerHelpPrompt || m.modal == helpModal {
+			activeFooter = image.Rect(0, footerTop[0], m.footerEchoWidth(), bgH)
 		}
 	}
-	background = dimRendered(background, bgW, bgH, warningArea)
+	background = dimRendered(background, bgW, bgH, activeFooter)
 	background = maskBackgroundImages(background, m.icons, dialog, popup)
 	if menu != "" {
 		modalContent = maskBackgroundImages(modalContent, m.icons, popup.Sub(dialog.Min))

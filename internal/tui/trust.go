@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -42,6 +43,7 @@ type trustPrompt struct {
 	offerAgent   string
 	requireTrust bool
 	offset       int
+	help         *helpOverlay
 }
 
 // Trust persists across visits, including modes that do not run filters.
@@ -74,6 +76,25 @@ func newTrustPrompt(root string, markers []string, filters config.MarkdownFilter
 func (p *trustPrompt) Init() tea.Cmd { return tea.RequestBackgroundColor }
 
 func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if p.help != nil {
+		if handled, close, cmd := p.help.input(p.helpContext(), msg, p.helpBackground); handled {
+			if close {
+				p.help = nil
+			}
+			return p, cmd
+		}
+		if size, ok := msg.(tea.WindowSizeMsg); ok {
+			p.size = size
+			p.help.resize(p.helpContext())
+			return p, nil
+		}
+	} else if press, ok := msg.(tea.KeyPressMsg); ok && key.Matches(press, keys.Help) {
+		m := p.helpContext()
+		p.help = newHelpOverlay(&m)
+		return p, nil
+	} else if _, ok := msg.(helpLineEditorPasteMsg); ok {
+		return p, nil
+	}
 	if key, ok := msg.(tea.KeyPressMsg); ok && key.String() == "ctrl+c" {
 		return p, tea.Quit
 	}
@@ -226,8 +247,25 @@ func (m *AppModel) updateTrustDialog(msg tea.Msg) tea.Cmd {
 	return m.changeProjectTrust(status)
 }
 
-func (p *trustPrompt) View() tea.View {
+func (p *trustPrompt) helpContext() AppModel {
+	m := AppModel{readOnly: true}
+	if p.app != nil {
+		m = *p.app
+	}
+	m.width, m.height = p.size.Width, p.size.Height
+	return m
+}
+
+func (p *trustPrompt) helpBackground() tea.View {
 	view, _ := p.layout()
+	return view
+}
+
+func (p *trustPrompt) View() tea.View {
+	view := p.helpBackground()
+	if p.help != nil {
+		return p.help.view(p.helpContext(), view)
+	}
 	return view
 }
 
