@@ -24,7 +24,7 @@ func listFixture() CritJSON {
 	return cj
 }
 
-func TestListCommentsOrdering(t *testing.T) {
+func TestListCommentsOrderingAndText(t *testing.T) {
 	cj := listFixture()
 	entries := cj.ListComments(false)
 	var ids []string
@@ -40,11 +40,7 @@ func TestListCommentsOrdering(t *testing.T) {
 	if len(unresolved) != 4 {
 		t.Errorf("unresolved count = %d, want 4", len(unresolved))
 	}
-}
-
-func TestFormatCommentsText(t *testing.T) {
-	cj := listFixture()
-	text := FormatCommentsText(cj.ListComments(false), false)
+	text := FormatCommentsText(entries, false)
 
 	for _, want := range []string{
 		"6 comments:",

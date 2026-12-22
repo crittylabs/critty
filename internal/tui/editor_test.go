@@ -371,6 +371,7 @@ func TestReturningFromSourceEditorReloadsReviewFolder(t *testing.T) {
 }
 
 func TestEditorReloadDeferredWithWatchOff(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "Before\n")
 	path := app.tab().path
 	if err := os.WriteFile(path, []byte("After\n"), 0600); err != nil {

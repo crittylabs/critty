@@ -82,7 +82,8 @@ func TestLineEditorWideCharactersAndScrolling(t *testing.T) {
 }
 
 func TestGotoLineInputMouseEditing(t *testing.T) {
-	app := setupAppWithDoc(t, "one\ntwo\nthree")
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "one\ntwo\nthree")
 	app.width, app.height = 80, 24
 	app.recalculateLayout()
 	app.openGotoLine()
@@ -145,6 +146,7 @@ func TestGotoLineInputMouseEditing(t *testing.T) {
 }
 
 func TestISearchEditorSelectsAndCopiesWithMouse(t *testing.T) {
+	t.Parallel()
 	app := newISearchApp(t, 1)
 	app = ctrlKey(app, 's')
 	app = typeSearch(app, "alpha")
@@ -182,7 +184,7 @@ func TestISearchEditorSelectsAndCopiesWithMouse(t *testing.T) {
 }
 
 func TestFileSelectInputUsesKillRing(t *testing.T) {
-	app := setupAppWithDoc(t, "one")
+	app := setupPrivateAppWithDoc(t, "one")
 	app.width, app.height = 80, 24
 	app.recalculateLayout()
 	app.openFileSelect()
@@ -199,10 +201,11 @@ func TestFileSelectInputUsesKillRing(t *testing.T) {
 }
 
 func TestLineEditorPastesClipboardText(t *testing.T) {
+	t.Parallel()
 	for _, mod := range []tea.KeyMod{tea.ModCtrl, tea.ModAlt} {
 		msg := tea.KeyPressMsg{Code: 'v', Mod: mod}
 		t.Run(msg.String(), func(t *testing.T) {
-			app := setupAppWithDoc(t, "one")
+			app := setupPrivateAppWithDoc(t, "one")
 			app.width, app.height = 80, 24
 			app.recalculateLayout()
 			app.openFileSelect()
@@ -225,7 +228,8 @@ func TestLineEditorPastesClipboardText(t *testing.T) {
 }
 
 func TestCommentEditorSelectsAndCopiesWithMouse(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\nthird\n")
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "first\nsecond\nthird\n")
 	app.modal = commentModal
 	app.modalTextarea.SetValue("hello world")
 	app.modalTextarea.Focus()
@@ -282,7 +286,7 @@ func TestCommentEditorSelectsAndCopiesWithMouse(t *testing.T) {
 }
 
 func TestLineEditorUndoRestoresDeletionAndOverwrite(t *testing.T) {
-	app := setupAppWithDoc(t, "one")
+	app := setupPrivateAppWithDoc(t, "one")
 	app.width, app.height = 80, 24
 	app.recalculateLayout()
 	app.openFileSelect()
@@ -330,7 +334,8 @@ func TestLineEditorUndoRestoresDeletionAndOverwrite(t *testing.T) {
 }
 
 func TestCommentEditorUndoRestoresDeletionAndOverwrite(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\nthird\n")
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "first\nsecond\nthird\n")
 	app.modal = commentModal
 	app.modalTextarea.SetValue("hello world")
 	app.modalTextarea.Focus()
@@ -378,7 +383,7 @@ func TestCommentEditorUndoRestoresDeletionAndOverwrite(t *testing.T) {
 }
 
 func TestUndoRestoresPastes(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\nthird\n")
+	app := setupPrivateAppWithDoc(t, "first\nsecond\nthird\n")
 	app.modal = commentModal
 	app.modalTextarea.SetValue("hello")
 	app.modalTextarea.Focus()

@@ -19,6 +19,7 @@ import (
 )
 
 func TestEditorMetaAnglesMoveToInputEnds(t *testing.T) {
+	t.Parallel()
 	// Both review constructors use the same modal textarea. Exercise its
 	// encodings once, and verify the code-review route with a legacy pair.
 	for _, tc := range []struct {
@@ -69,6 +70,7 @@ func TestEditorMetaAnglesMoveToInputEnds(t *testing.T) {
 }
 
 func TestSaveTextModalWithoutFeedback(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []modalType{commentModal, fileCommentModal, replyModal, editModal} {
 		for _, body := range []string{"", " \n\t", "original", " original "} {
 			if mode == editModal && strings.TrimSpace(body) != "original" {
@@ -78,7 +80,7 @@ func TestSaveTextModalWithoutFeedback(t *testing.T) {
 				continue
 			}
 			t.Run(fmt.Sprintf("%v/%q", mode, body), func(t *testing.T) {
-				app := setupAppWithDoc(t, "first\n")
+				app := setupPrivateAppWithDoc(t, "first\n")
 				app.modal = mode
 				if mode == editModal || mode == replyModal {
 					app.tab().state.Comments = []review.Comment{{ID: "c1", Body: "original", UpdatedAt: "unchanged"}}
@@ -225,10 +227,11 @@ func TestReplyResolution(t *testing.T) {
 }
 
 func TestSaveClearedCommentDeletesEditedEntry(t *testing.T) {
+	t.Parallel()
 	for _, reply := range []bool{false, true} {
 		for _, body := range []string{"", " \n\t"} {
 			t.Run(fmt.Sprintf("reply=%v/body=%q", reply, body), func(t *testing.T) {
-				app := setupAppWithDoc(t, "first\n")
+				app := setupPrivateAppWithDoc(t, "first\n")
 				app.openLineComment()
 				app.modalTextarea.SetValue("original")
 				app.modalSubmit()
@@ -273,7 +276,7 @@ func TestNewCommentIsSelectedForImmediateDeletion(t *testing.T) {
 		{"file", 'f'},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, "first\nsecond\n")
+			app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 			app.tab().cursorLine = 2
 			app = pressKey(app, tt.key)
 			app.modalTextarea.SetValue("remove me")
@@ -296,7 +299,7 @@ func TestNewCommentIsSelectedForImmediateDeletion(t *testing.T) {
 }
 
 func TestMouseClickCommentTextareaFocusesAndMovesCursor(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\n")
 	app.width = 100
 	app.height = 24
 	app.recalculateLayout()
@@ -319,10 +322,11 @@ func TestMouseClickCommentTextareaFocusesAndMovesCursor(t *testing.T) {
 }
 
 func TestCommentTerminalCursor(t *testing.T) {
+	t.Parallel()
 	for _, height := range []int{24, 12} {
 		for _, body := range []string{"", "日本語abc", strings.Repeat("日本語", 40), strings.Repeat("line\n", 12) + "日本語abc"} {
 			t.Run(fmt.Sprintf("height=%d/body=%q", height, body), func(t *testing.T) {
-				app := setupAppWithDoc(t, "first\nsecond\n")
+				app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 				app.width, app.height = 100, height
 				app.recalculateLayout()
 				app.openLineComment()
@@ -357,7 +361,7 @@ func TestCommentTerminalCursor(t *testing.T) {
 }
 
 func TestMouseWheelScrollsCommentTextarea(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\n")
 	app.width = 100
 	app.height = 24
 	app.recalculateLayout()
@@ -376,10 +380,11 @@ func TestMouseWheelScrollsCommentTextarea(t *testing.T) {
 }
 
 func TestMouseClickCommentModalCloseConfirmsUnsavedText(t *testing.T) {
+	t.Parallel()
 	for _, edit := range []bool{false, true} {
 		for _, dirty := range []bool{false, true} {
 			t.Run(fmt.Sprintf("edit=%t/dirty=%t", edit, dirty), func(t *testing.T) {
-				app := setupAppWithDoc(t, "first\nsecond\n")
+				app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 				app.width, app.height = 100, 24
 				app.recalculateLayout()
 				mode := commentModal
@@ -472,7 +477,7 @@ func TestMouseClickCommentModalCloseConfirmsUnsavedText(t *testing.T) {
 }
 
 func TestMouseClickCommentModalDelete(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\n")
 	app.width = 100
 	app.contentViewport.SetWidth(75)
 	comment := review.Comment{
@@ -513,7 +518,7 @@ func TestMouseClickCommentModalDelete(t *testing.T) {
 }
 
 func TestSuggestionButtonInsertsSelectedCodeAndPersistsComment(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\nthird\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\nthird\n")
 	app.tabs[0].selecting = true
 	app.tabs[0].selectAnchor = 1
 	app.tabs[0].cursorLine = 2
@@ -562,7 +567,7 @@ func TestSuggestionButtonInsertsSelectedCodeAndPersistsComment(t *testing.T) {
 func TestAddCommentModalShowsSelectedBlankLine(t *testing.T) {
 	for _, side := range []string{"current", "old"} {
 		t.Run(side, func(t *testing.T) {
-			app := setupAppWithDoc(t, "# Changes\n\n## Latest\n\nDetails\n")
+			app := setupPrivateAppWithDoc(t, "# Changes\n\n## Latest\n\nDetails\n")
 			app.width, app.height = 90, 30
 			app.recalculateLayout()
 			tab := app.tab()
@@ -575,7 +580,8 @@ func TestAddCommentModalShowsSelectedBlankLine(t *testing.T) {
 			}
 			app.openLineComment()
 			background := lipgloss.NewStyle().Width(app.width).Height(app.height).Render("")
-			view := ansi.Strip(app.renderWithModal(background))
+			rendered, _ := app.renderWithModalLayout(background)
+			view := ansi.Strip(rendered)
 			if !strings.Contains(view, "Add Comment (lines 3-4)") {
 				t.Fatal("the dialog does not identify the selected range")
 			}
@@ -594,7 +600,7 @@ func TestAddCommentModalKeepsFullContextScrollable(t *testing.T) {
 	for i := range lines {
 		lines[i] = "context line " + strconv.Itoa(i+1)
 	}
-	app := setupAppWithDoc(t, strings.Join(lines, "\n"))
+	app := setupPrivateAppWithDoc(t, strings.Join(lines, "\n"))
 	app.width = 80
 	app.height = 24
 	app.recalculateLayout()
@@ -635,7 +641,7 @@ func TestAddCommentModalKeepsFullContextScrollable(t *testing.T) {
 }
 
 func TestSuggestionInReplyFollowsThreadScope(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\nthird\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\nthird\n")
 	comment := review.Comment{
 		ID: "c_agent", StartLine: 1, EndLine: 2, Scope: "line",
 		Body: "agent reply", Author: "Codex", ReviewRound: 1,
@@ -666,15 +672,16 @@ func TestSuggestionInReplyFollowsThreadScope(t *testing.T) {
 	app.width = 80
 	app.height = 24
 	background := lipgloss.NewStyle().Width(app.width).Height(app.height).Render("")
-	if rendered := app.renderWithModal(background); !strings.Contains(rendered, "Suggest") {
+	if rendered, _ := app.renderWithModalLayout(background); !strings.Contains(rendered, "Suggest") {
 		t.Fatalf("reply modal does not contain Suggest button: %q", rendered)
 	}
 }
 
 func TestSuggestionCodeCanBeDeletedOrReplaced(t *testing.T) {
+	t.Parallel()
 	for _, code := range []string{"one", "日本語\n\n\t" + strings.Repeat("長い行", 30)} {
 		for _, replace := range []bool{false, true} {
-			app := setupAppWithDoc(t, code+"\n")
+			app := setupPrivateAppWithDoc(t, code+"\n")
 			app.tab().selecting = true
 			app.tab().selectAnchor = 1
 			app.tab().cursorLine = strings.Count(code, "\n") + 1
@@ -1031,7 +1038,7 @@ func TestScrollableModalBoxFitsBounds(t *testing.T) {
 }
 
 func TestContextPreviewIndentsWrappedTabbedLines(t *testing.T) {
-	app := setupAppWithDoc(t, "x\n\tn, err := strconv.Atoi(os.Getenv(\"GREET_COUNT\"))\n")
+	app := setupParallelAppWithDoc(t, "x\n\tn, err := strconv.Atoi(os.Getenv(\"GREET_COUNT\"))\n")
 	preview := ansi.Strip(app.renderContextPreview("", 2, 2, 30, 0))
 	lines := strings.Split(preview, "\n")
 	if len(lines) < 2 {

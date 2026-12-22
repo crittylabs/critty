@@ -10,6 +10,7 @@ import (
 )
 
 func TestParenthesesScrollTableWithoutMovingSelection(t *testing.T) {
+	t.Parallel()
 	content := "| Name | Description | Notes |\n| --- | --- | --- |\n| Example | " + strings.Repeat("word ", 20) + " | " + strings.Repeat("note ", 20) + " |"
 	app := setupPrivateAppWithDoc(t, content)
 	app.tab().cursorLine = 3

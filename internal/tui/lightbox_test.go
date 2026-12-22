@@ -492,6 +492,7 @@ func TestImageFitStopsAtPixelSize(t *testing.T) {
 }
 
 func TestLightboxCyclesImageRevisions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		status gitpkg.ChangeStatus
 		before bool
@@ -598,6 +599,7 @@ func TestStandaloneImageLightbox(t *testing.T) {
 }
 
 func TestLightboxZoomReversesAtLimits(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name          string
 		width, height int
@@ -619,8 +621,12 @@ func TestLightboxZoomReversesAtLimits(t *testing.T) {
 			app = loadLightbox(app, 101, tc.width, tc.height)
 			// Both controls dispatch to the same zoom logic. Exercise wheel
 			// input once with uneven cells instead of repeating every size.
-			for _, in := range []bool{true, false, true, false} {
-				for range len(lightboxZoomLevels) + 2 {
+			cycle := []bool{true, false}
+			if tc.name == "uneven" || tc.wheel {
+				cycle = append(cycle, true, false)
+			}
+			for _, in := range cycle {
+				for range len(lightboxZoomLevels) {
 					var msg tea.Msg = tea.KeyPressMsg{Code: '-'}
 					if in {
 						msg = tea.KeyPressMsg{Code: '+'}

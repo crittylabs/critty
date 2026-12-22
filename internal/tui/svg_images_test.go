@@ -32,7 +32,7 @@ func TestSVGPreviewSurfaces(t *testing.T) {
 	if err := os.WriteFile(path, source, 0600); err != nil {
 		t.Fatal(err)
 	}
-	app := setupAppWithDoc(t, "![Preview]("+path+")")
+	app := setupPrivateAppWithDoc(t, "![Preview]("+path+")")
 	app.images.enabled = true
 	app.svg = svgStub(func(_ context.Context, data []byte) ([]byte, error) {
 		if !bytes.Equal(data, source) {

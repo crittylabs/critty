@@ -86,6 +86,7 @@ func TestNerdFontLabelSpacing(t *testing.T) {
 }
 
 func TestNerdFontCopyAndFinishTargets(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "`word`\n")
 	app.icons = icons.Nerd
 	app.width, app.height = 54, 18
@@ -118,6 +119,7 @@ func TestNerdFontCopyAndFinishTargets(t *testing.T) {
 }
 
 func TestNerdFontViewHistoryTargets(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "# Start\n")
 	app.icons = icons.Nerd
 	start := app.tab().path

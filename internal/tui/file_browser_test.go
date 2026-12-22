@@ -422,6 +422,7 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 }
 
 func TestFileBrowserRevealsInitialFileBeyondFirstPage(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
 		t.Fatal(err)
@@ -461,6 +462,7 @@ func TestFileBrowserRevealsInitialFileBeyondFirstPage(t *testing.T) {
 }
 
 func TestFileBrowserFileStepLoadsNextPageWithSidebarHidden(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for i := range fileBrowserPageSize + 1 {
 		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("file-%03d.txt", i)), []byte("text"), 0o600); err != nil {
@@ -485,6 +487,7 @@ func TestFileBrowserFileStepLoadsNextPageWithSidebarHidden(t *testing.T) {
 }
 
 func TestFileBrowserFileStepKeepsCursorOnUnsupportedFile(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for name, content := range map[string]string{"a.txt": "first", "b.bin": "\x00", "c.txt": "last"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
@@ -513,6 +516,7 @@ func TestFileBrowserFileStepKeepsCursorOnUnsupportedFile(t *testing.T) {
 }
 
 func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for name, text := range map[string]string{
 		"one/start.txt":        "needle\n",
@@ -602,6 +606,7 @@ func TestFileBrowserISearchCanStartWithoutAnOpenFile(t *testing.T) {
 }
 
 func TestFileBrowserProjectRootsAndParent(t *testing.T) {
+	t.Parallel()
 	project := filepath.Join(t.TempDir(), "worktree")
 	vault := filepath.Join(project, "vault")
 	nested := filepath.Join(vault, "notes")
@@ -664,6 +669,7 @@ func TestFileBrowserProjectRootsAndParent(t *testing.T) {
 }
 
 func TestBrowserFolderIconKeepsContentFocus(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "file.txt")
 	if err := os.WriteFile(path, []byte("text"), 0o600); err != nil {
@@ -686,6 +692,7 @@ func TestBrowserFolderIconKeepsContentFocus(t *testing.T) {
 }
 
 func TestBrowserPinnedTabs(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte("first\nsecond\n"), 0o600); err != nil {
@@ -783,6 +790,7 @@ func TestBrowserPinnedTabs(t *testing.T) {
 }
 
 func TestBrowserPinAll(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"a.txt", "b.txt"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte("match\nmatch\n"), 0o600); err != nil {

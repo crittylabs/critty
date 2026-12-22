@@ -11,6 +11,7 @@ import (
 )
 
 func TestFormDraftsAndInvalidation(t *testing.T) {
+	t.Parallel()
 	s, err := OpenSession(t.TempDir(), "forms")
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +83,7 @@ func TestFormDraftsAndInvalidation(t *testing.T) {
 }
 
 func TestSelfContainedFormResults(t *testing.T) {
+	t.Parallel()
 	s, err := OpenSession(t.TempDir(), "result")
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +118,7 @@ func TestSelfContainedFormResults(t *testing.T) {
 }
 
 func TestSelectAllFormVersion(t *testing.T) {
+	t.Parallel()
 	s, err := OpenSession(t.TempDir(), "forms")
 	if err != nil {
 		t.Fatal(err)
@@ -162,6 +165,7 @@ func TestFormResultOmitsDraftNotes(t *testing.T) {
 }
 
 func TestPathFormDefaultsAndPersistence(t *testing.T) {
+	t.Parallel()
 	s, err := OpenSession(t.TempDir(), "paths")
 	if err != nil {
 		t.Fatal(err)

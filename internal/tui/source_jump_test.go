@@ -55,7 +55,7 @@ func TestOutlineJumpLandsNearTop(t *testing.T) {
 	for i := range 6 {
 		fmt.Fprintf(&source, "## Section %d\n\n%s", i, strings.Repeat("text\n\n", 20))
 	}
-	app := setupAppWithDoc(t, source.String())
+	app := setupPrivateAppWithDoc(t, source.String())
 	app.width, app.height = 100, 30
 	app.recalculateLayout()
 	app.rebuildContent()

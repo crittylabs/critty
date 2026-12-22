@@ -8,6 +8,7 @@ import (
 )
 
 func TestMarkMarkdownUnit(t *testing.T) {
+	t.Parallel()
 	const source = "---\nname: Example\nactive: true\n...\n\n" +
 		"# Heading\n\nFirst **paragraph**\ncontinues here.\n\n" +
 		"- Parent\n  continuation\n\n  - Child\n    child continuation\n  - Sibling\n\n  Parent again.\n- Next parent\n\n" +
@@ -58,6 +59,7 @@ func TestMarkMarkdownUnit(t *testing.T) {
 }
 
 func TestMarkdownLineSelectionComments(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name       string
 		click      bool

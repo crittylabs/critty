@@ -65,6 +65,7 @@ func TestDialogHelpFooter(t *testing.T) {
 }
 
 func TestHelpOverDialogSearchAndResize(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "source\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.openFileComment()
@@ -96,6 +97,7 @@ func TestHelpOverDialogSearchAndResize(t *testing.T) {
 }
 
 func TestHelpOverDialogs(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		open func(*AppModel)
@@ -158,6 +160,7 @@ func TestHelpOverTrustPrompt(t *testing.T) {
 }
 
 func TestHelpOverTrustDialogAndLightbox(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "source\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -194,6 +197,7 @@ func TestHelpOverTrustDialogAndLightbox(t *testing.T) {
 }
 
 func TestHelpISearch(t *testing.T) {
+	t.Parallel()
 	app := newISearchApp(t, 3)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 20})
 	app = pressAltKey(app, '?')
@@ -317,6 +321,7 @@ func helpScrollControls(app AppModel) (thumbRow, controls int) {
 }
 
 func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		readOnly bool
@@ -361,6 +366,7 @@ func TestHelpScrollControlsOnlyOnOverflow(t *testing.T) {
 }
 
 func TestHelpNavigationAndPosition(t *testing.T) {
+	t.Parallel()
 	app := newISearchApp(t, 3)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
 	app = pressAltKey(app, '?')
@@ -401,6 +407,7 @@ func TestHelpNavigationAndPosition(t *testing.T) {
 }
 
 func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
+	t.Parallel()
 	app := newISearchApp(t, 3)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
 	app = pressAltKey(app, '?')
@@ -434,6 +441,7 @@ func TestHelpWheelAtLimitReusesFrame(t *testing.T) {
 // The search prompt is the dialog's echo, so it sits on the last row inside
 // the frame and the dialog keeps its place.
 func TestHelpSearchPromptOnLastRow(t *testing.T) {
+	t.Parallel()
 	app := newISearchApp(t, 1)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app = pressAltKey(app, '?')

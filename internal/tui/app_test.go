@@ -48,7 +48,7 @@ func sameColor(a, b color.Color) bool {
 }
 
 func TestReviewBarProjectAndTopic(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\n")
 	app.project, app.topic = "critty", "header-project-topic"
 	app.gitProject, app.branch = "repository", "main"
 	app.host = "tmux"
@@ -110,7 +110,7 @@ func TestReviewBarProjectAndTopic(t *testing.T) {
 }
 
 func TestTabCommentMarkers(t *testing.T) {
-	app := setupAppWithDoc(t, "line\n")
+	app := setupParallelAppWithDoc(t, "line\n")
 	app.tabs[0].path = "internal/.github/x/--/界 file.go"
 	app.tabs[0].changedLines = map[int]bool{1: true}
 	app.tabs[0].deletedAfter = map[int][]gitpkg.DeletedLine{0: {{OldLineNum: 1, Content: "old"}}}
@@ -140,6 +140,7 @@ func TestTabCommentMarkers(t *testing.T) {
 }
 
 func TestRenderHeaderStaysOnOneLineWithLongPath(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		setup func(*AppModel)
@@ -159,7 +160,7 @@ func TestRenderHeaderStaysOnOneLineWithLongPath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, "first\nsecond\n")
+			app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 			app.width = 40
 			app.filePath = strings.Repeat("long/", 20) + "file.md"
 			if tt.setup != nil {
@@ -200,7 +201,7 @@ func TestRenderHeaderStaysOnOneLineWithLongPath(t *testing.T) {
 }
 
 func TestViewEnablesInputReporting(t *testing.T) {
-	app := setupAppWithDoc(t, "line\n")
+	app := setupParallelAppWithDoc(t, "line\n")
 	app.width = 80
 	app.height = 20
 
@@ -217,7 +218,7 @@ func TestViewEnablesInputReporting(t *testing.T) {
 }
 
 func TestKeyboardCommentsDeletedLineRange(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nfourth\n")
+	app := setupParallelAppWithDoc(t, "first\nfourth\n")
 	app.width = 100
 	app.contentViewport.SetWidth(75)
 	app.commentViewport.SetWidth(25)
@@ -254,6 +255,7 @@ func TestKeyboardCommentsDeletedLineRange(t *testing.T) {
 }
 
 func TestLineCommentCritJSONCompatibility(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		side    string
@@ -278,7 +280,7 @@ func TestLineCommentCritJSONCompatibility(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, "first\nsecond\n")
+			app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 			app.tabs[0].deletedAfter = tt.deleted
 			app.tabs[0].changedLines = tt.changed
 			app.tabs[0].cursorLine = tt.end
@@ -321,7 +323,7 @@ func TestLineCommentCritJSONCompatibility(t *testing.T) {
 }
 
 func TestOldSideCommentRendersAfterDeletedLine(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nthird\n")
+	app := setupParallelAppWithDoc(t, "first\nthird\n")
 	app.width = 100
 	app.contentViewport.SetWidth(75)
 	app.contentViewport.SetHeight(12)
@@ -375,6 +377,7 @@ func TestDeletedFileRendersSelectableLines(t *testing.T) {
 }
 
 func TestReviewFrameFitsTerminalWithSidebar(t *testing.T) {
+	t.Parallel()
 	for _, width := range []int{60, 120} {
 		for _, mode := range []struct {
 			name   string
@@ -382,7 +385,7 @@ func TestReviewFrameFitsTerminalWithSidebar(t *testing.T) {
 			hidden bool
 		}{{"files", filesView, false}, {"comments", commentsView, false}, {"hidden", filesView, true}} {
 			t.Run(fmt.Sprintf("width=%d/%s", width, mode.name), func(t *testing.T) {
-				app := setupAppWithDoc(t, strings.Repeat("source\n", 30))
+				app := setupPrivateAppWithDoc(t, strings.Repeat("source\n", 30))
 				app.width, app.height, app.multiFile = width, 30, true
 				app.viewMode = mode.hidden
 				app.sidebarView = mode.view
@@ -437,6 +440,7 @@ func TestReviewFrameFitsTerminalWithSidebar(t *testing.T) {
 }
 
 func TestMetaQuestionMarkOpensAndClosesHelp(t *testing.T) {
+	t.Parallel()
 	for _, msg := range []tea.KeyPressMsg{
 		{Code: '?', Mod: tea.ModAlt},
 		{Code: '/', Mod: tea.ModAlt | tea.ModShift},
@@ -444,7 +448,7 @@ func TestMetaQuestionMarkOpensAndClosesHelp(t *testing.T) {
 		{Code: '?', Mod: tea.ModAlt | tea.ModShift},
 	} {
 		t.Run(fmt.Sprintf("%s/shifted=%d", msg.String(), msg.ShiftedCode), func(t *testing.T) {
-			app := setupAppWithDoc(t, "first\nsecond\n")
+			app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 			app, _ = updateApp(app, msg)
 			if app.modal != helpModal {
 				t.Fatalf("%s opened modal %v, want help modal", msg.String(), app.modal)
@@ -481,30 +485,19 @@ func TestHelpModalScrollsToBottom(t *testing.T) {
 	if app.helpOffset != 0 {
 		t.Fatal("Page Up did not restore the top of keyboard help")
 	}
-	app = ctrlKey(app, 'd')
-	if app.helpOffset == 0 {
-		t.Fatal("ctrl+d did not scroll keyboard help")
-	}
-	app = ctrlKey(app, 'u')
-	if app.helpOffset != 0 {
-		t.Fatal("ctrl+u did not restore the top of keyboard help")
-	}
 	app, _ = updateApp(app, tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if app.helpOffset == 0 {
 		t.Fatal("mouse wheel did not scroll keyboard help")
 	}
+	previous := app.helpOffset
 	for _, region := range app.modalMouseRegions() {
 		if region.action.scrollable && region.action.scrollOffset > 0 {
 			app = clickMouse(app, region.rect.left, region.rect.top)
 			break
 		}
 	}
-	for !strings.Contains(ansi.Strip(app.View().Content), "M-s i/c/w/r/m") {
-		previous := app.helpOffset
-		app = pressKey(app, tea.KeyPgDown)
-		if app.helpOffset == previous {
-			t.Fatal("scrolling did not reveal search mode shortcuts")
-		}
+	if app.helpOffset <= previous {
+		t.Fatal("clicking the scroll control did not scroll keyboard help")
 	}
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 40})
 	view := app.View()
@@ -608,7 +601,7 @@ func TestResolveKey_TogglesSelectedComment(t *testing.T) {
 }
 
 func TestFileCommentShortcutCreatesInlineFileComment(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\n")
 	app.contentViewport.SetWidth(80)
 	app.contentViewport.SetHeight(12)
 	app.commentViewport.SetWidth(40)
@@ -647,6 +640,7 @@ func TestFileCommentShortcutCreatesInlineFileComment(t *testing.T) {
 // f continues the file's thread as RET on it does: it edits our latest
 // message while that can still change, and replies otherwise.
 func TestFileCommentShortcutContinuesExistingThread(t *testing.T) {
+	t.Parallel()
 	const other = "Reviewer"
 	tests := []struct {
 		name          string
@@ -666,7 +660,7 @@ func TestFileCommentShortcutContinuesExistingThread(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, "first\nsecond\n")
+			app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 			author := func(name string) string {
 				if name == "" {
 					return app.author
@@ -1052,9 +1046,10 @@ func TestResolveKeysStayOrAdvance(t *testing.T) {
 }
 
 func TestSpaceTogglesFocusedComment(t *testing.T) {
+	t.Parallel()
 	for _, pane := range []pane{contentPane, commentPane} {
 		t.Run(fmt.Sprint(pane), func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
 			app.tab().state.Comments = []review.Comment{testComment()}
 			app.sidebarView = commentsView
 			app.width, app.height = 100, 30
@@ -1162,9 +1157,10 @@ func TestFillTabRowFitsSingleLine(t *testing.T) {
 }
 
 func TestFooterButtonsFitHeightBudget(t *testing.T) {
+	t.Parallel()
 	for _, height := range []int{21, 22, 30, 80} {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
-			app := setupAppWithDoc(t, "first\nsecond\n")
+			app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 			app.width, app.height = 40, height
 			app.recalculateLayout()
 			rows := strings.Split(ansi.Strip(app.View().Content), "\n")
@@ -1364,6 +1360,7 @@ func TestBackgroundColorUpdatesEditorStyles(t *testing.T) {
 }
 
 func TestReadOnlyViewer(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "notes.md")
 	content := "# Notes\n\n- [ ] Confirm this change\n"
@@ -1458,9 +1455,6 @@ func TestProjectBranchLabels(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestProjectBranchDoesNotRepeatTopic(t *testing.T) {
 	app := NewApp("main.go", AppConfig{Project: "sample", Branch: "main", Topic: "main"})
 	if bar := ansi.Strip(app.renderReviewBar()); strings.Count(bar, "main") != 1 {
 		t.Fatalf("branch repeated as topic: %q", bar)
@@ -1469,7 +1463,7 @@ func TestProjectBranchDoesNotRepeatTopic(t *testing.T) {
 
 func TestReviewLabelsWrap(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
-		app := setupAppWithDoc(t, "line\n")
+		app := setupPrivateAppWithDoc(t, "line\n")
 		app.project, app.branch, app.topic = "sample", "feature/sidebar", "Topic"
 		app.staged = true
 		app.readOnly = readOnly

@@ -50,6 +50,7 @@ func TestMarkdownFootnoteMultiDigitReference(t *testing.T) {
 }
 
 func TestMarkdownFootnoteNavigation(t *testing.T) {
+	t.Parallel()
 	for _, mouse := range []bool{false, true} {
 		app := newViewNavigationApp(t, "A footnote[^note].\n\n"+strings.Repeat("Text\n\n", 30)+"[^note]: Its definition.\n")
 		target := 63
@@ -101,6 +102,7 @@ func TestMarkdownFootnoteFromDeletedLine(t *testing.T) {
 }
 
 func TestMarkdownFootnoteReturnsToFollowedReference(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "One[^note] and two[^note].\n\n[^note]: Its definition.\n")
 	line := app.tab().markdown.after.lines[0]
 	var refs []markdownToken

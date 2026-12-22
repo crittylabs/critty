@@ -60,6 +60,7 @@ func TestMemoryReviewLifecycle(t *testing.T) {
 }
 
 func TestMemoryReviewImagesAreTemporary(t *testing.T) {
+	t.Parallel()
 	s := NewMemorySession()
 	t.Cleanup(func() {
 		if err := s.Close(); err != nil {

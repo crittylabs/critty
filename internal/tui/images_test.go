@@ -144,7 +144,8 @@ func (w *previewOutput) output() string {
 }
 
 func TestPreviewTerminalRoundTrip(t *testing.T) {
-	t.Parallel()
+	// Real probe deadlines require predictable scheduling; run before the
+	// parallel rendering tests.
 	// Retries are covered by the model tests; one lost probe checks that the
 	// timeout fires in a running program.
 	for _, tc := range []struct {

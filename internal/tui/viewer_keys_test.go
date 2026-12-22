@@ -94,25 +94,15 @@ func TestCancelRangeSelection(t *testing.T) {
 				if point, ok := app.caretPoint(); hasCaret && (!ok || point != caret) {
 					t.Fatalf("caret moved from %v to %v", caret, point)
 				}
+				if tc.name == "editor" {
+					app.modalTextarea.SetValue("")
+					app = ctrlKey(app, cancel)
+					if app.modal != noModal {
+						t.Fatalf("dialog remained open: %v", app.modal)
+					}
+				}
 			})
 		}
-	}
-}
-
-func TestCancelKeyClosesDialogWithoutSelection(t *testing.T) {
-	t.Parallel()
-	for _, cancel := range []rune{'c', 'g'} {
-		t.Run(fmt.Sprintf("C-%c", cancel), func(t *testing.T) {
-			app := setupPrivateAppWithDoc(t, "first\nsecond")
-			app = pressKey(app, 'f')
-			if app.modal != fileCommentModal {
-				t.Fatalf("expected file comment dialog, got %v", app.modal)
-			}
-			app = ctrlKey(app, cancel)
-			if app.modal != noModal {
-				t.Fatalf("dialog remained open: %v", app.modal)
-			}
-		})
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 )
 
 func TestActionFlashForCopyButton(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"mouse", "keyboard"} {
 		t.Run(input, func(t *testing.T) {
 			app := newViewNavigationApp(t, "```sh\nprintf hello\n```\n")
@@ -62,6 +63,7 @@ func TestActionFlashForCopyButton(t *testing.T) {
 }
 
 func TestActionFlashForLinkActivation(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "[Jump](#destination) adjacent text\n\n# Destination\n")
 	left, top, _, _ := app.contentBounds()
 	click := tea.MouseClickMsg{X: left + app.sourceGutterWidth(), Y: top, Button: tea.MouseLeft}
@@ -82,6 +84,7 @@ func TestActionFlashForLinkActivation(t *testing.T) {
 }
 
 func TestActionFlashIncludesSubmitCap(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{"keyboard", "mouse"} {
 		t.Run(input, func(t *testing.T) {
 			app, _ := formTestApp(t)
@@ -125,6 +128,7 @@ func TestActionFlashOnEmptyReview(t *testing.T) {
 }
 
 func TestActionFlashForISearchKeep(t *testing.T) {
+	t.Parallel()
 	for _, editor := range []bool{false, true} {
 		app := newISearchApp(t, 1)
 		if editor {
@@ -187,6 +191,7 @@ func assertCopyFlashCell(t *testing.T, app AppModel, x, y int, want bool) {
 }
 
 func TestCopyFlashSourceRange(t *testing.T) {
+	t.Parallel()
 	for _, selected := range []bool{false, true} {
 		app := newViewNavigationApp(t, "first\nsecond\nthird\n")
 		if selected {
@@ -206,6 +211,7 @@ func TestCopyFlashSourceRange(t *testing.T) {
 }
 
 func TestCopyFlashLinkNavigation(t *testing.T) {
+	t.Parallel()
 	for _, mouse := range []bool{false, true} {
 		app := newViewNavigationApp(t, "[Label](https://example.org) nearby\n\nnext\n")
 		app = applyActionFlashInput(app, tea.KeyPressMsg{Code: 'L', Text: "L"})
@@ -239,7 +245,8 @@ func TestCopyFlashLinkNavigation(t *testing.T) {
 }
 
 func TestCopyFlashFileReference(t *testing.T) {
-	app := newViewNavigationApp(t, "first\nsecond\n")
+	t.Parallel()
+	app := newViewNavigationApp(t, "first\nsecond\nthird\nfourth\n")
 	app.tab().path = "dir/start.md"
 	if app.hideLineNumbers {
 		app.toggleLineNumbers()
@@ -263,17 +270,11 @@ func TestCopyFlashFileReference(t *testing.T) {
 	assertCopyFlashCell(t, app, left+app.contentLayout.gutter-1, top, false)
 	assertCopyFlashCell(t, app, left+app.contentLayout.gutter, top, false)
 	assertCopyFlashCell(t, app, left+app.contentLayout.gutter-2, top+1, false)
-}
 
-func TestCopyFlashFileReferenceRange(t *testing.T) {
-	app := newViewNavigationApp(t, "first\nsecond\nthird\nfourth\n")
-	if app.hideLineNumbers {
-		app.toggleLineNumbers()
-	}
 	app = pressKey(app, 'v')
 	app = pressKey(app, 'j')
 	app = pressKey(app, 'j')
-	left, top, _, _ := app.contentBounds()
+	left, top, _, _ = app.contentBounds()
 	app = applyActionFlashInput(app, tea.KeyPressMsg{Code: '@', Text: "@"})
 	if want := "@" + escapeReferencePath(app.tab().path) + "#L1-L3"; app.killRing.current() != want {
 		t.Fatalf("copied %q, want %q", app.killRing.current(), want)
@@ -285,6 +286,7 @@ func TestCopyFlashFileReferenceRange(t *testing.T) {
 }
 
 func TestCopyFlashSelectedText(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "before selected after\n")
 	left, top, _, _ := app.contentBounds()
 	x := left + app.contentLayout.gutter

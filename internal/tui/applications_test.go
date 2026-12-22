@@ -161,7 +161,7 @@ func TestApplicationTargets(t *testing.T) {
 }
 
 func TestApplicationInputIsolation(t *testing.T) {
-	app := setupAppWithDoc(t, "First\n")
+	app := setupParallelAppWithDoc(t, "First\n")
 	app.applications = config.ApplicationBindings{"a": {Name: "Editor", Command: []string{"editor"}}}
 	app.modal = commentModal
 	app.modalTextarea.Focus()
@@ -200,7 +200,7 @@ func TestApplicationFromSearchField(t *testing.T) {
 }
 
 func TestApplicationAvailability(t *testing.T) {
-	app := setupAppWithDoc(t, "Text\n")
+	app := setupParallelAppWithDoc(t, "Text\n")
 	test := config.Application{ID: "example", Name: "Example", Command: []string{"true"}, Test: []string{"true"}}
 	app.applications = config.ApplicationBindings{"a": test, "b": test}
 	app, check := pressKeyCmd(app, 'a')

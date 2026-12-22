@@ -115,7 +115,7 @@ func TestSidebarScrollThumbsAreIndependent(t *testing.T) {
 		{"comments", commentsView},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, "text\n")
+			app := setupPrivateAppWithDoc(t, "text\n")
 			app.sidebarView = tc.view
 			app.commentViewport.SetHeight(12)
 			app.commentViewport.SetWidth(app.commentPanelWidth() - 4)

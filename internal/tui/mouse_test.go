@@ -31,6 +31,7 @@ func TestMouseClickSelectsFileTab(t *testing.T) {
 }
 
 func TestKeyboardResizeSharedBorder(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 30))
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
 	width := app.commentPanelWidth()
@@ -870,6 +871,7 @@ func TestMouseClickHeaderDelete(t *testing.T) {
 }
 
 func TestMouseClickPendingCommentDelete(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		sidebar bool

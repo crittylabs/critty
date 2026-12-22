@@ -28,6 +28,7 @@ func TestViewLauncherScript(t *testing.T) {
 		{"diff", reviewMode{patch: &git.Patch{Raw: patch}}, []string{"original.diff"}, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			mode := tc.mode
 			mode.viewScript = filepath.Join(dir, "view.sh")
@@ -35,18 +36,17 @@ func TestViewLauncherScript(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := filepath.Join(dir, "args")
-			t.Setenv("ARGS_FILE", path)
 			viewer := launcherScript(t, filepath.Join(dir, "viewer"), `
 test "$CRITTY_VIEW_CHILD" = 1 || exit 2
 printf '%s\0' "$@" > "$ARGS_FILE"
 exit "${VIEW_STATUS:-0}"
 `)
+			status := "0"
 			if tc.fail {
-				t.Setenv("VIEW_STATUS", "7")
-			} else {
-				t.Setenv("VIEW_STATUS", "0")
+				status = "7"
 			}
 			cmd := exec.Command("/bin/sh", mode.viewScript, viewer)
+			cmd.Env = append(os.Environ(), "ARGS_FILE="+path, "VIEW_STATUS="+status)
 			if err := cmd.Run(); (err != nil) != tc.fail {
 				t.Fatal(err)
 			}

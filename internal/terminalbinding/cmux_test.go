@@ -23,13 +23,17 @@ func TestCMUXProcessTargets(t *testing.T) {
 	}
 }
 
-func TestNestedTMUXWinsSharedCMUXProcess(t *testing.T) {
+func TestCMUXEnvironmentAndNestedTMUXPriority(t *testing.T) {
 	clearTerminalEnv(t)
-	t.Setenv("TMUX", "/tmux/socket,100,2")
-	t.Setenv("TMUX_PANE", "%7")
 	t.Setenv("CMUX_SOCKET_PATH", "/cmux/socket")
 	t.Setenv("CMUX_WORKSPACE_ID", "w1")
 	t.Setenv("CMUX_SURFACE_ID", "s1")
+	got, err := FromEnvironment()
+	if err != nil || got != (Target{Kind: "cmux", Socket: "/cmux/socket", Workspace: "w1", Pane: "s1"}) {
+		t.Fatalf("target = %+v, %v", got, err)
+	}
+	t.Setenv("TMUX", "/tmux/socket,100,2")
+	t.Setenv("TMUX_PANE", "%7")
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	pid := os.Getppid()
@@ -42,19 +46,8 @@ func TestNestedTMUXWinsSharedCMUXProcess(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := FromEnvironment()
+	got, err = FromEnvironment()
 	if err != nil || got != (Target{Kind: "tmux", Socket: "/tmux/socket", Pane: "%7"}) {
-		t.Fatalf("target = %+v, %v", got, err)
-	}
-}
-
-func TestCMUXEnvironmentTarget(t *testing.T) {
-	clearTerminalEnv(t)
-	t.Setenv("CMUX_SOCKET_PATH", "/cmux/socket")
-	t.Setenv("CMUX_WORKSPACE_ID", "w1")
-	t.Setenv("CMUX_SURFACE_ID", "s1")
-	got, err := FromEnvironment()
-	if err != nil || got != (Target{Kind: "cmux", Socket: "/cmux/socket", Workspace: "w1", Pane: "s1"}) {
 		t.Fatalf("target = %+v, %v", got, err)
 	}
 }

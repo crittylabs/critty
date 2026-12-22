@@ -43,23 +43,41 @@ func TestThreadHeaderIconFollowsAuthor(t *testing.T) {
 }
 
 func TestCommentThreadsRenderMarkdown(t *testing.T) {
-	const body = "**Parent** and `code`\n*continued\nemphasis*"
-	const reply = "**Reply** with `value`"
-	app := setupAppWithDoc(t, "source\n")
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
-	app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Author: "Reviewer", Body: body,
-		Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: reply}}}}
-	app.selectComment(0, app.commentTargets(0)[0])
-	app.rebuildContent()
-	assertThreadMarkdown(t, app.contentViewport.GetContent())
-	app.focused, app.sidebarView = commentPane, commentsView
-	app.updateCommentSidebar()
-	assertThreadMarkdown(t, app.commentViewport.GetContent())
-	app.openCommentThread("thread")
-	assertThreadMarkdown(t, app.View().Content)
-	comment := app.tab().state.Comments[0]
-	if comment.Body != body || comment.Replies[0].Body != reply {
-		t.Fatal("rendering changed saved Markdown")
+	for _, tc := range []struct {
+		name, body, reply string
+		check             func(*testing.T, string)
+	}{
+		{"inline markup", "**Parent** and `code`\n*continued\nemphasis*", "**Reply** with `value`", assertThreadMarkdown},
+		{"tables", "| Step | Result |\n| --- | --- |\n| Build | Pass |", "| Check | Status |\n| --- | --- |\n| **Tests** | Pass |", assertThreadTables},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, "source\n")
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
+			app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Author: "Reviewer", Body: tc.body,
+				Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: tc.reply}}}}
+			app.selectComment(0, app.commentTargets(0)[0])
+			app.rebuildContent()
+			tc.check(t, app.contentViewport.GetContent())
+			app.focused, app.sidebarView = commentPane, commentsView
+			app.updateCommentSidebar()
+			tc.check(t, app.commentViewport.GetContent())
+			app.openCommentThread("thread")
+			tc.check(t, app.View().Content)
+			comment := app.tab().state.Comments[0]
+			if comment.Body != tc.body || comment.Replies[0].Body != tc.reply {
+				t.Fatal("rendering changed saved Markdown")
+			}
+		})
+	}
+}
+
+func assertThreadTables(t *testing.T, view string) {
+	t.Helper()
+	plain := ansi.Strip(view)
+	for _, row := range []string{"│ Step  │ Result │", "│───────┼────────│", "│ Build │ Pass   │", "│ Tests │ Pass   │"} {
+		if !strings.Contains(plain, row) {
+			t.Errorf("table row missing: %q", row)
+		}
 	}
 }
 
@@ -87,34 +105,6 @@ func assertThreadMarkdown(t *testing.T, view string) {
 				t.Fatalf("label %s lost Markdown style", tc.label)
 			}
 		}
-	}
-}
-
-func TestCommentThreadRendersTables(t *testing.T) {
-	const body = "| Step | Result |\n| --- | --- |\n| Build | Pass |"
-	const reply = "| Check | Status |\n| --- | --- |\n| **Tests** | Pass |"
-	app := setupAppWithDoc(t, "source\n")
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
-	app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Author: "Reviewer", Body: body,
-		Replies: []review.Reply{{ID: "reply", Author: "Agent", Body: reply}}}}
-	app.selectComment(0, app.commentTargets(0)[0])
-	app.rebuildContent()
-	inline := app.contentViewport.GetContent()
-	app.focused, app.sidebarView = commentPane, commentsView
-	app.updateCommentSidebar()
-	sidebar := app.commentViewport.GetContent()
-	app.openCommentThread("thread")
-	for _, view := range []struct{ name, content string }{
-		{"inline", inline}, {"sidebar", sidebar}, {"dialog", app.View().Content},
-	} {
-		t.Run(view.name, func(t *testing.T) {
-			plain := ansi.Strip(view.content)
-			for _, row := range []string{"│ Step  │ Result │", "│───────┼────────│", "│ Build │ Pass   │", "│ Tests │ Pass   │"} {
-				if !strings.Contains(plain, row) {
-					t.Errorf("table row missing: %q", row)
-				}
-			}
-		})
 	}
 }
 
@@ -170,7 +160,7 @@ func TestThreadInitialOffset(t *testing.T) {
 }
 
 func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.width, app.height = 120, 40
 	app.recalculateLayout()
 	key := threadViewKey{path: app.tab().path, id: "thread"}
@@ -209,7 +199,7 @@ func TestThreadViewportKeepsHistoryAndResetsForNewReply(t *testing.T) {
 }
 
 func TestUnfocusedSidebarThreadShrinksToLatestComment(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.width, app.height = 120, 40
 	app.recalculateLayout()
 	key := threadViewKey{id: "thread", sidebar: true}
@@ -234,7 +224,7 @@ func TestUnfocusedSidebarThreadShrinksToLatestComment(t *testing.T) {
 }
 
 func TestThreadScrollbarUsesBorderColorWithOrWithoutFocus(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.width, app.height = 120, 40
 	app.recalculateLayout()
 	comment := review.Comment{ID: "thread", StartLine: 1, Body: strings.Repeat("history\n", 30),
@@ -274,7 +264,7 @@ func TestThreadScrollbarUsesBorderColorWithOrWithoutFocus(t *testing.T) {
 
 func TestDriftedThreadFocusStartsAtLatestReply(t *testing.T) {
 	for _, sidebar := range []bool{false, true} {
-		app := setupAppWithDoc(t, "source\n")
+		app := setupPrivateAppWithDoc(t, "source\n")
 		app.width, app.height = 120, 40
 		app.recalculateLayout()
 		c := review.Comment{ID: "drifted", StartLine: 1, EndLine: 1, Drifted: true,
@@ -299,7 +289,7 @@ func TestDriftedThreadFocusStartsAtLatestReply(t *testing.T) {
 }
 
 func TestSidebarNavigationShowsExpandedThread(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.width, app.height = 120, 24
 	app.recalculateLayout()
 	for i := range 8 {
@@ -324,9 +314,10 @@ func TestSidebarNavigationShowsExpandedThread(t *testing.T) {
 }
 
 func TestThreadScrollingUsesSelectedSurface(t *testing.T) {
+	t.Parallel()
 	for _, sidebar := range []bool{false, true} {
 		t.Run(map[bool]string{false: "inline", true: "sidebar"}[sidebar], func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
 			app.width, app.height = 120, 40
 			app.recalculateLayout()
 			app.tabs[0].state.Comments = []review.Comment{{ID: "thread", StartLine: 1, Body: strings.Repeat("history\n", 20),
@@ -372,10 +363,11 @@ func TestThreadScrollingUsesSelectedSurface(t *testing.T) {
 }
 
 func TestResolvedThreadsExpandWhileFocused(t *testing.T) {
+	t.Parallel()
 	for _, surface := range []string{"inline", "sidebar"} {
 		for _, action := range []string{"keyboard", "click", "wheel"} {
 			t.Run(surface+"/"+action, func(t *testing.T) {
-				app := setupAppWithDoc(t, "source\n")
+				app := setupPrivateAppWithDoc(t, "source\n")
 				app.width, app.height = 120, 40
 				app.recalculateLayout()
 				comment := review.Comment{ID: "resolved", StartLine: 1, EndLine: 1, Resolved: true,
@@ -471,9 +463,10 @@ func TestResolveThreadAdvancesToUnresolved(t *testing.T) {
 }
 
 func TestResolveThreadReleasesFocus(t *testing.T) {
+	t.Parallel()
 	for _, surface := range []string{"inline", "sidebar-line", "sidebar-file"} {
 		t.Run(surface, func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
 			app.width, app.height = 120, 40
 			app.recalculateLayout()
 			comment := review.Comment{ID: "thread", StartLine: 1, EndLine: 1, Body: "thread body"}
@@ -518,18 +511,20 @@ func TestResolveThreadReleasesFocus(t *testing.T) {
 }
 
 func TestCommentDisplayShortcutsPreserveInput(t *testing.T) {
-	for _, key := range []rune{'h', 'o', 'O', 'V'} {
-		for _, modal := range []modalType{commentModal, fileCommentModal, replyModal, editModal, finishModal, discardChangesModal, deleteConfirmModal, helpModal} {
-			app := setupAppWithDoc(t, "source\n")
-			app.modal = modal
-			app.modalTextarea.Focus()
+	t.Parallel()
+	const keys = "hoOV"
+	for _, modal := range []modalType{commentModal, fileCommentModal, replyModal, editModal, finishModal, discardChangesModal, deleteConfirmModal, helpModal} {
+		app := setupPrivateAppWithDoc(t, "source\n")
+		app.modal = modal
+		app.modalTextarea.Focus()
+		for i, key := range keys {
 			app, _ = updateApp(app, tea.KeyPressMsg{Code: key, Text: string(key)})
-			if app.viewMode || app.openAll {
-				t.Fatalf("modal %v: %c changed comment visibility", modal, key)
+			if app.modal != modal || app.viewMode || app.openAll {
+				t.Fatalf("modal %v: %c changed comment visibility or modal", modal, key)
 			}
 			switch modal {
 			case commentModal, fileCommentModal, replyModal, editModal, finishModal:
-				if app.modalTextarea.Value() != string(key) {
+				if app.modalTextarea.Value() != keys[:i+1] {
 					t.Fatalf("modal %v swallowed %c", modal, key)
 				}
 			case discardChangesModal, deleteConfirmModal:
@@ -538,19 +533,22 @@ func TestCommentDisplayShortcutsPreserveInput(t *testing.T) {
 				}
 			}
 		}
-		app := newCommentNavigationTestApp()
-		app, _ = updateApp(app, tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
+	}
+	app := newCommentNavigationTestApp()
+	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
+	for i, key := range keys {
 		app, _ = updateApp(app, tea.KeyPressMsg{Code: key, Text: string(key)})
-		if app.fileSelect.input.Value() != string(key) || app.viewMode || app.openAll {
+		if app.fileSelect.input.Value() != keys[:i+1] || app.viewMode || app.openAll {
 			t.Fatalf("%c was intercepted in the file selector", key)
 		}
 	}
 }
 
 func TestResolvedThreadFocusWithVerticalMovement(t *testing.T) {
+	t.Parallel()
 	for _, direction := range []rune{'j', 'k'} {
 		for _, selecting := range []bool{false, true} {
-			app := setupAppWithDoc(t, "one\ntwo\nthree\n")
+			app := setupPrivateAppWithDoc(t, "one\ntwo\nthree\n")
 			app.tabs[0].state.Comments = []review.Comment{{ID: "resolved", StartLine: 2, EndLine: 2, Body: "resolved body", Resolved: true}}
 			app.tab().cursorLine = 2
 			if direction == 'k' {
@@ -574,7 +572,7 @@ func TestResolvedThreadFocusWithVerticalMovement(t *testing.T) {
 }
 
 func TestReplyModalStartsAtLatestHeaderAndKeepsFullLines(t *testing.T) {
-	app := setupAppWithDoc(t, "context\n")
+	app := setupParallelAppWithDoc(t, "context\n")
 	app.width, app.height = 120, 50
 	app.recalculateLayout()
 	app.tabs[0].state.Comments = []review.Comment{{ID: "thread", Author: "Reviewer", StartLine: 1,
@@ -594,11 +592,13 @@ func TestReplyModalStartsAtLatestHeaderAndKeepsFullLines(t *testing.T) {
 			app.modalReferenceOffset = region.action.scrollMaxOffset
 		}
 	}
-	if got := ansi.Strip(app.renderWithModal(background)); !strings.Contains(got, "latest last") {
+	rendered, _ = app.renderWithModalLayout(background)
+	if got := ansi.Strip(rendered); !strings.Contains(got, "latest last") {
 		t.Fatal("latest reply's final line is unreachable")
 	}
 	app.modalReferenceOffset = 0
-	if got := ansi.Strip(app.renderWithModal(background)); !strings.Contains(got, "context") {
+	rendered, _ = app.renderWithModalLayout(background)
+	if got := ansi.Strip(rendered); !strings.Contains(got, "context") {
 		t.Fatal("original code context is unreachable")
 	}
 	app.tabs[0].state.Comments[0].Replies[0].Body = "short final reply"
@@ -613,9 +613,10 @@ func TestReplyModalStartsAtLatestHeaderAndKeepsFullLines(t *testing.T) {
 }
 
 func TestResolvedThreadsOpenWithEnter(t *testing.T) {
+	t.Parallel()
 	for _, surface := range []string{"inline", "sidebar", "drifted", "drifted-sidebar"} {
 		t.Run(surface, func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
 			app.width, app.height = 120, 40
 			app.recalculateLayout()
 			drifted := strings.HasPrefix(surface, "drifted")

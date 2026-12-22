@@ -137,20 +137,14 @@ func TestFileSelectMouse(t *testing.T) {
 	for y, row := range rows {
 		if x := strings.Index(row, target); y > titleRow && x >= 0 {
 			app = clickMouse(app, x+1, y)
-			if app.modal != noModal || app.tab().path != target {
-				t.Fatalf("click: modal = %v, path = %q", app.modal, app.tab().path)
-			}
-			return
+			break
 		}
 	}
-	t.Fatalf("row for %q not rendered: %q", target, rows)
-}
-
-func TestFileSelectCloseButton(t *testing.T) {
-	t.Parallel()
-	app := newFileSelectApp()
+	if app.modal != noModal || app.tab().path != target {
+		t.Fatalf("click: modal = %v, path = %q", app.modal, app.tab().path)
+	}
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
-	titleRow := renderedLineY(t, app, "Open file")
+	titleRow = renderedLineY(t, app, "Open file")
 	for _, region := range app.modalMouseRegions() {
 		if !region.action.close {
 			continue
@@ -163,8 +157,8 @@ func TestFileSelectCloseButton(t *testing.T) {
 			t.Fatalf("title and close button are not in the top border: %q", row)
 		}
 		app = clickMouse(app, region.rect.left, region.rect.top)
-		if app.modal != noModal || app.activeTab != 1 {
-			t.Fatalf("x: modal = %v, tab = %d", app.modal, app.activeTab)
+		if app.modal != noModal || app.tab().path != target {
+			t.Fatalf("x: modal = %v, path = %q", app.modal, app.tab().path)
 		}
 		return
 	}

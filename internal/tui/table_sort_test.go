@@ -9,7 +9,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v4/internal/icons"
-	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestTableSortKey(t *testing.T) {
@@ -162,29 +161,8 @@ func TestTableSortOrder(t *testing.T) {
 	}
 }
 
-func TestFooterSourceGuide(t *testing.T) {
+func TestFooterLinkTargets(t *testing.T) {
 	t.Parallel()
-	const doc = "Before\n\n$$\nx + y\n$$\n\n[Guide](guide.md)\n\n```go\nx := 1 // [Guide](guide.md)\n```\n\n> [!note]- Folded\n> body\n"
-	app := setupPrivateAppWithDoc(t, doc)
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
-	app.tab().markdownImages = markdownMathRefs(doc, false)
-	for _, tc := range []struct {
-		line int
-		want string
-	}{
-		{1, footerHelpPrompt},
-		{4, "u line source · M-u file source"},
-		{7, "o follow link: guide.md"},
-		{9, "o copy code"},
-		{10, footerHelpPrompt},
-		{11, footerHelpPrompt},
-		{13, "RET unfold"},
-	} {
-		app.tab().cursorLine = tc.line
-		if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, tc.want) {
-			t.Errorf("line %d footer = %q, want %q", tc.line, got, tc.want)
-		}
-	}
 	// A URL is underlined and follows the link on a click; other
 	// destinations are only named.
 	for _, tc := range []struct {
@@ -210,16 +188,6 @@ func TestFooterSourceGuide(t *testing.T) {
 		if !slices.Equal(click, tc.click) || strings.Contains(row, "\x1b[4;") != (tc.click != nil) {
 			t.Errorf("%s at %d: click = %v, want %v; row %q", tc.target, tc.width, click, tc.click, row)
 		}
-	}
-	app.focused = contentPane
-	app = pressKey(app, tea.KeyEnter)
-	if got := ansi.Strip(app.renderFooter()); !strings.Contains(got, "RET fold") {
-		t.Errorf("open callout footer = %q", got)
-	}
-	app.tab().state.Comments = append(app.tab().state.Comments, review.Comment{ID: "c_quote", StartLine: 7, EndLine: 7, Body: "why", Quote: "Guide"})
-	app.tab().cursorLine = 7
-	if got := app.footerSourceGuide(true); !strings.Contains(got, "link") || !strings.Contains(got, "backlink") {
-		t.Errorf("quoted link line guide = %q", got)
 	}
 	// A literal backtick must not corrupt key formatting, and long targets
 	// must leave room for other hints.

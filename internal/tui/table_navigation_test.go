@@ -118,6 +118,7 @@ func TestTableModeCaret(t *testing.T) {
 }
 
 func TestShiftArrowFromTableCell(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "| Name | Details |\n| --- | --- |\n| Zulu | Last |\n| Alpha | First |\n\nOutside")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	app.tab().cursorLine = 3
@@ -160,6 +161,7 @@ func TestShiftArrowFromTableCell(t *testing.T) {
 }
 
 func TestTableMouseSelection(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "| Name | Details | Third |\n| --- | --- | --- |\n| Alpha | First | X |\n| Beta | Last | Y |\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	app.tab().cursorLine = 3
@@ -289,6 +291,7 @@ func TestTableModeClickCell(t *testing.T) {
 }
 
 func TestTableHoverEntersMode(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "| Item | Detail |\n| --- | --- |\n| Alpha | First<br>Second |\n| Beta | Last |\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	left, top, _, _ := app.contentBounds()
@@ -437,6 +440,7 @@ func TestTableModeISearch(t *testing.T) {
 }
 
 func TestFolderTableNavigation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("| Name | Details |\n| --- | --- |\n| Alpha | Needle |\n\nOutside note\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -602,6 +606,7 @@ func TestStoryTableNavigation(t *testing.T) {
 }
 
 func TestStoryTableCaretAndISearch(t *testing.T) {
+	t.Parallel()
 	app := newStoryTableApp()
 	path, line := app.tab().path, app.tab().cursorLine
 	app.story.setCursor(app.story.layout.lineRanges[3].start)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestPRDraftSaveAndDiscard(t *testing.T) {
+	t.Parallel()
 	saved, err := OpenSession(t.TempDir(), "draft")
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +80,7 @@ func TestPRDraftSaveAndDiscard(t *testing.T) {
 }
 
 func TestDiscardInitialPRPreservesConcurrentFeedback(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	for _, external := range []bool{false, true} {
 		base, err := OpenSession(t.TempDir(), "draft")
 		if err != nil {

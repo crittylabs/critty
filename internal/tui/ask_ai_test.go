@@ -12,9 +12,10 @@ import (
 )
 
 func TestAskAIFromSourceThreadAndEditor(t *testing.T) {
+	t.Parallel()
 	for _, surface := range []string{"source", "thread", "editor"} {
 		t.Run(surface, func(t *testing.T) {
-			app := setupAppWithDoc(t, "one\ntwo\n")
+			app := setupPrivateAppWithDoc(t, "one\ntwo\n")
 			app.width, app.height = 100, 34
 			app.recalculateLayout()
 			app.focused = contentPane
@@ -121,6 +122,7 @@ func TestAttachmentCommentEditorQueuesQuestions(t *testing.T) {
 }
 
 func TestPREditorTabsShareThread(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "one\ntwo\n")
 	app.width, app.height = 100, 36
 	app.recalculateLayout()
@@ -151,7 +153,7 @@ func TestPREditorTabsShareThread(t *testing.T) {
 		t.Fatalf("tab labels or rail moved: %v -> %v", publicPositions, got)
 	}
 	background := strings.Repeat(strings.Repeat(" ", 100)+"\n", 36)
-	view := app.renderWithModal(background)
+	view, _ := app.renderWithModalLayout(background)
 	if line, tabs := strings.Index(view, "one"), strings.Index(view, "PR comment"); line < 0 || tabs <= line || !strings.Contains(view, "┃") {
 		t.Fatal("missing source excerpt on Ask AI tab")
 	}

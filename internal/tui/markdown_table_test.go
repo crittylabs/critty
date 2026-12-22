@@ -12,7 +12,7 @@ import (
 func TestMarkdownTableValueColors(t *testing.T) {
 	t.Parallel()
 	const header = "| 2024-02-29 | 512B |\n| --- | --- |\n"
-	for _, tt := range []struct {
+	tests := []struct {
 		row  string
 		unit string
 	}{
@@ -24,14 +24,19 @@ func TestMarkdownTableValueColors(t *testing.T) {
 		{"| 2023-02-29 | 1,24MiB |", ""},
 		{"| 2024-02-29T25:00 | 2MB free |", ""},
 		{"| [2024-02-29](./date) | `512B` |", ""},
-	} {
-		app := setupPrivateAppWithDoc(t, header+tt.row)
-		for _, line := range []int{1, 3} {
-			cells := app.tab().markdownTableCells(line, nil, nil)
+	}
+	var rows []string
+	for _, tt := range tests {
+		rows = append(rows, tt.row)
+	}
+	app := setupPrivateAppWithDoc(t, header+strings.Join(rows, "\n"))
+	for i, tt := range tests {
+		t.Run(tt.row, func(t *testing.T) {
+			cells := app.tab().markdownTableCells(i+3, nil, nil)
 			if len(cells) != 2 {
 				t.Fatalf("%s: got %q", tt.row, cells)
 			}
-			want := line == 3 && tt.unit != ""
+			want := tt.unit != ""
 			date, clock, timestamp := strings.Cut(ansi.Strip(cells[0]), "T")
 			if hasForeground(cells[0], textColors.cyan, date) != want {
 				t.Errorf("date highlight: got %q, want highlighted = %v", cells[0], want)
@@ -48,6 +53,15 @@ func TestMarkdownTableValueColors(t *testing.T) {
 					t.Errorf("unexpected %s shade result for %q", unit, cells[1])
 				}
 			}
+		})
+	}
+	cells := app.tab().markdownTableCells(1, nil, nil)
+	if len(cells) != 2 || hasForeground(cells[0], textColors.cyan, "2024-02-29") {
+		t.Fatalf("header was highlighted as data: %q", cells)
+	}
+	for _, unit := range byteUnits {
+		if hasForeground(cells[1], unitColors[unit], "512B") {
+			t.Errorf("header received %s shade: %q", unit, cells[1])
 		}
 	}
 }

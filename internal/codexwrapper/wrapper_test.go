@@ -41,20 +41,11 @@ func TestResolve(t *testing.T) {
 	if _, err := resolve(filepath.Dir(before), self); err == nil {
 		t.Fatal("missing wrapper in PATH must fail")
 	}
-}
-
-func TestResolveSkipsMiseShims(t *testing.T) {
-	dir := t.TempDir()
-	self := filepath.Join(dir, "wrapper", "codex")
 	shim := filepath.Join(dir, "shims", "codex")
-	real := filepath.Join(dir, "real", "codex")
-	for _, p := range []string{self, real} {
-		writeExecutable(t, p, "#!/bin/sh\nexit 0\n")
-	}
 	writeExecutable(t, shim, "#!/bin/sh\n# mise generated shim\nexec mise x -- codex\n")
-	path := strings.Join([]string{filepath.Dir(self), filepath.Dir(shim), filepath.Dir(real)}, string(os.PathListSeparator))
-	got, err := resolve(path, self)
-	if err != nil || got != real {
+	path = strings.Join([]string{filepath.Dir(self), filepath.Dir(shim), filepath.Dir(after)}, string(os.PathListSeparator))
+	got, err = resolve(path, self)
+	if err != nil || got != after {
 		t.Fatalf("resolve shell shim = %q, %v", got, err)
 	}
 	if err := os.Remove(shim); err != nil {
@@ -66,20 +57,16 @@ func TestResolveSkipsMiseShims(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err = resolve(path, self)
-	if err != nil || got != real {
+	if err != nil || got != after {
 		t.Fatalf("resolve symlink shim = %q, %v", got, err)
 	}
 }
 
 func TestWrapperProcess(t *testing.T) {
 	dir := t.TempDir()
-	wrapper := filepath.Join(dir, "wrapper", "codex")
-	build := exec.Command("go", "build", "-o", wrapper, "../../cmd/codex")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	critty := filepath.Join(dir, "critty")
-	build = exec.Command("go", "build", "-o", critty, "../../cmd/critty")
+	bin := filepath.Join(dir, "wrapper")
+	wrapper, critty := filepath.Join(bin, "codex"), filepath.Join(bin, "critty")
+	build := exec.Command("go", "build", "-o", bin+string(os.PathSeparator), "../../cmd/...")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}

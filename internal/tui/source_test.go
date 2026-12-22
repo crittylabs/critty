@@ -63,6 +63,27 @@ func TestEmptyReviewCanFinishByMouse(t *testing.T) {
 		t.Fatal("missing empty state")
 	}
 	app.openFinishModal()
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 40, Height: 12})
+	app.modalFocus = finishText
+	app.modalTextarea.Focus()
+	app.modalTextarea.SetValue("Review summary")
+	v := app.View()
+	if v.Cursor == nil {
+		t.Fatal("submission input cursor missing")
+	}
+	inputFound := false
+	for _, region := range app.modalMouseRegions() {
+		if region.action.textarea {
+			inputFound = true
+			if !region.rect.contains(tea.Mouse{X: v.Cursor.X, Y: v.Cursor.Y}) {
+				t.Fatal("cursor outside submission input")
+			}
+		}
+	}
+	if !inputFound {
+		t.Fatal("submission input missing")
+	}
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	click := func(match func(modalMouseRegion) bool) tea.Cmd {
 		t.Helper()
 		_, layout := app.renderReviewScreen()
@@ -86,26 +107,4 @@ func TestEmptyReviewCanFinishByMouse(t *testing.T) {
 	if !isQuit(cmd) {
 		t.Fatal("Submit click did not finish")
 	}
-}
-
-func TestEmptyReviewSubmissionInputCursor(t *testing.T) {
-	app := NewCodeReviewApp(nil, "HEAD", AppConfig{Staged: true})
-	app.width, app.height = 40, 12
-	app.openFinishModal()
-	app.modalFocus = finishText
-	app.modalTextarea.Focus()
-	app.modalTextarea.SetValue("Review summary")
-	v := app.View()
-	if v.Cursor == nil {
-		t.Fatal("submission input cursor missing")
-	}
-	for _, region := range app.modalMouseRegions() {
-		if region.action.textarea {
-			if !region.rect.contains(tea.Mouse{X: v.Cursor.X, Y: v.Cursor.Y}) {
-				t.Fatal("cursor outside submission input")
-			}
-			return
-		}
-	}
-	t.Fatal("submission input missing")
 }

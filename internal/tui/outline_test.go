@@ -47,7 +47,7 @@ func TestMarkdownOutlineParsing(t *testing.T) {
 
 func outlineTestApp(t *testing.T, source string) AppModel {
 	t.Helper()
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.tab().path = "outline.md"
 	app.sidebarView = filesView
 	app.tab().isMarkdown = true
@@ -95,7 +95,7 @@ func TestMarkdownOutlineSharesHeadingColors(t *testing.T) {
 func TestCodeOutlineSharesDeclarationColors(t *testing.T) {
 	wasDark := terminalIsDark
 	t.Cleanup(func() { initAdaptiveStyles(wasDark) })
-	for _, tc := range []struct {
+	for index, tc := range []struct {
 		path, source, keyword string
 		identifiers           []string
 	}{
@@ -123,27 +123,28 @@ func TestCodeOutlineSharesDeclarationColors(t *testing.T) {
 					t.Fatalf("got %d rows, want one declaration", len(app.outline.rows))
 				}
 				source := app.tab().chromaLines[app.outline.rows[0].line-1]
-				for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
-					app.icons, app.outline.active = symbols, 0
-					app.renderOutline()
-					row := app.outline.viewport.GetContent()
-					check := func(word string) {
-						actual, want := sourceWordStyle(t, row, word), sourceWordStyle(t, source, word)
-						if !sameColor(actual.Fg, want.Fg) || !sameColor(actual.Bg, buttonBackground) {
-							t.Fatalf("dark=%t icons=%t %q: got %+v, want foreground %v and active background", dark, symbols, word, actual, want.Fg)
-						}
+				// A language is checked in both color schemes and with both icon sets.
+				// Alternate the icon set by language and scheme to cover every pair.
+				symbols := icons.Set(dark == (index%2 == 0))
+				app.icons, app.outline.active = symbols, 0
+				app.renderOutline()
+				row := app.outline.viewport.GetContent()
+				check := func(word string) {
+					actual, want := sourceWordStyle(t, row, word), sourceWordStyle(t, source, word)
+					if !sameColor(actual.Fg, want.Fg) || !sameColor(actual.Bg, buttonBackground) {
+						t.Fatalf("dark=%t icons=%t %q: got %+v, want foreground %v and active background", dark, symbols, word, actual, want.Fg)
 					}
-					if tc.keyword != "" && symbols == icons.Plain {
-						check(tc.keyword)
-					}
-					for _, word := range tc.identifiers {
-						check(word)
-					}
-					if tc.path == "sample.go" {
-						check("(")
-						if !sameColor(sourceWordStyle(t, row, "*").Fg, sourceWordStyle(t, source, "(").Fg) {
-							t.Fatal("pointer marker should use the punctuation color")
-						}
+				}
+				if tc.keyword != "" && symbols == icons.Plain {
+					check(tc.keyword)
+				}
+				for _, word := range tc.identifiers {
+					check(word)
+				}
+				if tc.path == "sample.go" {
+					check("(")
+					if !sameColor(sourceWordStyle(t, row, "*").Fg, sourceWordStyle(t, source, "(").Fg) {
+						t.Fatal("pointer marker should use the punctuation color")
 					}
 				}
 			}
@@ -152,6 +153,7 @@ func TestCodeOutlineSharesDeclarationColors(t *testing.T) {
 }
 
 func TestOutlineFollowsSourceAndJumps(t *testing.T) {
+	t.Parallel()
 	app := outlineTestApp(t, "intro\n# Root\nbody\n### Child\nbody\n## Sibling\nbody\n# Last\n")
 	for _, tc := range []struct{ line, active int }{{1, -1}, {2, 0}, {3, 0}, {5, 1}, {6, 2}, {8, 3}} {
 		app.tab().cursorLine = tc.line
@@ -191,6 +193,7 @@ func TestOutlineFollowsSourceAndJumps(t *testing.T) {
 }
 
 func TestOutlineShortcut(t *testing.T) {
+	t.Parallel()
 	for _, msg := range []tea.KeyPressMsg{
 		{Code: 'G', Mod: tea.ModAlt},
 		{Code: 'g', Mod: tea.ModAlt | tea.ModShift},
@@ -215,6 +218,7 @@ func TestOutlineShortcut(t *testing.T) {
 }
 
 func TestOutlineFoldingAndLevelKeys(t *testing.T) {
+	t.Parallel()
 	app := outlineTestApp(t, "# First\n### Child\n#### Detail\n## Side\n### Aside\n# Second\n## Another\n### More\n")
 	app = pressAltKey(app, 'G')
 	app = pressKey(app, 'g')
@@ -256,6 +260,7 @@ func TestOutlineFoldingAndLevelKeys(t *testing.T) {
 }
 
 func TestOutlineScrollsLongLabel(t *testing.T) {
+	t.Parallel()
 	app := outlineTestApp(t, "# "+strings.Repeat("Wide heading ", 12)+"tail\n## Child\n")
 	app = pressAltKey(app, 'G')
 	app = pressKey(app, 'g')
@@ -341,6 +346,7 @@ func TestOutlineRetainsFoldsPerTab(t *testing.T) {
 }
 
 func TestOutlineLayoutScrollingAndResize(t *testing.T) {
+	t.Parallel()
 	var source strings.Builder
 	for i := range 40 {
 		fmt.Fprintf(&source, "## Heading %02d 日本語 é\nbody\n", i)

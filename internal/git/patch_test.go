@@ -65,38 +65,14 @@ func TestBinaryPatchSizes(t *testing.T) {
 
 func TestLoadPatchRecoversDisplayCoordinates(t *testing.T) {
 	t.Chdir(t.TempDir())
-	p, err := ParsePatch(strings.NewReader("diff --git a/missing b/missing\n--- a/missing\n+++ b/missing\n@@ -10,2 +20,2 @@\n context\n-old\n+new\n"))
+	const context = "diff --git a/missing b/missing\n--- a/missing\n+++ b/missing\n@@ -10,2 +20,2 @@\n context\n-old\n+new\n"
+	const eof = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -2 +3 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n"
+	patch, err := ParsePatch(strings.NewReader(context + eof))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Files[0].Diff.CommonLines = nil
-	data, err := json.Marshal(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("patch.json", data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := LoadPatch("patch.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := loaded.Files[0].Diff.CommonLines[20]; got != 10 {
-		t.Fatalf("old coordinate = %d, want 10", got)
-	}
-	if loaded.Files[0].Content != p.Files[0].Content {
-		t.Fatal("recovered coordinates changed saved source")
-	}
-}
-
-func TestLoadPatchRecoversNoFinalNewline(t *testing.T) {
-	t.Chdir(t.TempDir())
-	const raw = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -2 +3 @@\n-old\n\\ No newline at end of file\n+new\n\\ No newline at end of file\n"
-	patch, err := ParsePatch(strings.NewReader(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	diff := patch.Files[0].Diff
+	patch.File("missing").Diff.CommonLines = nil
+	diff := patch.File("f.txt").Diff
 	if diff.OldNoFinalNewline != 2 || diff.NewNoFinalNewline != 3 {
 		t.Fatalf("parsed EOF coordinates: old=%d new=%d", diff.OldNoFinalNewline, diff.NewNoFinalNewline)
 	}
@@ -112,9 +88,17 @@ func TestLoadPatchRecoversNoFinalNewline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := loaded.Files[0].Diff
-	if got.OldNoFinalNewline != 2 || got.NewNoFinalNewline != 3 || loaded.Files[0].Content != patch.Files[0].Content {
+	if got := loaded.File("missing").Diff.CommonLines[20]; got != 10 {
+		t.Fatalf("old coordinate = %d, want 10", got)
+	}
+	got := loaded.File("f.txt").Diff
+	if got.OldNoFinalNewline != 2 || got.NewNoFinalNewline != 3 {
 		t.Fatalf("recovered EOF coordinates: old=%d new=%d", got.OldNoFinalNewline, got.NewNoFinalNewline)
+	}
+	for _, path := range []string{"missing", "f.txt"} {
+		if loaded.File(path).Content != patch.File(path).Content {
+			t.Fatalf("recovered coordinates changed saved source for %s", path)
+		}
 	}
 }
 

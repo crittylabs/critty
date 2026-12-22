@@ -1161,6 +1161,7 @@ func TestSidebarISearchCommentsIncludesEarlierReplies(t *testing.T) {
 }
 
 func TestCommentEditorISearch(t *testing.T) {
+	t.Parallel()
 	app := newISearchApp(t, 1)
 	app.modal = fileCommentModal
 	app.modalTextarea.Focus()

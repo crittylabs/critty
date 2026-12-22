@@ -10,6 +10,7 @@ import (
 )
 
 func TestImageAttachmentSnapshots(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "image.png")
 	var data bytes.Buffer
@@ -64,6 +65,7 @@ func TestImageAttachmentSnapshots(t *testing.T) {
 }
 
 func TestDocumentAttachmentSnapshots(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "notice.md")
 	if err := os.WriteFile(path, []byte("# Notice\nOriginal\n"), 0o600); err != nil {
@@ -123,6 +125,7 @@ func TestDocumentAttachmentSnapshots(t *testing.T) {
 }
 
 func TestDocumentAttachmentNamesAndValidation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	var paths []string
 	for _, name := range []string{"server/docs/README.md", "client/docs/README.md", "NOTICE.txt"} {
@@ -165,6 +168,7 @@ func TestDocumentAttachmentNamesAndValidation(t *testing.T) {
 }
 
 func TestAnswerModePersistsAcrossAttachmentChanges(t *testing.T) {
+	t.Parallel()
 	s, err := OpenSession(t.TempDir(), "answers")
 	if err != nil {
 		t.Fatal(err)

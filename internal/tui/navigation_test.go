@@ -32,6 +32,8 @@ func TestEmacsFileNavigation(t *testing.T) {
 				{tea.KeyPressMsg{Code: '<', Mod: tea.ModAlt}, 1},
 				{tea.KeyPressMsg{Code: '.', Mod: tea.ModAlt | tea.ModShift}, 101},
 				{tea.KeyPressMsg{Code: ',', Mod: tea.ModAlt | tea.ModShift}, 1},
+				{tea.KeyPressMsg{Code: tea.KeyEnd}, 101},
+				{tea.KeyPressMsg{Code: tea.KeyHome}, 1},
 			} {
 				app, _ = updateApp(app, step.key)
 				if got := app.tab().cursorLine; got != step.line {
@@ -43,6 +45,7 @@ func TestEmacsFileNavigation(t *testing.T) {
 }
 
 func TestPageScrollKeepsCursorVisible(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                                           string
 		key                                            tea.KeyPressMsg
@@ -86,11 +89,12 @@ func TestPageScrollKeepsCursorVisible(t *testing.T) {
 }
 
 func TestFileTabNavigationKeepsPaneFocus(t *testing.T) {
+	t.Parallel()
 	for _, sidebar := range []bool{false, true} {
 		for _, comments := range []bool{false, true} {
 			t.Run(fmt.Sprintf("sidebar=%t/comments=%t", sidebar, comments), func(t *testing.T) {
-				app := setupAppWithDoc(t, "first file\n")
-				second := setupAppWithDoc(t, "second file\n")
+				app := setupPrivateAppWithDoc(t, "first file\n")
+				second := setupPrivateAppWithDoc(t, "second file\n")
 				app.tabs = append(app.tabs, second.tabs[0])
 				app.multiFile = true
 				if sidebar {
@@ -129,10 +133,11 @@ func TestFileTabNavigationKeepsPaneFocus(t *testing.T) {
 }
 
 func TestFileTabNavigationRestoresViewport(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"tab", "number", "click", "picker", "tree"} {
 		t.Run(kind, func(t *testing.T) {
-			app := setupAppWithDoc(t, strings.Repeat("first line\n", 100))
-			second := setupAppWithDoc(t, strings.Repeat("second line\n", 100))
+			app := setupPrivateAppWithDoc(t, strings.Repeat("first line\n", 100))
+			second := setupPrivateAppWithDoc(t, strings.Repeat("second line\n", 100))
 			second.tab().path = "second.md"
 			second.tab().cursorLine = 3
 			app.tabs = append(app.tabs, second.tabs[0])
@@ -196,16 +201,17 @@ func TestFileTabNavigationRestoresViewport(t *testing.T) {
 }
 
 func TestCrossFileNavigationStartsAtDirectionalEdge(t *testing.T) {
+	t.Parallel()
 	for _, key := range []rune{'n', 'N', ']', '[', '}', '{', '/', '?'} {
 		t.Run(string(key), func(t *testing.T) {
 			step := 1
 			if strings.ContainsRune("N[{?", key) {
 				step = -1
 			}
-			app := setupAppWithDoc(t, strings.Repeat("plain\n", 80))
+			app := setupPrivateAppWithDoc(t, strings.Repeat("plain\n", 80))
 			lines := strings.Split(strings.Repeat("plain\n", 79)+"plain", "\n")
 			lines[11], lines[39] = "target", "target"
-			target := setupAppWithDoc(t, strings.Join(lines, "\n"))
+			target := setupPrivateAppWithDoc(t, strings.Join(lines, "\n"))
 			target.tab().path = "target.md"
 			sourceTab, targetTab := 0, 1
 			if step > 0 {
@@ -287,27 +293,6 @@ func TestFileTabNavigationRestoresCommentViewport(t *testing.T) {
 	app.selectTab(1)
 	if app.commentViewport.YOffset() != 20 {
 		t.Fatal("returning to the second tab lost the comment viewport")
-	}
-}
-
-func TestLineNavigation(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
-		key         tea.KeyPressMsg
-		start, want int
-	}{
-		{"home", tea.KeyPressMsg{Code: tea.KeyHome}, 8, 1},
-		{"end", tea.KeyPressMsg{Code: tea.KeyEnd}, 1, 10},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, strings.Repeat("line\n", 9)+"line")
-			app.contentViewport.SetHeight(5)
-			app.tab().cursorLine = tt.start
-			app, _ = updateApp(app, tt.key)
-			if got := app.tab().cursorLine; got != tt.want {
-				t.Errorf("cursor line = %d, want %d", got, tt.want)
-			}
-		})
 	}
 }
 
@@ -551,7 +536,7 @@ func TestScrollToChunk_SourceWithLongLines(t *testing.T) {
 }
 
 func TestFileCommentArrowNavigation(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.contentViewport.SetWidth(80)
 	app.contentViewport.SetHeight(8)
 	app.tab().state.Comments = []review.Comment{
@@ -585,7 +570,7 @@ func TestSidebarNavigationToFileCommentKeepsLineCursor(t *testing.T) {
 	line.StartLine = 3
 	line.EndLine = 3
 	file := review.Comment{ID: "c_file", Scope: "file", Body: "whole file"}
-	app := setupAppWithDoc(t, "one\ntwo\nthree\n")
+	app := setupPrivateAppWithDoc(t, "one\ntwo\nthree\n")
 	app.tabs[0].state.Comments = []review.Comment{file, line}
 	app.focused = commentPane
 	app.tabs[0].cursorLine = 3

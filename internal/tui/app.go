@@ -7051,11 +7051,6 @@ func (m AppModel) renderContextPreview(side string, start, end, maxWidth, maxLin
 	return strings.Join(lines, "\n")
 }
 
-func (m AppModel) renderWithModal(background string) string {
-	rendered, _ := m.renderWithModalLayout(background)
-	return rendered
-}
-
 func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (string, []modalMouseRegion) {
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m.renderPicker(background), nil

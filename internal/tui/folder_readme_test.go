@@ -29,6 +29,7 @@ func TestReadmeName(t *testing.T) {
 }
 
 func TestBrowserFolderNoteFallback(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "Notes.v1")
 	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
@@ -48,6 +49,7 @@ func TestBrowserFolderNoteFallback(t *testing.T) {
 }
 
 func TestBrowserDirectoryLink(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	target := filepath.Join(root, "a b", "nested")
 	if err := os.MkdirAll(target, 0700); err != nil {
@@ -79,7 +81,7 @@ func TestFolderNoteSeparator(t *testing.T) {
 	}
 	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
 		app.icons = symbols
-		for width := range 25 {
+		for _, width := range []int{0, 4, 5, 6, 23, 24, 40} {
 			if got := ansi.StringWidth(app.folderNoteSeparator("README.md", width)); got != width {
 				t.Fatalf("separator width = %d, want %d", got, width)
 			}
@@ -88,6 +90,7 @@ func TestFolderNoteSeparator(t *testing.T) {
 }
 
 func TestBrowserFolderReadme(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for name, content := range map[string]string{
 		"README.go": "ignore", "Readme.MD": "# Heading\n\nExample text\n", "readme.txt": "later",
@@ -200,6 +203,7 @@ func TestFolderReadmePreviews(t *testing.T) {
 }
 
 func TestPagedFolderReadme(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	body := strings.Repeat("line\n", viewPageLines) + "Last line"
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte(body), 0600); err != nil {

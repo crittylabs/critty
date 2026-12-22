@@ -95,6 +95,7 @@ func TestWikiVaultPathResolution(t *testing.T) {
 }
 
 func TestWikiLinkViewNavigation(t *testing.T) {
+	t.Parallel()
 	vault := t.TempDir()
 	if err := os.Mkdir(filepath.Join(vault, ".obsidian"), 0o700); err != nil {
 		t.Fatal(err)

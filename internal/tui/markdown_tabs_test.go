@@ -12,6 +12,7 @@ import (
 )
 
 func TestMarkdownTabPanels(t *testing.T) {
+	t.Parallel()
 	for _, sample := range []struct {
 		name, source, raw                              string
 		bar, first, defaultTab, firstBody, defaultBody int

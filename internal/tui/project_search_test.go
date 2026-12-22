@@ -321,6 +321,7 @@ func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 }
 
 func TestProjectSearchPreviewAndNavigation(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("rg"); err != nil {
 		t.Skip("ripgrep unavailable")
 	}
@@ -531,6 +532,7 @@ func TestProjectSearchShortcuts(t *testing.T) {
 }
 
 func TestProjectSearchWhileTyping(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("rg"); err != nil {
 		t.Skip("ripgrep unavailable")
 	}
@@ -594,6 +596,7 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 }
 
 func TestProjectTypeLabelsAndMenu(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := NewFileBrowser(root, root, true, AppConfig{NerdFonts: true})
 	send := func(msg tea.Msg) { app, _ = updateApp(app, msg) }
@@ -720,6 +723,7 @@ func TestProjectUnknownType(t *testing.T) {
 }
 
 func TestProjectSearchNavigation(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 26})

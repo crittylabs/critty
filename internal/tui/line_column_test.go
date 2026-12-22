@@ -10,6 +10,7 @@ import (
 // Searching, link navigation, and caret browsing each leave a position in
 // the cursor line, and each starts from the position it finds there.
 func TestLineColumnIsShared(t *testing.T) {
+	t.Parallel()
 	const line = "[one](https://example.org/1) and [two](https://example.org/2)"
 	const source = "Intro\n\n" + line + "\n\ntext\n\n[three](https://example.org/3)\n"
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}

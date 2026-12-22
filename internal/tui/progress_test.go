@@ -34,6 +34,7 @@ func progressTestApp(t *testing.T, complete bool) AppModel {
 }
 
 func TestSubmitProgressCountersFocusAndNavigate(t *testing.T) {
+	t.Parallel()
 	for _, complete := range []bool{false, true} {
 		for index, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
 			t.Run(fmt.Sprintf("complete=%t/kind=%d", complete, kind), func(t *testing.T) {
@@ -223,6 +224,7 @@ func TestEmptyProgressDoesNotDismissSubmit(t *testing.T) {
 }
 
 func TestHeaderProgressPositionDoesNotDependOnPathLength(t *testing.T) {
+	t.Parallel()
 	for _, width := range []int{40, 80, 110} {
 		app := progressTestApp(t, false)
 		app.width = width
@@ -249,6 +251,7 @@ func TestHeaderProgressPositionDoesNotDependOnPathLength(t *testing.T) {
 }
 
 func TestUnansweredFormsCountersNavigate(t *testing.T) {
+	t.Parallel()
 	for _, mouse := range []bool{false, true} {
 		app := progressTestApp(t, false)
 		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 30})
@@ -280,6 +283,7 @@ func TestUnansweredFormsCountersNavigate(t *testing.T) {
 }
 
 func TestResolveConfirmationCountersNavigateWithoutApproving(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		width int
 		mouse bool

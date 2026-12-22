@@ -173,6 +173,33 @@ func TestFilesWithSpecialPaths(t *testing.T) {
 	if fc.Status != StatusRenamed || fc.OldPath != "old name.txt" {
 		t.Errorf("rename: got %+v, want Status=StatusRenamed OldPath=%q", fc, "old name.txt")
 	}
+
+	// Stage a change to the renamed file without staging the other changes.
+	// The review must follow renames even with Git's default detection disabled.
+	runGit(t, dir, "config", "diff.renames", "false")
+	writeFile(t, dir, "new name.txt", []byte("hello\nworld\nthree\n"))
+	runGit(t, dir, "add", "new name.txt")
+	s := ReviewSource{Scope: "staged"}
+	files, err = s.Files()
+	if err != nil || len(files) != 1 || files[0].Status != StatusRenamed || files[0].OldPath != "old name.txt" || files[0].Path != "new name.txt" {
+		t.Fatalf("files=%+v err=%v, want one rename", files, err)
+	}
+	for name, diff := range map[string]func() (*DiffInfo, error){
+		"source": func() (*DiffInfo, error) { return s.Diff(files[0].Path, files[0].OldPath) },
+		"staged": func() (*DiffInfo, error) { return DiffFileStaged(files[0].Path, files[0].OldPath) },
+	} {
+		info, err := diff()
+		if err != nil || info == nil {
+			t.Fatalf("%s: diff=%v err=%v", name, info, err)
+		}
+		if len(info.ChangedLines) != 1 || !info.ChangedLines[3] || len(info.DeletedAfter) != 0 {
+			t.Fatalf("%s: changed=%v deleted=%v, want only line 3 added", name, info.ChangedLines, info.DeletedAfter)
+		}
+	}
+	info, err := s.Diff(files[0].Path, "")
+	if err != nil || info == nil || len(info.ChangedLines) != 3 {
+		t.Fatalf("without the old path: changed=%v err=%v, want the whole file added", info, err)
+	}
 }
 
 func TestStagedFilesBeforeInitialCommit(t *testing.T) {
@@ -193,6 +220,19 @@ func TestStagedFilesBeforeInitialCommit(t *testing.T) {
 	}
 	if diff == nil || !diff.ChangedLines[1] {
 		t.Fatalf("staged diff = %+v, want changed line 1", diff)
+	}
+
+	// A bounded staged preview also works before the first commit.
+	const blob = "123456789"
+	writeFile(t, dir, "image.png", []byte(blob))
+	runGit(t, dir, "add", "image.png")
+	source := ReviewSource{Scope: "staged"}
+	data, size, err := source.PreviewPrefix("image.png", false, 4)
+	if err != nil || string(data) != blob[:4] || size != int64(len(blob)) {
+		t.Fatalf("preview prefix = %q, size = %d, err = %v", data, size, err)
+	}
+	if _, err := source.PreviewContent("image.png", false, 4); err == nil {
+		t.Fatal("full preview ignored the size limit")
 	}
 }
 

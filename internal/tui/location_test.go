@@ -67,7 +67,8 @@ func TestStartupFocus(t *testing.T) {
 }
 
 func TestGotoLinePrompt(t *testing.T) {
-	app := setupAppWithDoc(t, "one\ntwo\nthree\n")
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "one\ntwo\nthree\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app, _ = updateApp(app, tea.KeyPressMsg{Code: 'g', Mod: tea.ModAlt})
 	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Line: 1 (1-3)") {
@@ -105,7 +106,8 @@ func TestGotoLinePrompt(t *testing.T) {
 }
 
 func TestGotoLineAndEditorFallback(t *testing.T) {
-	app := setupAppWithDoc(t, "one\ntwo\nthree")
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "one\ntwo\nthree")
 	app.width, app.height = 100, 30
 	app.recalculateLayout()
 	app.rebuildContent()
@@ -152,7 +154,8 @@ func TestGotoLineAndEditorFallback(t *testing.T) {
 }
 
 func TestGotoLineButtons(t *testing.T) {
-	app := setupAppWithDoc(t, "one\ntwo\nthree")
+	t.Parallel()
+	app := setupPrivateAppWithDoc(t, "one\ntwo\nthree")
 	app.width, app.height = 80, 24
 	app.recalculateLayout()
 	app.rebuildContent()
@@ -199,7 +202,7 @@ func TestGotoLineButtons(t *testing.T) {
 }
 
 func TestSourceNavigationAcrossTabs(t *testing.T) {
-	app := setupAppWithDoc(t, "first")
+	app := setupPrivateAppWithDoc(t, "first")
 	path := filepath.Join(filepath.Dir(app.tab().path), "second.go")
 	app.tabs = append(app.tabs, FileTab{path: path,
 		doc: document.FromContent(path, []byte("a\nb\nc")), state: &fileReview{}})
@@ -255,7 +258,7 @@ func TestOpenCurrentSourceAndModalIsolation(t *testing.T) {
 }
 
 func TestLineSourceJumpPreservesReadingContext(t *testing.T) {
-	app := setupAppWithDoc(t, strings.Repeat("line\n", 70))
+	app := setupPrivateAppWithDoc(t, strings.Repeat("line\n", 70))
 	app.width, app.height = 100, 28
 	app.recalculateLayout()
 	app.rebuildContent()

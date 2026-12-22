@@ -130,9 +130,10 @@ func TestDocumentSessionLifecycle(t *testing.T) {
 }
 
 func TestSessionUpdatePreservesConcurrentReplies(t *testing.T) {
-	setupStateDir(t)
+	t.Parallel()
+	root := t.TempDir()
 
-	sess, err := OpenSession("", "0123456789ab")
+	sess, err := OpenSession(root, "0123456789ab")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,11 +145,11 @@ func TestSessionUpdatePreservesConcurrentReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := OpenSession("", sess.Key)
+	first, err := OpenSession(root, sess.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := OpenSession("", sess.Key)
+	second, err := OpenSession(root, sess.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +171,7 @@ func TestSessionUpdatePreservesConcurrentReplies(t *testing.T) {
 		}
 	}
 
-	reloaded, err := OpenSession("", sess.Key)
+	reloaded, err := OpenSession(root, sess.Key)
 	if err != nil {
 		t.Fatal(err)
 	}

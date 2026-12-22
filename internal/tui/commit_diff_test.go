@@ -19,7 +19,7 @@ import (
 func TestCommitShortcutsWithoutRange(t *testing.T) {
 	for _, app := range []AppModel{
 		NewCodeReviewApp(nil, "", AppConfig{ReadOnly: true}),
-		setupAppWithDoc(t, "Example\n"),
+		setupPrivateAppWithDoc(t, "Example\n"),
 	} {
 		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 25})
 		for _, shortcut := range []rune{'C', 'c'} {

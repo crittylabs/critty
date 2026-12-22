@@ -6,8 +6,9 @@ import (
 )
 
 func TestSessionSaveMergesConcurrentThreadChanges(t *testing.T) {
-	setupStateDir(t)
-	seed, err := OpenSession("", "merge")
+	t.Parallel()
+	root := t.TempDir()
+	seed, err := OpenSession(root, "merge")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,11 +19,11 @@ func TestSessionSaveMergesConcurrentThreadChanges(t *testing.T) {
 	if err := seed.Save(); err != nil {
 		t.Fatal(err)
 	}
-	local, err := OpenSession("", seed.Key)
+	local, err := OpenSession(root, seed.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cli, err := OpenSession("", seed.Key)
+	cli, err := OpenSession(root, seed.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +43,7 @@ func TestSessionSaveMergesConcurrentThreadChanges(t *testing.T) {
 	if err := local.Save(); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := OpenSession("", seed.Key)
+	saved, err := OpenSession(root, seed.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +61,9 @@ func TestSessionSaveMergesConcurrentThreadChanges(t *testing.T) {
 }
 
 func TestSessionSaveRejectsConflictingEdits(t *testing.T) {
-	setupStateDir(t)
-	seed, err := OpenSession("", "conflict")
+	t.Parallel()
+	root := t.TempDir()
+	seed, err := OpenSession(root, "conflict")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,11 +71,11 @@ func TestSessionSaveRejectsConflictingEdits(t *testing.T) {
 	if err := seed.Save(); err != nil {
 		t.Fatal(err)
 	}
-	local, err := OpenSession("", seed.Key)
+	local, err := OpenSession(root, seed.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cli, err := OpenSession("", seed.Key)
+	cli, err := OpenSession(root, seed.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +92,7 @@ func TestSessionSaveRejectsConflictingEdits(t *testing.T) {
 	if local.FileComments("a.go")[0].Body != "TUI edit" {
 		t.Fatal("failed save lost the local edit")
 	}
-	saved, err := OpenSession("", seed.Key)
+	saved, err := OpenSession(root, seed.Key)
 	if err != nil {
 		t.Fatal(err)
 	}

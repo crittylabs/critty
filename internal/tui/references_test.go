@@ -620,7 +620,7 @@ func TestAttachmentReferenceSourceRanges(t *testing.T) {
 }
 
 func TestCopyReferenceAndYank(t *testing.T) {
-	app := setupAppWithDoc(t, "one\ntwo\n")
+	app := setupParallelAppWithDoc(t, "one\ntwo\n")
 	app.tab().path = "dir/日本 file\\(x).go"
 	app.tab().cursorLine = 2
 	app = pressKey(app, '@')
@@ -656,7 +656,7 @@ func TestCopyReferenceAndYank(t *testing.T) {
 
 func TestCopySourceReferenceWithoutNewSideLine(t *testing.T) {
 	for _, old := range []bool{false, true} {
-		app := setupAppWithDoc(t, "one\n")
+		app := setupPrivateAppWithDoc(t, "one\n")
 		app.tab().path = "file.go"
 		app.tab().cursorLine = 0
 		if old {
@@ -670,10 +670,11 @@ func TestCopySourceReferenceWithoutNewSideLine(t *testing.T) {
 }
 
 func TestCommentReferenceNavigation(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"line", "file"} {
 		t.Run(scope, func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
-			second := setupAppWithDoc(t, "target\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
+			second := setupPrivateAppWithDoc(t, "target\n")
 			app.tabs = append(app.tabs, second.tabs[0])
 			app.multiFile = true
 			app.tabs[1].state.Comments = []review.Comment{{ID: "c_abcdef", Scope: scope, StartLine: 1, EndLine: 1, Body: "target", Resolved: true}}
@@ -698,7 +699,7 @@ func TestCommentReferenceNavigation(t *testing.T) {
 }
 
 func TestRenderedCommentReferenceClick(t *testing.T) {
-	app := setupAppWithDoc(t, strings.Repeat("line\n", 20))
+	app := setupParallelAppWithDoc(t, strings.Repeat("line\n", 20))
 	app.width, app.height = 100, 35
 	app.recalculateLayout()
 	app.tab().state.Comments = []review.Comment{
@@ -732,8 +733,8 @@ func TestRenderedCommentReferenceClick(t *testing.T) {
 }
 
 func TestAmbiguousCommentReference(t *testing.T) {
-	app := setupAppWithDoc(t, "one\n")
-	second := setupAppWithDoc(t, "two\n")
+	app := setupPrivateAppWithDoc(t, "one\n")
+	second := setupPrivateAppWithDoc(t, "two\n")
 	app.tabs = append(app.tabs, second.tabs[0])
 	for i := range app.tabs {
 		app.tabs[i].state.Comments = []review.Comment{{ID: "c_abcdef", Scope: "file", Body: "same ID"}}
@@ -813,7 +814,7 @@ func TestFileReferenceSyntax(t *testing.T) {
 }
 
 func TestRenderedReplyReferenceClick(t *testing.T) {
-	app := setupAppWithDoc(t, strings.Repeat("line\n", 20))
+	app := setupParallelAppWithDoc(t, strings.Repeat("line\n", 20))
 	app.width, app.height = 100, 35
 	app.recalculateLayout()
 	app.tab().state.Comments = []review.Comment{{
@@ -1062,7 +1063,7 @@ func sourceJumpText(content string) string {
 }
 
 func TestColumnReferenceSyntax(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	path := app.tab().path
 	for _, tc := range []struct {
 		suffix, linked string
@@ -1095,7 +1096,7 @@ func TestColumnReferenceSyntax(t *testing.T) {
 }
 
 func TestLineRangeReference(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\nthird\nfourth\n")
+	app := setupParallelAppWithDoc(t, "first\nsecond\nthird\nfourth\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 25})
 	path := app.tab().path
 	reference := "@" + escapeReferencePath(path) + "#L2-L3"

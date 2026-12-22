@@ -10,165 +10,122 @@ import (
 	"testing"
 )
 
-func TestLauncherConfigPrecedence(t *testing.T) {
-	for _, tc := range []struct {
-		name, project string
-		want          []string
-	}{
-		{"override", `launchers = ["custom:project", "mux"]`, []string{"mux", "custom:global"}},
-		{"clear", `launchers = []`, []string{"mux", "custom:global"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			home, project := t.TempDir(), t.TempDir()
-			t.Setenv("XDG_CONFIG_HOME", home)
-			writeConfig(t, GlobalPath(), `launchers = ["mux", "custom:global"]`)
-			writeConfig(t, filepath.Join(project, ".critty.toml"), tc.project)
-			cfg, err := Load(project)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(cfg.Launchers, tc.want) {
-				t.Fatalf("Launchers = %v, want %v", cfg.Launchers, tc.want)
-			}
-		})
-	}
-}
-
-func TestPRWatchConfig(t *testing.T) {
-	const enabled = "pr_watch = true\npr_watch_interval_minutes = 5"
-	for _, tc := range []struct {
-		name, global, project string
-		watch                 bool
-		minutes               int
-	}{
-		{"default", "", "", false, 3},
-		{"inherit", enabled, "", true, 5},
-		{"enable in project", "", enabled, false, 3},
-		{"disable in project", enabled, "pr_watch = false", true, 5},
-		{"shorter interval", enabled, "pr_watch_interval_minutes = 1", true, 5},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			project := t.TempDir()
-			writeConfig(t, GlobalPath(), tc.global)
-			writeConfig(t, filepath.Join(project, ".critty.toml"), tc.project)
-			cfg, err := Load(project)
-			if err != nil || cfg.PRWatch != tc.watch || cfg.PRWatchIntervalMinutes != tc.minutes {
-				t.Fatalf("watch config = %+v, err = %v", cfg, err)
-			}
-		})
-	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, n := range []string{"0", "-1", "9223372036854775807"} {
-		writeConfig(t, GlobalPath(), "pr_watch_interval_minutes = "+n)
-		if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "pr_watch_interval_minutes") {
-			t.Errorf("interval %s: %v", n, err)
-		}
-	}
-}
-
-func TestTextconvConfigPrecedence(t *testing.T) {
-	for _, tc := range []struct {
-		name, global, project string
-		want                  []string
-	}{
-		{"default", "", "", nil},
-		{"inherit", `textconv_drivers = ["plist", "cp932"]`, "", []string{"plist", "cp932"}},
-		{"replace", `textconv_drivers = ["image"]`, `textconv_drivers = ["plist"]`, []string{"image"}},
-		{"disable", `textconv_drivers = ["plist"]`, `textconv_drivers = []`, []string{"plist"}},
-		{"wildcards", `textconv_drivers = ["plist*", "cp93?"]`, `textconv_drivers = ["*"]`, []string{"plist*", "cp93?"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			project := t.TempDir()
-			writeConfig(t, GlobalPath(), tc.global)
-			writeConfig(t, filepath.Join(project, ".critty.toml"), tc.project)
-			cfg, err := Load(project)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(cfg.TextconvDrivers, tc.want) {
-				t.Fatalf("TextconvDrivers = %v, want %v", cfg.TextconvDrivers, tc.want)
-			}
-		})
-	}
-}
-
-func TestInvalidTextconvPattern(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	writeConfig(t, GlobalPath(), `textconv_drivers = ["["]`)
-	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "textconv_drivers") {
-		t.Fatalf("invalid pattern error = %v", err)
-	}
-}
-
-func TestMathExecutableIsGlobalOnly(t *testing.T) {
+func TestGlobalSettingsIgnoreProject(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	project := t.TempDir()
-	writeConfig(t, GlobalPath(), `math_ratex = '/opt/ratex/render'`)
-	writeConfig(t, filepath.Join(project, ".critty.toml"), `math_ratex = '/untrusted/render'`)
+	projectConfig := filepath.Join(project, ".critty.toml")
+	writeConfig(t, projectConfig, `
+		launchers = ["custom:project", "mux"]
+		pr_watch = true
+		pr_watch_interval_minutes = 1
+		textconv_drivers = ["*"]
+		math_ratex = "/untrusted/render"
+		mermaid_merman = "/untrusted/renderer"
+		mermaid_mmdr = "/untrusted/fallback"
+		mermaid_fonts = ["/untrusted/font.ttf"]
+		remote_image_hosts = ["project.example.org"]
+		remote_image_cache_max_bytes = 1
+		[history]
+		start = "delete"
+		end = "delete"
+		keep_days = 1
+		max_bytes = 1
+	`)
 	cfg, err := Load(project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.MathRaTeX != "/opt/ratex/render" {
-		t.Fatalf("repository selected executable: %q", cfg.MathRaTeX)
+	if len(cfg.Launchers) != 0 || cfg.PRWatch || cfg.PRWatchIntervalMinutes != 3 || len(cfg.TextconvDrivers) != 0 ||
+		cfg.MathRaTeX != "" || cfg.MermaidMerman != "" || cfg.MermaidMmdr != "" || len(cfg.MermaidFonts) != 0 ||
+		len(cfg.RemoteImageHosts) != 0 || cfg.RemoteImageCacheMaxBytes != 256<<20 ||
+		cfg.History.Start != "auto" || cfg.History.End != "auto" || cfg.History.KeepDays != 30 || cfg.History.MaxBytes != 1<<30 {
+		t.Fatalf("project changed global defaults: %+v", cfg)
 	}
-	for _, value := range []string{"", "auto", "off", "render"} {
-		writeConfig(t, GlobalPath(), fmt.Sprintf("math_ratex = %q", value))
+	writeConfig(t, GlobalPath(), `
+		launchers = ["mux", "custom:global"]
+		pr_watch = true
+		pr_watch_interval_minutes = 5
+		textconv_drivers = ["plist*", "cp93?"]
+		math_ratex = "/opt/ratex/render"
+		mermaid_merman = "wrapper"
+		mermaid_mmdr = "off"
+		mermaid_fonts = ["/fonts/sans.ttf"]
+		remote_image_hosts = ["images.example.org", ".cdn.example.org", "asset-*.example.org"]
+		remote_image_cache_max_bytes = 134217728
+		[history]
+		start = "archive"
+		end = "ask"
+		keep_days = 7
+		max_bytes = 12345
+	`)
+	check := func(t *testing.T) {
+		t.Helper()
 		cfg, err := Load(project)
-		if err != nil || cfg.MathRaTeX != value {
-			t.Fatalf("setting %q: config=%+v, err=%v", value, cfg, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(cfg.Launchers, []string{"mux", "custom:global"}) || !cfg.PRWatch || cfg.PRWatchIntervalMinutes != 5 ||
+			!slices.Equal(cfg.TextconvDrivers, []string{"plist*", "cp93?"}) {
+			t.Fatalf("project changed launcher, watch or textconv settings: %+v", cfg)
+		}
+		if cfg.MathRaTeX != "/opt/ratex/render" || cfg.MermaidMerman != "wrapper" || cfg.MermaidMmdr != "off" ||
+			!slices.Equal(cfg.MermaidFonts, []string{"/fonts/sans.ttf"}) ||
+			!slices.Equal(cfg.RemoteImageHosts, []string{"images.example.org", ".cdn.example.org", "asset-*.example.org"}) ||
+			cfg.RemoteImageCacheMaxBytes != 128<<20 {
+			t.Fatalf("project changed renderer or remote image settings: %+v", cfg)
+		}
+		if cfg.History.Start != "archive" || cfg.History.End != "ask" || cfg.History.KeepDays != 7 || cfg.History.MaxBytes != 12345 {
+			t.Fatalf("project changed history policy: %+v", cfg.History)
 		}
 	}
-	writeConfig(t, GlobalPath(), `math_ratex = './render'`)
-	if _, err := Load(project); err == nil {
-		t.Fatal("relative executable accepted")
-	}
+	t.Run("override", check)
+	writeConfig(t, projectConfig, "launchers = []\npr_watch = false\ntextconv_drivers = []")
+	t.Run("clear", check)
 }
 
-func TestRemoteImageHostsAreGlobalOnly(t *testing.T) {
+func TestGlobalSettingValues(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	project := t.TempDir()
-	writeConfig(t, filepath.Join(project, ".critty.toml"), `remote_image_hosts = ["project.example.org"]`)
-	cfg, err := Load(project)
-	if err != nil || len(cfg.RemoteImageHosts) != 0 {
-		t.Fatalf("repository enabled image fetches: config=%+v, err=%v", cfg, err)
-	}
-	writeConfig(t, GlobalPath(), `remote_image_hosts = ["images.example.org", ".cdn.example.org", "asset-*.example.org"]`)
-	cfg, err = Load(project)
-	if err != nil || !slices.Equal(cfg.RemoteImageHosts, []string{"images.example.org", ".cdn.example.org", "asset-*.example.org"}) {
-		t.Fatalf("global allowlist was not preserved: config=%+v, err=%v", cfg, err)
-	}
-	writeConfig(t, GlobalPath(), `remote_image_hosts = ["asset-?.example.org"]`)
-	if _, err := Load(project); err == nil || !strings.Contains(err.Error(), "remote_image_hosts") {
-		t.Fatalf("invalid allowlist error = %v", err)
-	}
-}
-
-func TestRemoteImageCacheLimitIsGlobalOnly(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	project := t.TempDir()
-	writeConfig(t, filepath.Join(project, ".critty.toml"), "remote_image_cache_max_bytes = 1")
 	for _, tc := range []struct {
-		name, global string
-		want         int64
+		math     string
+		cache    int64
+		drivers  string
+		textconv []string
 	}{
-		{"default", "", 256 << 20},
-		{"custom", "remote_image_cache_max_bytes = 134217728", 128 << 20},
-		{"disabled", "remote_image_cache_max_bytes = 0", 0},
+		{"", 256 << 20, "[]", nil},
+		{"auto", 128 << 20, `["plist", "cp932"]`, []string{"plist", "cp932"}},
+		{"off", 0, `["plist"]`, []string{"plist"}},
+		{"render", 0, "[]", nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			writeConfig(t, GlobalPath(), tc.global)
-			cfg, err := Load(project)
-			if err != nil || cfg.RemoteImageCacheMaxBytes != tc.want {
-				t.Fatalf("cache bytes: config=%+v, err=%v, want=%d", cfg, err, tc.want)
+		writeConfig(t, GlobalPath(), fmt.Sprintf("math_ratex = %q\nremote_image_cache_max_bytes = %d\ntextconv_drivers = %s", tc.math, tc.cache, tc.drivers))
+		cfg, err := Load("")
+		if err != nil || cfg.MathRaTeX != tc.math || cfg.RemoteImageCacheMaxBytes != tc.cache || !slices.Equal(cfg.TextconvDrivers, tc.textconv) {
+			t.Fatalf("math=%q, cache=%d, textconv=%v: config=%+v, err=%v", tc.math, tc.cache, tc.textconv, cfg, err)
+		}
+	}
+}
+
+func TestInvalidGlobalSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, tc := range []struct{ field, value string }{
+		{"pr_watch_interval_minutes", "0"},
+		{"pr_watch_interval_minutes", "-1"},
+		{"pr_watch_interval_minutes", "9223372036854775807"},
+		{"textconv_drivers", `["["]`},
+		{"math_ratex", "'./render'"},
+		{"mermaid_merman", "'./wrapper'"},
+		{"mermaid_mmdr", "'bin/mmdr'"},
+		{"mermaid_fonts", "['relative.ttf']"},
+		{"remote_image_hosts", `["asset-?.example.org"]`},
+		{"remote_image_cache_max_bytes", "-1"},
+		{"history.end", "'typo'"},
+		{"max_wrap_width", "-1"},
+	} {
+		t.Run(tc.field+"="+tc.value, func(t *testing.T) {
+			writeConfig(t, GlobalPath(), tc.field+" = "+tc.value)
+			if _, err := Load(""); err == nil || !strings.Contains(err.Error(), strings.Split(tc.field, ".")[0]) {
+				t.Fatalf("invalid setting %s=%s: %v", tc.field, tc.value, err)
 			}
 		})
-	}
-	writeConfig(t, GlobalPath(), "remote_image_cache_max_bytes = -1")
-	if _, err := Load(project); err == nil || !strings.Contains(err.Error(), "remote_image_cache_max_bytes") {
-		t.Fatalf("invalid cache limit error = %v", err)
 	}
 }
 
@@ -358,63 +315,6 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
-func TestHistoryPolicyIsGlobalOnly(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	project := t.TempDir()
-	writeConfig(t, filepath.Join(project, ".critty.toml"), `[history]
-start = "delete"
-end = "delete"
-keep_days = 1
-max_bytes = 1
-`)
-	cfg, err := Load(project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.History.Start != "auto" || cfg.History.End != "auto" {
-		t.Fatalf("project enabled automatic deletion: %+v", cfg.History)
-	}
-	writeConfig(t, GlobalPath(), `[history]
-start = "archive"
-end = "ask"
-keep_days = 7
-max_bytes = 12345
-`)
-	cfg, err = Load(project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.History.Start != "archive" || cfg.History.End != "ask" || cfg.History.KeepDays != 7 || cfg.History.MaxBytes != 12345 {
-		t.Fatalf("global policy not respected: %+v", cfg.History)
-	}
-	writeConfig(t, GlobalPath(), `[history]
-end = "typo"
-`)
-	if _, err := Load(project); err == nil {
-		t.Fatal("invalid history policy accepted")
-	}
-}
-
-func TestMermaidConfigurationIsGlobalOnly(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	project := t.TempDir()
-	writeConfig(t, GlobalPath(), "mermaid_merman='wrapper'\nmermaid_mmdr='off'\nmermaid_fonts=['/fonts/sans.ttf']")
-	writeConfig(t, filepath.Join(project, ".critty.toml"), "mermaid_merman='/untrusted/renderer'\nmermaid_mmdr='/untrusted/fallback'\nmermaid_fonts=['/untrusted/font.ttf']")
-	cfg, err := Load(project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.MermaidMerman != "wrapper" || cfg.MermaidMmdr != "off" || len(cfg.MermaidFonts) != 1 || cfg.MermaidFonts[0] != "/fonts/sans.ttf" {
-		t.Fatalf("project overrode renderer: %+v", cfg)
-	}
-	for _, text := range []string{"mermaid_merman='./wrapper'", "mermaid_mmdr='bin/mmdr'", "mermaid_fonts=['relative.ttf']"} {
-		writeConfig(t, GlobalPath(), text)
-		if _, err := Load(project); err == nil {
-			t.Fatalf("invalid configuration accepted: %s", text)
-		}
-	}
-}
-
 func TestReadingSettingsPrecedence(t *testing.T) {
 	for _, tc := range []struct {
 		name, project      string
@@ -441,11 +341,6 @@ func TestReadingSettingsPrecedence(t *testing.T) {
 				t.Fatalf("config=%+v", cfg)
 			}
 		})
-	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	writeConfig(t, GlobalPath(), "max_wrap_width = -1")
-	if _, err := Load(""); err == nil {
-		t.Fatal("negative width accepted")
 	}
 }
 

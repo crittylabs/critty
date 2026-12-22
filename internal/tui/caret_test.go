@@ -50,7 +50,7 @@ func TestCaretSelectionHighlightsDiffText(t *testing.T) {
 }
 
 func TestCaretSelectCopyAndQuote(t *testing.T) {
-	app := setupAppWithDoc(t, "Aé界👩‍💻Z")
+	app := setupParallelAppWithDoc(t, "Aé界👩‍💻Z")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	app = pressKey(app, tea.KeyF7)
 	origin := app.View().Cursor
@@ -89,7 +89,7 @@ func TestCaretSelectCopyAndQuote(t *testing.T) {
 }
 
 func TestShiftArrowSelection(t *testing.T) {
-	app := setupAppWithDoc(t, "abc\ndef\nghi")
+	app := setupParallelAppWithDoc(t, "abc\ndef\nghi")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	app.tab().cursorLine = 1
 	app.rebuildContent()
@@ -126,8 +126,9 @@ func TestShiftArrowSelection(t *testing.T) {
 }
 
 func TestCaretWrappedRowsAndScroll(t *testing.T) {
+	t.Parallel()
 	content := strings.Repeat("word ", 30) + "\n\nend"
-	app := setupAppWithDoc(t, content)
+	app := setupPrivateAppWithDoc(t, content)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 55, Height: 10})
 	app = pressKey(app, tea.KeyF7)
 	fullHeight := app.contentViewport.Height()
@@ -155,6 +156,7 @@ func TestCaretWrappedRowsAndScroll(t *testing.T) {
 }
 
 func TestCaretSplitDiffKeepsMarkedSide(t *testing.T) {
+	t.Parallel()
 	app := patchApp(t, formatsPatch)
 	app.split = true
 	app.rebuildContent()
@@ -216,7 +218,7 @@ func TestCaretWordAcrossSpans(t *testing.T) {
 }
 
 func TestJapaneseCaretWords(t *testing.T) {
-	app := setupAppWithDoc(t, "私は学生です")
+	app := setupParallelAppWithDoc(t, "私は学生です")
 	app = pressKey(app, tea.KeyF7)
 	app = pressKey(app, 'v')
 	for _, want := range []string{"私", "私は", "私は学生", "私は学生です"} {

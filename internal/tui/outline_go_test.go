@@ -50,6 +50,7 @@ func TestGoOutlineCacheAndPartialSource(t *testing.T) {
 }
 
 func TestGoOutlineSourceTrackingAndNavigation(t *testing.T) {
+	t.Parallel()
 	app := outlineTestApp(t, "package p\ntype Server struct{}\n\nfunc (s *Server) Serve() {\n println(1)\n}\n\nfunc Stop() {}\n")
 	app.tab().path, app.tab().isMarkdown = "test.go", false
 	app.tab().resetHighlightCache()

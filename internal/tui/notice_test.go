@@ -41,7 +41,7 @@ func TestCopyNoticeExpires(t *testing.T) {
 }
 
 func TestNoticeReplacementAndPriority(t *testing.T) {
-	app := setupAppWithDoc(t, "text\n")
+	app := setupParallelAppWithDoc(t, "text\n")
 	app.width, app.height = 40, 30
 	app.flashNotice("old")
 	old := noticeExpiredMsg(app.notice.generation)
@@ -99,7 +99,7 @@ func TestSelectionNoticeYieldsToGuide(t *testing.T) {
 }
 
 func TestWheelDismissesWrappedNotice(t *testing.T) {
-	app := setupAppWithDoc(t, strings.Repeat("sample\n", 40))
+	app := setupParallelAppWithDoc(t, strings.Repeat("sample\n", 40))
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 60, Height: 24})
 	height := app.contentViewport.Height()
 	app.flashWarning(strings.Repeat("warning ", 12))

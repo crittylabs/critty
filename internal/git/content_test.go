@@ -65,13 +65,8 @@ func TestTextContentsPreserveBytesAndRevision(t *testing.T) {
 	if contents, err := (ReviewSource{Scope: "range", Head: "missing"}).TextContents(nil); err != nil || len(contents) != 0 {
 		t.Fatalf("empty request read Git: %v", err)
 	}
-}
 
-func TestTextContentsPreserveNonBlobAndUnmergedBehavior(t *testing.T) {
-	dir := newRepo(t)
-	writeFile(t, dir, "file.txt", []byte("content\n"))
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-qm", "snapshot")
+	// Compare a gitlink with the individual read and reject an unmerged entry.
 	head, err := resolveCommit("HEAD")
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +78,7 @@ func TestTextContentsPreserveNonBlobAndUnmergedBehavior(t *testing.T) {
 	if err != nil || singleErr != nil || !bytes.Equal(contents["module"], want) {
 		t.Fatalf("gitlink differs from individual read: batch=%v, single=%v", err, singleErr)
 	}
-	blob, err := gitCommand("rev-parse", "HEAD:file.txt")
+	blob, err := gitCommand("rev-parse", "HEAD:plain.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

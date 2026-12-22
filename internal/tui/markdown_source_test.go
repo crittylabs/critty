@@ -15,7 +15,7 @@ import (
 )
 
 func TestMarkdownLineToggle(t *testing.T) {
-	app := setupAppWithDoc(t, "**first**\n**second**\n")
+	app := setupPrivateAppWithDoc(t, "**first**\n**second**\n")
 	app.tab().cursorLine = 1
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 18})
 	view := func() string { return ansi.Strip(app.contentViewport.GetContent()) }
@@ -39,13 +39,14 @@ func TestMarkdownLineToggle(t *testing.T) {
 }
 
 func TestMarkdownSourceToggle(t *testing.T) {
+	t.Parallel()
 	lines := []string{
 		"# Heading", "", "Plain **bold** and `code`.", "", "> Quote", "", "- [x] Task", "",
 		"---", "", "[Link](https://example.org) ![Picture](image.png)", "",
 		"| Name |Value|", "|-|-:|", "| `a\\|b`|   B |", "", "A &amp; B and \\*escaped.", "",
 		"```go", "var count = 42", "```",
 	}
-	app := setupAppWithDoc(t, strings.Join(lines, "\n")+"\n")
+	app := setupPrivateAppWithDoc(t, strings.Join(lines, "\n")+"\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 42})
 	app.images.enabled = true
 	app.tab().markdownImagesPending = true
@@ -126,6 +127,7 @@ func TestMarkdownSourceToggle(t *testing.T) {
 }
 
 func TestSplitMarkdownRendersBothVersions(t *testing.T) {
+	t.Parallel()
 	patch := "diff --git a/guide.md b/guide.md\n--- a/guide.md\n+++ b/guide.md\n" +
 		"@@ -1,5 +1,5 @@\n # Trail guide\n \n" +
 		"-| Route | Miles |\n-| --- | --- |\n-| **Lake** | 2 |\n" +
@@ -514,6 +516,7 @@ func TestMarkdownHeadingEdgeKeepsHeadingTintOnCursorRow(t *testing.T) {
 }
 
 func TestMarkdownHeadingCursorAlignsWithCommentGutter(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		wrapWidth int

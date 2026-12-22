@@ -14,7 +14,7 @@ import (
 )
 
 func TestCommentRangeGutters(t *testing.T) {
-	app := setupAppWithDoc(t, "one\ntwo\nthree\nfour\nfive\nsix\n")
+	app := setupParallelAppWithDoc(t, "one\ntwo\nthree\nfour\nfive\nsix\n")
 	app.tab().state.Comments = []review.Comment{
 		{ID: "open", StartLine: 1, EndLine: 3, Body: "Open"},
 		{ID: "overlap", StartLine: 2, EndLine: 4, Body: "Overlap"},
@@ -69,6 +69,7 @@ func TestCommentBubblesWithoutLineNumbers(t *testing.T) {
 }
 
 func TestResolvedThreadGuide(t *testing.T) {
+	t.Parallel()
 	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
 		app := setupPrivateAppWithDoc(t, "start\n[link](note.md)\n")
 		app.icons = symbols
@@ -122,6 +123,7 @@ func TestResolvedThreadGuideFollowsNavigation(t *testing.T) {
 }
 
 func TestResolvedMarkerClick(t *testing.T) {
+	t.Parallel()
 	for _, offset := range []int{2, 1} {
 		app := setupPrivateAppWithDoc(t, "source\nnext\n")
 		app.tab().state.Comments = []review.Comment{{ID: "done", StartLine: 1, EndLine: 1, Resolved: true, Body: "Previous discussion"}}
@@ -135,7 +137,7 @@ func TestResolvedMarkerClick(t *testing.T) {
 }
 
 func TestCommentRoundsAndOriginalSource(t *testing.T) {
-	app := setupAppWithDoc(t, "current source\n")
+	app := setupParallelAppWithDoc(t, "current source\n")
 	app.session.CJ.ReviewRound = 3
 	posted := time.Date(2026, time.July, 1, 9, 5, 0, 0, time.UTC)
 	replied := posted.Add(time.Hour)
@@ -196,7 +198,7 @@ func TestCommentRoundsAndOriginalSource(t *testing.T) {
 }
 
 func TestOriginalSourceHighlightUsesMarkdownFenceAndMultilineContext(t *testing.T) {
-	app := setupAppWithDoc(t, "# Example\n\n```go\n/* message\n\tcurrent text\n\t*/\n\treturn 1\n```\n")
+	app := setupParallelAppWithDoc(t, "# Example\n\n```go\n/* message\n\tcurrent text\n\t*/\n\treturn 1\n```\n")
 	app.session.CJ.ReviewRound = 2
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 24})
 	comment := review.Comment{
@@ -219,11 +221,12 @@ func TestOriginalSourceHighlightUsesMarkdownFenceAndMultilineContext(t *testing.
 }
 
 func TestCommentFoldKeys(t *testing.T) {
+	t.Parallel()
 	for _, drifted := range []bool{false, true} {
 		for _, resolved := range []bool{false, true} {
 			for _, sidebar := range []bool{false, true} {
 				t.Run(fmt.Sprintf("drifted=%t/resolved=%t/sidebar=%t", drifted, resolved, sidebar), func(t *testing.T) {
-					app := setupAppWithDoc(t, "source\n")
+					app := setupPrivateAppWithDoc(t, "source\n")
 					app.width, app.height = 120, 40
 					app.recalculateLayout()
 					app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Body: "thread body", Drifted: drifted, Resolved: resolved}}
@@ -262,7 +265,7 @@ func TestCommentFoldKeys(t *testing.T) {
 }
 
 func TestCommentFoldKeysPrioritizeFoldingOverTableScroll(t *testing.T) {
-	app := setupAppWithDoc(t, "| First | Second |\n| --- | --- |\n| "+strings.Repeat("wide cell ", 30)+" | end |\n")
+	app := setupParallelAppWithDoc(t, "| First | Second |\n| --- | --- |\n| "+strings.Repeat("wide cell ", 30)+" | end |\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 60, Height: 35})
 	app.tab().state.Comments = []review.Comment{{ID: "table", StartLine: 3, EndLine: 3, Body: "table feedback"}}
 	app.selectComment(0, app.commentTargets(0)[0])
@@ -287,7 +290,7 @@ func TestCommentFoldKeysPrioritizeFoldingOverTableScroll(t *testing.T) {
 }
 
 func TestDriftedMouseRespectsKeyboardFolds(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.tab().state.Comments = []review.Comment{{ID: "thread", StartLine: 1, EndLine: 1, Body: "feedback", Drifted: true}}
 	app.selectComment(0, app.commentTargets(0)[0])
 	for _, key := range []rune{'h', 'l'} {
@@ -301,10 +304,11 @@ func TestDriftedMouseRespectsKeyboardFolds(t *testing.T) {
 }
 
 func TestCommentDisplayKeysInViewAndReview(t *testing.T) {
+	t.Parallel()
 	for _, width := range []int{18, 100} {
 		for _, readOnly := range []bool{false, true} {
 			t.Run(fmt.Sprintf("width=%d/readOnly=%t", width, readOnly), func(t *testing.T) {
-				app := setupAppWithDoc(t, "source\n")
+				app := setupPrivateAppWithDoc(t, "source\n")
 				app.readOnly = readOnly
 				app.tab().state.Comments = []review.Comment{{ID: "resolved", StartLine: 1, EndLine: 1, Resolved: true, Body: "feedback"}}
 				app, _ = updateApp(app, tea.WindowSizeMsg{Width: width, Height: 40})
@@ -343,10 +347,11 @@ func TestCommentDisplayKeysInViewAndReview(t *testing.T) {
 }
 
 func TestReadingViewRestoresExpansion(t *testing.T) {
+	t.Parallel()
 	for _, opened := range []bool{false, true} {
 		for _, exit := range []string{"V", "s", "t", "reference"} {
 			t.Run(fmt.Sprintf("opened=%t/exit=%s", opened, exit), func(t *testing.T) {
-				app := setupAppWithDoc(t, "source\nnext\n")
+				app := setupPrivateAppWithDoc(t, "source\nnext\n")
 				app.session.CJ.ReviewRound = 3
 				app.tab().state.Comments = []review.Comment{
 					{ID: "c_abcdef", StartLine: 1, EndLine: 1, Body: "open inline body"},
@@ -422,6 +427,7 @@ func TestReadingViewRestoresExpansion(t *testing.T) {
 }
 
 func TestReadingViewKeepsDeletedCommentAnchors(t *testing.T) {
+	t.Parallel()
 	patch := "diff --git a/review.go b/review.go\n--- a/review.go\n+++ b/review.go\n@@ -10,3 +20,3 @@\n context\n-" + strings.Repeat("old ", 30) + "\n+new\n tail\n"
 	for _, split := range []bool{false, true} {
 		t.Run(fmt.Sprintf("split=%t", split), func(t *testing.T) {
@@ -452,9 +458,10 @@ func TestReadingViewKeepsDeletedCommentAnchors(t *testing.T) {
 }
 
 func TestResolveFoldsCurrentRoundAndOpenAllRestoresBody(t *testing.T) {
+	t.Parallel()
 	for _, drifted := range []bool{false, true} {
 		t.Run(fmt.Sprintf("drifted=%t", drifted), func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
 			app.width, app.height = 120, 40
 			app.recalculateLayout()
 			app.session.CJ.ReviewRound = 3

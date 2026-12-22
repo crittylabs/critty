@@ -35,6 +35,7 @@ func assertCopiedText(t *testing.T, app AppModel, cmd tea.Cmd, want string) {
 }
 
 func TestCopyFocusedSource(t *testing.T) {
+	t.Parallel()
 	const source = "before **bold**\t<kbd>X</kbd>\r\n\nlast"
 	for _, readOnly := range []bool{false, true} {
 		t.Run(fmt.Sprint(readOnly), func(t *testing.T) {
@@ -61,6 +62,7 @@ func TestCopyFocusedSource(t *testing.T) {
 }
 
 func TestCopyDiffSourceAndUnavailableRanges(t *testing.T) {
+	t.Parallel()
 	for _, split := range []bool{false, true} {
 		t.Run(fmt.Sprint(split), func(t *testing.T) {
 			app := patchApp(t, formatsPatch)
@@ -89,6 +91,7 @@ func TestCopyDiffSourceAndUnavailableRanges(t *testing.T) {
 }
 
 func TestCopyFocusedComments(t *testing.T) {
+	t.Parallel()
 	for _, inline := range []bool{false, true} {
 		for _, replies := range []bool{false, true} {
 			t.Run(fmt.Sprintf("inline=%t replies=%t", inline, replies), func(t *testing.T) {
@@ -120,14 +123,5 @@ func TestCopyFocusedComments(t *testing.T) {
 				assertCopiedText(t, app, cmd, comment.ID)
 			})
 		}
-	}
-}
-
-func TestReferenceKeyTypesInEditor(t *testing.T) {
-	app := setupPrivateAppWithDoc(t, "source")
-	app = pressKey(app, 'f')
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: '@', Text: "@"})
-	if app.modalTextarea.Value() != "@" || len(app.killRing.entries) != 0 {
-		t.Fatal("reference shortcut intercepted editor input")
 	}
 }

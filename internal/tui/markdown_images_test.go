@@ -58,7 +58,7 @@ func TestMarkdownImageRefs(t *testing.T) {
 }
 
 func TestMarkdownImagesLayoutAndComments(t *testing.T) {
-	app := setupAppWithDoc(t, "![one](a.png) ![two](b.png) ![three](c.png)\nnext line\n")
+	app := setupPrivateAppWithDoc(t, "![one](a.png) ![two](b.png) ![three](c.png)\nnext line\n")
 	app.images.enabled = true
 	app.tab().state.Comments = []review.Comment{{ID: "c_123456", StartLine: 1, Body: "below images"}}
 	app.tab().markdownImagesPending = true
@@ -147,6 +147,7 @@ func TestRemoteImagePreviewsRespectAllowlist(t *testing.T) {
 }
 
 func TestEmbeddedImageRefreshKeptUntilContentChanges(t *testing.T) {
+	t.Parallel()
 	app := newViewNavigationApp(t, "![Photo](photo.png)\n")
 	path := filepath.Join(filepath.Dir(app.filePath), "photo.png")
 	write := func(width int) {
@@ -190,7 +191,7 @@ func TestInlineImagePreviewSlotsFollowSourceOrder(t *testing.T) {
 	const remote = "https://images.example.org/a.png"
 	const body = "![A](" + remote + ") ![B](b.png) ![C](c.png)\n![D](d.png)"
 	const width = 100
-	app := setupAppWithDoc(t, body)
+	app := setupPrivateAppWithDoc(t, body)
 	app.remoteImages = remoteimage.New([]string{"images.example.org"}, 0)
 	app.images.enabled = true
 	app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
@@ -276,7 +277,7 @@ func TestRemoteImageMarksFollowPreviewState(t *testing.T) {
 		{"nerd", icons.Nerd, "\U000f0163 ", "\U000f0164 ", "\U000f0599 ", "\U000f0f2f ", ""},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, body)
+			app := setupPrivateAppWithDoc(t, body)
 			app.icons, app.tab().symbols = mode.symbols, mode.symbols
 			app.tab().markdown = nil
 			app.remoteImages = remoteimage.New([]string{"images.example.org"}, remoteimage.DefaultCacheMaxBytes)
@@ -308,7 +309,7 @@ func TestRemoteImageMarksFollowPreviewState(t *testing.T) {
 }
 
 func TestMarkdownImagesEvictPixelsAndRetainLayout(t *testing.T) {
-	app := setupAppWithDoc(t, "![first](first.png)\n\n![second](second.png)\n")
+	app := setupPrivateAppWithDoc(t, "![first](first.png)\n\n![second](second.png)\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.images.enabled = true
 	app.tab().markdownImagesPending = true
@@ -347,7 +348,7 @@ func TestMarkdownImagesEvictPixelsAndRetainLayout(t *testing.T) {
 }
 
 func TestMarkdownImagesRetryUnconfirmedPlacement(t *testing.T) {
-	app := setupAppWithDoc(t, "![first](a.png) ![second](b.png)")
+	app := setupPrivateAppWithDoc(t, "![first](a.png) ![second](b.png)")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.images.enabled, app.images.tmux = true, true
 	app.tab().markdownImagesPending = true
@@ -537,8 +538,9 @@ func TestMarkdownImagesInAttachmentsWithoutGit(t *testing.T) {
 }
 
 func TestImagesTogglePreservesTextInput(t *testing.T) {
+	t.Parallel()
 	for _, modal := range []modalType{commentModal, fileCommentModal, replyModal, editModal} {
-		app := setupAppWithDoc(t, "source\n")
+		app := setupPrivateAppWithDoc(t, "source\n")
 		app.modal = modal
 		app.modalTextarea.Focus()
 		updated, _ := app.Update(tea.KeyPressMsg{Code: 'I', Text: "I"})
@@ -547,7 +549,7 @@ func TestImagesTogglePreservesTextInput(t *testing.T) {
 			t.Fatal("I intercepted text input")
 		}
 	}
-	app := setupAppWithDoc(t, "source\n")
+	app := setupPrivateAppWithDoc(t, "source\n")
 	app.images.enabled = true
 	updated, _ := app.Update(tea.KeyPressMsg{Code: 'I', Text: "I"})
 	app = *updated.(*AppModel)
@@ -605,6 +607,7 @@ func TestMarkdownImagesRejectRepositorySymlinkEscape(t *testing.T) {
 }
 
 func TestMarkdownPreviewsRetainedAcrossTabSwitch(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, source string
 		refs         func(string) []markdownImage
@@ -715,7 +718,7 @@ func TestWikiImageEmbedSizesAndVaultResolution(t *testing.T) {
 	source := "![[sample image.png|120]]\n\n![[Images/sample image.png|120x40]]\n\n" +
 		"![[sample image.png]]\n\n![[sample image.png|120xwrong]]\n\n" +
 		"`![[sample image.png|60]]` \n\n![[Other note|120]] [[sample image.png|120]]"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.tab().path = filepath.Join(vault, "Notes", "note.md")
 	app.images.cell = cellSize{width: 10, height: 20}
 	app.contentViewport.SetWidth(100)
@@ -763,7 +766,7 @@ func TestWikiImagePreviewErrorBesideGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	const source = "![[large.png]]\n\nOther text"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.tab().path = filepath.Join(dir, "note.md")
 	if err := os.WriteFile(app.tab().path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)

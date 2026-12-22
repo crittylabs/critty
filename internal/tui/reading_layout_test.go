@@ -12,6 +12,7 @@ import (
 )
 
 func TestReadingLayout(t *testing.T) {
+	t.Parallel()
 	const source = "before **bold** " + wrapWords + " end"
 	for _, tc := range []struct {
 		name                     string
@@ -77,6 +78,7 @@ func TestReadingLayout(t *testing.T) {
 }
 
 func TestHiddenDiffLineNumbers(t *testing.T) {
+	t.Parallel()
 	for _, split := range []bool{false, true} {
 		t.Run(fmt.Sprint(split), func(t *testing.T) {
 			app := patchApp(t, formatsPatch)

@@ -94,9 +94,16 @@ func completionLabels(app AppModel) []string {
 func TestFileCompletionFlow(t *testing.T) {
 	t.Parallel()
 	app := newCompletionApp(t)
+	app.modal = fileCommentModal
 	typeText(&app, "@")
-	if app.completion.active() {
-		t.Fatal("@ alone opened the menu")
+	if app.completion.active() || app.modalTextarea.Value() != "@" || len(app.killRing.entries) != 0 {
+		t.Fatal("@ alone opened the menu or intercepted file comment input")
+	}
+	app.modal = commentModal
+	app.modalTextarea.Reset()
+	typeText(&app, "@")
+	if app.completion.active() || app.modalTextarea.Value() != "@" {
+		t.Fatal("@ alone opened the menu or intercepted comment input")
 	}
 	typeText(&app, "ma")
 	if got := strings.Join(completionLabels(app), ","); got != "main.go,main_test.go" {

@@ -64,6 +64,7 @@ func TestFolderPreviewColorsAfterBackgroundProbe(t *testing.T) {
 }
 
 func TestFolderNoteMarkdownFilters(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"README.md", "Notes.md"} {
 		t.Run(name, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "Notes")
@@ -117,6 +118,7 @@ func TestFolderNoteMarkdownFilters(t *testing.T) {
 }
 
 func TestFolderPreviewFileLinks(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"wiki-click", "wiki-enter", "markdown-click", "index-wide-cell"} {
 		t.Run(mode, func(t *testing.T) {
 			vault := t.TempDir()
@@ -201,6 +203,7 @@ func TestFolderPreviewFileLinks(t *testing.T) {
 }
 
 func TestFolderNoteAnchorHistory(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("# Contents\n\n[Details](#details)\n\n## Details\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -227,6 +230,7 @@ func TestFolderNoteAnchorHistory(t *testing.T) {
 }
 
 func TestFolderHistoryScrollPosition(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for i := range 40 {
 		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("item-%02d.md", i)), []byte("# Note\n"), 0600); err != nil {
@@ -411,6 +415,7 @@ func TestReviewFolderIndex(t *testing.T) {
 }
 
 func TestPinnedFileAndFolderPreview(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "guide.md")
 	if err := os.WriteFile(path, []byte("# Title\nBody"), 0600); err != nil {
@@ -454,6 +459,7 @@ func TestPinnedFileAndFolderPreview(t *testing.T) {
 }
 
 func TestFolderISearchContinuesThroughFilesWithoutReturningToIndex(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for name, content := range map[string]string{
 		"a.txt": "needle\n", "needle.txt": "other\n", "z.txt": "needle\n",
@@ -552,6 +558,7 @@ func TestReviewFolderISearchContinuesThroughReviewTabs(t *testing.T) {
 }
 
 func TestFolderISearchStartsAtDirectoryBoundary(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, name := range []string{"a", "b", "c"} {
 		dir := filepath.Join(root, name)

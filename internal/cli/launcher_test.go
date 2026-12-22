@@ -66,8 +66,11 @@ func TestLauncherOrderAndFinalError(t *testing.T) {
 				t.Fatalf("availability checks wrote to stderr: %s", output)
 			}
 			if tc.error != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.error) || got != nil {
+				if !errors.Is(err, errNoReviewLauncher) || !strings.Contains(err.Error(), tc.error) || got != nil {
 					t.Fatalf("selection = %+v, %v; want %q", got, err, tc.error)
+				}
+				if tc.name == "custom is final" && !strings.Contains(err.Error(), "custom launcher check:") {
+					t.Fatalf("custom launcher check failure lost: %v", err)
 				}
 				if !strings.Contains(err.Error(), "launcher mux:") && tc.terminal == nil {
 					t.Fatalf("missing multiplexer detection failure: %v", err)
@@ -249,17 +252,11 @@ func TestCustomLauncherFailureStages(t *testing.T) {
 	t.Cleanup(func() { reviewOrigin = previousOrigin })
 	dir := t.TempDir()
 	t.Setenv("PATH", "/usr/bin:/bin")
-	for _, operation := range []string{"check", "open", "close"} {
+	// Availability-check failure is covered by TestLauncherOrderAndFinalError.
+	for _, operation := range []string{"open", "close"} {
 		t.Run(operation, func(t *testing.T) {
 			file := launcherScript(t, filepath.Join(dir, operation), "cat > /dev/null\n[ \"$1\" != "+shellEscape(operation)+" ]\n")
 			mode := &reviewMode{sessionKey: "0123456789ab"}
-			if operation == "check" {
-				got, err := selectReviewLauncher([]string{"custom:" + file}, nil, mode)
-				if !errors.Is(err, errNoReviewLauncher) || !strings.Contains(err.Error(), "custom launcher check:") || got != nil {
-					t.Fatalf("check failure lost: %v %v", got, err)
-				}
-				return
-			}
 			launcher, err := newCustomLauncher(file, nil, mode)
 			if err != nil {
 				t.Fatal(err)

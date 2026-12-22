@@ -153,7 +153,7 @@ func TestSuggestionLanguageCache(t *testing.T) {
 
 func TestMarkdownCommentSourceAndSuggestionHighlighting(t *testing.T) {
 	const source = "# Heading\n\n[Link](https://example.org)\n\n```go\nvar count = 42\n```\n\n![Preview](sample.png)"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.images.enabled = true
 	tab := app.tab()
 	tab.markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images

@@ -101,6 +101,26 @@ func TestArchiveIsPortableAndPreservesOriginals(t *testing.T) {
 	if err := first.Save(); err != nil {
 		t.Fatal(err)
 	}
+	// The second session has an attached image whose original has disappeared.
+	// Archive the reviewed snapshot alongside the first session's documents.
+	var snapshotData bytes.Buffer
+	if err := png.Encode(&snapshotData, image.NewRGBA(image.Rect(0, 0, 4, 2))); err != nil {
+		t.Fatal(err)
+	}
+	snapshotPath := filepath.Join(t.TempDir(), "image.png")
+	if err := os.WriteFile(snapshotPath, snapshotData.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imageDocs, err := review.ReadAttachedDocuments([]string{snapshotPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.ReplaceDocuments(imageDocs); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(snapshotPath); err != nil {
+		t.Fatal(err)
+	}
 	// Keep fields unknown to Critty byte-for-byte in the original JSON.
 	raw, err := os.ReadFile(first.Path())
 	if err != nil {
@@ -120,6 +140,10 @@ func TestArchiveIsPortableAndPreservesOriginals(t *testing.T) {
 	archive, err := store.Export(task.ID, t.TempDir(), false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(archive, "attachments", second.Key, imageDocs[0].ID, "image.png"))
+	if err != nil || !bytes.Equal(got, snapshotData.Bytes()) {
+		t.Fatalf("archived image differs from reviewed snapshot: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(archive, "sessions", first.Key, review.DraftsDir)); !os.IsNotExist(err) {
 		t.Fatalf("private draft directory in archive: %v", err)
@@ -224,38 +248,6 @@ func TestArchiveIsPortableAndPreservesOriginals(t *testing.T) {
 	}
 	if err := Verify(moved); err == nil {
 		t.Fatal("checksum verification accepted changed data")
-	}
-}
-
-func TestArchivePreservesImageAttachmentSnapshot(t *testing.T) {
-	store := testStore(t)
-	task := startTask(t, store, "Image attachment")
-	session := addReview(t, store, task)
-	var data bytes.Buffer
-	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 4, 2))); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "image.png")
-	if err := os.WriteFile(path, data.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	docs, err := review.ReadAttachedDocuments([]string{path})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := session.ReplaceDocuments(docs); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
-	archive, err := store.Export(task.ID, t.TempDir(), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := os.ReadFile(filepath.Join(archive, "attachments", session.Key, docs[0].ID, "image.png"))
-	if err != nil || !bytes.Equal(got, data.Bytes()) {
-		t.Fatalf("archived image differs from reviewed snapshot: %v", err)
 	}
 }
 

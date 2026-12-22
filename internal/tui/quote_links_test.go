@@ -13,7 +13,7 @@ import (
 )
 
 func TestQuotedCommentLinksToExactOccurrence(t *testing.T) {
-	app := setupAppWithDoc(t, "😀 **repeat** and **repeat**.\n")
+	app := setupParallelAppWithDoc(t, "😀 **repeat** and **repeat**.\n")
 	app.width, app.height = 100, 30
 	app.recalculateLayout()
 	app.rebuildContent()
@@ -124,7 +124,7 @@ func TestQuotedCommentInSplitCanCoverMultipleOldLines(t *testing.T) {
 }
 
 func TestUnmatchedQuoteLeavesOriginalContext(t *testing.T) {
-	app := setupAppWithDoc(t, "New spelling.\n")
+	app := setupParallelAppWithDoc(t, "New spelling.\n")
 	comment := review.Comment{ID: "c_abcdef", StartLine: 1, EndLine: 1, Anchor: "Old spelling.", Quote: "Old", Body: "Check this."}
 	app.tab().state.Comments = []review.Comment{comment}
 	app.width, app.height = 100, 24
@@ -226,8 +226,9 @@ func assertReferenceMenuReverse(t *testing.T, menu, target, suffix string) {
 }
 
 func TestOverlappingQuotesOfferOnlyThreadsAtPointer(t *testing.T) {
+	t.Parallel()
 	const source = "First phrase, another word. [Guide](https://example.org/guide)"
-	app := setupAppWithDoc(t, source+"\n")
+	app := setupPrivateAppWithDoc(t, source+"\n")
 	app.tab().state.Comments = []review.Comment{
 		{ID: "c_aaaaaa", StartLine: 1, Anchor: source, Quote: "First phrase", Author: "First", Body: "Whole phrase."},
 		{ID: "c_bbbbbb", StartLine: 1, Anchor: source, Quote: "phrase", Author: "Second", Body: "One word."},

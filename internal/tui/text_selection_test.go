@@ -12,6 +12,7 @@ import (
 )
 
 func TestDragTextAndCopy(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, content, want string
 		start, end          int
@@ -25,7 +26,7 @@ func TestDragTextAndCopy(t *testing.T) {
 		{name: "inside wide character", content: "`日本語`", start: 2, end: 5, want: "`日本`"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			app := setupAppWithDoc(t, tt.content+"\n")
+			app := setupPrivateAppWithDoc(t, tt.content+"\n")
 			app.width, app.height = 100, 24
 			app.recalculateLayout()
 			app.rebuildContent()
@@ -65,7 +66,7 @@ func TestDragTextAndCopy(t *testing.T) {
 
 func TestTextSelectionWrappedRowsAndBlankLines(t *testing.T) {
 	content := "one two three four five six seven eight nine ten eleven twelve\n\nlast line"
-	app := setupAppWithDoc(t, content)
+	app := setupPrivateAppWithDoc(t, content)
 	app.width, app.height = 70, 32
 	app.recalculateLayout()
 	app.rebuildContent()
@@ -126,9 +127,10 @@ func TestDragTextReusesRenderedLayout(t *testing.T) {
 }
 
 func TestTextSelectionCopyButtonCancelAndLayoutChange(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"button", "escape", "resize", "click", "scroll"} {
 		t.Run(action, func(t *testing.T) {
-			app := setupAppWithDoc(t, "`word` "+strings.Repeat("long text ", 10)+"\n")
+			app := setupPrivateAppWithDoc(t, "`word` "+strings.Repeat("long text ", 10)+"\n")
 			app.width, app.height = 100, 30
 			app.recalculateLayout()
 			app.rebuildContent()
@@ -204,7 +206,7 @@ func TestTextSelectionDiffSides(t *testing.T) {
 }
 
 func TestTextSelectionCopyButtonFitsShortTerminal(t *testing.T) {
-	app := setupAppWithDoc(t, "`word`\n")
+	app := setupParallelAppWithDoc(t, "`word`\n")
 	app.width, app.height = 54, 18
 	app.recalculateLayout()
 	app.rebuildContent()
@@ -224,10 +226,11 @@ func TestTextSelectionCopyButtonFitsShortTerminal(t *testing.T) {
 }
 
 func TestTextSelectionTableSource(t *testing.T) {
+	t.Parallel()
 	for _, whole := range []bool{false, true} {
 		t.Run(fmt.Sprintf("whole=%v", whole), func(t *testing.T) {
 			content := "| small | other |\n| --- | --- |\n| x | much longer |"
-			app := setupAppWithDoc(t, content)
+			app := setupPrivateAppWithDoc(t, content)
 			app.width, app.height = 100, 30
 			app.recalculateLayout()
 			app.rebuildContent()
@@ -251,6 +254,7 @@ func TestTextSelectionTableSource(t *testing.T) {
 }
 
 func TestTextSelectionMarkdownTableSource(t *testing.T) {
+	t.Parallel()
 	const content = "| PR | Notes |\n| --- | --- |\n| [avail #54](https://github.com/knu/avail/pull/54) | **bold** and `code` tail |"
 	for _, width := range []int{45, 100} {
 		for _, selected := range []string{"avail #54", "bold", "code", "tail"} {
@@ -258,7 +262,7 @@ func TestTextSelectionMarkdownTableSource(t *testing.T) {
 				selected = "#54"
 			}
 			t.Run(fmt.Sprintf("width=%d/%s", width, selected), func(t *testing.T) {
-				app := setupAppWithDoc(t, content)
+				app := setupPrivateAppWithDoc(t, content)
 				app.width, app.height = width, 30
 				app.recalculateLayout()
 				app.rebuildContent()

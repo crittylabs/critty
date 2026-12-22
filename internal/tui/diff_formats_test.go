@@ -18,6 +18,7 @@ const formatsPatch = "diff --git a/missing.go b/missing.go\n--- a/missing.go\n++
 	"@@ -40 +50 @@\n-tail\n+final\n"
 
 func TestDiffLineSelectionRejectsCrossingSides(t *testing.T) {
+	t.Parallel()
 	const patch = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n" +
 		"@@ -1,4 +1,2 @@\n first\n-old one\n-old two\n last\n"
 	for _, split := range []bool{false, true} {

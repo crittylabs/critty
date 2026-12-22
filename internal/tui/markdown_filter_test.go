@@ -14,6 +14,7 @@ import (
 )
 
 func TestViewMarkdownFilterRendersTablesAndKeepsSource(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "note.md")
 	source := "# Note\n\n> ```base\n> query\n> ```\n\nAfter\n\n```dataviewjs\nunfinished()"
@@ -191,6 +192,7 @@ cat result.md
 }
 
 func TestMarkdownFilterCacheOnFileRevisit(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	note, other := filepath.Join(root, "note.md"), filepath.Join(root, "other.md")
 	source := "```base\nquery\n```\n\n```live\nquery\n```\n"
@@ -247,6 +249,7 @@ func TestMarkdownFilterCacheOnFileRevisit(t *testing.T) {
 }
 
 func TestMarkdownFilterFailureAtCursor(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "note.md")
 	source := "```first\ntext\n```\n\n```second\nquery\n```\n"
@@ -282,6 +285,7 @@ func TestMarkdownFilterFailureAtCursor(t *testing.T) {
 }
 
 func TestMarkdownFilterFallsBackAfterCommandFailure(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	failure := config.MarkdownFilter{Filter: []string{"sh", "-c", "printf 'partial output'; exit 7"}}
 	empty := config.MarkdownFilter{Filter: []string{"sh", "-c", "exit 0"}}
@@ -337,6 +341,7 @@ cat "$path"
 }
 
 func TestMarkdownFilterTestsRunOnceWhenNeeded(t *testing.T) {
+	t.Parallel()
 	passing := config.MarkdownFilter{
 		Name:   "passing",
 		Filter: []string{"cat"},

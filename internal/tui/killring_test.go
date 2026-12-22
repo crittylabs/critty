@@ -280,7 +280,7 @@ func TestKillRingIgnoresCharacterDeletionAndEmptyYank(t *testing.T) {
 }
 
 func TestAltWCopiesCurrentKillRingEntryToSystemClipboard(t *testing.T) {
-	app := setupAppWithDoc(t, "first\nsecond\n")
+	app := setupPrivateAppWithDoc(t, "first\nsecond\n")
 	app.width, app.height = 100, 30
 	app.recalculateLayout()
 	app = pressKey(app, tea.KeyEnter)

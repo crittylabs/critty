@@ -102,6 +102,16 @@ func TestRexSessionDiscoveryFromBlock(t *testing.T) {
 	}
 	const block = "block:00000000-0000-0000-0000-000000000002"
 	const session = "session:00000000-0000-0000-0000-000000000001"
+	dir := t.TempDir()
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "$TEST_REX_CALLS"
+test -n "$TEST_REX_RESPONSE" || exit 1
+printf '%s' "$TEST_REX_RESPONSE"
+`
+	if err := os.WriteFile(filepath.Join(dir, "rex"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
 	for _, tc := range []struct {
 		name, endpoint, pane, response string
 		valid, lookup                  bool
@@ -115,17 +125,7 @@ func TestRexSessionDiscoveryFromBlock(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clearTerminalEnv(t)
-			dir := t.TempDir()
-			calls := filepath.Join(dir, "calls")
-			script := `#!/bin/sh
-printf '%s\n' "$*" >> "$TEST_REX_CALLS"
-test -n "$TEST_REX_RESPONSE" || exit 1
-printf '%s' "$TEST_REX_RESPONSE"
-`
-			if err := os.WriteFile(filepath.Join(dir, "rex"), []byte(script), 0700); err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv("PATH", dir)
+			calls := filepath.Join(dir, tc.name+".calls")
 			t.Setenv("REX_SERVER", tc.endpoint)
 			t.Setenv("REX_BLOCK", tc.pane)
 			t.Setenv("TEST_REX_CALLS", calls)

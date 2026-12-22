@@ -75,6 +75,7 @@ func TestInlineMathCenteredOnTextRow(t *testing.T) {
 }
 
 func TestMathGuttersGroupTallRows(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, prefix string
 		width, rows  int
@@ -87,7 +88,7 @@ func TestMathGuttersGroupTallRows(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := tc.prefix + `$\frac{a}{b}$ after.`
-			app := setupAppWithDoc(t, source)
+			app := setupPrivateAppWithDoc(t, source)
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 140, Height: 50})
 			app.contentViewport.SetWidth(tc.width)
 			app.tab().cursorLine = 1
@@ -169,7 +170,7 @@ func TestMathCodeBlockOffsetsAndCopy(t *testing.T) {
 		t.Fatalf("code block source projection: %+v", refs)
 	}
 	source := "```suggestion\nBefore $x_1$ after.\n```"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.enabled = true
 	refs = markdownMathRefs(source, true)
@@ -205,7 +206,7 @@ func TestMathCodeBlockOffsetsAndCopy(t *testing.T) {
 
 func TestMarkdownExampleMathKeepsFenceFrame(t *testing.T) {
 	const source = "> ```md\n> Before $x$ after.\n> $$\n> y = z\n> $$\n> ```"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.math = mathrender.New("/missing/ratex")
 	app.viewMode = true
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 46, Height: 24})
@@ -276,7 +277,7 @@ func TestMarkdownExampleMathKeepsSplitFenceFrame(t *testing.T) {
 
 func TestMathReplacementsCopyOriginalAndRetainAnchors(t *testing.T) {
 	source := "Before $x_1$ after.\n\n$$\na\\\\\nb\n$$\nend"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.enabled = true
 	app.images.cell = cellSize{width: 8, height: 16}
@@ -385,7 +386,7 @@ func TestCommentMathThemeSwitchReleasesPendingLoads(t *testing.T) {
 }
 
 func TestCommentMathReadingAndEditing(t *testing.T) {
-	app := setupAppWithDoc(t, "document")
+	app := setupPrivateAppWithDoc(t, "document")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.math = mathrender.New("/missing/ratex")
 	app.images.enabled = true
@@ -418,7 +419,7 @@ func TestCommentMathReadingAndEditing(t *testing.T) {
 
 func TestSuggestionMathRequiresMarkdownTarget(t *testing.T) {
 	const body = "````suggestion\nResult: $x$.\n\n```markdown\n$example$\n```\n````"
-	app := setupAppWithDoc(t, "document")
+	app := setupPrivateAppWithDoc(t, "document")
 	app.math = mathrender.New("/missing/ratex")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.openLineComment()
@@ -445,7 +446,7 @@ func TestSuggestionMathRequiresMarkdownTarget(t *testing.T) {
 }
 
 func TestCommentMarkdownExampleMathBelowSource(t *testing.T) {
-	app := setupAppWithDoc(t, "document")
+	app := setupPrivateAppWithDoc(t, "document")
 	app.math = mathrender.New("/missing/ratex")
 	app.images.enabled = true
 	const body = "```md\nBefore $x$ after.\n```"
@@ -490,7 +491,7 @@ func TestMathSourcePreserved(t *testing.T) {
 
 func TestMathPreviewKeepsSourceAndImageNavigation(t *testing.T) {
 	source := "Math $x_1$.\n\n![image](example.png) $y$\n"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.math = mathrender.New("/missing/ratex-render")
 	refs := app.findMarkdownImages()().(markdownImagesMsg)
 	if len(refs.images) != 3 || refs.images[0].renderBody != "x_1" || refs.images[1].renderBody != "" || refs.images[2].renderBody != "y" {
@@ -509,6 +510,7 @@ func TestMathPreviewKeepsSourceAndImageNavigation(t *testing.T) {
 }
 
 func TestMathPreviewFollowsTextSize(t *testing.T) {
+	t.Parallel()
 	data := previewPNG(t, 24, 32)
 	for i, cell := range []cellSize{{}, {width: 8, height: 16}, {width: 20, height: 40}, {width: 9, height: 20}} {
 		t.Run(fmt.Sprintf("%dx%d", cell.width, cell.height), func(t *testing.T) {

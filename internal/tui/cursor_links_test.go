@@ -146,7 +146,7 @@ func TestLocalImageLinkOpensLightbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []bool{false, true} {
-		app := setupAppWithDoc(t, "[Gallery](<gallery 1.png>)")
+		app := setupPrivateAppWithDoc(t, "[Gallery](<gallery 1.png>)")
 		app.tab().cursorLine = 1
 		app.tab().attachment = &review.AttachedDocument{Source: filepath.Join(dir, "guide.md")}
 		app.images.enabled = true
@@ -325,6 +325,7 @@ func TestOpenLinksRespectsRemoteAndSchemes(t *testing.T) {
 }
 
 func TestBrokenMarkdownLinkFeedback(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, destination, reason string
 		readOnly                  bool
@@ -340,7 +341,7 @@ func TestBrokenMarkdownLinkFeedback(t *testing.T) {
 			if tt.readOnly {
 				app = newViewNavigationApp(t, body)
 			} else {
-				app = setupAppWithDoc(t, body)
+				app = setupPrivateAppWithDoc(t, body)
 				app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 			}
 			app.tab().cursorLine = 1
@@ -547,6 +548,7 @@ func TestFollowLocalMarkdownLinks(t *testing.T) {
 }
 
 func TestReviewAttachmentHTMLAnchorLinks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		link string
 		tab  int
@@ -589,7 +591,7 @@ func TestReviewAttachmentHTMLAnchorLinks(t *testing.T) {
 }
 
 func TestLocalMarkdownLinkClick(t *testing.T) {
-	app := setupAppWithDoc(t, "[Guide](guide.md)\n")
+	app := setupParallelAppWithDoc(t, "[Guide](guide.md)\n")
 	path := filepath.Join(filepath.Dir(app.tab().path), "guide.md")
 	app.tabs = append(app.tabs, FileTab{path: path,
 		doc: document.FromContent(path, []byte("# Guide\n")), state: &fileReview{}})

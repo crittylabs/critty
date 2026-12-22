@@ -227,6 +227,7 @@ func TestHangingCommentAndLiteralCode(t *testing.T) {
 }
 
 func TestHangingSplitDiffSelection(t *testing.T) {
+	t.Parallel()
 	old, next := "- **old** "+wrapWords+" last", "- **new** "+wrapWords+" last"
 	patch := "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,5 +1,5 @@\n Intro\n \n-" + old + "\n+" + next + "\n \n End\n"
 	app := patchApp(t, patch)

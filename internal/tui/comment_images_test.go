@@ -94,7 +94,7 @@ func TestCommentImagesPathsAndReplies(t *testing.T) {
 }
 
 func TestCommentImagesFailuresAndUnsupportedTerminal(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.renderCommentContent("Reviewer", "![missing](missing.png)", "", 30)
 	if app.prepareCommentImages() == nil || !app.images.checking {
 		t.Fatal("comment image did not request capability detection")
@@ -120,7 +120,7 @@ func TestCommentImagesFailuresAndUnsupportedTerminal(t *testing.T) {
 }
 
 func TestCommentImageColorsAndModal(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.images.enabled = true
 	app.width, app.height = 120, 40
 	app.recalculateLayout()
@@ -160,7 +160,7 @@ func TestCommentImageColorsAndModal(t *testing.T) {
 }
 
 func TestReplyDialogPreviewsThreadImages(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.images.enabled = true
 	app.width, app.height = 120, 48
 	app.recalculateLayout()
@@ -200,7 +200,7 @@ func TestReplyDialogPreviewsThreadImages(t *testing.T) {
 }
 
 func TestCommentImageWidthsShareOneCopy(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.images = newImageDisplay()
 	app.images.enabled, app.images.tmux = true, false
 	target := imageTarget{path: "/tmp/shot.png"}
@@ -239,7 +239,7 @@ func TestCommentImageWidthsShareOneCopy(t *testing.T) {
 }
 
 func TestCommentImageBudgetReleasesHiddenImages(t *testing.T) {
-	app := setupAppWithDoc(t, "source\n")
+	app := setupParallelAppWithDoc(t, "source\n")
 	app.images = newImageDisplay()
 	app.images.enabled = true
 	// Each image takes 48 MiB of pixels, so three exceed the budget.

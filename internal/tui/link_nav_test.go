@@ -12,7 +12,7 @@ import (
 
 func linkNavApp(t *testing.T, source string) AppModel {
 	t.Helper()
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	app.width, app.height = 100, 20
 	app.recalculateLayout()
 	app.rebuildContent()
@@ -37,6 +37,7 @@ var (
 )
 
 func TestLinkNavigation(t *testing.T) {
+	t.Parallel()
 	const source = "Intro\n\n[one](https://example.org/1) and [two](https://example.org/2)\n\ntext\n\n[three](https://example.org/3)\n"
 	focused := func(app AppModel) string {
 		link, ok := app.focusedLink()

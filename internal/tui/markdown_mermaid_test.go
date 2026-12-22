@@ -25,6 +25,7 @@ func enableMermaid(t *testing.T, app *AppModel) {
 }
 
 func TestRenderedPreviewLineNavigation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, block string
 		refs        func(string) []markdownImage
@@ -34,7 +35,7 @@ func TestRenderedPreviewLineNavigation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			source := "Before\n\n" + tc.block + "\n\nAfter"
-			app := setupAppWithDoc(t, source)
+			app := setupPrivateAppWithDoc(t, source)
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 			app.images.enabled = true
 			refs := tc.refs(source)
@@ -278,7 +279,7 @@ func TestMermaidFenceSourceCoordinates(t *testing.T) {
 
 func TestMermaidDisplayCopyAndToggle(t *testing.T) {
 	source := "Before\n```mermaid\nflowchart LR\n A-->B\n```\nAfter"
-	app := setupAppWithDoc(t, source)
+	app := setupPrivateAppWithDoc(t, source)
 	enableMermaid(t, &app)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
 	app.images.enabled = true
@@ -340,8 +341,9 @@ func TestMermaidDisplayCopyAndToggle(t *testing.T) {
 }
 
 func TestMermaidCommentsEditorAndMathLabels(t *testing.T) {
+	t.Parallel()
 	body := "```mermaid\nflowchart LR\n A[\"$$x^2$$\"]-->B\n```"
-	app := setupAppWithDoc(t, "document")
+	app := setupPrivateAppWithDoc(t, "document")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 50})
 	enableMermaid(t, &app)
 	if refs := app.renderedRefs(body, nil); len(refs) != 1 || refs[0].renderKind != renderedMermaid {

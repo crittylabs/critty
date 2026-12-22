@@ -34,6 +34,7 @@ func pathCompletionApp(t *testing.T, annotation string) AppModel {
 }
 
 func TestPathCompletionKinds(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		kind, want string
 	}{
@@ -148,6 +149,7 @@ func TestPathDefaultsAndSingleLineEditing(t *testing.T) {
 }
 
 func TestAttachedPathInputs(t *testing.T) {
+	t.Parallel()
 	app, _ := formTestAppWithContent(t, "- [ ] Notes <!-- form: id=where value=notes type=directory default='/notes' -->\n"+
 		"- [ ] Project <!-- form: id=where value=project type=directory default='/project' -->\n"+
 		"- [ ] Copy <!-- form: id=copy checkbox type=file default='/copy.md' -->\n")
@@ -201,6 +203,7 @@ func TestAttachedPathInputs(t *testing.T) {
 }
 
 func TestPathCompletionMouseAfterResize(t *testing.T) {
+	t.Parallel()
 	app := pathCompletionApp(t, `type=file default='dir/my f'`)
 	for _, size := range []tea.WindowSizeMsg{{Width: 90, Height: 24}, {Width: 54, Height: 16}} {
 		app, _ = updateApp(app, size)
@@ -244,6 +247,7 @@ func TestFileInputRejectsDirectories(t *testing.T) {
 }
 
 func TestEnterCommentsOnFormRows(t *testing.T) {
+	t.Parallel()
 	for _, annotation := range []string{"text", "type=file", "value=notes type=directory", "checkbox type=file"} {
 		t.Run(annotation, func(t *testing.T) {
 			app, _ := formTestAppWithContent(t, "- [ ] Input <!-- form: id=input "+annotation+" -->\n")
@@ -257,6 +261,7 @@ func TestEnterCommentsOnFormRows(t *testing.T) {
 }
 
 func TestPathValidationLayout(t *testing.T) {
+	t.Parallel()
 	for _, size := range []tea.WindowSizeMsg{{Width: 90, Height: 24}, {Width: 54, Height: 16}} {
 		app := pathCompletionApp(t, `type=file default='dir/'`)
 		app, _ = updateApp(app, size)
@@ -356,6 +361,7 @@ func TestPathExistenceNotices(t *testing.T) {
 }
 
 func TestExistingPathSelectionsRequireValidInput(t *testing.T) {
+	t.Parallel()
 	for _, control := range []string{"checkbox", "value=selected", "bulk"} {
 		t.Run(control, func(t *testing.T) {
 			annotation := control

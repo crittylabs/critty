@@ -55,6 +55,7 @@ func TestMarkdownReferenceDefinitions(t *testing.T) {
 }
 
 func TestMarkdownLinkDefinitionNavigation(t *testing.T) {
+	t.Parallel()
 	for _, mouse := range []bool{false, true} {
 		app := newViewNavigationApp(t, "Read [the guide][guide].\n\n[guide]: #details\n\n## Details\n")
 		if mouse {

@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"os/exec"
+	"reflect"
 	"testing"
 
 	"github.com/crittylabs/critty/v4/internal/config"
@@ -40,6 +41,7 @@ func TestResolveExplicitScopes(t *testing.T) {
 	t.Cleanup(func() {
 		reviewScope, reviewStaged, reviewUnstaged, reviewCode = oldScope, oldStaged, oldUnstaged, oldCode
 	})
+	var stagedSource *git.ReviewSource
 	for _, tc := range []struct {
 		scope, want            string
 		staged, unstaged, code bool
@@ -56,11 +58,23 @@ func TestResolveExplicitScopes(t *testing.T) {
 		if err != nil || mode.source == nil || mode.source.Scope != scope || len(mode.files) != 1 {
 			t.Fatalf("%s: mode=%+v err=%v", scope, mode, err)
 		}
-		if tc.want == "staged" {
-			content, err := mode.source.Content("file.txt")
-			if err != nil || string(content) != "staged" || !mode.staged || mode.ref != "HEAD" {
-				t.Fatalf("staged review did not use the index: %+v, content=%q, error=%v", mode, content, err)
+		if tc.want != "staged" {
+			continue
+		}
+		if !mode.staged || mode.ref != "HEAD" {
+			t.Fatalf("staged review flags: %+v", mode)
+		}
+		// The aliases resolve to the same source. Read the index once.
+		if stagedSource != nil {
+			if !reflect.DeepEqual(mode.source, stagedSource) {
+				t.Fatalf("staged alias resolved to a different source: %+v", mode.source)
 			}
+			continue
+		}
+		stagedSource = mode.source
+		content, err := mode.source.Content("file.txt")
+		if err != nil || string(content) != "staged" {
+			t.Fatalf("staged review did not use the index: %+v, content=%q, error=%v", mode, content, err)
 		}
 	}
 	reviewStaged, reviewUnstaged, reviewCode = false, false, false

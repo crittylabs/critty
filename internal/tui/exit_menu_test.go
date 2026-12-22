@@ -21,6 +21,7 @@ func openExitMenuForTest(t *testing.T, app AppModel) AppModel {
 }
 
 func TestExitMenuActions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		key  tea.KeyPressMsg
 		want modalType
@@ -62,6 +63,7 @@ func TestExitMenuShortcut(t *testing.T) {
 }
 
 func TestExitMenuEditorDraft(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "source\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.openFileComment()
@@ -120,6 +122,7 @@ func TestExitMenuEditorDraft(t *testing.T) {
 }
 
 func TestExitMenuHelpAndMouse(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "source\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 54, Height: 16})
 	app = openExitMenuForTest(t, app)

@@ -164,43 +164,41 @@ func TestBatchChecksBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestResumeAfterReplacementBeforeReceipt(t *testing.T) {
+func TestResumePendingReplacement(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	put(t, root, "a", "old")
-	put(t, root, "b", "old")
-	w := prepare(t, root, "a", "b")
-	put(t, w.Tree, "a", "new")
-	put(t, w.Tree, "b", "new")
-	id := snapshot(t, w)
-	put(t, root, "a", "new")
-	if err := save(filepath.Join(w.Dir, "receipt.json"), Receipt{Snapshot: id, Pending: "a"}); err != nil {
-		t.Fatal(err)
-	}
-	r, err := w.Apply(id, allow)
-	if err != nil || !r.Complete || len(r.Applied) != 2 {
-		t.Fatalf("resume: %+v %v", r, err)
-	}
-}
-
-func TestResumeStagedReplacement(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	put(t, root, "a", "old")
-	w := prepare(t, root, "a")
-	put(t, w.Tree, "a", "new")
-	id := snapshot(t, w)
-	temp := ".critty-" + identifier()
-	put(t, root, temp, "partial")
-	if err := save(filepath.Join(w.Dir, "receipt.json"), Receipt{Snapshot: id, Pending: "a", Temp: temp}); err != nil {
-		t.Fatal(err)
-	}
-	r, err := w.Apply(id, allow)
-	if err != nil || !r.Complete || r.Temp != "" {
-		t.Fatalf("resume: %+v %v", r, err)
-	}
-	if _, err := os.Stat(filepath.Join(root, temp)); !os.IsNotExist(err) {
-		t.Fatalf("staging file remains: %v", err)
+	for _, tc := range []struct {
+		name   string
+		staged bool
+	}{{"replacement already written", false}, {"staging file left behind", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			put(t, root, "a", "old")
+			put(t, root, "b", "old")
+			w := prepare(t, root, "a", "b")
+			put(t, w.Tree, "a", "new")
+			put(t, w.Tree, "b", "new")
+			id := snapshot(t, w)
+			receipt := Receipt{Snapshot: id, Pending: "a"}
+			if tc.staged {
+				receipt.Temp = ".critty-" + identifier()
+				put(t, root, receipt.Temp, "partial")
+			} else {
+				put(t, root, "a", "new")
+			}
+			if err := save(filepath.Join(w.Dir, "receipt.json"), receipt); err != nil {
+				t.Fatal(err)
+			}
+			r, err := w.Apply(id, allow)
+			if err != nil || !r.Complete || len(r.Applied) != 2 || r.Temp != "" {
+				t.Fatalf("resume: %+v %v", r, err)
+			}
+			if tc.staged {
+				if _, err := os.Stat(filepath.Join(root, receipt.Temp)); !os.IsNotExist(err) {
+					t.Fatalf("staging file remains: %v", err)
+				}
+			}
+		})
 	}
 }
 

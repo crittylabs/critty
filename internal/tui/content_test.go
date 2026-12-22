@@ -215,6 +215,7 @@ func TestEndOfFileRowHasNoLineNumber(t *testing.T) {
 }
 
 func TestDiffEndOfFileMarkers(t *testing.T) {
+	t.Parallel()
 	const header = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n"
 	const noNewline = "\\ No newline at end of file\n"
 	for _, oldNoNewline := range []bool{false, true} {
@@ -443,9 +444,10 @@ func TestInlineBackgroundResumesAfterInlineCode(t *testing.T) {
 }
 
 func TestFileCommentsRenderBeforeContent(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"source", "empty", "deleted", "binary", "removed"} {
 		t.Run(kind, func(t *testing.T) {
-			app := setupAppWithDoc(t, "source\n")
+			app := setupPrivateAppWithDoc(t, "source\n")
 			app.width, app.height = 100, 26
 			app.recalculateLayout()
 			switch kind {

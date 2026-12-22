@@ -3,8 +3,9 @@ package review
 import "testing"
 
 func TestSubmissionCommentPersistsAcrossRetryAndRounds(t *testing.T) {
-	setupStateDir(t)
-	s, err := OpenSession("", "submission")
+	t.Parallel()
+	root := t.TempDir()
+	s, err := OpenSession(root, "submission")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,7 +19,7 @@ func TestSubmissionCommentPersistsAcrossRetryAndRounds(t *testing.T) {
 	if err := s.Save(); err != nil {
 		t.Fatal(err)
 	}
-	s, err = OpenSession("", s.Key)
+	s, err = OpenSession(root, s.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,8 +41,9 @@ func TestSubmissionCommentPersistsAcrossRetryAndRounds(t *testing.T) {
 }
 
 func TestUnfinishedRoundPreservesSubmissionState(t *testing.T) {
-	setupStateDir(t)
-	s, err := OpenSession("", "draft")
+	t.Parallel()
+	root := t.TempDir()
+	s, err := OpenSession(root, "draft")
 	if err != nil {
 		t.Fatal(err)
 	}

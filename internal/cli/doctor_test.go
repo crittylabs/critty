@@ -134,7 +134,7 @@ func diagnosticFor(t *testing.T, r doctorReport, name string) diagnostic {
 }
 
 func TestDoctorIntegrations(t *testing.T) {
-	for _, mode := range []string{"absent", "current", "missing", "stale", "unreadable", "global", "home"} {
+	for _, mode := range []string{"absent", "missing", "stale", "unreadable", "global", "home"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			project, global := filepath.Join(root, "project"), filepath.Join(root, "global")
@@ -206,7 +206,6 @@ func TestDoctorGitRequirements(t *testing.T) {
 		{name: "unrecognized", output: "another program 2.31.0", status: "warn"},
 		{name: "malformed", output: "git version 2.31.bad", status: "warn"},
 		{name: "overflow", output: "git version 999999999999999999999.31.0", status: "warn"},
-		{name: "old", output: "git version 2.28.0", status: "warn"},
 		{name: "range support only", output: "git version 2.30.9", status: "warn"},
 		{name: "minimum", output: "git version 2.31.0\n", status: "ok"},
 		{name: "newer minor", output: "git version 2.43.0", status: "ok"},

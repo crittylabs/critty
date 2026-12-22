@@ -283,6 +283,7 @@ func TestMarkdownWordDiffKeepsParagraphContext(t *testing.T) {
 }
 
 func TestMarkdownCacheOldNewAndRedisplay(t *testing.T) {
+	defer initAdaptiveStylesWithBackground(terminalIsDark, terminalBackground)
 	patch := "diff --git a/review.md b/review.md\n--- a/review.md\n+++ b/review.md\n@@ -1,4 +1,4 @@\n-**old\n+`new\n common\n-tail**\n+tail`\n \n"
 	app := patchApp(t, patch)
 	app.tab().doc.Known = nil // complete blobs are available in ordinary Git reviews
@@ -534,7 +535,7 @@ func TestMarkdownRuleWidthFollowsResize(t *testing.T) {
 }
 
 func TestCommentRuleFitsAuthorPrefix(t *testing.T) {
-	app := setupAppWithDoc(t, "Text")
+	app := setupPrivateAppWithDoc(t, "Text")
 	for _, prefix := range []string{"", "Reviewer: "} {
 		view := app.renderCommentContent("Reviewer", "---", prefix, 28)
 		if strings.ContainsRune(view, '\n') || ansi.StringWidth(view) != 28 || !strings.ContainsRune(view, '─') {

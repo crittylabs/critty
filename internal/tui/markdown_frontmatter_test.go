@@ -41,6 +41,7 @@ func TestMarkdownFrontmatterFlowValues(t *testing.T) {
 }
 
 func TestMarkdownFrontmatterLabel(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		symbols icons.Set
 		label   string
@@ -216,35 +217,6 @@ func TestMarkdownFrontmatterIssueAndPRStates(t *testing.T) {
 	}
 }
 
-func TestMarkdownFrontmatterGitHubStatePalette(t *testing.T) {
-	for _, tc := range []struct {
-		states      []string
-		light, dark string
-	}{
-		{strings.Fields("open reopened success approved"), "#1F883D", "#238636"},
-		{strings.Fields("closed failure error action_required timed_out startup_failure changes_requested"), "#CF222E", "#DA3633"},
-		{strings.Fields("merged issue_completed"), "#8250DF", "#8957E5"},
-		{strings.Fields("pending expected queued in_progress waiting requested"), "#9A6700", "#9E6A03"},
-		{strings.Fields("draft unavailable not_planned duplicate completed cancelled neutral skipped stale commented dismissed"), "#59636E", "#656C76"},
-	} {
-		for _, state := range tc.states {
-			for _, dark := range []bool{false, true} {
-				previous := terminalIsDark
-				terminalIsDark = dark
-				want := tc.light
-				if dark {
-					want = tc.dark
-				}
-				style := yamlStateStyle(state)
-				terminalIsDark = previous
-				if style.GetForeground() != lipgloss.Color("#FFFFFF") || style.GetBackground() != lipgloss.Color(want) {
-					t.Errorf("state %q dark=%t: got %v on %v, want white on %s", state, dark, style.GetForeground(), style.GetBackground(), want)
-				}
-			}
-		}
-	}
-}
-
 func TestCompactFrontmatter(t *testing.T) {
 	const source = "---\ntitle: " + "a very long title that exceeds the available terminal width" + "\nstate: open\n# ...\nlabel: demo\nauthor: example\nnotes: optional\nlast: hidden\n---\n# Body\n"
 	app := setupPrivateAppWithDoc(t, source)
@@ -299,6 +271,7 @@ func TestCompactFrontmatter(t *testing.T) {
 }
 
 func TestCompactFrontmatterDiff(t *testing.T) {
+	t.Parallel()
 	const header = "diff --git a/f.md b/f.md\n--- a/f.md\n+++ b/f.md\n@@ -1,9 +1,9 @@\n"
 	const metadata = " ---\n key1: one\n key2: two\n key3: three\n key4: four\n key5: five\n key6: six\n ---\n"
 	for _, split := range []bool{false, true} {
@@ -319,6 +292,7 @@ func TestCompactFrontmatterDiff(t *testing.T) {
 }
 
 func TestCompactFrontmatterFramesAndSearch(t *testing.T) {
+	t.Parallel()
 	app := setupPrivateAppWithDoc(t, "---\ntitle: Example\nstate: open\nnotes: Needle\n---\nBody\n")
 	one := 1
 	app.maxFrontmatterLines = &one

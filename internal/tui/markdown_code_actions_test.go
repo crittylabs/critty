@@ -81,6 +81,7 @@ func TestMarkdownCodeActions(t *testing.T) {
 }
 
 func TestMarkdownSplitCodeActions(t *testing.T) {
+	t.Parallel()
 	patch := "diff --git a/notes.md b/notes.md\n--- a/notes.md\n+++ b/notes.md\n@@ -1,4 +1,4 @@\n ```go\n-var count = 1\n+var count = 2\n ```\n After\n"
 	app := patchApp(t, patch)
 	app.icons, app.tab().symbols = icons.Nerd, icons.Nerd
@@ -129,6 +130,7 @@ func TestMarkdownSplitCodeActions(t *testing.T) {
 }
 
 func TestMarkdownFenceFrame(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, marker, info, label string
 		symbols                   icons.Set
