@@ -231,6 +231,12 @@ func runReviewInput(args []string, viewOnly bool) error {
 	if err != nil {
 		return err
 	}
+	if viewOnly {
+		args, err = resolveViewFile(mode, args)
+		if err != nil {
+			return err
+		}
+	}
 	if err := prepareDocuments(mode); err != nil {
 		return err
 	}

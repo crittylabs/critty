@@ -18,6 +18,8 @@ Use `critty view --focus main.go:64 src` to open `src/main.go` at line 64 with `
 
 To browse a file's parent directory, run `critty view --focus "$file" "$(dirname "$file")"`.  This works with absolute and relative paths.  For relative paths, Critty first looks for a match under the selected root from the working directory, then tries the path relative to the root.
 
+When you open a symbolic link to a file directly, Critty opens the target in its own project, using that project's configuration and trust.  Opening a symbolic link to a file outside the current project from Files offers a separate viewer.  Press <kbd>q</kbd> to return to the original viewer.
+
 Use `--attachment FILE` to pin a file alongside the directory, even if it lives outside the tree.  Repeat the option to pin more files.  To start on an attachment, pass its original path to `--focus`.
 
 Select a folder to read its README or Obsidian folder note above a linked index.  Click the folder icon to expand or collapse it while keeping your place in the open file.

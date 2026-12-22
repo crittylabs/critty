@@ -403,3 +403,46 @@ func TestReviewProjectRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLinkedViewFileProject(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	project, vault := filepath.Join(root, "project"), filepath.Join(root, "vault")
+	for _, dir := range []string{filepath.Join(project, ".project"), filepath.Join(vault, ".obsidian")} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(config.GlobalPath()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config.GlobalPath(), []byte("root_markers = [\".project\"]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(vault, "note.md")
+	if err := os.WriteFile(target, []byte("# Note\nsecond line\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(project, "link.md")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{link + ":2:3"}
+	mode, err := resolveReviewMode(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := loadReviewConfig(mode); err != nil || cfg.TrustRoot != project {
+		t.Fatalf("review configuration = %+v, %v", cfg, err)
+	}
+	args, err = resolveViewFile(mode, args)
+	if err != nil || !slices.Equal(args, []string{target, "+2:3"}) || mode.docPath != target || mode.focusPath != target {
+		t.Fatalf("viewer mode = %+v, arguments = %v, error = %v", mode, args, err)
+	}
+	if cfg, err := loadReviewConfig(mode); err != nil || cfg.TrustRoot != vault || cfg.ProjectRoot != vault {
+		t.Fatalf("viewer configuration = %+v, %v", cfg, err)
+	}
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Open documents through symbolic links with the settings and trust of the target project, including Obsidian Bases queries.  Opening a file link outside the current project from Files offers a separate viewer.
+
 ## 4.1.0
 
 ### Navigate Markdown tables

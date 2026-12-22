@@ -344,7 +344,7 @@ boundaries.  The reviewed or browsed scope depends on how you open Critty.
 
 | Mode | Scope |
 | --- | --- |
-| `critty view FILE` | The file's project in Files and Search. |
+| `critty view FILE` | The file's project in Files and Search, resolving symbolic links to the file. |
 | `critty review FILE` | The specified document, with its project's configuration and trust. |
 | `critty view DIR`, `critty review --tree DIR` | The explicitly selected directory, even when its project marker is above it. |
 | Git diff view or review | The whole Git worktree, even when started from a marked component. |

@@ -37,6 +37,23 @@ func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
 	if err := os.Symlink(filepath.Join(vault, "notes", "note.md"), link); err != nil {
 		t.Fatal(err)
 	}
+	browser := NewFileBrowser(filepath.Join(project, "inside.md"), project, false, AppConfig{})
+	browser.setProjectAccess(project, config.Trusted)
+	browser.openBrowserRow(treeRow{path: link}, true)
+	if cmd := browser.prepareBrowserTree(); cmd != nil || browser.modal != openViewerModal {
+		t.Fatalf("opening link in Files: modal = %v, command = %v", browser.modal, cmd)
+	}
+	if browser.pendingLocation.path != filepath.Join(vault, "notes", "note.md") || browser.childViewer.root != vault {
+		t.Fatalf("child viewer = %+v, location = %+v", browser.childViewer, browser.pendingLocation)
+	}
+	if cmd := browser.confirmSourceEditor(); cmd == nil {
+		t.Fatal("opening the linked file did not start a viewer")
+	} else if ready := cmd().(sourceEditorReadyMsg); ready.err != nil || !slices.Equal(ready.cmd.Args[1:], []string{"view", filepath.Join(vault, "notes", "note.md")}) {
+		t.Fatalf("child viewer command = %+v", ready)
+	}
+	if browser.tab().path != filepath.Join(project, "inside.md") {
+		t.Fatal("Files changed the original viewer's document")
+	}
 	app := NewFileBrowser(link, project, false, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 200, Height: 24})
 

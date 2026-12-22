@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
@@ -25,7 +26,7 @@ var viewRequireTrust bool
 var viewCmd = &cobra.Command{
 	Use:     "view [file[:LINE[:COLUMN]] | directory]",
 	Short:   "View changes or a document without reviewing or saving",
-	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When you open a file directly, Files starts at its parent directory's project root.  Git worktree directories without tracked files form independent projects, with markers recognized up to the first tracked ancestor.  Outside Git, Files falls back to your home directory or the filesystem root when no marker exists.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
+	Long:    "View Git changes, a document, a directory, a supplied diff, or attachments.  Use --launcher to choose a pane or window.  Otherwise, use the current terminal when available.  Without a terminal, try configured launchers, then mux and desktop-terminal.  A directory sets the root of Files and Search.  Use --focus PATH to expand a folder or open a file under that root.  Press C-x C-q to switch a directory view to a saved tree review.  When you open a file directly, Critty resolves symbolic links and starts Files at the target's parent directory's project root.  Git worktree directories without tracked files form independent projects, with markers recognized up to the first tracked ancestor.  Outside Git, Files falls back to your home directory or the filesystem root when no marker exists.  Follow local file and heading links, and use Back/Forward to restore reading positions.  Web links open in the browser; unsupported files offer to open externally.  " + documentPositionHelp,
 	Args:    validateReviewInputArgs,
 	PreRunE: validateScopeFlags,
 	RunE:    func(_ *cobra.Command, args []string) error { return runReviewInput(args, true) },
@@ -34,6 +35,36 @@ var viewCmd = &cobra.Command{
 func defaultFileView(args []string) bool {
 	// --diff FILE leaves FILE positional because --diff also accepts stdin.
 	return rootSession == "" && reviewDiff == "" && !reviewCode && len(args) > 0
+}
+
+// Resolve the file before loading project configuration or launching a child
+// process, so the selected project and file agree even through a symlink.
+func resolveViewFile(mode *reviewMode, args []string) ([]string, error) {
+	if mode.code() || mode.docDirectory {
+		return args, nil
+	}
+	abs, err := filepath.Abs(mode.docPath)
+	if err != nil {
+		return nil, err
+	}
+	path, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return nil, err
+	}
+	if path == abs {
+		return args, nil
+	}
+	mode.docPath = path
+	args = []string{path}
+	if mode.focusLine > 0 {
+		mode.focusPath = path
+		position := "+" + strconv.Itoa(mode.focusLine)
+		if mode.focusColumn > 0 {
+			position += ":" + strconv.Itoa(mode.focusColumn)
+		}
+		args = append(args, position)
+	}
+	return args, nil
 }
 
 func transientReview(cmd *cobra.Command, args []string) bool {

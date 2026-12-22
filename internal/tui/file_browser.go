@@ -290,6 +290,12 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 	}
 	if path := browser.openPath; path != "" {
 		browser.openPath = ""
+		if !m.treeReview() {
+			if target := physicalFile(path); target != path && regularFile(target) &&
+				(m.outsideProject(target) || !m.access.contains(target)) {
+				return m.askChildViewer(filepath.Base(path), target, 0, false)
+			}
+		}
 		if len(m.tabs) > 0 && m.sourcePath(m.tab().path) == path {
 			browser.stepPath = ""
 			if browser.focusFile {
