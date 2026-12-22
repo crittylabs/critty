@@ -141,6 +141,88 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 	}
 }
 
+func TestFilesAndSearchShareIgnoredVisibility(t *testing.T) {
+	root := newGitRepo(t)
+	for name, body := range map[string]string{
+		".gitignore":  "ignored.txt\nkept/\n",
+		".settings":   "needle\n",
+		"ignored.txt": "needle\n",
+		"kept/a.txt":  "needle\n",
+		"kept/b.txt":  "needle\n",
+		"normal.txt":  "needle\n",
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runGitIn(t, root, "add", "-f", "kept/a.txt", ".settings")
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	checkTree := func(ignored bool) {
+		t.Helper()
+		for name, want := range map[string]bool{".git": false, ".settings": true, "ignored.txt": ignored, "normal.txt": true, "kept": true} {
+			seen := slices.ContainsFunc(app.fileTree.rows, func(row treeRow) bool { return row.path == filepath.Join(root, name) })
+			if seen != want {
+				t.Fatalf("%s visible = %t, want %t", name, seen, want)
+			}
+		}
+	}
+	checkTree(false)
+	kept := filepath.Join(root, "kept")
+	dir := browserTestMessage[browserDirectoryLoaded](t, app.browser.readDirectory(kept))
+	if len(dir.entries) != 1 || dir.entries[0].Name() != "a.txt" {
+		t.Fatalf("ignored directory lost tracked contents: %v", dir.entries)
+	}
+	rect := app.ignoredButtonRect()
+	app, cmd = clickMouseCmd(app, rect.left, rect.top)
+	if !app.browser.includeIgnored {
+		t.Fatalf("click did not toggle visibility: %+v", rect)
+	}
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	checkTree(true)
+	ignoredPath := filepath.Join(root, "ignored.txt")
+	i := slices.IndexFunc(app.fileTree.rows, func(row treeRow) bool { return row.path == ignoredPath })
+	if i < 0 || !sameColor(sourceWordStyle(t, app.fileTree.lines[i], "ignored.txt").Fg, ignoredFileColor()) {
+		t.Fatal("ignored file did not receive a muted name")
+	}
+	label := tabLabel{tab: &FileTab{path: ignoredPath}, path: ignoredPath}
+	if !sameColor(app.tabStyle(0, label).GetForeground(), ignoredFileColor()) {
+		t.Fatal("ignored file tab did not receive a muted name")
+	}
+	app.openProjectSearch()
+	if !app.search.includeIgnored {
+		t.Fatal("Search did not inherit Files' visibility")
+	}
+	app.search.inputs[0].SetValue("needle")
+	results := browserTestMessage[projectResults](t, app.search.run(false))
+	if !slices.ContainsFunc(results.hits, func(hit projectHit) bool { return hit.path == "ignored.txt" }) {
+		t.Fatalf("Search omitted ignored file: %+v", results)
+	}
+	app.search.buildTree(results.hits)
+	nested := slices.IndexFunc(app.search.hits, func(hit projectHit) bool { return hit.path == "kept/b.txt" })
+	if nested < 0 {
+		t.Fatal("Search omitted the ignored descendant")
+	}
+	app, cmd = updateApp(app, browserTestMessage[projectPreview](t, app.previewProjectHit(nested)))
+	app, _ = updateApp(app, browserTestMessage[ignoredTabsLoaded](t, cmd))
+	if got := sourceWordStyle(t, app.renderTabBar(), "b.txt").Fg; !sameColor(got, ignoredFileColor()) {
+		t.Fatalf("Search-opened ignored tab color = %v, want %v", got, ignoredFileColor())
+	}
+	app = pressAltKey(app, 's')
+	app = pressKey(app, 'h')
+	if app.browser.includeIgnored || app.search.includeIgnored {
+		t.Fatal("Search did not update Files' visibility")
+	}
+	app, cmd = pressKeyCmd(app, tea.KeyEscape)
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	checkTree(false)
+}
+
 func TestIndependentDirectoryInWorktree(t *testing.T) {
 	root := newGitRepo(t)
 	if _, err := exec.LookPath("rg"); err != nil {

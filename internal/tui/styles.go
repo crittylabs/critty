@@ -397,6 +397,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	mdFenceAttributeStyle = mdFenceAttributeStyle.Foreground(ld(lipgloss.Color("#6B7C85"), lipgloss.Color("#71848C")))
 	mdHeadingStyles = newMarkdownHeadingStyles(ld)
 	mdLinkStyle = mdLinkStyle.Foreground(textColors.brightCyan)
+	disclosureStyle = disclosureStyle.Foreground(ld(textColors.brightCyan, lipgloss.Cyan))
 	helpHeadingStyle = helpHeadingStyle.Foreground(textColors.brightYellow)
 	isearchPromptStyle = isearchPromptStyle.Foreground(textColors.cyan)
 	resolvedBadge = resolvedBadge.Foreground(textColors.green)
@@ -468,7 +469,7 @@ func initAdaptiveStylesWithBackground(hasDarkBG bool, background color.Color) {
 	threadHeaderStyle = threadHeaderStyle.Background(ld(lipgloss.Color("#F1F3F6"), lipgloss.Color("#22252A")))
 
 	mdCodeStyle = lipgloss.NewStyle().
-		Foreground(textColors.brightYellow).
+		Foreground(ld(lipgloss.Color("#805600"), textColors.brightYellow)).
 		Background(ld(lipgloss.Color("#E0E0E0"), lipgloss.Color("#3a3a3a")))
 
 	formChip = newFormChipPalette(ld)
@@ -743,7 +744,6 @@ func (m AppModel) applyBackgroundColor(msg tea.BackgroundColorMsg) (tea.Model, t
 	recolor := msg.IsDark() != terminalIsDark
 	var clearMath imageDeletions
 	initAdaptiveStylesWithBackground(msg.IsDark(), msg.Color)
-	m.layoutStory()
 	if recolor {
 		for key, side := range m.commentImages {
 			if key.renderBody == "" {
@@ -752,30 +752,17 @@ func (m AppModel) applyBackgroundColor(msg tea.BackgroundColorMsg) (tea.Model, t
 			clearMath.drop(side)
 			*side = previewSide{}
 		}
-	}
-	for i := range m.tabs {
-		if recolor {
-			if tab := &m.tabs[i]; mermaidFilePath(tab.path) {
-				for _, before := range tab.previewSides() {
-					side := tab.preview.side(before)
-					clearMath.drop(side)
-					*side = previewSide{}
-				}
-			}
-			for j := range m.tabs[i].markdownImages {
-				ref := &m.tabs[i].markdownImages[j]
-				if ref.renderBody == "" {
-					continue
-				}
-				clearMath.drop(&ref.previewSide)
-				ref.previewSide = previewSide{}
+		for i := range m.tabs {
+			m.tabs[i].resetThemeCache(&clearMath)
+		}
+		if p := m.folder.pane; p != nil {
+			for i := range p.tabs {
+				p.tabs[i].resetThemeCache(&clearMath)
 			}
 		}
-		if recolor && m.tabs[i].chromaLines != nil {
-			m.tabs[i].resetHighlightCache()
-			m.tabs[i].ensureHighlightCache()
-		}
 	}
+	m.layoutStory()
+	m.layoutFolderPreview()
 	m.modalTextarea.SetStyles(modalTextareaStyles(msg.IsDark()))
 	if recolor && m.editorImages.active {
 		m.applyEditorImages(m.editorImages.value)
@@ -783,6 +770,32 @@ func (m AppModel) applyBackgroundColor(msg tea.BackgroundColorMsg) (tea.Model, t
 	if len(m.tabs) > 0 && m.tab().state != nil {
 		m.rebuildContent()
 		m.updateCommentSidebar()
+	} else if m.browser != nil {
+		// A directory browser may already have rendered its Files tree and
+		// README preview before the background color response arrives.
+		m.renderFileTree()
 	}
 	return m, m.images.delete(&clearMath)
+}
+
+func (t *FileTab) resetThemeCache(deleted *imageDeletions) {
+	if mermaidFilePath(t.path) {
+		for _, before := range t.previewSides() {
+			side := t.preview.side(before)
+			deleted.drop(side)
+			*side = previewSide{}
+		}
+	}
+	for i := range t.markdownImages {
+		ref := &t.markdownImages[i]
+		if ref.renderBody == "" {
+			continue
+		}
+		deleted.drop(&ref.previewSide)
+		ref.previewSide = previewSide{}
+	}
+	if t.chromaLines != nil {
+		t.resetHighlightCache()
+		t.ensureHighlightCache()
+	}
 }

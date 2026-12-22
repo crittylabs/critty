@@ -113,7 +113,7 @@ The plain header uses spacing and background colors to separate sections.  The w
 
 ## Search
 
-Incremental search shows its controls on the border of the search prompt.  In narrow panes they shrink to the icon alone.  The project Search form shows case handling, match mode, and hidden files on one bar, divided as the footer is.  The case mark is plain when a search matches case and struck through when case is ignored.  For smart case the capital is underlined, since a capital in the query is what makes it match case.
+Incremental search shows its controls on the border of the search prompt.  In narrow panes they shrink to the icon alone.  The project Search form shows case handling and match mode on one bar, divided as the footer is.  The case mark is plain when a search matches case and struck through when case is ignored.  For smart case the capital is underlined, since a capital in the query is what makes it match case.  The Ignored control appears in the lower-right border of the Files and Search sidebar, with a gray hidden state and a green shown state.
 
 | Meaning | Nerd Font on | Nerd Font off | NF code point |
 | --- | --- | --- | --- |
@@ -124,8 +124,8 @@ Incremental search shows its controls on the border of the search prompt.  In na
 | Search scope in Files | `󰭎 file` | `🔭file` | `U+F0B4E` |
 | Keep the match and close the search | `` | `×` | `U+EA76` |
 | Case handling and match mode in the Search form | `󰬴  Regexp` | `Aa/Regexp` | `U+F0B34`, `U+E0BB` |
-| Hidden files excluded from Search | ` Hidden` | `☐ Hidden` | `U+F204` |
-| Hidden files included in Search | ` Hidden` | `☑︎ Hidden` | `U+F205` |
+| Ignored files hidden | `Ignored: 󰛑 ` | `Ignored: hidden` | `U+F06D1` |
+| Ignored files visible | `Ignored: 󰈈 ` | `Ignored: shown` | `U+F0208` |
 
 ## File tree and Git status
 

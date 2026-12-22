@@ -505,13 +505,16 @@ affect the exit status.
 The Files tree in `critty view` follows Git's ignore rules in worktrees.
 It shows tracked files and untracked files that Git does not ignore.
 Untracked filenames use a muted color.  Symbolic link names use amber and a distinct icon.
-The tree omits directories with no listed files anywhere below them.
+With ignored files hidden (the default), the tree omits directories with no listed files anywhere below them.
 Files opened directly also remain visible.
 
 Outside Git worktrees, the Files tree lists files with ripgrep when available and includes symbolic links without traversing their targets.
-Files shows hidden paths and uses the same ignore rules as ripgrep-backed
-project search, including `.ignore` and `.rgignore`.  Search has its own Hidden
-toggle.  Without ripgrep, Files lists entries from the filesystem.
+Files shows dotfiles and uses the same ignore rules as ripgrep-backed project
+search, including `.ignore` and `.rgignore`.  Files and Search share the
+Ignored control in the sidebar's lower-right border.  Switch to shown to include
+ignored files and directories.  Ignored filenames use a muted color in Files
+and file tabs.  Both views exclude `.git` metadata.  Without
+ripgrep, Files lists entries from the filesystem outside Git worktrees.
 
 Documents use the available pane width by default.  Set `max_wrap_width = 80`
 to cap the text wrapping width at 80 terminal columns, excluding the marker and

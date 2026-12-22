@@ -1412,6 +1412,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case browserDirectoryLoaded:
 		return m, m.finishBrowserDirectory(msg)
+	case ignoredTabsLoaded:
+		m.finishIgnoredTabs(msg)
+		return m, nil
 	case projectSearchDue:
 		if m.search != nil && (m.sidebarView == projectSearchView || m.search.reviewOpen) && m.search.request == int(msg) {
 			cmd := m.search.run(true)
@@ -1688,6 +1691,10 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				s.prefix = false
 				if msg.String() == "s" {
 					return m, m.toggleSmartCase()
+				}
+				if msg.String() == "h" {
+					m.flashActionRect(m.ignoredButtonRect())
+					return m, m.toggleIgnoredFiles()
 				}
 				return m, s.toggleMode(msg.String())
 			}
@@ -4618,6 +4625,9 @@ func (m *AppModel) tabStyle(i int, label tabLabel) lipgloss.Style {
 	if label.tab.hasSymlink() {
 		return style.Foreground(symlinkColor())
 	}
+	if m.ignoredFilePath(label.tab.path) {
+		return style.Foreground(ignoredFileColor())
+	}
 	if label.tab.attachment != nil {
 		style = style.Foreground(warning)
 		if i == m.activeTab {
@@ -4668,6 +4678,8 @@ func (m *AppModel) renderTabWithName(labels []tabLabel, i, width int, fill bool)
 		style = style.Foreground(viewedForeground()).Background(viewedBackground(i == m.activeTab)).Bold(false)
 		if file.hasSymlink() {
 			style = style.Foreground(symlinkColor())
+		} else if m.ignoredFilePath(file.path) {
+			style = style.Foreground(ignoredFileColor())
 		}
 		label = ansi.Strip(label)
 	}
@@ -4744,6 +4756,11 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if m.modal == diffScopeModal || m.modal == commitPickerModal {
 		return m, m.pickerClick(mouse)
+	}
+	if m.ignoredButtonRect().contains(mouse) {
+		if handled, cmd := m.projectMouse(mouse); handled {
+			return m, cmd
+		}
 	}
 	if m.modal == noModal && m.folder.pane != nil {
 		if handled, cmd := m.folderPreviewClick(mouse); handled {
@@ -5986,6 +6003,9 @@ func (m AppModel) renderSidebarPane() string {
 		Height(m.commentViewport.Height()).
 		Padding(0, rightPadding, 0, paneHorizontalPadding).
 		Render(view)
+	if bottom := m.sidebarBottom(footer, border, line); bottom != "" {
+		return renderPaneWithBottom(tabRow, body, bottom, border, line, thumbs...)
+	}
 	return renderPaneWithFooter(tabRow, body, footer, border, line, thumbs...)
 }
 
@@ -6521,7 +6541,6 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "←/→ · BS/Del/C-d", desc: "move between type labels and remove the selected one.  Backspace at the start removes the last type"},
 			helpItem{keys: "M-s i/c", desc: "ignore case in this Search, or follow SmartCase again"},
 			helpItem{keys: "M-s w/r", desc: "toggle word or regexp (default) in Search.  Toggle again for fixed text"},
-			helpItem{keys: "M-s h", desc: "include hidden files and directories in Search.  On by default in Git, where Search includes tracked and non-ignored untracked files"},
 			helpItem{keys: "Enter", desc: "search now, or type 3 characters for live search.  A slash in Glob matches the project-relative path"},
 			helpItem{keys: "h/←/C-b · l/→/C-f", desc: "fold the current folder or expand all in Search.  Click a folder to toggle it"},
 			helpItem{keys: "↑/k/C-p · ↓/j/C-n", desc: "preview a match.  Move up from the first match to edit the pattern"},
@@ -6529,8 +6548,12 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 			helpItem{keys: "M-v/C-u · C-v/C-d", desc: "move up or down half a screen in Search, as in Files"},
 			helpItem{keys: "Enter", desc: "focus the file from the search results"})
 		if m.browser != nil {
+			projectSearch.items = append(projectSearch.items, helpItem{keys: "M-s h", desc: "show or hide ignored files in Files and Search.  Dotfiles and tracked files remain visible"})
 			projectSearch.items = append(projectSearch.items, helpItem{keys: "Tab/S-Tab · M-}/M-{", desc: "next/previous Search result from the content pane when no tabs are pinned"})
 		} else {
+			if scope := m.reviewSearchScope(); scope != nil && !scope.index && scope.revision == "" {
+				projectSearch.items = append(projectSearch.items, helpItem{keys: "M-s h", desc: "show or hide ignored files in worktree Search.  Tracked files remain visible"})
+			}
 			projectSearch.items = append(projectSearch.items, helpItem{keys: "Files", desc: "show matching reference files alongside the diff; pinned references stay after Search closes"})
 		}
 	}

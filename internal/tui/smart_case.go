@@ -44,6 +44,10 @@ func (m *AppModel) handleMetaS(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		if msg.String() == "s" {
 			return true, m.toggleSmartCase()
 		}
+		if msg.String() == "h" && m.modal == noModal && m.canToggleIgnored() {
+			m.flashActionRect(m.ignoredButtonRect())
+			return true, m.toggleIgnoredFiles()
+		}
 		return true, nil
 	}
 	if msg.String() != "alt+s" || m.activePaneSearch() != nil {

@@ -27,24 +27,29 @@ import (
 const fileBrowserPageSize = 128
 
 type fileBrowser struct {
-	projectRoot      string
-	searchRoot       string
-	searchGit        bool
-	independent      bool
-	directory        bool
-	root             *treeNode
-	directories      map[string]*browserDirectory
-	rgFiles          *browserRGFiles
-	independentFiles *browserRGFiles
-	activePath       string
-	reveal           string
-	pendingDir       string
-	openPath         string
-	focusFile        bool
-	step             int
-	stepPath         string // last file selected for opening, even if it could not be displayed
-	searchID         uint64
-	searchRelease    tea.Cmd
+	projectRoot         string
+	searchRoot          string
+	searchGit           bool
+	independent         bool
+	includeIgnored      bool
+	ignoredPaths        map[string]bool
+	ignoredPending      map[string]bool
+	directory           bool
+	root                *treeNode
+	directories         map[string]*browserDirectory
+	rgFiles             *browserRGFiles
+	independentFiles    *browserRGFiles
+	activePath          string
+	explicitFile        string
+	reveal              string
+	restoringVisibility bool
+	pendingDir          string
+	openPath            string
+	focusFile           bool
+	step                int
+	stepPath            string // last file selected for opening, even if it could not be displayed
+	searchID            uint64
+	searchRelease       tea.Cmd
 }
 
 type browserDirectory struct {
@@ -58,9 +63,11 @@ type browserDirectory struct {
 }
 
 type browserDirectoryLoaded struct {
+	directory *browserDirectory
 	path      string
 	entries   []os.DirEntry
 	untracked map[string]bool
+	ignored   map[string]bool
 	err       error
 }
 
@@ -129,6 +136,7 @@ func NewFileBrowser(path, root string, directory bool, cfg AppConfig) AppModel {
 	if reveal != start {
 		child = browserNode(reveal, false)
 		child.symlink = isSymlink(reveal)
+		browser.explicitFile = reveal
 	}
 	browser.setSearchScope(browser.searchRoot, cfg.RootMarkers)
 	browser.root = browser.addDirectory(start, child)
@@ -264,6 +272,7 @@ func (m *AppModel) syncBrowserTree() {
 		tree.cursor = i
 		if tree.viewport.Height() > 0 {
 			browser.reveal = ""
+			browser.restoringVisibility = false
 		}
 	}
 	tree.cursor = min(tree.cursor, max(0, len(tree.rows)-1))
@@ -279,7 +288,7 @@ func (m *AppModel) prepareFileBrowser() tea.Cmd {
 	}
 	release := m.browser.searchRelease
 	m.browser.searchRelease = nil
-	return tea.Batch(release, m.startBrowserSearchScan(), m.prepareBrowserTree())
+	return tea.Batch(release, m.startBrowserSearchScan(), m.prepareBrowserTree(), m.prepareIgnoredTabs())
 }
 
 func (m *AppModel) prepareBrowserTree() tea.Cmd {
@@ -318,6 +327,16 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 	if !m.sidebarVisible() || m.sidebarView != filesView || m.isearch.active {
 		return nil
 	}
+	if browser.restoringVisibility && browser.reveal != "" {
+		for path := filepath.Dir(browser.reveal); within(browser.root.path, path); path = filepath.Dir(path) {
+			if dir := browser.directories[path]; dir != nil && !dir.loaded {
+				return browser.readDirectory(path)
+			}
+			if path == browser.root.path {
+				break
+			}
+		}
+	}
 	first, last := tree.viewport.YOffset(), tree.viewport.YOffset()+tree.viewport.Height()
 	for i := first; i < min(last, len(tree.rows)); i++ {
 		row := tree.rows[i]
@@ -342,14 +361,60 @@ func (browser *fileBrowser) readDirectory(path string) tea.Cmd {
 	}
 	dir.loading = true
 	rgFiles := browser.rgFileList(path)
+	includeIgnored := browser.includeIgnored
 	return func() tea.Msg {
 		entries, err := browserDirectoryEntries(path)
-		msg := browserDirectoryLoaded{path: path, entries: entries, err: err}
+		msg := browserDirectoryLoaded{directory: dir, path: path, entries: entries, err: err}
 		if err == nil {
-			msg.entries, msg.untracked = visibleBrowserEntries(path, entries, rgFiles)
+			msg.entries, msg.untracked, msg.ignored = visibleBrowserTreeEntries(path, entries, rgFiles, includeIgnored)
 		}
 		return msg
 	}
+}
+
+func visibleBrowserTreeEntries(path string, entries []os.DirEntry, rgFiles *browserRGFiles, includeIgnored bool) ([]os.DirEntry, map[string]bool, map[string]bool) {
+	entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool { return projectExcludedName(entry.Name()) })
+	if len(entries) == 0 {
+		return entries, nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if rgFiles != nil && rgFiles.independent {
+		return rgBrowserEntries(ctx, path, entries, rgFiles, includeIgnored)
+	}
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
+		if entry.IsDir() {
+			names[i] += "/"
+		}
+	}
+	ignored, err := git.IgnoredPathsIn(ctx, path, names)
+	if err != nil {
+		if rgFiles != nil && (errors.Is(err, git.ErrNotWorktree) || errors.Is(err, exec.ErrNotFound)) {
+			return rgBrowserEntries(ctx, path, entries, rgFiles, includeIgnored)
+		}
+		return rgBrowserEntries(ctx, path, entries, nil, includeIgnored)
+	}
+	untracked := git.UntrackedFilesIn(ctx, path)
+	status := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			status[entry.Name()] = ignored[entry.Name()]
+		}
+	}
+	if includeIgnored {
+		return entries, untracked, status
+	}
+	visible := entries[:0]
+	for i, entry := range entries {
+		// An ignored directory can still contain tracked files. Git's
+		// inventory below decides which directory branches have visible files.
+		if entry.IsDir() || !ignored[names[i]] {
+			visible = append(visible, entry)
+		}
+	}
+	return pruneGitBrowserDirectories(ctx, path, visible), untracked, status
 }
 
 func browserDirectoryEntries(path string) ([]os.DirEntry, error) {
@@ -360,46 +425,27 @@ func browserDirectoryEntries(path string) ([]os.DirEntry, error) {
 	return entries, err
 }
 
-func visibleBrowserEntries(path string, entries []os.DirEntry, rgFiles *browserRGFiles) ([]os.DirEntry, map[string]bool) {
-	if len(entries) == 0 {
-		return entries, nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	names := make([]string, len(entries))
-	for i, entry := range entries {
-		names[i] = entry.Name()
-		if entry.IsDir() {
-			names[i] += "/"
-		}
-	}
-	if rgFiles != nil && rgFiles.independent {
-		if visible, ok := rgFiles.visibleEntries(path, entries); ok {
-			return visible, nil
-		}
-		return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
-			return entry.IsDir() && !browserDirectoryHasFiles(ctx, filepath.Join(path, entry.Name()))
-		}), nil
-	}
-	ignored, err := git.IgnoredPathsIn(ctx, path, names)
-	if err != nil {
-		if rgFiles != nil && (errors.Is(err, git.ErrNotWorktree) || errors.Is(err, exec.ErrNotFound)) {
-			if visible, ok := rgFiles.visibleEntries(path, entries); ok {
-				return visible, nil
+func rgBrowserEntries(ctx context.Context, path string, entries []os.DirEntry, rgFiles *browserRGFiles, includeIgnored bool) ([]os.DirEntry, map[string]bool, map[string]bool) {
+	if rgFiles != nil {
+		if names, ok := rgFiles.listedNames(path); ok {
+			ignored := make(map[string]bool, len(entries))
+			for _, entry := range entries {
+				if !entry.IsDir() {
+					ignored[entry.Name()] = !names[entry.Name()]
+				}
 			}
+			if !includeIgnored {
+				entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool { return !names[entry.Name()] })
+			}
+			return entries, nil, ignored
 		}
-		return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
+	}
+	if !includeIgnored {
+		entries = slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
 			return entry.IsDir() && !browserDirectoryHasFiles(ctx, filepath.Join(path, entry.Name()))
-		}), nil
+		})
 	}
-	untracked := git.UntrackedFilesIn(ctx, path)
-	visible := entries[:0]
-	for i, entry := range entries {
-		if !ignored[names[i]] {
-			visible = append(visible, entry)
-		}
-	}
-	return pruneGitBrowserDirectories(ctx, path, visible), untracked
+	return entries, nil, nil
 }
 
 func browserDirectoryHasFiles(ctx context.Context, path string) bool {
@@ -425,7 +471,7 @@ func pruneGitBrowserDirectories(ctx context.Context, dir string, entries []os.Di
 	if !slices.ContainsFunc(entries, os.DirEntry.IsDir) {
 		return entries
 	}
-	scope := projectScope{root: dir, hidden: true}
+	scope := projectScope{root: dir}
 	populated := make(map[string]bool)
 	err := scope.gitFiles(ctx, func(path string, info fs.FileInfo) error {
 		name, _, nested := strings.Cut(path, "/")
@@ -449,7 +495,7 @@ func gitBrowserEntryHasFiles(ctx context.Context, path string, info fs.FileInfo)
 	if !hasGitMarker(path) {
 		return false
 	}
-	scope := projectScope{root: path, hidden: true}
+	scope := projectScope{root: path}
 	err := scope.gitFiles(ctx, func(name string, info fs.FileInfo) error {
 		if gitBrowserEntryHasFiles(ctx, filepath.Join(path, name), info) {
 			return fs.SkipAll
@@ -480,21 +526,18 @@ func (browser *fileBrowser) rgFileList(path string) *browserRGFiles {
 	return browser.rgFiles
 }
 
-func (files *browserRGFiles) visibleEntries(dir string, entries []os.DirEntry) ([]os.DirEntry, bool) {
+func (files *browserRGFiles) listedNames(dir string) (map[string]bool, bool) {
 	files.load.Do(files.read)
 	if files.children == nil {
-		return entries, false
+		return nil, false
 	}
-	names := files.children[dir]
-	return slices.DeleteFunc(entries, func(entry os.DirEntry) bool {
-		return !names[entry.Name()]
-	}), true
+	return files.children[dir], true
 }
 
 func (files *browserRGFiles) read() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	args := append([]string{"--no-config", "--files", "--null"}, rgVisibilityArgs(true)...)
+	args := append([]string{"--no-config", "--files", "--null"}, rgVisibilityArgs(false)...)
 	if files.independent {
 		args = append(args, "--no-ignore-vcs")
 	}
@@ -613,16 +656,24 @@ func (m *AppModel) browserFileStepOrigin(path string, step int) int {
 }
 
 func (m *AppModel) finishBrowserDirectory(msg browserDirectoryLoaded) tea.Cmd {
+	if m.browser == nil {
+		return nil
+	}
 	dir := m.browser.directories[msg.path]
-	if dir == nil || !dir.loading {
+	if dir == nil || dir != msg.directory || !dir.loading {
 		return nil
 	}
 	dir.loading, dir.loaded = false, true
 	if msg.err != nil {
 		m.browser.pendingDir = ""
+		if m.browser.restoringVisibility {
+			m.browser.reveal = msg.path
+			m.syncBrowserTree()
+		}
 		return m.reportLocationError("Cannot list directory: " + browserLabel(msg.err.Error()))
 	}
 	dir.entries, dir.untracked = msg.entries, msg.untracked
+	m.browser.recordIgnoredPaths(msg.path, msg.ignored)
 	m.appendBrowserPage(msg.path, -1)
 	if path := m.browser.pendingDir; path != "" {
 		return m.openBrowserDirectory(path)
@@ -674,8 +725,18 @@ func (m *AppModel) openBrowserDirectory(path string) tea.Cmd {
 }
 
 func (m *AppModel) appendBrowserPage(path string, moreRow int) {
-	dir := m.browser.directories[path]
+	browser := m.browser
+	dir := browser.directories[path]
 	end := min(dir.next+fileBrowserPageSize, len(dir.entries))
+	if browser.restoringVisibility && browser.reveal != path && within(path, browser.reveal) {
+		rel, _ := filepath.Rel(path, browser.reveal)
+		name, _, _ := strings.Cut(rel, string(filepath.Separator))
+		if i := slices.IndexFunc(dir.entries, func(entry os.DirEntry) bool { return entry.Name() == name }); i >= 0 {
+			end = max(end, i+1)
+		} else {
+			browser.reveal = path
+		}
+	}
 	m.appendBrowserEntries(path, end, moreRow)
 }
 
@@ -699,7 +760,12 @@ func (m *AppModel) appendBrowserEntries(path string, end, moreRow int) {
 		}
 		if entry.IsDir() {
 			dir.node.children = append(dir.node.children, browser.addDirectory(path, nil))
-			tree.collapsed[path] = browser.reveal == "" || !within(path, browser.reveal)
+			if _, known := tree.collapsed[path]; !known {
+				tree.collapsed[path] = true
+			}
+			if browser.reveal != "" && within(path, browser.reveal) {
+				tree.collapsed[path] = false
+			}
 		} else {
 			node := browserNode(path, false)
 			node.symlink = entry.Type()&os.ModeSymlink != 0

@@ -232,6 +232,7 @@ func TestDisclosureColorAcrossMarkdownAndTrees(t *testing.T) {
 	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
 	for _, dark := range []bool{false, true} {
 		initAdaptiveStyles(dark)
+		want := lipgloss.LightDark(dark)(lipgloss.Color("#00768A"), lipgloss.Cyan)
 		app := outlineTestApp(t, "# Parent\n## Child\n\n"+
 			"> [!warning]- Callout\n> Body\n\n<details><summary>Details</summary>\nBody\n</details>\n")
 		tree := newFileTreeTestApp()
@@ -246,7 +247,7 @@ func TestDisclosureColorAcrossMarkdownAndTrees(t *testing.T) {
 		} {
 			runes, styles := renderedCells(tc.view)
 			index := slices.Index(runes, tc.marker)
-			if index < 0 || !sameColor(styles[index].Fg, lipgloss.Cyan) {
+			if index < 0 || !sameColor(styles[index].Fg, want) {
 				t.Errorf("dark=%t %s disclosure uses the wrong color: %q", dark, tc.name, tc.view)
 			}
 		}

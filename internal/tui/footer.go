@@ -413,9 +413,16 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		}
 		return "C-x · `C-c` exit · `h` select all · `C-g` cancel", footerStyle, false, true
 	case m.metaSPending:
+		if m.canToggleIgnored() {
+			return "M-s · `s` SmartCase · `h` ignored · `C-g` cancel", footerStyle, false, true
+		}
 		return "M-s · `s` SmartCase · `C-g` cancel", footerStyle, false, true
 	case m.search != nil && m.sidebarView == projectSearchView && m.search.prefix:
-		return "M-s · `i` case · `s` SmartCase · `w` word · `r` regexp · `h` hidden", footerStyle, false, true
+		hint := "M-s · `i` case · `s` SmartCase · `w` word · `r` regexp"
+		if m.canToggleIgnored() {
+			hint += " · `h` ignored"
+		}
+		return hint, footerStyle, false, true
 	// A dialog echoes a notice itself; a warning also stays here, undimmed.
 	case m.notice.text != "" && (m.notice.warning || !m.noticeInDialog()):
 		if m.notice.warning {

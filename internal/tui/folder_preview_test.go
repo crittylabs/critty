@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,53 @@ import (
 	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/searchhistory"
 )
+
+func TestFolderPreviewColorsAfterBackgroundProbe(t *testing.T) {
+	previousDark, previousBackground := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
+	initAdaptiveStyles(true)
+	root := filepath.Join(t.TempDir(), "sample")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("# Workspace\n\nSearch for `needle`.\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.pane == nil || len(app.tabs) != 0 {
+		t.Fatal("expected a directory preview without file tabs")
+	}
+	check := func() {
+		t.Helper()
+		view := app.folder.pane.contentViewport.GetContent()
+		for _, tc := range []struct {
+			word string
+			want color.Color
+		}{
+			{"Workspace", headingBandColor(1)},
+			{"needle", mdCodeStyle.GetBackground()},
+			{"End of README.md", inactiveTabStyle.GetBackground()},
+		} {
+			if got := sourceWordStyle(t, view, tc.word).Bg; !sameColor(got, tc.want) {
+				t.Errorf("%q background = %v, want %v", tc.word, got, tc.want)
+			}
+		}
+		if got := sourceWordStyle(t, view, "needle").Fg; !sameColor(got, mdCodeStyle.GetForeground()) {
+			t.Errorf("inline code foreground = %v, want %v", got, mdCodeStyle.GetForeground())
+		}
+		selected := sourceWordStyle(t, app.fileTree.lines[app.fileTree.cursor], "sample")
+		if !sameColor(selected.Bg, buttonBackground) || !sameColor(selected.Fg, disclosureStyle.GetForeground()) {
+			t.Errorf("directory cursor colors = %v, %v, want %v, %v", selected.Fg, selected.Bg, disclosureStyle.GetForeground(), buttonBackground)
+		}
+	}
+	check()
+	app, _ = updateApp(app, tea.BackgroundColorMsg{Color: color.White})
+	check()
+	app, _ = updateApp(app, tea.BackgroundColorMsg{Color: color.Black})
+	check()
+}
 
 func TestFolderNoteMarkdownFilters(t *testing.T) {
 	for _, name := range []string{"README.md", "Notes.md"} {

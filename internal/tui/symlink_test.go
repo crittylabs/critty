@@ -44,7 +44,7 @@ func TestBrowserSymlinkEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries, _ = visibleBrowserEntries(root, entries, files)
+	entries, _, _ = visibleBrowserTreeEntries(root, entries, files, false)
 	visible := make(map[string]bool)
 	for _, entry := range entries {
 		visible[entry.Name()] = true

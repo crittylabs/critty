@@ -13,9 +13,9 @@ import (
 )
 
 type projectScope struct {
-	root, glob               string
-	hidden, git, independent bool
-	labels                   []string
+	root, glob                       string
+	git, independent, includeIgnored bool
+	labels                           []string
 }
 
 // Explicit file arguments bypass ripgrep's type filters.
@@ -82,7 +82,7 @@ func (s projectScope) batches(ctx context.Context, rg bool, search func([]string
 			if ctx.Err() != nil || path == s.root {
 				return ctx.Err()
 			}
-			if s.exclude(entry.Name()) {
+			if projectExcludedName(entry.Name()) {
 				if entry.IsDir() {
 					return filepath.SkipDir
 				}
@@ -104,12 +104,16 @@ func (s projectScope) batches(ctx context.Context, rg bool, search func([]string
 	return err
 }
 
-func (s projectScope) exclude(name string) bool {
-	return name == ".git" || !s.hidden && strings.HasPrefix(name, ".")
+func projectExcludedName(name string) bool {
+	return name == ".git"
 }
 
 func (s projectScope) gitFiles(ctx context.Context, visit func(string, fs.FileInfo) error) error {
-	cmd := exec.CommandContext(ctx, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--")
+	args := []string{"ls-files", "-z", "--cached", "--others"}
+	if !s.includeIgnored {
+		args = append(args, "--exclude-standard")
+	}
+	cmd := exec.CommandContext(ctx, "git", append(args, "--")...)
 	cmd.Dir = s.root
 	out, err := cmd.Output()
 	if err != nil {
@@ -130,7 +134,7 @@ nextPath:
 		// A tracked directory may have been replaced by a symlink or file.
 		for rest := path; ; {
 			part, tail, more := strings.Cut(rest, "/")
-			if s.exclude(part) {
+			if projectExcludedName(part) {
 				continue nextPath
 			}
 			if !more {

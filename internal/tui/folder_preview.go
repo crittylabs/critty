@@ -48,6 +48,7 @@ type folderLoaded struct {
 	reload    bool
 	entries   []os.DirEntry
 	untracked map[string]bool
+	ignored   map[string]bool
 	info      map[string]os.FileInfo
 }
 
@@ -78,6 +79,9 @@ func (m *AppModel) syncFolderPreview() tea.Cmd {
 		return nil
 	}
 	row := tree.rows[tree.cursor]
+	if m.browser != nil && m.browser.restoringVisibility && m.browser.reveal != row.path {
+		return nil
+	}
 	if m.focused != commentPane && m.folder.pane == nil {
 		m.folder = folderPreview{}
 		return nil
@@ -137,9 +141,11 @@ func (m *AppModel) restoreFolderSelection() {
 func (m *AppModel) loadFolderPreview(target *folderTarget, reload bool, focusLine int) tea.Cmd {
 	browser := m.browser != nil
 	var rgFiles *browserRGFiles
+	var includeIgnored bool
 	var reviewed map[string]bool
 	if browser {
 		rgFiles = m.browser.rgFileList(target.dir)
+		includeIgnored = m.browser.includeIgnored
 	} else if node := findTreeDir(m.fileTree.root, target.path); node != nil {
 		reviewed = make(map[string]bool, len(node.children))
 		for _, child := range node.children {
@@ -154,7 +160,7 @@ func (m *AppModel) loadFolderPreview(target *folderTarget, reload bool, focusLin
 			return msg
 		}
 		if browser {
-			msg.entries, msg.untracked = visibleBrowserEntries(target.dir, entries, rgFiles)
+			msg.entries, msg.untracked, msg.ignored = visibleBrowserTreeEntries(target.dir, entries, rgFiles, includeIgnored)
 			entries = msg.entries
 		}
 		if name := folderDocumentName(target.dir, entries); name != "" {
@@ -200,6 +206,7 @@ func (m *AppModel) directoryListing(msg folderLoaded) FileTab {
 		d := m.browser.directories[dir]
 		if !d.loaded {
 			d.loaded, d.loading, d.entries, d.untracked = true, false, msg.entries, msg.untracked
+			m.browser.recordIgnoredPaths(dir, msg.ignored)
 			m.appendBrowserPage(dir, -1)
 		}
 		m.folder.entries = slices.Clone(d.node.children)

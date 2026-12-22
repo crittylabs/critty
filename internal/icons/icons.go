@@ -159,6 +159,8 @@ const (
 	SortAscending
 	SortDescending
 	Symlink
+	Eye
+	EyeOff
 )
 
 // Codepoints from Nerd Fonts v3.4.0's glyphnames.json.
@@ -220,6 +222,8 @@ var glyphs = [...]string{
 	QuoteBacklink:   "\uf101",
 	ToggleOff:       "\uf204",
 	ToggleOn:        "\uf205",
+	Eye:             "\U000f0208",
+	EyeOff:          "\U000f06d1",
 	Unavailable:     "\ueabd",
 	GitHub:          "\U000f02a4",
 	AngleRight:      "\uf105",

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/review"
@@ -148,6 +149,8 @@ func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 	runGitIn(t, root, "add", "change.txt")
 	write("change.txt", "needle worktree bridge")
 	write("untracked.txt", "needle untracked")
+	write(".git/info/exclude", "ignored.txt")
+	write("ignored.txt", "needle ignored")
 	commit, err := gitpkg.ResolveCommit("HEAD")
 	if err != nil {
 		t.Fatal(err)
@@ -188,6 +191,17 @@ func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 			result := browserTestMessage[projectResults](t, cmd)
 			if result.status != "" || len(result.hits) != tc.hits {
 				t.Fatalf("results = %+v, want %d hits", result, tc.hits)
+			}
+			if tc.name == "worktree" {
+				app.search.includeIgnored = true
+				withIgnored := browserTestMessage[projectResults](t, app.search.run(false))
+				if withIgnored.status != "" || len(withIgnored.hits) != tc.hits+1 || !withIgnored.ignored[filepath.Join(root, "ignored.txt")] {
+					t.Fatalf("ignored worktree search = %+v", withIgnored)
+				}
+				app.search.includeIgnored = false
+				result = browserTestMessage[projectResults](t, app.search.run(false))
+			} else if app.canToggleIgnored() {
+				t.Fatal("a fixed review scope offered ignored file visibility")
 			}
 			app, _ = updateApp(app, result)
 			if !slices.ContainsFunc(app.search.hits, func(h projectHit) bool {
@@ -429,7 +443,7 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 		send(tea.KeyPressMsg{Code: 's', Mod: tea.ModAlt})
 		key(k)
 	}
-	if !s.hidden || !s.caseFold || s.mode != isearchRegexp || s.inputs[0].Value() != "tar.et" {
+	if !s.includeIgnored || !app.browser.includeIgnored || !s.caseFold || s.mode != isearchRegexp || s.inputs[0].Value() != "tar.et" {
 		t.Fatal("mode prefix changed query or failed to switch")
 	}
 	key(tea.KeyEscape)
@@ -808,26 +822,35 @@ func TestProjectPanelControls(t *testing.T) {
 			t.Fatalf("thumb position: %v -> %v", start.thumb, end.thumb)
 		}
 		frame := strings.Split(ansi.Strip(app.renderSidebarPane()), "\n")
-		if !strings.Contains(frame[len(frame)-1], "50/50") || !strings.Contains(strings.Join(frame, ""), scrollThumbGlyph) {
+		if !strings.Contains(strings.Join(frame, ""), "50/50") || !strings.Contains(strings.Join(frame, ""), scrollThumbGlyph) ||
+			!strings.Contains(frame[len(frame)-1], "Ignored:") {
 			t.Fatal(frame)
 		}
 	}
 	panel := app.projectLayout()
 	body := ansi.Strip(panel.body)
-	if !strings.Contains(body, "Aa") || !strings.Contains(body, "Regexp") || !strings.Contains(body, "☐ Hidden") || strings.Contains(panel.body, ";9m") {
+	if !strings.Contains(body, "Aa") || !strings.Contains(body, "Regexp") || strings.Contains(body, "Ignored:") || strings.Contains(panel.body, ";9m") {
 		t.Fatalf("%q", panel.body)
 	}
-	if len(panel.controls) != 3 || panel.controls[2].row == panel.controls[0].row {
-		t.Fatalf("hidden control did not wrap: %+v", panel.controls)
+	if len(panel.controls) != 2 {
+		t.Fatalf("unexpected mode controls: %+v", panel.controls)
 	}
-	hiddenWidth := panel.controls[2].right - panel.controls[2].left
-	// The case mark, the mode name, and Hidden each take their own click.
+	ignoredRect := app.ignoredButtonRect()
+	ld := lipgloss.LightDark(terminalIsDark)
+	if !hasForeground(app.sidebarIgnoredButton(), ld(lipgloss.Color("#646464"), lipgloss.Color("#A5A5A5")), "hidden") {
+		t.Fatal("hidden state did not use gray")
+	}
+	// The case mark, mode name, and bottom visibility control each take their own click.
 	left, top, _, _ := app.commentBounds()
 	for _, c := range panel.controls {
 		app.projectMouse(tea.Mouse{X: left + paneHorizontalPadding + c.left, Y: top + c.row, Button: tea.MouseLeft})
 	}
-	if !s.caseFold || !s.hidden || s.mode != isearchLiteral || s.field != queryField {
-		t.Fatalf("case %v, hidden %v, mode %v, field %v", s.caseFold, s.hidden, s.mode, s.field)
+	app.projectMouse(tea.Mouse{X: ignoredRect.left, Y: ignoredRect.top, Button: tea.MouseLeft})
+	if !hasForeground(app.sidebarIgnoredButton(), ld(lipgloss.Color("#246627"), lipgloss.Color("#82C899")), "shown") {
+		t.Fatal("shown state did not use green")
+	}
+	if !s.caseFold || !s.includeIgnored || !app.browser.includeIgnored || s.mode != isearchLiteral || s.field != queryField {
+		t.Fatalf("case %v, ignored %v, mode %v, field %v", s.caseFold, s.includeIgnored, s.mode, s.field)
 	}
 	// With room, the parts share one bar that reaches the pane's edge.
 	// Ignoring case strikes the mark out, and the toggle keeps its width.
@@ -835,14 +858,14 @@ func TestProjectPanelControls(t *testing.T) {
 	panel = app.projectLayout()
 	row := strings.Split(panel.body, "\n")[1]
 	width := max(1, app.commentPanelWidth()-4)
-	if got := ansi.Strip(row); !strings.HasPrefix(got, "Mode  Aa/Fixed /☑︎ Hidden") || ansi.StringWidth(got) != width {
+	if got := ansi.Strip(row); !strings.HasPrefix(got, "Mode  Aa/Fixed ") || ansi.StringWidth(got) != width {
 		t.Fatalf("mode row = %q (%d wide), want the bar to fill %d", got, ansi.StringWidth(got), width)
 	}
 	if !strings.Contains(row, ";9m") {
 		t.Fatalf("case mark not struck out: %q", row)
 	}
-	if now := panel.controls[2]; now.right-now.left != hiddenWidth || now.row != panel.controls[0].row {
-		t.Fatalf("Hidden = %+v, was %d wide when off", now, hiddenWidth)
+	if now := app.ignoredButtonRect(); now.right != app.width-1 || now.right-now.left < ignoredRect.right-ignoredRect.left {
+		t.Fatalf("Ignored = %+v, was %+v", now, ignoredRect)
 	}
 }
 
@@ -917,10 +940,9 @@ func TestProjectSearchBackends(t *testing.T) {
 			run("pkg/a.go", 1)
 			s.labels = nil
 			s.inputs[0].SetValue("visible in Files")
-			run("", 1)
-			run("{*,.*}", 1)
-			run(".config/*.txt", 0)
-			s.toggleMode("h")
+			run("", 3)
+			run("{*,.*}", 3)
+			run(".config/*.txt", 1)
 			run("", 3)
 			run("*.txt", 2)
 			run(".config/*.txt", 1)
@@ -931,6 +953,9 @@ func TestProjectSearchBackends(t *testing.T) {
 			}
 			run("", want)
 			run("*excluded.txt", want)
+			s.toggleMode("h")
+			run("", 2)
+			run("*excluded.txt", 2)
 		})
 	}
 }
@@ -993,7 +1018,7 @@ func TestProjectGitSearch(t *testing.T) {
 			s.inputs[1].SetValue("*.{md,go}")
 			check(".config/a.go", "new.go", "tracked.go")
 			s.toggleMode("h")
-			check("new.go", "tracked.go")
+			check(".config/a.go", "ignored.go", "new.go", "tracked.go")
 		})
 	}
 }

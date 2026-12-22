@@ -62,7 +62,7 @@ func (files *browserRGFiles) readSymlinks(ctx context.Context) {
 		}
 		if !files.independent && dir != files.root && hasGitMarker(dir) {
 			// The nested worktree uses Git's own visibility rules when opened.
-			scope := projectScope{root: dir, hidden: true, git: true}
+			scope := projectScope{root: dir, git: true}
 			_ = scope.gitFiles(ctx, func(path string, info os.FileInfo) error {
 				if info.Mode()&os.ModeSymlink != 0 {
 					files.addPath(filepath.Join(dir, path))

@@ -74,7 +74,12 @@ func (s *projectSearch) gitReviewSearch(ctx context.Context, cancel context.Canc
 	case review.index:
 		args = append(args, "--cached")
 	case review.revision == "":
-		args = append(args, "--untracked", "--exclude-standard")
+		args = append(args, "--untracked")
+		if filters.includeIgnored {
+			args = append(args, "--no-exclude-standard")
+		} else {
+			args = append(args, "--exclude-standard")
+		}
 	}
 	args = append(args, "-e", query)
 	if review.revision != "" {
@@ -97,6 +102,9 @@ func (s *projectSearch) gitReviewSearch(ctx context.Context, cancel context.Canc
 			return result
 		}
 		err = result.readGitMatches(bufio.NewReader(out), review.revision, filters)
+		if err == nil && filters.includeIgnored && !review.index && review.revision == "" && ctx.Err() == nil {
+			result.classifyIgnoredReviewHits(ctx, review.root)
+		}
 		if err != nil || result.status != "" {
 			cancel()
 		}
@@ -109,6 +117,26 @@ func (s *projectSearch) gitReviewSearch(ctx context.Context, cancel context.Canc
 		}
 		result.setSearchError(err)
 		return result
+	}
+}
+
+func (r *projectResults) classifyIgnoredReviewHits(ctx context.Context, root string) {
+	if len(r.hits) == 0 {
+		return
+	}
+	var paths []string
+	for _, hit := range r.hits {
+		if len(paths) == 0 || paths[len(paths)-1] != hit.path {
+			paths = append(paths, hit.path)
+		}
+	}
+	ignored, err := gitpkg.IgnoredPathsIn(ctx, root, paths)
+	if err != nil {
+		return
+	}
+	r.ignored = make(map[string]bool, len(paths))
+	for _, path := range paths {
+		r.ignored[filepath.Join(root, path)] = ignored[path]
 	}
 }
 
@@ -135,7 +163,7 @@ func (r *projectResults) readGitMatches(reader *bufio.Reader, revision string, f
 			path = strings.TrimPrefix(path, revision+":")
 		}
 		if !filepath.IsLocal(path) || imagePath(path) || !projectGlobMatches(filters.glob, path) ||
-			slices.ContainsFunc(strings.Split(path, "/"), filters.exclude) {
+			slices.ContainsFunc(strings.Split(path, "/"), projectExcludedName) {
 			continue
 		}
 		if len(filters.labels) > 0 && !slices.ContainsFunc(patterns, func(pattern string) bool {

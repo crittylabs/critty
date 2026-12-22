@@ -41,9 +41,10 @@ type projectHit struct {
 	matches    []projectMatch
 }
 type projectResults struct {
-	id     int
-	hits   []projectHit
-	status string
+	id      int
+	hits    []projectHit
+	status  string
+	ignored map[string]bool
 }
 type projectPreview struct {
 	id   int
@@ -54,25 +55,27 @@ type projectPreview struct {
 }
 type projectSearch struct {
 	isearchOptions
-	inputs                   [3]lineEditor
-	field, selected, layout  int
-	prefix                   bool
-	git, hidden, independent bool
-	types                    projectTypes
-	menu                     completionState
-	labels                   []string
-	labelFocus               int // One-based index, or zero for the text input.
-	hits                     []projectHit
-	paths                    []string
-	entries                  []resultEntry
-	status                   string
-	request, preview         int
-	automatic                bool
-	cancel                   context.CancelFunc
-	root                     string
-	review                   *reviewSearchScope
-	reviewOpen               bool
-	reviewFilesDirty         bool
+	inputs                           [3]lineEditor
+	field, selected, layout          int
+	prefix                           bool
+	git, includeIgnored, independent bool
+	types                            projectTypes
+	menu                             completionState
+	labels                           []string
+	labelFocus                       int // One-based index, or zero for the text input.
+	hits                             []projectHit
+	paths                            []string
+	entries                          []resultEntry
+	status                           string
+	request, preview                 int
+	automatic                        bool
+	cancel                           context.CancelFunc
+	root                             string
+	review                           *reviewSearchScope
+	reviewOpen                       bool
+	reviewFilesDirty                 bool
+	visibilityDirty                  bool
+	ignoredPaths                     map[string]bool
 }
 
 func (m AppModel) projectSearchFocused() bool {
@@ -128,7 +131,9 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 			s.git = m.browser.searchGit
 			s.independent = m.browser.independent
 		}
-		s.hidden = s.git
+		if m.browser != nil {
+			s.includeIgnored = m.browser.includeIgnored
+		}
 		for i := range s.inputs {
 			s.inputs[i] = newLineEditor("", 1024)
 		}
@@ -146,10 +151,15 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 	s.focus(queryField)
 	m.recalculateLayout()
 	m.rebuildContent()
-	if s.types != nil {
-		return nil
+	var searchCmd tea.Cmd
+	if s.visibilityDirty {
+		s.visibilityDirty = false
+		searchCmd = s.schedule()
 	}
-	return func() tea.Msg {
+	if s.types != nil {
+		return searchCmd
+	}
+	return tea.Batch(searchCmd, func() tea.Msg {
 		if scope != nil {
 			return grepTypes()
 		}
@@ -164,7 +174,7 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 			}
 		}
 		return labels
-	}
+	})
 }
 
 func (s *projectSearch) refreshTypes() {
@@ -211,7 +221,7 @@ func (s *projectSearch) acceptType() tea.Cmd {
 func (s *projectSearch) toggleMode(key string) tea.Cmd {
 	switch key {
 	case "h":
-		s.hidden = !s.hidden
+		s.includeIgnored = !s.includeIgnored
 	case "i", "c":
 		s.caseFold = !s.caseFold
 	case "r":
@@ -470,7 +480,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		s.status = "Invalid glob"
 		return nil
 	}
-	scope := projectScope{root: root, glob: glob, hidden: s.hidden, git: s.git, labels: slices.Clone(s.labels), independent: s.independent}
+	scope := projectScope{root: root, glob: glob, git: s.git, labels: slices.Clone(s.labels), independent: s.independent, includeIgnored: s.includeIgnored}
 	if s.review != nil {
 		return s.gitReviewSearch(ctx, cancel, query, scope)
 	}
@@ -493,7 +503,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		}
 		// rgBatch checks the query glob. Passing it as a positive -g here
 		// would override ripgrep's ignore rules.
-		args = append(args, rgVisibilityArgs(scope.hidden)...)
+		args = append(args, rgVisibilityArgs(scope.includeIgnored)...)
 		if scope.independent {
 			args = append(args, "--no-ignore-vcs")
 		}
@@ -514,11 +524,12 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 	}
 }
 
-func rgVisibilityArgs(hidden bool) []string {
-	if hidden {
-		return []string{"--hidden", "-g", "!.git"}
+func rgVisibilityArgs(includeIgnored bool) []string {
+	args := []string{"--hidden", "-g", "!.git"}
+	if includeIgnored {
+		args = append(args, "--no-ignore")
 	}
-	return []string{"-g", "!.*"}
+	return args
 }
 
 func (r *projectResults) setSearchError(err error) {
@@ -598,6 +609,22 @@ func (m *AppModel) receiveProjectResults(result projectResults) tea.Cmd {
 	}
 	s.cancel = nil
 	s.buildTree(result.hits)
+	if len(result.ignored) > 0 {
+		if s.ignoredPaths == nil {
+			s.ignoredPaths = make(map[string]bool)
+		}
+		for path, ignored := range result.ignored {
+			if ignored {
+				s.ignoredPaths[path] = true
+			} else {
+				delete(s.ignoredPaths, path)
+			}
+		}
+	} else if !s.includeIgnored && len(s.ignoredPaths) != 0 {
+		for _, hit := range result.hits {
+			delete(s.ignoredPaths, filepath.Join(s.root, hit.path))
+		}
+	}
 	var cleanup tea.Cmd
 	if s.reviewOpen {
 		s.reviewFilesDirty = m.isearch.active
@@ -706,6 +733,7 @@ type projectPanel struct {
 const (
 	layoutButton = -1
 	modeButton   = -2
+	statusRow    = -3
 	fileHeading  = -4
 )
 
@@ -1240,10 +1268,6 @@ func (m AppModel) projectLayout() projectPanel {
 	if m.icons {
 		gap = " "
 	}
-	hidden := "Hidden"
-	if m.icons {
-		hidden = " " + hidden
-	}
 	line, x := isearchPromptStyle.Render("Mode "), 5
 	flush := func() {
 		add(modeButton, line+bar.Render(strings.Repeat(" ", max(0, w-x))))
@@ -1251,9 +1275,8 @@ func (m AppModel) projectLayout() projectPanel {
 	}
 	for i, part := range []struct{ key, text string }{
 		{"i", renderCaseMark(m.icons, bar, s.caseMode())},
-		// Padding to the longest name keeps Hidden in place.
+		// Padding keeps the mode bar stable when modes change.
 		{"cycle", bar.Render(fmt.Sprintf("%-6s", [...]string{"Regexp", "Fixed", "Word"}[s.mode]))},
-		{"h", m.footerToggle(s.hidden) + bar.Render(hidden)},
 	} {
 		lead := bar.Render(gap) + separator + bar.Render(gap)
 		if i == 1 {
@@ -1291,6 +1314,14 @@ func (m AppModel) projectLayout() projectPanel {
 			p.footer += " · "
 		}
 		p.footer += browserLabel(parts[len(parts)-1])
+	}
+	status := ""
+	if button := m.sidebarIgnoredButton(); button != "" && h > 1 &&
+		ansi.StringWidth(p.footer)+2 > m.commentPanelWidth()-2-ansi.StringWidth(button) && p.footer != "" {
+		// The visibility control stays in the border at narrow widths. Keep
+		// the result count and status readable on the last row of the pane.
+		status, p.footer = p.footer, ""
+		h--
 	}
 	if h > len(lines)+1 {
 		add(layoutButton, m.projectLayoutSwitch(&p, w))
@@ -1338,6 +1369,12 @@ func (m AppModel) projectLayout() projectPanel {
 		visible := last - first + 1
 		p.thumb = newScrollThumb(resultTop, (room*len(s.hits)+visible-1)/visible, room, room*first/visible)
 	}
+	if status != "" {
+		for len(lines) < h {
+			add(statusRow, "")
+		}
+		add(statusRow, footerNoticeStyle.Render(ansi.Truncate(status, w, "…")))
+	}
 	p.body = strings.Join(lines, "\n")
 	if p.cursor != nil && s.field == typeField && s.menu.active() {
 		c := s.menu
@@ -1357,6 +1394,10 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 		return false, nil
 	}
 	left, top, right, bottom := m.commentBounds()
+	if mouse.Button == tea.MouseLeft && m.ignoredButtonRect().contains(mouse) {
+		m.flashActionRect(m.ignoredButtonRect())
+		return true, m.toggleIgnoredFiles()
+	}
 	s := m.search
 	if mouse.Button == tea.MouseLeft && m.projectSearchFocused() && s.field == typeField &&
 		(mouse.X < left || mouse.X >= right || mouse.Y < top || mouse.Y >= bottom) {
@@ -1440,6 +1481,8 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 	}
 	m.focused = commentPane
 	switch field {
+	case statusRow:
+		return true, nil
 	case modeButton:
 		x := mouse.X - left - paneHorizontalPadding
 		for _, c := range panel.controls {

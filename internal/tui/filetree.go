@@ -313,6 +313,9 @@ func (m *AppModel) treeEntryText(row treeRow) string {
 	if row.untracked {
 		style = style.Foreground(lipgloss.LightDark(terminalIsDark)(lipgloss.Color("#5D6671"), lipgloss.Color("#A0A7B0")))
 	}
+	if !row.isDir && m.ignoredFilePath(row.path) {
+		style = style.Foreground(ignoredFileColor())
+	}
 	symlink := !row.isDir && row.symlink
 	if !row.isDir && row.tabIndex >= 0 && (m.tabs[row.tabIndex].doc != nil || m.browser == nil) {
 		symlink = m.tabs[row.tabIndex].hasSymlink()
