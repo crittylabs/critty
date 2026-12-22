@@ -91,6 +91,35 @@ func TestSourceEditorWithoutLineSkipsProbe(t *testing.T) {
 	}
 }
 
+func TestConfigEditor(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "config home")
+	t.Setenv("XDG_CONFIG_HOME", root)
+	t.Setenv("EDITOR", "editor --wait --profile 'My Profile'")
+	path := filepath.Join(root, "critty", "config.toml")
+	cmd, err := configEditorCommand()
+	if err != nil || !reflect.DeepEqual(cmd.Args, []string{"editor", "--wait", "--profile", "My Profile", path}) {
+		t.Fatalf("config editor command = %v, %v", cmd, err)
+	}
+	if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
+		t.Fatalf("config directory was not created: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("opening settings created a config file before the editor: %v", err)
+	}
+	app := setupPrivateAppWithDoc(t, "source\n")
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app.openFileComment()
+	app.modalTextarea.SetValue("Draft comment")
+	app, launch := updateApp(app, tea.KeyPressMsg{Code: ',', Mod: tea.ModAlt})
+	if launch == nil {
+		t.Fatal("M-, did not launch the editor from the dialog")
+	}
+	app, _ = updateApp(app, configEditorFinishedMsg{})
+	if app.modal != fileCommentModal || app.modalTextarea.Value() != "Draft comment" || app.notice.text != configEditorNotice {
+		t.Fatal("returning from configuration editing did not preserve the draft and show the notice")
+	}
+}
+
 func TestHelpHasGotoRequiresAnOption(t *testing.T) {
 	for _, help := range []string{"use --goto to navigate", "--goto-other thing", "app version 1.0"} {
 		if helpHasGoto(help) {

@@ -12,11 +12,42 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/mattn/go-shellwords"
+
+	"github.com/crittylabs/critty/v4/internal/config"
 )
 
 type editorFinishedMsg struct {
 	path string
 	err  error
+}
+
+type configEditorFinishedMsg struct{ err error }
+
+const configEditorNotice = "Reopen Critty to apply configuration changes."
+
+func configEditorCommand() (*exec.Cmd, error) {
+	path := config.GlobalPath()
+	cmd, err := externalEditorCommand(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("creating config directory: %w", err)
+	}
+	return cmd, nil
+}
+
+func openConfigEditor() tea.Cmd {
+	cmd, err := configEditorCommand()
+	if err != nil {
+		return func() tea.Msg { return configEditorFinishedMsg{err: err} }
+	}
+	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+		if err != nil {
+			err = fmt.Errorf("running $EDITOR: %w", err)
+		}
+		return configEditorFinishedMsg{err: err}
+	})
 }
 
 func (m *AppModel) openExternalEditor() tea.Cmd {

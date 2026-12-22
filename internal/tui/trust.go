@@ -44,6 +44,7 @@ type trustPrompt struct {
 	requireTrust bool
 	offset       int
 	help         *helpOverlay
+	configNotice string
 }
 
 // Trust persists across visits, including modes that do not run filters.
@@ -76,6 +77,12 @@ func newTrustPrompt(root string, markers []string, filters config.MarkdownFilter
 func (p *trustPrompt) Init() tea.Cmd { return tea.RequestBackgroundColor }
 
 func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if press, ok := msg.(tea.KeyPressMsg); ok && key.Matches(press, keys.EditConfig) {
+		return p, openConfigEditor()
+	}
+	if result, ok := msg.(configEditorFinishedMsg); ok {
+		return p, p.finishConfigEdit(result)
+	}
 	if p.help != nil {
 		if handled, close, cmd := p.help.input(p.helpContext(), msg, p.helpBackground); handled {
 			if close {
@@ -102,6 +109,15 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return p.choose(choice)
 	}
 	return p, nil
+}
+
+func (p *trustPrompt) finishConfigEdit(result configEditorFinishedMsg) tea.Cmd {
+	p.configNotice = configEditorNotice
+	if result.err != nil {
+		p.configNotice = "Config editor: " + result.err.Error()
+		return tea.Raw("\a")
+	}
+	return nil
 }
 
 func (p *trustPrompt) canTrustOnce() bool {
@@ -346,6 +362,9 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 	}
 	if p.err != nil {
 		body = footerErrorStyle.Render("Trust error: "+trustLabel(p.err.Error())) + "\n" + body
+	}
+	if p.configNotice != "" {
+		body = footerNoticeStyle.Render(trustLabel(p.configNotice)) + "\n" + body
 	}
 	lines := strings.Split(lipgloss.Wrap(body, width, ""), "\n")
 	available := max(0, h-lipgloss.Height(buttons))

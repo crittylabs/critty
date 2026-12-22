@@ -79,6 +79,7 @@ type keyMap struct {
 	FileComment      key.Binding
 	FormList         key.Binding
 	Help             key.Binding
+	EditConfig       key.Binding
 	FileTree         key.Binding
 	ResizePane       key.Binding
 
@@ -145,6 +146,7 @@ var keys = keyMap{
 	FileComment:      key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "comment on file")),
 	FormList:         key.NewBinding(key.WithKeys("F"), key.WithHelp("F", "answers and changes")),
 	Help:             key.NewBinding(key.WithKeys("alt+?", "alt+shift+/", "alt+shift+?"), key.WithHelp("M-?", "help")),
+	EditConfig:       key.NewBinding(key.WithKeys("alt+,"), key.WithHelp("M-,", "edit configuration")),
 	FileTree:         key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "switch sidebar view")),
 	ResizePane:       key.NewBinding(key.WithKeys("|", "shift+\\", "shift+|"), key.WithHelp("| · C-x w", "resize focused pane")),
 

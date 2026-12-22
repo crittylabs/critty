@@ -888,6 +888,19 @@ func (m AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if press, ok := msg.(tea.KeyPressMsg); ok && key.Matches(press, keys.EditConfig) {
+		m.actionFlash = nil
+		return m, openConfigEditor()
+	}
+	if result, ok := msg.(configEditorFinishedMsg); ok {
+		if m.trustDialog != nil {
+			return m, m.trustDialog.finishConfigEdit(result)
+		}
+		if result.err != nil {
+			return m, m.flashError(result.err.Error())
+		}
+		return m, m.flashNotice(configEditorNotice)
+	}
 	if handled, cmd := m.handleHelpOverlay(msg); handled {
 		return m, cmd
 	}
@@ -6305,6 +6318,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		basics.items = append(basics.items, helpItem{keys: "C-//M-_ · M-z/M-Z · C-z/C-y", desc: "Undo / Redo"})
 	}
 	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help from a pane or dialog · press again to return"})
+	basics.items = append(basics.items, helpItem{keys: "M-,", desc: "edit global config.toml in $EDITOR · reopen to apply changes"})
 
 	jumps := helpGroup{"Search and jumps", []helpItem{
 		{keys: "//? · C-s/C-r", desc: "search forward/backward in the focused pane or Help"},
