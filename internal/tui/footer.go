@@ -401,17 +401,17 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 	case m.controlXPending:
 		if m.canProjectSearch() && m.modal == noModal {
 			if m.canStartTreeReview() {
-				return "C-x · `↑``↓``←``→` focus · `w` resize · `/` search · `C-q` tree review · `C-g` cancel", footerStyle, false, true
+				return "C-x · `C-c` exit · `↑``↓``←``→` focus · `w` resize · `/` search · `C-q` tree review · `C-g` cancel", footerStyle, false, true
 			}
-			return "C-x · `↑``↓``←``→` focus · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
+			return "C-x · `C-c` exit · `↑``↓``←``→` focus · `w` resize · `/` project search · `C-g` cancel", footerStyle, false, true
 		}
 		if m.modal == noModal {
 			if m.focused == contentPane && len(m.tabs) > 0 && m.tab().doc != nil && !m.tab().isBinary {
-				return "C-x · `↑``↓``←``→` focus · `w` resize · `h` select all · `C-g` cancel", footerStyle, false, true
+				return "C-x · `C-c` exit · `↑``↓``←``→` focus · `w` resize · `h` select all · `C-g` cancel", footerStyle, false, true
 			}
-			return "C-x · `↑``↓``←``→` focus · `w` resize · `C-g` cancel", footerStyle, false, true
+			return "C-x · `C-c` exit · `↑``↓``←``→` focus · `w` resize · `C-g` cancel", footerStyle, false, true
 		}
-		return "C-x · `h` select all · `C-g` cancel", footerStyle, false, true
+		return "C-x · `C-c` exit · `h` select all · `C-g` cancel", footerStyle, false, true
 	case m.metaSPending:
 		return "M-s · `s` SmartCase · `C-g` cancel", footerStyle, false, true
 	case m.search != nil && m.sidebarView == projectSearchView && m.search.prefix:

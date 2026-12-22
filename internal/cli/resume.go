@@ -14,6 +14,8 @@ import (
 	"github.com/crittylabs/critty/v4/internal/review"
 )
 
+var rebootForeground bool
+
 var resumeCmd = &cobra.Command{
 	Use:   "resume <id>",
 	Short: "Resume a saved review session",
@@ -212,4 +214,8 @@ func init() {
 	addWatchFlag(resumeCmd)
 	addHeaderFlags(resumeCmd)
 	addAttachmentFlags(resumeCmd)
+	resumeCmd.Flags().BoolVar(&rebootForeground, "reboot-foreground", false, "resume a rebooted review in the current terminal")
+	if err := resumeCmd.Flags().MarkHidden("reboot-foreground"); err != nil {
+		panic(err)
+	}
 }

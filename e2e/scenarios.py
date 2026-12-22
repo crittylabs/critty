@@ -103,7 +103,13 @@ def mouse_column(prefix: str) -> int:
 
 
 class Round:
-    def __init__(self, name: str, args: list[str], cwd: Path | None = None) -> None:
+    def __init__(
+        self,
+        name: str,
+        args: list[str],
+        cwd: Path | None = None,
+        binary: Path | None = None,
+    ) -> None:
         self.name = name
         self.summary = ROOT / f"{name}.summary.json"
         args = [*args, "--summary", str(self.summary)]
@@ -114,7 +120,7 @@ class Round:
                     "name": name,
                     "args": args,
                     "root": str(ROOT),
-                    "binary": str(BINARY),
+                    "binary": str(binary or BINARY),
                     "tmux": str(TMUX),
                     "cwd": str(cwd or WORK),
                 }
@@ -304,6 +310,106 @@ def child(path: str) -> None:
 
 def report(message: str) -> None:
     print(f"PASS {message}", flush=True)
+
+
+def reboot_review() -> None:
+    config = CONFIG / "critty" / "config.toml"
+    original = config.read_text()
+    executable = ROOT / "reboot-entrypoint"
+    replacement = ROOT / "reboot-replacement"
+    override = ROOT / "bin" / "reboot-override"
+    marker = ROOT / "reboot.pid"
+    override_marker = ROOT / "reboot-override.pid"
+    for wrapper, output in [(replacement, marker), (override, override_marker)]:
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$$\" > {shlex.quote(str(output))}\n"
+            f'exec {shlex.quote(str(BINARY))} "$@"\n'
+        )
+        wrapper.chmod(0o700)
+    executable.symlink_to(BINARY)
+    try:
+        config.write_text(original + "\nline_numbers = true\n")
+        review = Round("reboot", ["review", "plan.md"], binary=executable)
+
+        def has_numbers() -> re.Match[str] | None:
+            return re.search(r"│\s+1\s+.*Release plan", review.screen())
+
+        wait_until(has_numbers, "initial line numbers")
+        review.keys("f")
+        review.wait_screen("Add File Comment", "comment editor")
+        review.text("Draft before reboot")
+        review.keys("C-x", "C-c")
+        review.wait_screen("Exit menu", "exit menu over editor")
+        review.keys("C-g")
+        review.wait_screen("Draft before reboot", "cancel restores draft")
+        pid = tmux("display-message", "-p", "-t", review.pane, "#{pane_pid}")
+        config.write_text(
+            original.replace("cleanup_on_approve = true", "cleanup_on_approve = false")
+            + "\nline_numbers = false\n"
+        )
+        executable.unlink()
+        executable.symlink_to(replacement)
+        review.keys("C-x", "C-c", "r")
+        review.wait_screen("Reboot Critty", "Reboot executable field")
+        review.keys("Enter")
+        restarted_pid = wait_until(
+            lambda: marker.exists() and marker.read_text().strip(),
+            "reboot followed the original executable link",
+        )
+        assert restarted_pid == pid
+        wait_until(
+            lambda: "Draft before reboot" in review.screen() and not has_numbers(),
+            "reboot restored the draft and loaded changed configuration",
+        )
+        marker.unlink()
+        review.keys("C-x", "C-c", "r")
+        review.wait_screen("Reboot Critty", "subsequent Reboot dialog")
+        review.keys("Enter")
+        restarted_pid = wait_until(
+            lambda: marker.exists() and marker.read_text().strip(),
+            "subsequent reboot retained the original executable link",
+        )
+        assert restarted_pid == pid
+        review.wait_screen("Draft before reboot", "draft after another reboot")
+        review.keys("C-x", "C-c", "r")
+        review.wait_screen("Reboot Critty", "editable executable field")
+        review.keys("C-x", "h")
+        review.text("/missing/critty")
+        review.keys("Enter")
+        review.wait_screen("finding executable", "invalid executable remains editable")
+        review.keys("C-x", "h")
+        review.text("reboot-ov")
+        review.wait_screen("reboot-override", "PATH executable completion")
+        review.keys("Tab")
+        review.wait_screen("> reboot-override", "accepted executable completion")
+        review.keys("Enter")
+        restarted_pid = wait_until(
+            lambda: override_marker.exists() and override_marker.read_text().strip(),
+            "reboot used the edited executable path",
+        )
+        assert restarted_pid == pid
+        review.wait_screen("Draft before reboot", "draft after selecting executable")
+        assert not review.result.exists(), "reboot ended the blocking review client"
+        review.keys("C-s")
+        wait_until(review.comments, "rebooted comment saved")
+        review.keys("Q")
+        review.wait_screen("Exit menu", "Q opens Exit menu")
+        review.keys("y")
+        review.wait_screen("Overall comment (optional)", "normal Submit flow")
+        review.keys("a", "Enter")
+        review.wait_screen("Resolve all & approve?", "confirm approval")
+        review.keys("y")
+        review.completed(True)
+        assert json.loads(review.summary.read_text())["round"] == 1
+        report(
+            "Exit menu reboots through the original executable link, restores drafts, and keeps the client waiting"
+        )
+    finally:
+        config.write_text(original)
+        executable.unlink()
+        replacement.unlink()
+        override.unlink()
 
 
 def tree_review() -> None:
@@ -1500,6 +1606,7 @@ def scenarios() -> None:
         "sleep 600",
     )
     try:
+        reboot_review()
         transient_views()
         tree_review()
         directory_view_to_tree_review()

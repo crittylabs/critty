@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -33,18 +34,22 @@ const (
 )
 
 type trustPrompt struct {
-	app          *AppModel
-	err          error
-	root         string
-	examples     []string
-	size         tea.WindowSizeMsg
-	decision     config.TrustStatus
-	current      config.TrustStatus
-	offerAgent   string
-	requireTrust bool
-	offset       int
-	help         *helpOverlay
-	configNotice string
+	app                    *AppModel
+	err                    error
+	root                   string
+	examples               []string
+	size                   tea.WindowSizeMsg
+	decision               config.TrustStatus
+	current                config.TrustStatus
+	offerAgent             string
+	requireTrust           bool
+	offset                 int
+	help                   *helpOverlay
+	configNotice           string
+	configNoticeGeneration uint64
+	exitPrefix             bool
+	exitMenu               *exitMenuState
+	reboot                 RebootRequest
 }
 
 // Trust persists across visits, including modes that do not run filters.
@@ -81,7 +86,13 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return p, openConfigEditor()
 	}
 	if result, ok := msg.(configEditorFinishedMsg); ok {
-		return p, p.finishConfigEdit(result)
+		return p, p.finishConfigEdit(result, p.app != nil)
+	}
+	p.dismissConfigNotice(msg)
+	if p.app != nil {
+		if handled, cmd := p.handleExitMenu(msg); handled {
+			return p, cmd
+		}
 	}
 	if p.help != nil {
 		if handled, close, cmd := p.help.input(p.helpContext(), msg, p.helpBackground); handled {
@@ -111,13 +122,104 @@ func (p *trustPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
-func (p *trustPrompt) finishConfigEdit(result configEditorFinishedMsg) tea.Cmd {
-	p.configNotice = configEditorNotice
+type trustConfigNoticeExpiredMsg struct {
+	prompt     *trustPrompt
+	generation uint64
+}
+
+func (p *trustPrompt) finishConfigEdit(result configEditorFinishedMsg, canReboot bool) tea.Cmd {
+	p.configNotice = ""
+	if !result.changed && result.err == nil {
+		return nil
+	}
+	p.configNotice = "Reopen Critty to apply configuration changes."
+	if canReboot {
+		p.configNotice = configEditorNotice
+	}
+	p.configNoticeGeneration++
+	generation := p.configNoticeGeneration
+	expire := tea.Tick(configEditorNoticeDuration, func(time.Time) tea.Msg {
+		return trustConfigNoticeExpiredMsg{p, generation}
+	})
 	if result.err != nil {
 		p.configNotice = "Config editor: " + result.err.Error()
-		return tea.Raw("\a")
+		return tea.Batch(tea.Raw("\a"), expire)
 	}
-	return nil
+	return expire
+}
+
+func (p *trustPrompt) dismissConfigNotice(msg tea.Msg) {
+	expired, ok := msg.(trustConfigNoticeExpiredMsg)
+	if noticeDismissedBy(msg) || ok && expired.prompt == p && expired.generation == p.configNoticeGeneration {
+		p.configNotice = ""
+	}
+}
+
+func (p *trustPrompt) RebootRequest() RebootRequest { return p.reboot }
+
+func (p *trustPrompt) handleExitMenu(msg tea.Msg) (bool, tea.Cmd) {
+	if paste, ok := msg.(rebootEditorPasteMsg); ok {
+		return true, p.exitMenu.finishRebootPaste(paste)
+	}
+	if completion, ok := msg.(rebootCompletionMsg); ok {
+		return true, p.exitMenu.finishRebootCompletion(completion)
+	}
+	if menu := p.exitMenu; menu != nil && p.help == nil {
+		if press, ok := msg.(tea.KeyPressMsg); ok && key.Matches(press, keys.Help) && menu.help != nil {
+			return true, nil
+		}
+		handled, action, cmd := menu.handle(msg, func() []modalMouseRegion {
+			_, regions := p.renderExitMenu()
+			return regions
+		}, p.size.Width, p.size.Height)
+		if action == exitNoAction {
+			return handled, cmd
+		}
+		switch action {
+		case exitReboot:
+			return true, menu.openReboot(p.app.defaultReboot, p.app.killRing)
+		case exitCancelReboot:
+			menu.reboot = nil
+			return true, nil
+		case exitConfirmReboot:
+			dialog := menu.reboot
+			resolve := p.app.resolveReboot
+			if resolve == nil {
+				return true, dialog.fail("Reboot is unavailable in this session.")
+			}
+			path, err := resolve(dialog.input.Value())
+			if err != nil {
+				return true, dialog.fail(err.Error())
+			}
+			p.exitMenu, p.help = nil, menu.help
+			p.reboot.Executable = path
+			return true, tea.Quit
+		}
+		p.exitMenu, p.help = nil, menu.help
+		switch action {
+		case exitSubmit, exitAbort:
+			return true, tea.Quit
+		}
+		return true, nil
+	}
+	switch input := msg.(type) {
+	case tea.KeyPressMsg:
+		if p.exitPrefix {
+			p.exitPrefix = false
+			if input.String() == "ctrl+c" && p.exitMenu == nil {
+				p.exitMenu = &exitMenuState{focus: exitCancel, help: p.help}
+				p.help = nil
+			}
+			return true, nil
+		}
+		if input.String() == "ctrl+x" {
+			p.exitPrefix = true
+			return true, nil
+		}
+	case tea.MouseClickMsg, tea.PasteMsg, tea.BlurMsg:
+		p.exitPrefix = false
+	}
+	return false, nil
 }
 
 func (p *trustPrompt) canTrustOnce() bool {
@@ -273,8 +375,25 @@ func (p *trustPrompt) helpContext() AppModel {
 }
 
 func (p *trustPrompt) helpBackground() tea.View {
+	if p.exitMenu != nil {
+		view, _ := p.renderExitMenu()
+		return view
+	}
 	view, _ := p.layout()
 	return view
+}
+
+func (p *trustPrompt) renderExitMenu() (tea.View, []modalMouseRegion) {
+	view, _ := p.layout()
+	m := p.helpContext()
+	if p.exitMenu.help != nil {
+		view = p.exitMenu.help.view(m, view)
+	}
+	m.exitMenu, m.readOnly = p.exitMenu, true
+	content, regions := m.renderExitMenu(view.Content)
+	view.Content, view.Cursor = content, nil
+	m.placeRebootCursor(&view, regions)
+	return view, regions
 }
 
 func (p *trustPrompt) View() tea.View {
@@ -364,7 +483,7 @@ func (p *trustPrompt) layout() (tea.View, []modalMouseRegion) {
 		body = footerErrorStyle.Render("Trust error: "+trustLabel(p.err.Error())) + "\n" + body
 	}
 	if p.configNotice != "" {
-		body = footerNoticeStyle.Render(trustLabel(p.configNotice)) + "\n" + body
+		body = footerErrorStyle.Render(trustLabel(p.configNotice)) + "\n" + body
 	}
 	lines := strings.Split(lipgloss.Wrap(body, width, ""), "\n")
 	available := max(0, h-lipgloss.Height(buttons))

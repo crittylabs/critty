@@ -17,24 +17,27 @@ import (
 
 // Request is a client-to-TUI message.
 type Request struct {
-	Type string `json:"type"` // "review-cycle"
+	Type      string `json:"type"` // "review-cycle"
+	CanReboot bool   `json:"can_reboot,omitempty"`
 }
 
 // FinishPayload is the TUI-to-client message emitted when the human
 // finishes a review round.
 type FinishPayload struct {
-	PRWatch       bool                   `json:"pr_watch,omitempty"`
-	PRSnapshot    string                 `json:"pr_snapshot,omitempty"`
-	AIQuestions   []review.AIQuestionRef `json:"ai_questions,omitempty"`
-	Round         int                    `json:"round,omitempty"`
-	Result        *review.FormResult     `json:"result,omitempty"`
-	Type          string                 `json:"type"` // "finish", "draft-saved", "draft-discarded", "save-pending", "ask-ai", or "stopped"
-	Approved      bool                   `json:"approved"`
-	Verdict       review.Verdict         `json:"verdict,omitempty"`
-	ReviewComment *review.Comment        `json:"review_comment,omitempty"`
-	Prompt        string                 `json:"prompt"`
-	Comments      []review.ListedComment `json:"comments"`
-	NextCommand   string                 `json:"next_command,omitempty"`
+	PRWatch     bool                   `json:"pr_watch,omitempty"`
+	PRSnapshot  string                 `json:"pr_snapshot,omitempty"`
+	AIQuestions []review.AIQuestionRef `json:"ai_questions,omitempty"`
+	Round       int                    `json:"round,omitempty"`
+	Result      *review.FormResult     `json:"result,omitempty"`
+	Type        string                 `json:"type"` // "finish", "draft-saved", "draft-discarded", "save-pending", "ask-ai", "stopped", or "reboot"
+	Approved    bool                   `json:"approved"`
+	// A rebooted TUI may have loaded a different cleanup policy than its client.
+	CleanupOnApprove *bool                  `json:"cleanup_on_approve,omitempty"`
+	Verdict          review.Verdict         `json:"verdict,omitempty"`
+	ReviewComment    *review.Comment        `json:"review_comment,omitempty"`
+	Prompt           string                 `json:"prompt"`
+	Comments         []review.ListedComment `json:"comments"`
+	NextCommand      string                 `json:"next_command,omitempty"`
 }
 
 // Listen opens the session's Unix socket, replacing a stale socket file
@@ -74,13 +77,25 @@ func Alive(path string) bool {
 // blocks until the human finishes the round.  A closed connection without a
 // finish payload reports the session as ended.
 func ReviewCycle(path string) (*FinishPayload, error) {
+	for {
+		payload, err := reviewCycle(path)
+		if err != nil || payload.Type != "reboot" {
+			return payload, err
+		}
+		if err := WaitAlive(path, 20*time.Second); err != nil {
+			return nil, fmt.Errorf("rebooting review: %w", err)
+		}
+	}
+}
+
+func reviewCycle(path string) (*FinishPayload, error) {
 	conn, err := net.Dial("unix", path)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to review session: %w", err)
 	}
 	defer func() { _ = conn.Close() }()
 
-	if err := WriteMessage(conn, Request{Type: "review-cycle"}); err != nil {
+	if err := WriteMessage(conn, Request{Type: "review-cycle", CanReboot: true}); err != nil {
 		return nil, fmt.Errorf("requesting review cycle: %w", err)
 	}
 

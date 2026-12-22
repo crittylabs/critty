@@ -78,7 +78,7 @@ func (m AppModel) canWatchSources() bool {
 }
 
 func (m AppModel) reloadBlocked() bool {
-	return m.modal != noModal || m.isearch.active || m.search != nil && m.search.reviewOpen ||
+	return m.exitMenu != nil || m.modal != noModal || m.isearch.active || m.search != nil && m.search.reviewOpen ||
 		m.textSelection.dragging || m.hasTextSelection() ||
 		len(m.tabs) > 0 && (m.tab().state == nil || m.tab().selecting)
 }

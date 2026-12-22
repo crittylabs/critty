@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -21,9 +22,13 @@ type editorFinishedMsg struct {
 	err  error
 }
 
-type configEditorFinishedMsg struct{ err error }
+type configEditorFinishedMsg struct {
+	changed bool
+	err     error
+}
 
-const configEditorNotice = "Reopen Critty to apply configuration changes."
+const configEditorNotice = "C-x C-c r RET reboots Critty to apply configuration changes."
+const configEditorNoticeDuration = 3 * time.Second
 
 func configEditorCommand() (*exec.Cmd, error) {
 	path := config.GlobalPath()
@@ -42,12 +47,34 @@ func openConfigEditor() tea.Cmd {
 	if err != nil {
 		return func() tea.Msg { return configEditorFinishedMsg{err: err} }
 	}
+	path := config.GlobalPath()
+	before, beforeErr := configEditorSnapshot(path)
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		if err != nil {
-			err = fmt.Errorf("running $EDITOR: %w", err)
+			return configEditorFinishedMsg{err: fmt.Errorf("running $EDITOR: %w", err)}
 		}
-		return configEditorFinishedMsg{err: err}
+		if beforeErr != nil {
+			return configEditorFinishedMsg{err: fmt.Errorf("checking configuration changes: %w", beforeErr)}
+		}
+		changed, err := configEditorChanged(path, before)
+		return configEditorFinishedMsg{changed: changed, err: err}
 	})
+}
+
+func configEditorSnapshot(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	return data, err
+}
+
+func configEditorChanged(path string, before []byte) (bool, error) {
+	after, err := configEditorSnapshot(path)
+	if err != nil {
+		return false, fmt.Errorf("checking configuration changes: %w", err)
+	}
+	return (before == nil) != (after == nil) || !bytes.Equal(before, after), nil
 }
 
 func (m *AppModel) openExternalEditor() tea.Cmd {

@@ -35,25 +35,34 @@ func (m *AppModel) showFooterNotice(text string, warning bool) tea.Cmd {
 }
 
 func (m *AppModel) setFooterNotice(text string, warning bool) tea.Cmd {
+	return m.setFooterNoticeFor(text, warning, noticeDuration)
+}
+
+func (m *AppModel) setFooterNoticeFor(text string, warning bool, duration time.Duration) tea.Cmd {
 	m.notice.text = text
 	m.notice.warning = warning
 	m.notice.generation++
 	generation := m.notice.generation
-	return tea.Tick(noticeDuration, func(time.Time) tea.Msg { return noticeExpiredMsg(generation) })
+	return tea.Tick(duration, func(time.Time) tea.Msg { return noticeExpiredMsg(generation) })
 }
 
 func (m *AppModel) dismissFooterNoticeOnInput(msg tea.Msg, generation uint64) {
 	if m.notice.text == "" || m.notice.generation != generation {
 		return
 	}
+	if noticeDismissedBy(msg) {
+		m.notice.text = ""
+	}
+}
+
+func noticeDismissedBy(msg tea.Msg) bool {
 	switch input := msg.(type) {
 	case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseWheelMsg, tea.PasteMsg:
-		m.notice.text = ""
+		return true
 	case tea.MouseMotionMsg:
-		if input.Button != tea.MouseNone {
-			m.notice.text = ""
-		}
+		return input.Button != tea.MouseNone
 	}
+	return false
 }
 
 func (m *AppModel) expireNotice(msg noticeExpiredMsg) {

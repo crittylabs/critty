@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -57,6 +58,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	finishCh := make(chan tui.FinishEvent, 4)
+	var rebootClient atomic.Bool
 	branch, _ := gitpkg.CurrentBranchAt(cfg.ProjectRoot)
 	project, gitProject := reviewProjectLabel(cfg.ProjectRoot, sess), reviewGitProject(cfg.ProjectRoot)
 	if gitRoot, _ := config.ProjectMarker(cfg.ProjectRoot, nil); !gitRoot {
@@ -110,6 +112,13 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		FocusPath:        mode.focusPath,
 		FocusLine:        mode.focusLine,
 		FocusColumn:      mode.focusColumn,
+		RebootDefault:    defaultRebootExecutable,
+		Reboot: func(path string) (string, error) {
+			if serving && !rebootClient.Load() {
+				return "", fmt.Errorf("the waiting review client does not support reboot")
+			}
+			return resolveRebootExecutable(path)
+		},
 
 		RemoteImageCacheMaxBytes: cfg.RemoteImageCacheMaxBytes,
 
@@ -189,7 +198,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	options = append(options, tmuxColorOptions(output)...)
 	p := tea.NewProgram(tui.WithProjectTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...)
 
-	srv := &tuiServer{cfg: cfg, sess: sess, mode: mode, program: p, done: make(chan struct{}), connected: make(chan struct{}), delivered: make(chan struct{})}
+	srv := &tuiServer{cfg: cfg, sess: sess, mode: mode, program: p, done: make(chan struct{}), connected: make(chan struct{}), delivered: make(chan struct{}), rebootClient: &rebootClient}
 
 	var listener net.Listener
 	{
@@ -262,6 +271,18 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 			runErr = fmt.Errorf("%w (local PR draft retained at %s)", runErr, workingSession.Dir)
 		}
 	}
+	reboot := requestedReboot(finalModel)
+	if runErr == nil && reboot.Executable != "" {
+		// The original client keeps waiting for the same session's new socket.
+		// On exec the old process's defers will not run.
+		if workingSession != sess {
+			runErr = workingSession.ClosePRDraft()
+			retainPRDraft = runErr != nil
+		}
+		if runErr == nil && serving {
+			srv.lastPayload = &ipc.FinishPayload{Type: "reboot"}
+		}
+	}
 	if err := listener.Close(); err != nil {
 		fmt.Fprintf(os.Stderr, "critty: closing review socket: %v\n", err)
 	}
@@ -281,6 +302,10 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 	if runErr != nil {
 		return nil, fmt.Errorf("TUI error: %w", runErr)
 	}
+	if reboot.Executable != "" {
+		cancel()
+		return nil, rebootReview(cfg, sess, reboot, serving)
+	}
 	return srv.lastPayload, nil
 }
 
@@ -298,6 +323,7 @@ type tuiServer struct {
 	connectOnce  sync.Once
 	deliverOnce  sync.Once
 	stopRequests sync.WaitGroup
+	rebootClient *atomic.Bool
 }
 
 func (s *tuiServer) acceptLoop(ln net.Listener) {
@@ -330,6 +356,9 @@ func (s *tuiServer) handleConn(conn net.Conn) {
 	}
 	if req.Type != "review-cycle" {
 		return
+	}
+	if s.rebootClient != nil {
+		s.rebootClient.Store(req.CanReboot)
 	}
 	s.connectOnce.Do(func() { close(s.connected) })
 	// Losing the blocking client also ends its TUI, preserving saved state.
@@ -488,14 +517,15 @@ func finishPayload(cfg *config.Config, sess *review.Session, mode *reviewMode, a
 		nextCmd = nextRoundCommand(sess, mode)
 	}
 	return ipc.FinishPayload{
-		Round:         sess.CJ.ReviewRound,
-		Type:          "finish",
-		Verdict:       verdict,
-		ReviewComment: comment,
-		Approved:      approved,
-		Prompt:        finishPrompt,
-		Comments:      sess.CJ.ListComments(false),
-		NextCommand:   nextCmd,
+		Round:            sess.CJ.ReviewRound,
+		Type:             "finish",
+		CleanupOnApprove: &cfg.CleanupOnApprove,
+		Verdict:          verdict,
+		ReviewComment:    comment,
+		Approved:         approved,
+		Prompt:           finishPrompt,
+		Comments:         sess.CJ.ListComments(false),
+		NextCommand:      nextCmd,
 	}
 }
 

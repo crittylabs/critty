@@ -51,6 +51,31 @@ func launchView(mode *reviewMode, args, names []string) (result error) {
 // Rebuild the viewer arguments from parsed options.  A supplied diff may have
 // come from a pipe, so pass the exact bytes already validated by the caller.
 func writeViewScript(dir string, mode *reviewMode, args []string) error {
+	patchPath := ""
+	if mode.patch != nil && !reviewNull {
+		patchPath = filepath.Join(dir, "input.diff")
+		if err := os.WriteFile(patchPath, []byte(mode.patch.Raw), 0600); err != nil {
+			return err
+		}
+	}
+	flags := transientViewArgs(mode, args, patchPath)
+	var script strings.Builder
+	script.WriteString(`#!/bin/sh
+dir=${0%/*}
+printf '%s\n' "$$" > "$dir/pid" || exit 1
+CRITTY_VIEW_CHILD=1 "$1" view`)
+	for _, arg := range flags {
+		script.WriteString(" " + shellEscape(arg))
+	}
+	script.WriteString(`
+code=$?
+printf '%s\n' "$code" > "$dir/exit"
+exit "$code"
+`)
+	return os.WriteFile(mode.viewScript, []byte(script.String()), 0600)
+}
+
+func transientViewArgs(mode *reviewMode, args []string, patchPath string) []string {
 	flags := []string{}
 	if mode.trustFlag != "" {
 		flags = append(flags, mode.trustFlag)
@@ -59,11 +84,7 @@ func writeViewScript(dir string, mode *reviewMode, args []string) error {
 	case reviewNull:
 		flags = append(flags, "--null")
 	case mode.patch != nil:
-		path := filepath.Join(dir, "input.diff")
-		if err := os.WriteFile(path, []byte(mode.patch.Raw), 0600); err != nil {
-			return err
-		}
-		flags = append(flags, "--diff="+path)
+		flags = append(flags, "--diff="+patchPath)
 		args = nil
 	case mode.code():
 		flags = append(flags, mode.persistedCLIArgs()...)
@@ -100,20 +121,7 @@ func writeViewScript(dir string, mode *reviewMode, args []string) error {
 		flags = append(flags, args...)
 	}
 
-	var script strings.Builder
-	script.WriteString(`#!/bin/sh
-dir=${0%/*}
-printf '%s\n' "$$" > "$dir/pid" || exit 1
-CRITTY_VIEW_CHILD=1 "$1" view`)
-	for _, arg := range flags {
-		script.WriteString(" " + shellEscape(arg))
-	}
-	script.WriteString(`
-code=$?
-printf '%s\n' "$code" > "$dir/exit"
-exit "$code"
-`)
-	return os.WriteFile(mode.viewScript, []byte(script.String()), 0600)
+	return flags
 }
 
 func viewNumber(dir, name string) (int, bool, error) {

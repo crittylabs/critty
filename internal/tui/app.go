@@ -74,6 +74,8 @@ const (
 	referenceMenuModal
 	diffScopeModal
 	commitPickerModal
+	exitMenuModal
+	rebootModal
 )
 
 // FinishEvent is emitted on the finish channel when the reviewer finishes a
@@ -141,6 +143,9 @@ type AppConfig struct {
 
 	RenderFinishPrompt  func(*review.Session, bool) (string, error)
 	FinishPromptWarning string
+	// Reboot resolves the executable before the interactive session exits.
+	RebootDefault func() string
+	Reboot        func(string) (string, error)
 }
 
 // gutterWidth is the base left gutter: marker (1), line number (5) and space (1).
@@ -310,6 +315,12 @@ type AppModel struct {
 	modalOpeningClick    tea.Mouse
 	editorMark           bool // extend the textarea selection with unshifted movement keys
 	controlXPending      bool
+	exitPrefix           bool
+	exitMenu             *exitMenuState
+	exitSubmitPending    bool
+	reboot               RebootRequest
+	defaultReboot        func() string
+	resolveReboot        func(string) (string, error)
 	metaSPending         bool
 	editorDragging       bool // a mouse selection in the comment editor is in progress
 	editorHistory        editHistory
@@ -555,6 +566,8 @@ func NewApp(filePath string, cfg AppConfig) AppModel {
 
 		renderFinishPrompt:  cfg.RenderFinishPrompt,
 		finishPromptWarning: cfg.FinishPromptWarning,
+		resolveReboot:       cfg.Reboot,
+		defaultReboot:       cfg.RebootDefault,
 	}
 	m.addDocuments(cfg.Documents)
 	m.ensureOverallCommentsTab()
@@ -688,6 +701,8 @@ func newCodeReviewApp(files []gitpkg.FileChange, ref string, cfg AppConfig) AppM
 
 		renderFinishPrompt:  cfg.RenderFinishPrompt,
 		finishPromptWarning: cfg.FinishPromptWarning,
+		resolveReboot:       cfg.Reboot,
+		defaultReboot:       cfg.RebootDefault,
 	}
 	m.addDocuments(cfg.Documents)
 	m.addHistoryTabs(len(files) == 0)
@@ -894,12 +909,23 @@ func (m AppModel) updateFrame(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if result, ok := msg.(configEditorFinishedMsg); ok {
 		if m.trustDialog != nil {
-			return m, m.trustDialog.finishConfigEdit(result)
+			return m, m.trustDialog.finishConfigEdit(result, true)
 		}
 		if result.err != nil {
 			return m, m.flashError(result.err.Error())
 		}
-		return m, m.flashNotice(configEditorNotice)
+		if !result.changed {
+			return m, nil
+		}
+		cmd := m.setFooterNoticeFor(configEditorNotice, true, configEditorNoticeDuration)
+		m.relayoutNotice()
+		return m, cmd
+	}
+	if m.trustDialog != nil {
+		m.trustDialog.dismissConfigNotice(msg)
+	}
+	if handled, cmd := m.handleExitMenu(msg); handled {
+		return m, cmd
 	}
 	if handled, cmd := m.handleHelpOverlay(msg); handled {
 		return m, cmd
@@ -1113,6 +1139,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			time.Since(m.modalOpenedAt) >= modalClickGuard {
 			screen, layout := m.renderReviewScreen()
 			if region, ok := layout.footerKeyAt(click.Mouse()); ok && (!m.isearch.active || key.Matches(region.key, keys.Help)) {
+				if handled, cmd := m.handleExitMenu(region.key); handled {
+					return m, cmd
+				}
 				if handled, cmd := m.handleHelpOverlay(region.key); handled {
 					return m, cmd
 				}
@@ -3470,6 +3499,7 @@ func (m *AppModel) closeTextModal() {
 }
 
 func (m *AppModel) discardTextModal() {
+	m.exitSubmitPending = false
 	m.otherEditor = nil
 	m.askAI = nil
 	m.clearEditorDraft()
@@ -3488,6 +3518,7 @@ func (m *AppModel) discardTextModal() {
 }
 
 func (m *AppModel) resumeTextModal() {
+	m.exitSubmitPending = false
 	m.modal = m.discardReturn
 	m.discardReturn = noModal
 	m.modalFocus = 0
@@ -3497,14 +3528,14 @@ func (m *AppModel) resumeTextModal() {
 func (m *AppModel) handleDiscardChangesModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "y", "Y":
-		m.discardTextModal()
+		m.discardForExit()
 	case "n", "N", "esc":
 		m.resumeTextModal()
 	case "left", "right", "h", "l", "tab", "shift+tab":
 		m.modalFocus = 1 - m.modalFocus
 	case "enter":
 		if m.modalFocus == 0 {
-			m.discardTextModal()
+			m.discardForExit()
 		} else {
 			m.resumeTextModal()
 		}
@@ -4368,6 +4399,9 @@ func (c *cachedView) render(m *AppModel) tea.View {
 func (m AppModel) View() tea.View {
 	if m.dialogHelp != nil {
 		return m.dialogHelp.view(m, m.helpBackground())
+	}
+	if m.exitMenu != nil {
+		return m.exitMenuView()
 	}
 	if m.trustDialog != nil {
 		return m.trustDialog.View()
@@ -5395,8 +5429,8 @@ func (m *AppModel) handleDiscardChangesModalMouse(mouse tea.Mouse) (tea.Model, t
 			continue
 		}
 		m.modalFocus = region.action.focus
-		if region.action.focus == 0 {
-			m.discardTextModal()
+		if region.action.focus == 0 && !region.action.close {
+			m.discardForExit()
 		} else {
 			m.resumeTextModal()
 		}
@@ -6318,7 +6352,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		basics.items = append(basics.items, helpItem{keys: "C-//M-_ · M-z/M-Z · C-z/C-y", desc: "Undo / Redo"})
 	}
 	basics.items = append(basics.items, helpItem{keys: "M-?", desc: "open Help from a pane or dialog · press again to return"})
-	basics.items = append(basics.items, helpItem{keys: "M-,", desc: "edit global config.toml in $EDITOR · reopen to apply changes"})
+	basics.items = append(basics.items, helpItem{keys: "M-,", desc: "edit global config.toml in $EDITOR · reboot to apply changes"})
+	basics.items = append(basics.items, helpItem{keys: "Q · C-x C-c", desc: "Exit menu: submit, reboot, or abort"})
 
 	jumps := helpGroup{"Search and jumps", []helpItem{
 		{keys: "//? · C-s/C-r", desc: "search forward/backward in the focused pane or Help"},
@@ -7032,6 +7067,15 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 		}
 	}
 	switch layoutKind {
+	case exitMenuModal:
+		content, exitRegions := m.exitMenuContent(innerWidth)
+		regions = append(regions, exitRegions...)
+		modalContent = frameStyle.Width(modalWidth).Render(content)
+	case rebootModal:
+		content, rebootRegions := m.rebootModalContent(innerWidth)
+		regions = append(regions, rebootRegions...)
+		modalContent = frameStyle.Width(modalWidth).Render(content)
+
 	case gotoLineModal, openSourceModal, openExternalModal, openViewerModal:
 		if layoutKind == openViewerModal {
 			frameStyle = frameStyle.BorderForeground(warning)
@@ -7443,7 +7487,7 @@ func (m AppModel) renderWithModalLayout(background string, footerTop ...int) (st
 
 func (m AppModel) modalWidth() int {
 	width := m.width * 2 / 3
-	if m.modal == helpModal {
+	if m.modal == helpModal || m.modal == rebootModal {
 		width = m.width - 4
 	}
 	return max(10, min(max(50, width), m.width-4))

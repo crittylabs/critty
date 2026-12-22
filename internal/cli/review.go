@@ -646,6 +646,11 @@ func runReviewCycle(cfg *config.Config, sess *review.Session, sock string, mode 
 		fmt.Fprintln(os.Stderr, "approved: false")
 		return err
 	}
+	if payload.CleanupOnApprove != nil {
+		updated := *cfg
+		updated.CleanupOnApprove = *payload.CleanupOnApprove
+		cfg = &updated
+	}
 	return finishReviewFlow(cfg, sess, mode, payload)
 }
 
@@ -801,6 +806,9 @@ func buildTUICommand(mode *reviewMode, host string) (string, error) {
 	// Codex tool calls may set NO_COLOR for plain-text output. Clear it in
 	// launched reviews even when inherited from the multiplexer server.
 	envPrefix := "env -u NO_COLOR CRITTY_HOST=" + shellEscape(host)
+	if rebootOrigin != "" {
+		envPrefix += " " + rebootOriginEnv + "=" + shellEscape(rebootOrigin)
+	}
 	for _, name := range []string{"XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
 		if val := os.Getenv(name); val != "" {
 			envPrefix += " " + name + "=" + shellEscape(val)

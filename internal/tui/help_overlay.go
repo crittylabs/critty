@@ -164,7 +164,7 @@ func (m *AppModel) handleHelpOverlay(msg tea.Msg) (bool, tea.Cmd) {
 	if !ok || !key.Matches(press, keys.Help) || m.modal == helpModal {
 		return false, nil
 	}
-	if m.modal == noModal && (len(m.tabs) > 0 || m.browser != nil) && m.trustDialog == nil && m.activePaneSearch() == nil && !m.projectSearchFocused() &&
+	if m.exitMenu == nil && m.modal == noModal && (len(m.tabs) > 0 || m.browser != nil) && m.trustDialog == nil && m.activePaneSearch() == nil && !m.projectSearchFocused() &&
 		m.linkNav == nil && m.resizeStart == nil && m.tableResize == nil && !m.clipboardPending && m.prCheck.cancel == nil &&
 		!m.controlXPending && !m.metaSPending && m.err == nil {
 		return false, nil

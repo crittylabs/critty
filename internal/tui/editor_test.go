@@ -106,6 +106,37 @@ func TestConfigEditor(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("opening settings created a config file before the editor: %v", err)
 	}
+	before, err := configEditorSnapshot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkChange := func(want bool) {
+		t.Helper()
+		if changed, err := configEditorChanged(path, before); err != nil || changed != want {
+			t.Fatalf("config change = %t, %v; want %t", changed, err, want)
+		}
+	}
+	checkChange(false)
+	if err := os.WriteFile(path, []byte("line_numbers = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checkChange(true)
+	before, err = configEditorSnapshot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, time.Now(), time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	checkChange(false)
+	if err := os.WriteFile(path, []byte("line_numbers = false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	checkChange(true)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	checkChange(true)
 	app := setupPrivateAppWithDoc(t, "source\n")
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.openFileComment()
@@ -115,8 +146,19 @@ func TestConfigEditor(t *testing.T) {
 		t.Fatal("M-, did not launch the editor from the dialog")
 	}
 	app, _ = updateApp(app, configEditorFinishedMsg{})
-	if app.modal != fileCommentModal || app.modalTextarea.Value() != "Draft comment" || app.notice.text != configEditorNotice {
+	if app.notice.text != "" {
+		t.Fatal("unchanged settings displayed a reboot notice")
+	}
+	app, launch = updateApp(app, configEditorFinishedMsg{changed: true})
+	if launch == nil || app.modal != fileCommentModal || app.modalTextarea.Value() != "Draft comment" || app.notice.text != configEditorNotice || !app.notice.warning {
 		t.Fatal("returning from configuration editing did not preserve the draft and show the notice")
+	}
+	if !hasForeground(app.View().Content, footerErrorStyle.GetForeground(), "C-x C-c r RET") {
+		t.Fatal("reboot notice did not use the warning color")
+	}
+	app, _ = updateApp(app, noticeExpiredMsg(app.notice.generation))
+	if app.notice.text != "" {
+		t.Fatal("reboot notice did not expire")
 	}
 }
 

@@ -116,10 +116,15 @@ func reconnectSession(key string) error {
 	if ipc.Alive(review.SocketPathFor(key)) {
 		return fmt.Errorf("review %s is already active", key)
 	}
+	if rebootForeground {
+		mode.launch = &launchSummary{Launcher: "foreground"}
+		applyRebootFocus(mode)
+	}
 	return runReviewFlow(cfg, sess, mode)
 }
 
 func Execute() int {
+	rebootOrigin = captureRebootOrigin(os.Args[0])
 	preRun := rootCmd.PersistentPreRunE
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		if err := validateReviewTrustFlags(cmd); err != nil {

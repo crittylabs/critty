@@ -34,6 +34,7 @@ var tuiCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		applyRebootFocus(mode)
 		_, err = runTUISession(cfg, sess, mode, true)
 		return err
 	},

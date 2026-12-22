@@ -97,6 +97,7 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	if err := resolveFocus(mode); err != nil {
 		return err
 	}
+	applyRebootFocus(mode)
 	pins, err := viewPins(mode)
 	if err != nil {
 		return err
@@ -180,6 +181,8 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 		FocusPath:        mode.focusPath,
 		FocusLine:        mode.focusLine,
 		FocusColumn:      mode.focusColumn,
+		RebootDefault:    defaultRebootExecutable,
+		Reboot:           resolveRebootExecutable,
 
 		RemoteImageCacheMaxBytes: cfg.RemoteImageCacheMaxBytes,
 	}
@@ -222,6 +225,15 @@ func runTransientReview(cfg *config.Config, mode *reviewMode, args []string) (re
 	}
 	if err != nil {
 		return err
+	}
+	if reboot := requestedReboot(final); reboot.Executable != "" {
+		cancel()
+		if reviewDemo {
+			if err := appCfg.Session.Close(); err != nil {
+				return err
+			}
+		}
+		return rebootViewer(cfg, mode, args, reboot)
 	}
 	if app, ok := final.(interface{ TreeReviewRequest() tui.TreeReviewStart }); ok {
 		if start := app.TreeReviewRequest(); start.Root != "" {

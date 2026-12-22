@@ -8,7 +8,7 @@
 - Pasted images preview in comments on review attachments stored outside the trusted project, including Story documents in scratch directories.  Navigating attachments and editing comments no longer waits for repeated Git project-boundary lookups.
 - Moving the line cursor in large code diffs is faster.  Wrapped source lines and the existing row layout are reused when their contents and display settings permit it.
 - Open keyboard Help with `M-?` from dialogs, pickers, and searches, including by clicking the shortcut in the dialog's footer guide.  Close Help to return to the original screen with its draft and focus intact.
-- Open the global configuration file in `$EDITOR` with `M-,`.  Reopen Critty to apply configuration changes.
+- Open the global configuration file in `$EDITOR` with `M-,` and get a reboot reminder if its contents change.  Use the Exit menu (`Q` or `C-x C-c`) to submit, cancel, abort, or reboot Critty.  Confirm or edit the executable path before rebooting, with `Tab` completion for PATH commands and executable file paths.  The default follows the original path, including tool-manager symlinks, with a fallback to PATH.  Reboot applies configuration changes and continues a saved review in the same terminal while its agent waits for the result.
 
 ## 4.1.0
 

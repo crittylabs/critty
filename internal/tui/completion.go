@@ -382,6 +382,10 @@ func renderCompletionMenuRows(items []completionItem, selected, offset, maxWidth
 // completionLayout places the menu under the path, or above it when the
 // screen bottom is too close, and shares its bounds with mouse hit testing.
 func (m AppModel) completionLayout(regions []modalMouseRegion, width, height int) (string, mouseRect) {
+	if m.modal == rebootModal && m.exitMenu != nil && m.exitMenu.reboot != nil {
+		menu, rect, _ := m.exitMenu.reboot.completionLayout(regions, width, height)
+		return menu, rect
+	}
 	c := m.completion
 	if !c.active() || (m.pathInputType() != "" && m.clipboardStatus != "") {
 		return "", mouseRect{}

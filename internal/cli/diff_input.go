@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -27,6 +29,10 @@ func readDiff(path string) (*git.Patch, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+	if path == os.Getenv(rebootDiffEnv) && strings.HasPrefix(filepath.Base(path), "critty-reboot-diff-") {
+		_ = os.Unsetenv(rebootDiffEnv)
+		defer os.Remove(path)
 	}
 	patch, parseErr := git.ParsePatch(f)
 	closeErr := f.Close()

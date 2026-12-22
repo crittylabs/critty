@@ -92,6 +92,68 @@ func TestReviewCycleServerCloseWithoutFinish(t *testing.T) {
 	}
 }
 
+func TestReviewCycleContinuesAfterReboot(t *testing.T) {
+	sock := shortSockPath(t)
+	ln, err := Listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	done := make(chan error, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			done <- err
+			return
+		}
+		req, err := ReadRequest(bufio.NewReader(conn))
+		if err == nil && !req.CanReboot {
+			t.Error("client did not advertise reboot support")
+		}
+		_ = ln.Close()
+		if err == nil {
+			err = WriteMessage(conn, FinishPayload{Type: "reboot"})
+		}
+		_ = conn.Close()
+		if err != nil {
+			done <- err
+			return
+		}
+		restarted, err := Listen(sock)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer restarted.Close()
+		for {
+			conn, err := restarted.Accept()
+			if err != nil {
+				done <- err
+				return
+			}
+			req, err := ReadRequest(bufio.NewReader(conn))
+			if err != nil {
+				_ = conn.Close() // aliveness probe
+				continue
+			}
+			if req.Type != "review-cycle" || !req.CanReboot {
+				t.Error("reboot did not reconnect the review client")
+			}
+			err = WriteMessage(conn, FinishPayload{Type: "finish", Approved: true})
+			_ = conn.Close()
+			done <- err
+			return
+		}
+	}()
+	payload, err := ReviewCycle(sock)
+	if err != nil || payload.Type != "finish" || !payload.Approved {
+		t.Fatalf("ReviewCycle: %+v, %v", payload, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestListenReplacesStaleSocket(t *testing.T) {
 	sock := shortSockPath(t)
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
