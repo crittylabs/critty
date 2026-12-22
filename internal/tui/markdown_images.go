@@ -78,10 +78,11 @@ func (ref markdownImage) target() imageTarget {
 }
 
 type markdownImagesMsg struct {
-	access *projectAccess
-	path   string
-	doc    *document.Document
-	images []markdownImage
+	access  *projectAccess
+	path    string
+	doc     *document.Document
+	images  []markdownImage
+	blocked bool
 }
 
 type markdownImageRef struct {
@@ -217,8 +218,13 @@ func (m AppModel) imageSource() gitpkg.ReviewSource {
 func (m AppModel) findMarkdownImages() tea.Cmd {
 	t := *m.tab()
 	source := m.imageSource()
+	documentPath := m.previewDocumentPath()
 	return func() tea.Msg {
 		msg := markdownImagesMsg{access: m.access, path: t.path, doc: t.doc, images: []markdownImage{}}
+		if !m.access.contains(documentPath) {
+			msg.images, msg.blocked = nil, true
+			return msg
+		}
 		local := t.attachment != nil || !m.multiFile || t.viewDocument
 		docPath := t.path
 		if t.attachment != nil {
@@ -342,7 +348,12 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 		msg.renderKind, msg.renderInline = ref.renderKind, ref.renderInline
 	}
 	source := m.imageSource()
+	documentPath := m.previewDocumentPath()
 	return func() tea.Msg {
+		if !m.access.contains(documentPath) {
+			msg.err = fmt.Errorf("%s", previewBoundaryMessage)
+			return msg
+		}
 		if msg.rendered {
 			image, err := m.renderSource(ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
 			msg.err = err
@@ -496,6 +507,9 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 
 func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 	t := m.tab()
+	if t.previewBlocked {
+		return nil
+	}
 	if !t.markdownImagesPending {
 		t.markdownImagesPending = true
 		return m.findMarkdownImages()
@@ -766,6 +780,7 @@ func (m AppModel) finishMarkdownImages(msg markdownImagesMsg) (tea.Model, tea.Cm
 				m.tabs[i].refreshImages = false
 			}
 			m.tabs[i].markdownImages = refs
+			m.tabs[i].previewBlocked = msg.blocked
 			if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
 				return ref.target().isVideo()
 			}) {

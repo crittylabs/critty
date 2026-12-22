@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -37,6 +38,41 @@ func TestLineEndingsInFileHeaderAndSourceRows(t *testing.T) {
 				t.Fatalf("binary header has a line ending label: %q", ansi.Strip(header))
 			}
 		})
+	}
+}
+
+func TestCodeCursorRepaintMatchesFullRebuild(t *testing.T) {
+	const path = "sample.go"
+	previous := "package sample\n// " + strings.Repeat("old words ", 12)
+	current := "package sample\n// " + strings.Repeat("new words ", 12)
+	for _, hideNumbers := range []bool{false, true} {
+		makeApp := func() AppModel {
+			app := NewApp(path, AppConfig{})
+			app.width, app.height = 80, 24
+			tab := app.tab()
+			tab.doc = document.FromContent(path, []byte(current))
+			tab.state = &fileReview{}
+			tab.diff = gitpkg.CompareText(previous, current)
+			tab.setDisplayLines(tab.diff)
+			app.hideLineNumbers = hideNumbers
+			app.recalculateLayout()
+			app.rebuildContent()
+			return app
+		}
+		app, reference := makeApp(), makeApp()
+		for _, cursor := range []lineRef{{line: 2, side: "old"}, {line: 2}, {line: 1}, {line: 2}} {
+			app.tab().cursorLine, app.tab().cursorSide = cursor.line, cursor.side
+			if !app.repaintCodeCursor() {
+				t.Fatalf("hideNumbers=%t, cursor=%+v: repaint unavailable", hideNumbers, cursor)
+			}
+			fast := uv.NewStyledString(app.contentViewport.GetContent()).Lines(ansi.GraphemeWidth)
+			reference.tab().cursorLine, reference.tab().cursorSide = cursor.line, cursor.side
+			reference.rebuildContent()
+			full := uv.NewStyledString(reference.contentViewport.GetContent()).Lines(ansi.GraphemeWidth)
+			if !reflect.DeepEqual(fast, full) {
+				t.Fatalf("hideNumbers=%t, cursor=%+v: repaint differs from full rebuild", hideNumbers, cursor)
+			}
+		}
 	}
 }
 

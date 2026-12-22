@@ -383,6 +383,9 @@ func (r *mouseRect) translate(x, y int) {
 type renderedContentLayout struct {
 	selectionBase    string // content before selection and source decorations, during a text drag
 	selectionWidth   int
+	codeCursorBase   string
+	codeCursorRef    lineRef
+	codeCursorWidth  int
 	frontmatter      *compactFrontmatterViewport
 	contextButtons   []contextButton
 	gutter           int
@@ -443,7 +446,7 @@ func newRenderedContentLayout() renderedContentLayout {
 func (l *renderedContentLayout) appendBlock(b *strings.Builder, block string, target contentMouseTarget) {
 	block = strings.TrimSuffix(block, "\n")
 	start := len(l.rows)
-	for _, row := range strings.Split(block, "\n") {
+	for row := range strings.SplitSeq(block, "\n") {
 		b.WriteString(row)
 		b.WriteByte('\n')
 		l.rows = append(l.rows, target)
@@ -1256,6 +1259,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.finishImagePlacement(msg)
 	case markdownImagesMsg:
 		return m.finishMarkdownImages(msg)
+	case commentImageBoundaryMsg:
+		m.finishCommentImageBoundary(msg)
+		return m, nil
 	case wikiEmbedsLoadedMsg:
 		m.finishWikiEmbeds(msg)
 		return m, nil
@@ -2271,7 +2277,9 @@ func (m *AppModel) handleReviewKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if t.cursorLine == 0 && !t.cursorOnAnnotation {
 				m.moveCursorBy(t, 1, 1)
 			}
-			m.rebuildContent()
+			if !m.repaintCodeCursor() {
+				m.rebuildContent()
+			}
 			m.scrollToCursor()
 			return m, nil
 		}

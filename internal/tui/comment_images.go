@@ -16,6 +16,7 @@ import (
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crittylabs/critty/v4/internal/document"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 )
 
@@ -311,8 +312,23 @@ func (m *AppModel) commentImageBlock(target imageTarget, uri string, width int) 
 	return block
 }
 
+type commentImageBoundaryMsg struct {
+	access *projectAccess
+	key    commentImageKey
+	path   string
+	doc    *document.Document
+}
+
 func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
+	documentPath := m.previewDocumentPath()
+	blocked := commentImageBoundaryMsg{access: m.access, key: key}
+	if len(m.tabs) > 0 {
+		blocked.path, blocked.doc = m.tab().path, m.tab().doc
+	}
 	return func() tea.Msg {
+		if !m.isSessionAttachment(key.target.path) && !m.access.contains(documentPath) {
+			return blocked
+		}
 		if key.renderBody != "" {
 			image, err := m.renderSource(key.renderKind, key.renderBody, key.inline, key.dark, false)
 			return m.images.encodeGenerated(image, imageLoadedMsg{access: m.access, comment: &key, rendered: true, renderDark: key.dark, renderKind: key.renderKind, renderInline: key.inline && !key.editor, err: err})
@@ -328,6 +344,20 @@ func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
 		data, err := (gitpkg.ReviewSource{}).PreviewContent(key.target.path, false, maxPreviewBytes)
 		msg.err = err
 		return m.encodeImage(data, key.target.path, msg)
+	}
+}
+
+func (m *AppModel) finishCommentImageBoundary(msg commentImageBoundaryMsg) {
+	if msg.access != m.access {
+		return
+	}
+	if side := m.commentImages[msg.key]; side != nil {
+		side.attempted = false
+	}
+	for i := range m.tabs {
+		if m.tabs[i].path == msg.path && m.tabs[i].doc == msg.doc {
+			m.tabs[i].previewBlocked = true
+		}
 	}
 }
 
@@ -348,6 +378,7 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 		}
 		return nil
 	}
+	blocked := len(m.tabs) > 0 && m.tab().previewBlocked
 	loading := 0
 	for key, side := range m.commentImages {
 		if key.renderBody != "" && key.dark != terminalIsDark {
@@ -400,7 +431,7 @@ func (m *AppModel) prepareCommentImages() tea.Cmd {
 			}
 			msg := imageReadyMsg{comment: &key, columns: cols, rows: rows}
 			cmds = append(cmds, m.images.place(*img, msg))
-		} else if !side.attempted && loading < 2 && m.allowsImageDocument(key.target.path) {
+		} else if !side.attempted && loading < 2 && (!blocked || m.isSessionAttachment(key.target.path)) {
 			side.attempted = true
 			loading++
 			cmds = append(cmds, m.loadCommentImage(key))

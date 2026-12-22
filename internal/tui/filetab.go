@@ -33,6 +33,7 @@ type FileTab struct {
 	preview               imagePreview
 	markdownImages        []markdownImage
 	markdownImagesPending bool
+	previewBlocked        bool // document boundary denied background preview discovery
 	refreshImages         bool
 	attachment            *review.AttachedDocument
 	path                  string
@@ -115,7 +116,8 @@ type FileTab struct {
 	chromaLines       []string     // display-ready syntax-highlighted lines (nil for markdown)
 	plainLines        []string     // display text without styling, parallel to chromaLines
 	displayWidths     []int        // display widths of chromaLines
-	lineNumbers       []string     // default gutter rendering of each line number
+	wrappedCodeLines  map[int]wrappedCodeLine
+	lineNumbers       []string // default gutter rendering of each line number
 	lineNumbersDark   bool
 	deletedLineCache  map[int][]string // pre-highlighted deleted line content, keyed by afterLine
 	originalSources   map[originalSourceKey][]string
@@ -359,6 +361,7 @@ func (ft *FileTab) highlightDeleted() {
 func (ft *FileTab) resetHighlightCache() {
 	ft.highlighted = false
 	ft.chromaLines, ft.plainLines, ft.displayWidths = nil, nil, nil
+	ft.wrappedCodeLines = nil
 	ft.deletedLineCache, ft.outlineMask, ft.colorSwatches = nil, nil, nil
 }
 

@@ -133,7 +133,7 @@ func (m *AppModel) resetProjectPreviews() tea.Cmd {
 		for i := range t.markdownImages {
 			deleted.drop(&t.markdownImages[i].previewSide)
 		}
-		t.markdownImages, t.markdownImagesPending = nil, false
+		t.markdownImages, t.markdownImagesPending, t.previewBlocked = nil, false, false
 	}
 	for i := range m.tabs {
 		reset(&m.tabs[i])
@@ -204,23 +204,27 @@ func (m *AppModel) allowsCurrentDocument() bool {
 }
 
 func (m *AppModel) allowsPreviewDocument() bool {
+	return m.access.contains(m.previewDocumentPath())
+}
+
+func (m *AppModel) previewDocumentPath() string {
 	if len(m.tabs) == 0 {
-		return m.access.contains("")
+		return ""
 	}
 	tab := m.tab()
 	path := tab.path
 	if tab.attachment != nil {
 		if tab.attachment.Image != "" {
-			return m.access.contains("")
+			return ""
 		}
 		path = tab.attachment.Source
 	} else if tab.isDeleted || path == overallCommentsPath {
-		return m.access.contains("")
+		return ""
 	}
 	if path != "" {
 		path = m.sourcePath(path)
 	}
-	return m.access.contains(path)
+	return path
 }
 
 // Git blobs and supplied images do not follow working tree links.
@@ -268,7 +272,7 @@ func (m *AppModel) isSessionAttachment(path string) bool {
 }
 
 func (m *AppModel) allowsImageDocument(path string) bool {
-	return m.allowsPreviewDocument() || m.isSessionAttachment(path)
+	return m.isSessionAttachment(path) || m.allowsPreviewDocument()
 }
 
 func (m *AppModel) imageTargetProblem(target imageTarget) string {

@@ -94,6 +94,10 @@ func TestCommentEditorPreviewsImagesAfterTypingPause(t *testing.T) {
 
 func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
 	root := newGitRepo(t)
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir("scratch", 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +114,17 @@ func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
 		t.Fatal("untracked scratch directory must be outside the project boundary")
 	}
 	app.images.enabled = true
+	app.tab().markdownImagesPending = false
+	// Discovery should schedule one background boundary check even for a
+	// document in an untracked scratch directory, and settle that denial.
+	cmd := app.prepareMarkdownImageView(&app)
+	if cmd == nil {
+		t.Fatal("preview boundary check must be scheduled in the background")
+	}
+	app, _ = updateApp(app, cmd())
+	if app.prepareMarkdownImageView(&app) != nil || len(app.tab().markdownImages) != 0 {
+		t.Fatal("denied discovery was retried or returned image references")
+	}
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
 	app.openFileComment()
 	if app.modal != fileCommentModal {
@@ -161,6 +176,27 @@ func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
 	}
 	if app.allowsImageDocument(escaping) || app.allowsLocalImage(escaping) {
 		t.Fatal("attachment symlink escaped the review directory")
+	}
+	// A comment may request a preview before Markdown discovery has settled.
+	app.tab().previewBlocked = false
+	cmd = app.prepareCommentImages()
+	if cmd == nil || !outsideSide.attempted {
+		t.Fatal("comment boundary check was not scheduled")
+	}
+	app, _ = updateApp(app, browserTestMessage[commentImageBoundaryMsg](t, cmd))
+	if !app.tab().previewBlocked || outsideSide.attempted || app.prepareCommentImages() != nil {
+		t.Fatal("denied comment boundary check was repeated")
+	}
+	// A manual refresh can recover when the directory becomes part of the project.
+	runGitIn(t, root, "add", "scratch/story.md")
+	app.refreshPreviews(true)
+	cmd = app.prepareMarkdownImageView(&app)
+	if cmd == nil {
+		t.Fatal("refresh did not request a new boundary check")
+	}
+	app, _ = updateApp(app, cmd())
+	if app.tab().previewBlocked || !app.allowsPreviewDocument() {
+		t.Fatal("preview boundary denial survived a successful refresh")
 	}
 }
 

@@ -92,7 +92,7 @@ func (m *AppModel) currentFileVisit() viewVisit {
 	tab.preview.before.attempted, tab.preview.after.attempted = false, false
 	tab.preview.before.loading, tab.preview.after.loading = false, false
 	tab.markdownImages = markdownImageLayout(tab.markdownImages)
-	tab.markdownImagesPending = false
+	tab.markdownImagesPending, tab.previewBlocked = false, false
 	return viewVisit{tab: tab}
 }
 

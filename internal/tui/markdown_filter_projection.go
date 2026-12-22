@@ -119,7 +119,7 @@ func (t *FileTab) syncMarkdownProjection() {
 	t.cursorLine = t.markdownDisplayLineAt(origin)
 	t.markdownLineOverride = lineRef{}
 	t.markdown = nil
-	t.markdownImagesPending = false
+	t.markdownImagesPending, t.previewBlocked = false, false
 	t.ensureMarkdownCache()
 }
 

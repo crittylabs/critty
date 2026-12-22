@@ -61,6 +61,26 @@ func documentDisplayLine(t *FileTab, index int, fallback string) string {
 	return displaySourceText(fallback)
 }
 
+type wrappedCodeLine struct {
+	content string
+	width   int
+	rows    []string
+}
+
+// Keep one wrapped rendering per source line.  Its styled text and width
+// identify the result, including syntax colors, search marks and resizing.
+func (t *FileTab) wrapCodeLine(index int, content string, width int) []string {
+	if cached, ok := t.wrappedCodeLines[index]; ok && cached.content == content && cached.width == width {
+		return cached.rows
+	}
+	rows := strings.Split(lipgloss.Wrap(content, width, ""), "\n")
+	if t.wrappedCodeLines == nil {
+		t.wrappedCodeLines = make(map[int]wrappedCodeLine)
+	}
+	t.wrappedCodeLines[index] = wrappedCodeLine{content: content, width: width, rows: rows}
+	return rows
+}
+
 // rebuildContent renders the document line-by-line with cursor, selection,
 // line numbers, and bordered inline annotations.
 func (m *AppModel) rebuildContent() {
@@ -656,7 +676,7 @@ func (m *AppModel) rebuildDocumentContent() {
 				if isMarkdown {
 					rows = t.markdownWrapRows(lineNum, false, displayLine, textWidth, nil)
 				} else {
-					rows = strings.Split(lipgloss.Wrap(displayLine, textWidth, ""), "\n")
+					rows = t.wrapCodeLine(i, displayLine, textWidth)
 				}
 				for wi, wl := range rows {
 					appendWrappedRow(m.sourceRowGutter(lineNum, false, wi, marker, numStr)+wl, lineTarget, wi, len(rows))

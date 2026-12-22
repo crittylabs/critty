@@ -469,6 +469,9 @@ func (m *AppModel) refreshPreviews(manual bool) {
 		return
 	}
 	tab := m.tab()
+	if manual && tab.previewBlocked {
+		tab.previewBlocked, tab.markdownImagesPending = false, false
+	}
 	if tab.isMarkdown {
 		tab.refreshImages = manual && (!tab.markdownImagesPending || len(tab.markdownImages) == 0)
 		for i := range tab.markdownImages {
@@ -589,13 +592,10 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 
 func (m *AppModel) prepareMarkdownImageView(view *AppModel) tea.Cmd {
 	t := view.tab()
-	if m.images.hidden || t.markdownSourceView {
+	if m.images.hidden || t.markdownSourceView || t.previewBlocked {
 		return nil
 	}
 	if !t.markdownImagesPending {
-		if !view.allowsPreviewDocument() {
-			return nil
-		}
 		t.markdownImagesPending = true
 		return view.findMarkdownImages()
 	}

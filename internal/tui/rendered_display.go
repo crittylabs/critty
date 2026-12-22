@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/draw"
 	"sort"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -27,10 +28,78 @@ func sourceLineBackground(current, selected bool) *lipgloss.Style {
 func (m *AppModel) setRenderedSourceContent(content string, width int, groups map[lineRef][]string) {
 	layout := &m.contentLayout
 	content = m.decorateCommentMarkers(content, layout, groups)
+	if m.canRepaintCodeCursor() {
+		layout.codeCursorBase, layout.codeCursorWidth = content, width
+		layout.codeCursorRef = lineRef{line: m.tab().cursorLine, side: m.tab().cursorSide}
+	}
 	if m.textSelection.dragging {
 		layout.selectionBase, layout.selectionWidth = content, width
 	}
 	m.renderSourceDecorations(m.decorateTextSelection(content), width)
+}
+
+// Plain unified code has stable source rows while the line cursor moves.
+// Everything that can change the rows or their decorations uses a full rebuild.
+func (m *AppModel) canRepaintCodeCursor() bool {
+	t := m.tab()
+	return t.isCode && !t.isMarkdown && !t.hasSymlink() && t.attachment == nil && t.doc != nil && t.doc.Known == nil &&
+		!m.alternateDiff(t) && !m.splitPatchDocument(t) && t.state != nil && len(t.state.Comments) == 0 &&
+		len(m.formRows[t.path]) == 0 && !t.selecting && !m.hasTextSelection() && !m.isearch.active && m.isearch.re == nil &&
+		m.sourceJump.path == "" && !m.sourceFlash.active && m.hoveredCommentAdd == nil && m.sourceCursorVisible() && !t.cursorOnForm
+}
+
+func (m *AppModel) repaintCodeCursor() bool {
+	layout := &m.contentLayout
+	if layout.codeCursorBase == "" || !m.canRepaintCodeCursor() || layout.gutter != m.sourceGutterWidth() {
+		return false
+	}
+	t := m.tab()
+	current := lineRef{line: t.cursorLine, side: t.cursorSide}
+	previous := layout.codeCursorRef
+	if current == previous {
+		return true
+	}
+	rowFor := func(ref lineRef) (int, bool) {
+		ranges := layout.lineRanges
+		if ref.side == "old" {
+			ranges = layout.oldRanges
+		}
+		r, ok := ranges[ref.line]
+		if !ok || r.start >= len(layout.rows) {
+			return 0, false
+		}
+		target := layout.rows[r.start]
+		return r.start, target.line == ref.line && target.side == ref.side && !target.endOfFile && !target.annotation && !target.passive && !contextSide(target.side)
+	}
+	oldRow, oldOK := rowFor(previous)
+	newRow, newOK := rowFor(current)
+	if !oldOK || !newOK {
+		return false
+	}
+	rows := strings.Split(layout.codeCursorBase, "\n")
+	if !m.hideLineNumbers {
+		markers := renderGutterMarkers(m.icons)
+		gutter := func(ref lineRef, focused bool) string {
+			marker, number := " ", t.renderLineNumber(ref.line)
+			if ref.side == "old" {
+				marker, number = markers.deleted, diffDeletedLineNum.Render(strconv.Itoa(ref.line))
+			} else if t.changedLines[ref.line] {
+				marker = markers.added
+			}
+			if focused {
+				number = cursorLineNumStyle.Render(strconv.Itoa(ref.line))
+			}
+			return m.sourceRowGutter(ref.line, ref.side == "old", 0, marker, number)
+		}
+		rows[oldRow] = gutter(previous, false) + ansi.Cut(rows[oldRow], layout.gutter, ansi.StringWidth(rows[oldRow]))
+		rows[newRow] = gutter(current, true) + ansi.Cut(rows[newRow], layout.gutter, ansi.StringWidth(rows[newRow]))
+	}
+	layout.codeCursorBase, layout.codeCursorRef = strings.Join(rows, "\n"), current
+	if !m.embedded {
+		m.syncOutline()
+	}
+	m.renderSourceDecorations(layout.codeCursorBase, layout.codeCursorWidth)
+	return true
 }
 
 func (m *AppModel) renderSourceDecorations(content string, width int) {
