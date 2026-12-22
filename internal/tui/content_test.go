@@ -178,6 +178,34 @@ func TestEndOfFileRowHasNoLineNumber(t *testing.T) {
 	}
 }
 
+func TestDiffEndOfFileMarkers(t *testing.T) {
+	const header = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n"
+	const noNewline = "\\ No newline at end of file\n"
+	for _, oldNoNewline := range []bool{false, true} {
+		patch := header + "-old value\n"
+		if oldNoNewline {
+			patch += noNewline
+		}
+		patch += "+new value\n" + noNewline
+		for _, split := range []bool{false, true} {
+			app := patchApp(t, patch)
+			app.icons = icons.Plain
+			app.split = split
+			app.rebuildContent()
+			plain := ansi.Strip(app.contentViewport.GetContent())
+			if strings.Contains(plain, "old value"+app.icons.EOF()) != oldNoNewline ||
+				!strings.Contains(plain, "new value"+app.icons.EOF()) {
+				t.Fatalf("split=%t, old no newline=%t: incorrect EOF markers:\n%s", split, oldNoNewline, plain)
+			}
+			for _, span := range app.contentLayout.textSpans {
+				if strings.Contains(span.text, app.icons.EOF()) {
+					t.Fatalf("EOF marker entered selectable text: %+v", span)
+				}
+			}
+		}
+	}
+}
+
 func TestRenderedContentLayoutTracksWrappedLines(t *testing.T) {
 	for _, tt := range []struct {
 		path     string

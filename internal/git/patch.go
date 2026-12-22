@@ -290,12 +290,14 @@ func LoadPatch(path string) (*Patch, error) {
 	// Recover display coordinates and binary revisions from older snapshots,
 	// without reading files or applying the patch again.
 	hasBinaryData := strings.Contains(p.Raw, "\nGIT binary patch")
-	missing := false
+	missing, hasEOF := false, false
 	for _, file := range p.Files {
+		hasEOF = hasEOF || file.Diff != nil && (file.Diff.OldNoFinalNewline != 0 || file.Diff.NewNoFinalNewline != 0)
 		missing = missing || file.Diff != nil && file.Diff.CommonLines == nil ||
 			file.Change.IsBinary() && (file.BinaryRevision == "" || hasBinaryData && file.Change.BinarySizes == nil)
 	}
-	if missing && p.Raw != "" {
+	missingEOF := !hasEOF && strings.Contains(p.Raw, "\n\\ No newline at end of file")
+	if (missing || missingEOF) && p.Raw != "" {
 		files, _, err := gitdiff.Parse(strings.NewReader(p.Raw))
 		if err != nil {
 			return nil, fmt.Errorf("parsing saved diff: %w", err)
@@ -309,8 +311,13 @@ func LoadPatch(path string) (*Patch, error) {
 			if saved == nil {
 				continue
 			}
-			if saved.Diff != nil && saved.Diff.CommonLines == nil {
-				saved.Diff.CommonLines = diffInfo([]*gitdiff.File{file}).CommonLines
+			if saved.Diff != nil && (saved.Diff.CommonLines == nil || missingEOF) {
+				info := diffInfo([]*gitdiff.File{file})
+				if saved.Diff.CommonLines == nil {
+					saved.Diff.CommonLines = info.CommonLines
+				}
+				saved.Diff.OldNoFinalNewline = max(saved.Diff.OldNoFinalNewline, info.OldNoFinalNewline)
+				saved.Diff.NewNoFinalNewline = max(saved.Diff.NewNoFinalNewline, info.NewNoFinalNewline)
 			}
 			if saved.BinaryRevision == "" {
 				saved.BinaryRevision = patchBinaryRevision(file)

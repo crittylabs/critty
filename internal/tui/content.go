@@ -297,6 +297,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			layout.appendBlock(&b, panelFooter(panel, layout.gutter, contentWidth), contentMouseTarget{})
 		}
 	}
+	oldEndOfFileRow := -1
 	renderDeleted := func(afterLine int) {
 		dels := t.deletedAfter[afterLine]
 		cachedHL := t.deletedLineCache[afterLine]
@@ -347,6 +348,9 @@ func (m *AppModel) rebuildDocumentContent() {
 					content = sourceLineHighlight(sidebarHighlightBg, content)
 				}
 				appendWrappedRow(m.sourceRowGutter(del.OldLineNum, true, wi, marker, num)+content, target, wi, len(rows))
+			}
+			if len(rows) > 0 && t.noFinalNewline(del.OldLineNum, true) {
+				oldEndOfFileRow = len(layout.rows) - 1
 			}
 			if tail := m.markdownHeadingTail(del.OldLineNum, true, contentWidth-layout.gutter-inset); tail != "" {
 				layout.appendBlock(&b, strings.Repeat(" ", layout.gutter+inset)+tail, target)
@@ -660,7 +664,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			}
 		}
 
-		if lineNum == t.doc.LineCount() && t.doc.Known == nil && len(layout.rows) > firstSourceRow &&
+		if (lineNum == t.doc.LineCount() && t.doc.Known == nil || t.noFinalNewline(lineNum, false)) && len(layout.rows) > firstSourceRow &&
 			(!lineTarget.endOfFile || showCursor && isCursor) {
 			endOfFileRow = len(layout.rows) - 1
 		}
@@ -695,7 +699,7 @@ func (m *AppModel) rebuildDocumentContent() {
 			}
 		}
 	}
-	if t.doc.Known != nil {
+	if t.doc.Known != nil && !t.noFinalNewline(t.doc.LineCount(), false) {
 		m.renderContextGap(&layout, &b, "       ⋯ remaining context not included in diff", t.doc.LineCount()+1, contentWidth)
 	}
 	if t.viewPage != nil {
@@ -710,6 +714,7 @@ func (m *AppModel) rebuildDocumentContent() {
 	m.mapMathRanges(&layout)
 	m.contentLayout = layout
 	content := addFormGroupBrackets(b.String(), bracketRows, len(formGroups))
+	content = decorateEndOfFile(content, oldEndOfFileRow, layout.gutter, contentWidth, m.icons.EOF())
 	if t.viewPage == nil {
 		content = decorateEndOfFile(content, endOfFileRow, layout.gutter, contentWidth, m.icons.EOF())
 	}

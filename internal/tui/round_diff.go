@@ -91,6 +91,7 @@ func (m *AppModel) applyRoundDiff(t *FileTab) {
 				removed := gitpkg.CompareText(snapshot.Content, "")
 				t.roundDiff = gitpkg.CompareText("", t.doc.Content)
 				t.roundDiff.DeletedAfter = removed.DeletedAfter
+				t.roundDiff.OldNoFinalNewline = removed.OldNoFinalNewline
 			}
 			if snapshot.Symlink {
 				t.roundDiff.OldLinkTarget = snapshot.Content

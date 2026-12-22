@@ -50,6 +50,21 @@ func (m *AppModel) renderSourceDecorations(content string, width int) {
 	m.contentViewport.SetContent(content + strings.Repeat("\n", m.tab().contextPadding))
 }
 
+// noFinalNewline identifies the last text line when no newline follows it.
+func (t *FileTab) noFinalNewline(line int, before bool) bool {
+	if line <= 0 {
+		return false
+	}
+	diff := t.displayDiff()
+	if before {
+		return diff != nil && diff.OldNoFinalNewline == line
+	}
+	if t.doc.Known != nil {
+		return diff != nil && diff.NewNoFinalNewline == line
+	}
+	return line == t.doc.SourceLineCount() && !strings.HasSuffix(t.doc.Content, "\n")
+}
+
 // Place the marker after measuring the source so it has no selectable span.
 func decorateEndOfFile(content string, row, gutter, width int, marker string) string {
 	if row < 0 {

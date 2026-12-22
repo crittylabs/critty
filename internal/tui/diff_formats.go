@@ -623,7 +623,7 @@ func (m *AppModel) rebuildDiffContent() {
 			}
 		}
 	}
-	if t.doc.Known != nil {
+	if t.doc.Known != nil && !t.noFinalNewline(t.doc.LineCount(), false) {
 		m.renderContextGap(&layout, &b, "       ⋯ remaining context not included in diff", t.doc.LineCount()+1, width)
 	}
 	m.mapMathRanges(&layout)
@@ -694,6 +694,7 @@ type diffCellRow struct {
 	continues    bool
 	wrapsAtFence bool
 	wikiEmbed    string
+	eof          string
 }
 
 type diffTableRow struct {
@@ -703,6 +704,9 @@ type diffTableRow struct {
 }
 
 func (r diffCellRow) fit(width int) string {
+	if r.eof != "" {
+		return fitDiffCell(decorateEndOfFile(r.text, 0, 0, width-r.panelInset, r.eof), width)
+	}
 	if r.continues && !r.wrapsAtFence {
 		return fitDiffCell(markSourceWrap(r.text, width-r.panelInset), width)
 	}
@@ -828,10 +832,10 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 	var tableRow *diffTableRow
 	plain, plainWidth := "", 0 // known for an unwrapped row only
 	sourceLine, oldSide := ref.line, before || ref.side == "old"
+	if passive {
+		sourceLine = line.oldLine
+	}
 	if t.isMarkdown {
-		if before && ref.side != "old" {
-			sourceLine = line.oldLine
-		}
 		target.panelInset = t.panelInset(sourceLine, oldSide)
 		textWidth = max(1, textWidth-2*target.panelInset)
 		width = max(1, width-target.panelInset)
@@ -918,6 +922,9 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 		if i == 0 {
 			cells[i].plain, cells[i].width = plain, m.sourceGutterWidth()+target.panelInset+plainWidth
 		}
+	}
+	if len(cells) > 0 && t.noFinalNewline(sourceLine, oldSide) {
+		cells[len(cells)-1].eof = m.icons.EOF()
 	}
 	gutterWidth := m.sourceGutterWidth() + target.panelInset
 	if tail := m.markdownHeadingTail(sourceLine, oldSide, width-gutterWidth); tail != "" {

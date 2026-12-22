@@ -92,6 +92,9 @@ func (f FileChange) ReviewStatus() string {
 // DiffInfo contains parsed diff information for a single file.
 type DiffInfo struct {
 	OldLinkTarget string `json:",omitempty"`
+	// Final source line numbers when the respective side has no terminating LF.
+	OldNoFinalNewline int `json:",omitempty"`
+	NewNoFinalNewline int `json:",omitempty"`
 	// PairedLines maps added source lines to similar deleted lines.  Zero marks
 	// an unpaired addition; missing entries retain legacy positional alignment.
 	PairedLines   map[int]int             `json:",omitempty"`
@@ -185,6 +188,14 @@ func diffInfo(files []*gitdiff.File) *DiffInfo {
 			}
 
 			for _, line := range frag.Lines {
+				if line.NoEOL() {
+					if line.Old() {
+						info.OldNoFinalNewline = int(oldLine)
+					}
+					if line.New() {
+						info.NewNoFinalNewline = int(newLine)
+					}
+				}
 				switch line.Op {
 				case gitdiff.OpAdd:
 					info.ChangedLines[int(newLine)] = true
@@ -565,6 +576,12 @@ func CompareText(before, after string) *DiffInfo {
 	info := &DiffInfo{
 		ChangedLines: make(map[int]bool), InlineChanges: make(map[int][]InlineSegment),
 		DeletedAfter: make(map[int][]DeletedLine),
+	}
+	if before != "" && !strings.HasSuffix(before, "\n") {
+		info.OldNoFinalNewline = strings.Count(before, "\n") + 1
+	}
+	if after != "" && !strings.HasSuffix(after, "\n") {
+		info.NewNoFinalNewline = strings.Count(after, "\n") + 1
 	}
 	if before == after {
 		return info
