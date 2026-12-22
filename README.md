@@ -90,11 +90,11 @@ Run `critty DIR` to browse and search just that directory.  Use `critty --focus 
 
 Set [additional project markers](docs/configuration.md#project-roots) such as `.svn` or `.project` to choose where browsing starts when you open a file.  In a trusted project, press `a` and a shortcut to open the selection in a [configured application](docs/configuration.md#applications).
 
-Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.
+Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.  Use the shared **Ignored** control in Files and Search to include ignored files.
 
 Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.  Drag a column divider to give a wide column more room.  Press `T` or click the triangle next to a hovered cell to navigate, sort, resize columns, toggle row lines, and select rectangular cell ranges for copying.
 
-Press `L` to step through a document's links without moving the cursor to each line.  The focused link shows where it leads right under it, and `RET` follows it.  A link to a document outside the project, such as a note in another vault, opens in a viewer of its own and returns you to where you were.
+Press `L` to step through a document's links without moving the cursor to each line.  The focused link shows where it leads right under it, and `RET` follows it.  A link to a document outside the project, such as a note in another vault, opens in a viewer of its own and returns you to where you were.  Open a symbolic link in Files to inspect its destination, or review changes to symbolic links in a Git diff.
 
 Read GitHub and [Obsidian Markdown](docs/obsidian.md) in the terminal, including footnotes, Wiki links, note embeds, highlights, foldable callouts, and tab panels.  Enable [Markdown fence filters](docs/configuration.md#markdown-fence-filters) for a trusted vault to see Obsidian Bases and DataviewJS results inline.  See [Read documents, patches, and images](docs/reading-and-navigation.md).
 

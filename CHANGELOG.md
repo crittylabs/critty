@@ -1,17 +1,28 @@
 # Changelog
 
-## Unreleased
+## 4.2.0
 
-- Open a file through a symbolic link using the target project's settings and trust, including Obsidian Bases queries.  Files lists symbolic links, including dangling links and links to directories, with an amber name and a distinct icon.  Select a link to read its target path on an amber background and follow it.  Following a link outside the current project offers a separate viewer.
-- Review symbolic links using their stored target paths.  Follow either side of a changed link with `o` or a click.  Diffs show both sides when a symbolic link replaces a regular file or vice versa, including the text side of a change involving a binary file.
-- Diffs show the end-of-file marker on either side of a changed line without a final newline, including in split view.
-- Pasted images preview in comments on review attachments stored outside the trusted project, including Story documents in scratch directories.  Navigating attachments and editing comments no longer waits for repeated Git project-boundary lookups.
-- Moving the line cursor in large code diffs is faster.  Wrapped source lines and the existing row layout are reused when their contents and display settings permit it.
-- Open keyboard Help with `M-?` from dialogs, pickers, and searches, including by clicking the shortcut in the dialog's footer guide.  Close Help to return to the original screen with its draft and focus intact.
-- Open the global configuration file in `$EDITOR` with `M-,` and get a reboot reminder if its contents change.  Use the Exit menu (`Q` or `C-x C-c`) to submit, cancel, abort, or reboot Critty.  Confirm or edit the executable path before rebooting, with `Tab` completion for PATH commands and executable file paths.  The default follows the original path, including tool-manager symlinks, with a fallback to PATH.  Reboot applies configuration changes and continues a saved review in the same terminal while its agent waits for the result.
-- Use the Ignored control in the lower-right border of the Files or Search sidebar to show or hide ignored files.  Both views share the switch, and ignored filenames use muted colors in the Files tree and file tabs, including a subdued amber for symbolic links.  Tracked files and non-ignored dotfiles remain visible, and `.git` metadata is excluded.
-- Directory previews and the Files tree update their colors if the terminal reports its background after the initial render.  Headings, inline code, the end-of-note label, and the selection no longer retain colors for the wrong background.  Inline code and disclosure markers use darker foregrounds on light backgrounds for readability.
-- Start incremental multi-file searches from a directory index and continue into file contents in tree order.  Repeating or wrapping the file search skips directory indexes.
+### Browse and review symbolic links
+
+- Open symbolic links using the destination project's settings and trust, including Obsidian Bases queries.  In Files, inspect the stored path of a link in amber and follow it into the same or a separate viewer.
+- Review changes to symbolic links and follow either side of the diff.  Diffs also show type changes between links and files, including binary files.
+
+### Browse and search files
+
+- Show ignored files with the shared Ignored control in Files and Search.  Ignored filenames use muted colors.  Tracked files and non-ignored dotfiles remain visible by default.
+- Continue incremental multi-file searches from directory indexes into file contents.  Repeating or wrapping the search skips the indexes.
+
+### Help and reboot
+
+- Open keyboard Help with `M-?` from dialogs, pickers, and searches.
+- Edit global settings with `M-,` and reboot from the Exit menu (`Q` or `C-x C-c`) to apply changes or load an updated executable.  Saved reviews and waiting agents continue in the same terminal.
+
+### Rendering and responsiveness
+
+- Faster cursor navigation in large code diffs, attachment navigation, and comment editing.
+- Preview pasted images in comments on attachments outside the project, including scratch Story documents.
+- Show missing-final-newline markers on both sides of diffs.
+- Correct directory preview colors when the terminal background is detected after the initial render.
 
 ## 4.1.0
 

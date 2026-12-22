@@ -11,7 +11,7 @@ The loader is [internal/config](../internal/config).  The [agent configuration r
 | Global | `$XDG_CONFIG_HOME/critty/config.toml`, usually `~/.config/critty/config.toml` |
 | Drop-ins | `$XDG_CONFIG_HOME/critty/config.d/*.toml` |
 
-Missing settings files are allowed.  An empty TOML file supplies no overrides.
+Missing settings files are allowed.  An empty TOML file supplies no overrides.  Press <kbd>M-,</kbd> to edit the global configuration file in your editor.  If its contents change, Critty offers to reboot.  You can also open the Exit menu with <kbd>C-x C-c</kbd> and choose Reboot to load configuration changes or an updated executable.
 
 ```toml
 # Try these launchers in order.

@@ -22,6 +22,8 @@ When you open a symbolic link directly, Critty opens the target in its own proje
 
 Files displays symbolic links with amber names and a link icon, including links to directories.  Select a link to read the stored path.  Click the path or press <kbd>o</kbd> to follow it.  A link outside the current project offers a separate viewer.  Press <kbd>q</kbd> to return to the original viewer.  To inspect a link directly, use `critty view --focus LINK DIR` with its containing directory or open it in Files.
 
+![A symbolic link destination with ordinary and ignored symbolic links in Files](https://github.com/user-attachments/assets/8adaf693-13dd-4a0b-9ec2-a625e74959ac "Captured with v4.2.0")
+
 In Git diffs and document reviews, the stored path is reviewable text.  A changed symbolic link has a destination on either side of the diff, and a type change between a link and a regular file shows the link path alongside the file's changes.  The header identifies a binary file on the other side of a type change.  Following a destination opens the corresponding live filesystem path.
 
 Use `--attachment FILE` to pin a file alongside the directory, even if it lives outside the tree.  Repeat the option to pin more files.  To start on an attachment, pass its original path to `--focus`.
@@ -30,9 +32,9 @@ Select a folder to read its README or Obsidian folder note above a linked index.
 
 Press <kbd>a</kbd> in Files, a content tab, or Outline to open the selection in a [configured application](configuration.md#applications).  Press its key to launch it immediately, or click its name.  <kbd>M-a</kbd> also opens the menu, including from a project search field, except where it invokes Ask AI.  <kbd>M-e</kbd> opens the selection directly in your editor.  Critty reloads changed live source after the editor exits, including in reviews and folder previews, even with Watch off.  The cursor and scroll position are preserved where possible.  In Outline, both commands use the selected heading or symbol's line.
 
-Use `C-x /` or `M-#` to search across the project.  Narrow the results by path or file type.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
+Use `C-x /` or `M-#` to search across the project.  Narrow the results by path or file type.  Click the **Ignored** control in the sidebar's lower-right border to include ignored files in both Search and Files.  Tracked files and non-ignored dotfiles are included by default.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
 
-![Project search with seven matches across three files and a formatted Markdown preview](https://github.com/user-attachments/assets/9a6c9033-403c-41b9-ba09-c14f42525b3d "Captured with v4.0.0")
+![Project search with ignored files hidden and a formatted Markdown preview](https://github.com/user-attachments/assets/aeb1b279-46ab-496a-a56d-c15ba72294b5 "Captured with v4.2.0")
 
 Click a Markdown table header to sort in ascending order.  Click again to reverse the order and a third time to restore the original rows.  For example, you can compare working sets measured in KiB, MiB, and GiB.
 
@@ -40,7 +42,7 @@ When a column is too narrow or too wide, drag its divider, or double-click the d
 
 Hold Shift while moving with the arrow keys, or drag from cell padding, to select a rectangular range.  Copy with <kbd>M-w</kbd> to get a Markdown table with the original column headers.  On local macOS, spreadsheet applications can paste the exact selected cells as an HTML table.
 
-![A pinned benchmark report with a sorted Markdown table and rectangular cell selection](https://github.com/user-attachments/assets/41f2b130-5ba7-4c8f-8bb1-2e291c614931 "Captured with v4.1.0")
+![A pinned benchmark report with a sorted Markdown table and rectangular cell selection](https://github.com/user-attachments/assets/0b295e38-ea30-41a7-910d-be2f4322597e "Captured with v4.2.0")
 
 For a large text file, press `>` to reach **Load more** and press Enter or click to read the next page.  When forward incremental search reaches the end of the loaded text, press `y` to read another page or `n` to move to the next file.
 
