@@ -900,7 +900,7 @@ func (m *AppModel) diffCell(line *diffLine, width, textWidth int, before bool, g
 			rows = []string{text}
 			plain, plainWidth = linePlain, lineWidth
 		} else {
-			rows = strings.Split(lipgloss.Wrap(text, textWidth, ""), "\n")
+			rows = wrapTextRows(text, textWidth)
 		}
 		if line.changed {
 			for i := range rows {

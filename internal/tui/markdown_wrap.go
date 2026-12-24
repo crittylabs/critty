@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
@@ -180,12 +179,16 @@ func (layout proseLayout) segments(plain string, width int) iter.Seq2[string, in
 	}
 }
 
+func wrapTextRows(content string, width int) []string {
+	return (proseLayout{}).rows(content, width)
+}
+
 func (layout proseLayout) rows(content string, width int) []string {
 	if !strings.ContainsRune(content, '\n') && ansi.StringWidth(content) <= width {
 		return []string{content}
 	}
 	if width <= 0 {
-		return strings.Split(lipgloss.Wrap(content, width, ""), "\n")
+		return strings.Split(content, "\n")
 	}
 	var rows []string
 	for _, cells := range uv.NewStyledString(content).Lines(ansi.GraphemeWidth) {
@@ -306,7 +309,7 @@ func (line *markdownLine) computeWrapRows(content string, width, initialPrefix i
 		return []string{ansi.Truncate(content, columns, "")}
 	}
 	if line != nil && line.codeBlock {
-		return strings.Split(lipgloss.Wrap(content, width, ""), "\n")
+		return wrapTextRows(content, width)
 	}
 	indent := line.continuationWidth(width - initialPrefix)
 	if indent > 0 {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Keep spaces visible at soft wraps in code and diffs, so adjacent words do not appear joined across rows.
+
 ## 4.2.0
 
 ### Browse and review symbolic links

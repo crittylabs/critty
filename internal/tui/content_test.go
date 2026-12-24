@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,6 +93,48 @@ func TestSourceWrapMarkIsNotSelectable(t *testing.T) {
 	cell := diffCellRow{text: " after", continues: true}
 	if got := ansi.Strip(cell.fit(7)); got != " after↩" {
 		t.Fatalf("wrapped diff cell = %q", got)
+	}
+}
+
+func TestCodeDiffWrapPreservesSpaces(t *testing.T) {
+	const width = 32
+	full := strings.Repeat("x", width)
+	tail := strings.Repeat("y", width-3)
+	patch := "diff --git a/sample.rb b/sample.rb\n--- a/sample.rb\n+++ b/sample.rb\n" +
+		"@@ -1,2 +1,2 @@\n " + full + " end\n-before " + tail + "\n+after " + tail + "\n"
+	app := patchApp(t, patch)
+	for _, split := range []bool{false, true} {
+		app.split = split
+		app.maxWrapWidth = width
+		if split {
+			app.maxWrapWidth = 2*width + app.sourceGutterWidth() + 4
+		}
+		app.rebuildContent()
+		if app.alternateDiff(app.tab()) != split {
+			t.Fatalf("split=%t: unexpected diff layout", split)
+		}
+		content := ansi.Strip(app.contentViewport.GetContent())
+		for _, tc := range []struct {
+			ref   lineRef
+			parts []string
+		}{
+			{lineRef{line: 1}, []string{full, " end"}},
+			{lineRef{line: 2, side: "old"}, []string{"before ", tail}},
+			{lineRef{line: 2}, []string{"after ", tail}},
+		} {
+			var parts []string
+			for _, span := range app.contentLayout.textSpans {
+				if span.ref == tc.ref {
+					parts = append(parts, span.text)
+				}
+			}
+			if !slices.Equal(parts, tc.parts) {
+				t.Errorf("split=%t, ref=%+v: selectable text = %q, want %q", split, tc.ref, parts, tc.parts)
+			}
+		}
+		if !strings.Contains(content, "before ↩") || !strings.Contains(content, "after ↩") {
+			t.Errorf("split=%t: wrap marks did not follow the spaces", split)
+		}
 	}
 }
 

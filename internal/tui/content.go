@@ -73,7 +73,7 @@ func (t *FileTab) wrapCodeLine(index int, content string, width int) []string {
 	if cached, ok := t.wrappedCodeLines[index]; ok && cached.content == content && cached.width == width {
 		return cached.rows
 	}
-	rows := strings.Split(lipgloss.Wrap(content, width, ""), "\n")
+	rows := wrapTextRows(content, width)
 	if t.wrappedCodeLines == nil {
 		t.wrappedCodeLines = make(map[int]wrappedCodeLine)
 	}
@@ -1240,7 +1240,7 @@ func inlineDiffDisplayLines(segments []gitpkg.InlineSegment, width int, base, ch
 	if decorate != nil {
 		line, _ = decorate(line)
 	}
-	return strings.Split(lipgloss.Wrap(line, width, ""), "\n")
+	return wrapTextRows(line, width)
 }
 
 func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, width int, base lipgloss.Style, decorate func(string) (string, bool)) []string {
@@ -1255,6 +1255,5 @@ func deletedDisplayLines(content, cached string, inline []gitpkg.InlineSegment, 
 	if decorate != nil {
 		display, _ = decorate(display)
 	}
-	lines := strings.Split(lipgloss.Wrap(inlineDiffBackground(diffDeletedLineBg, display), width, ""), "\n")
-	return lines
+	return wrapTextRows(inlineDiffBackground(diffDeletedLineBg, display), width)
 }
