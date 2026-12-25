@@ -104,6 +104,10 @@ func (m *AppModel) cyclePinnedTab(msg tea.KeyPressMsg) bool {
 	case !key.Matches(msg, keys.NextTab):
 		return false
 	}
+	return m.stepPinnedTab(step, true)
+}
+
+func (m *AppModel) stepPinnedTab(step int, focusFile bool) bool {
 	index := m.activeTab
 	if m.folder.pane != nil {
 		index = m.folderTabIndex()
@@ -119,6 +123,7 @@ func (m *AppModel) cyclePinnedTab(msg tea.KeyPressMsg) bool {
 		index = (index + step + len(m.tabs)) % len(m.tabs)
 		if m.tabs[index].pinned {
 			m.selectBrowserTab(index)
+			m.browser.focusFile = focusFile
 			return true
 		}
 	}

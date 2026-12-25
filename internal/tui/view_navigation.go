@@ -41,6 +41,7 @@ type viewLinkLoadedMsg struct {
 	editor        bool
 	wiki          bool
 	fromBrowser   bool
+	preview       bool
 	keepTreeFocus bool
 	pinPaths      []string
 	origin        *viewVisit
@@ -67,10 +68,22 @@ func (m *AppModel) hasCurrentVisit() bool {
 }
 
 func (m *AppModel) rememberViewVisit() {
-	if m.hasCurrentVisit() {
-		m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
+	if visit, ok := m.viewHistoryOrigin(); ok {
+		m.browsing.back = appendViewVisit(m.browsing.back, visit)
 	}
 	m.browsing.forward = nil
+}
+
+func (m *AppModel) viewHistoryOrigin() (viewVisit, bool) {
+	if m.browser != nil && m.browser.previewOrigin != nil {
+		origin := *m.browser.previewOrigin
+		m.browser.previewOrigin = nil
+		return origin, origin.tab.path != "" || origin.folder != nil
+	}
+	if m.hasCurrentVisit() {
+		return m.currentViewVisit(), true
+	}
+	return viewVisit{}, false
 }
 
 func (m *AppModel) currentFileVisit() viewVisit {
@@ -133,11 +146,9 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 			if !ok {
 				return m.reportLocationError("Anchor not found: " + fragment)
 			}
-			origin := m.currentViewVisit()
+			m.rememberViewVisit()
 			m.folder = folderPreview{}
 			m.activateTab(i)
-			m.browsing.back = appendViewVisit(m.browsing.back, origin)
-			m.browsing.forward = nil
 			m.browsing.request++
 			m.refreshViewDocument(false)
 			if fragment != "" {
@@ -156,7 +167,7 @@ func (m *AppModel) followViewTarget(path, fragment string, wiki bool) tea.Cmd {
 
 func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if !msg.reload {
-		if m.folder.pane != nil || m.folder.restoreVisit != nil {
+		if !msg.preview && (m.folder.pane != nil || m.folder.restoreVisit != nil) {
 			origin := m.currentViewVisit()
 			msg.origin = &origin
 		}
@@ -189,6 +200,10 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if (!m.readOnly && !m.treeReview()) || msg.request != m.browsing.request {
 		return nil
 	}
+	if msg.preview && (!m.fileTreeFocused() || m.fileTree.cursor >= len(m.fileTree.rows) ||
+		m.fileTree.rows[m.fileTree.cursor].path != msg.path) {
+		return nil
+	}
 	if msg.reload {
 		if len(m.tabs) == 0 || m.tab().path != msg.path {
 			return nil
@@ -208,6 +223,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		}
 	}
 	if msg.err != nil {
+		if msg.preview {
+			return nil
+		}
 		if msg.fromBrowser {
 			return m.reportBrowserFileError(msg.path, msg.err)
 		}
@@ -218,6 +236,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		return nil
 	}
 	if msg.unsupported {
+		if msg.preview {
+			return nil
+		}
 		m.pendingLocation = sourceLocation{path: msg.path}
 		m.modal, m.modalFocus = openExternalModal, 1
 		return nil
@@ -245,14 +266,16 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 			tab.contentOffset, tab.commentOffset = origin.tab.contentOffset, origin.tab.commentOffset
 		}
 	}
-	if !msg.reload {
+	if !msg.reload && !msg.preview && !m.acceptBrowserPreview(msg.path) {
 		if msg.origin != nil {
 			m.browsing.back = appendViewVisit(m.browsing.back, *msg.origin)
 		} else if m.hasCurrentVisit() {
 			m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
 		}
-		m.folder = folderPreview{}
 		m.browsing.forward = nil
+	}
+	if !msg.reload {
+		m.folder = folderPreview{}
 	}
 	if msg.fragment != "" {
 		tab.cursorLine = line
@@ -327,8 +350,8 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 		if target == nil {
 			return m.stepViewHistory(forward)
 		}
-		if m.hasCurrentVisit() {
-			*to = appendViewVisit(*to, m.currentViewVisit())
+		if origin, ok := m.viewHistoryOrigin(); ok {
+			*to = appendViewVisit(*to, origin)
 		}
 		return m.restoreFolderHistory(target, visit)
 	}
@@ -367,8 +390,8 @@ func (m *AppModel) stepViewHistory(forward bool) tea.Cmd {
 		}
 		return nil
 	}
-	if m.hasCurrentVisit() {
-		*to = appendViewVisit(*to, m.currentViewVisit())
+	if origin, ok := m.viewHistoryOrigin(); ok {
+		*to = appendViewVisit(*to, origin)
 	}
 	m.folder = folderPreview{}
 	m.browsing.request++

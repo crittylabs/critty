@@ -1720,6 +1720,16 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.browser != nil && m.cyclePinnedTab(msg) {
 				return m, nil
 			}
+			if m.browser != nil && m.readOnly && m.focused == commentPane && m.sidebarView == filesView {
+				switch {
+				case key.Matches(msg, keys.NextChange):
+					m.stepPinnedTab(1, false)
+					return m, nil
+				case key.Matches(msg, keys.PrevChange):
+					m.stepPinnedTab(-1, false)
+					return m, nil
+				}
+			}
 		}
 	}
 	if m.modal == noModal && !m.isearch.active {
@@ -6410,6 +6420,13 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		navigation.items = append(navigation.items,
 			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: "cycle pinned tabs, or browse the file tree if none are pinned"},
 		)
+		if m.readOnly {
+			navigation.items = append(navigation.items,
+				helpItem{keys: "↑/↓ · k/j · C-p/C-n (Files)", desc: "preview the selected file"},
+				helpItem{keys: "RET (Files)", desc: "focus the file or offer to open it externally"},
+				helpItem{keys: "n/N (Files)", desc: "next/previous pinned tab"},
+			)
+		}
 	} else if m.multiFile {
 		navigation.items = append(navigation.items,
 			helpItem{keys: tabCycleKeys + " · M-{/M-}", desc: switchFileHint.desc},

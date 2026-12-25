@@ -779,7 +779,11 @@ func (m *AppModel) handleFileTreeKey(msg tea.KeyPressMsg) bool {
 		if !ok {
 			return false
 		}
+		previous := tree.cursor
 		m.setTreeCursor(tree.cursor + step)
+		if m.browser != nil && m.readOnly && tree.cursor != previous {
+			m.previewBrowserRow(tree.rows[tree.cursor])
+		}
 	}
 	return true
 }

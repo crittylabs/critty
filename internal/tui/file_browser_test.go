@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func browserTestMessage[T any](t *testing.T, cmd tea.Cmd) T {
@@ -390,14 +391,14 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 	if app.fileTree.rows[3].path != child || len(app.tabs) != 0 {
 		t.Fatal("opening a directory did not reveal its child without opening a file")
 	}
-	app = pressKey(app, 'j')
-	if len(app.tabs) != 0 {
-		t.Fatal("moving the Files cursor opened a tab")
-	}
-	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+	app, cmd = pressKeyCmd(app, 'j')
 	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if len(app.tabBarItems()) != 1 || app.tab().path != child || !strings.Contains(app.tab().doc.Content, "Nested file") {
-		t.Fatal("selecting a file did not open the expected document")
+	if len(app.tabs) != 1 || app.tab().path != child || app.focused != commentPane {
+		t.Fatal("moving the Files cursor did not preview the file with focus in Files")
+	}
+	app = pressKey(app, tea.KeyEnter)
+	if app.focused != contentPane || !strings.Contains(app.tab().doc.Content, "Nested file") {
+		t.Fatal("Enter did not move focus to the preview")
 	}
 
 	if strings.Contains(ansi.Strip(app.View().Content), hint) {
@@ -405,19 +406,99 @@ func TestFileBrowserLoadsDirectoriesAndPagesOnDemand(t *testing.T) {
 	}
 
 	app.toggleSidebarView()
-	app = pressKey(app, 'G')
+	app, cmd = pressKeyCmd(app, 'G')
 	tree = &app.fileTree
 	if len(tree.rows) != fileBrowserPageSize+6 || tree.rows[len(tree.rows)-1].more || tree.rows[tree.cursor].path != filepath.Join(root, "file-127.txt") {
 		t.Fatalf("page continuation has %d rows and selected %+v", len(tree.rows), tree.rows[tree.cursor])
 	}
-	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
 	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if len(app.tabs) != 1 || filepath.Base(app.tab().path) != "file-127.txt" {
-		t.Fatal("the newly opened file should replace the active tab")
+	if len(app.tabs) != 1 || filepath.Base(app.tab().path) != "file-127.txt" || app.focused != commentPane {
+		t.Fatal("the preview should follow the cursor across pages")
 	}
+	app = pressKey(app, tea.KeyEnter)
 	app.stepViewHistory(false)
 	if len(app.tabs) != 1 || app.tab().path != child {
 		t.Fatal("Back did not restore the previous file in the same tab")
+	}
+}
+
+func TestViewFilesPreviewSkipsHistoryAndExternalPrompt(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for name, body := range map[string]string{"a.txt": "first", "b.txt": "second", "c.txt": "third", "d.bin": "\x00"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := filepath.Join(root, "a.txt")
+	app := NewFileBrowser(start, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app.toggleSidebarView()
+	app, cmd = pressKeyCmd(app, tea.KeyDown)
+	stale := browserTestMessage[viewLinkLoadedMsg](t, cmd)
+	app, cmd = pressKeyCmd(app, 'j')
+	current := browserTestMessage[viewLinkLoadedMsg](t, cmd)
+	app, _ = updateApp(app, stale)
+	if app.tab().path != start {
+		t.Fatal("an earlier preview replaced the file after the cursor moved on")
+	}
+	app, _ = updateApp(app, current)
+	if filepath.Base(app.tab().path) != "c.txt" || app.focused != commentPane || len(app.browsing.back) != 0 {
+		t.Fatalf("preview selected %q, focus %v, history length %d", app.tab().path, app.focused, len(app.browsing.back))
+	}
+	app, cmd = pressKeyCmd(app, 'j')
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if app.modal != noModal || filepath.Base(app.tab().path) != "c.txt" {
+		t.Fatal("previewing an unsupported file interrupted browsing")
+	}
+	app, cmd = pressKeyCmd(app, tea.KeyEnter)
+	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+	if app.modal != openExternalModal {
+		t.Fatal("Enter did not offer to open the unsupported file")
+	}
+	app = pressKey(app, tea.KeyEscape)
+	app = pressKey(app, 'k')
+	app = pressKey(app, tea.KeyEnter)
+	if app.focused != contentPane || len(app.browsing.back) != 1 || app.browsing.back[0].tab.path != start {
+		t.Fatal("opening a preview did not record only the original file")
+	}
+}
+
+func TestViewFilesCyclesPinnedTabs(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	var pins []review.AttachedDocument
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		pins = append(pins, review.AttachedDocument{Source: path})
+	}
+	app := NewFileBrowser(pins[0].Source, root, false, AppConfig{Documents: pins})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app.toggleSidebarView()
+	app.tabs[1].pinned = false
+	for _, step := range []struct {
+		key rune
+		tab int
+	}{{'n', 2}, {'n', 0}, {'N', 2}} {
+		app = pressKey(app, step.key)
+		if app.tab().path != pins[step.tab].Source || app.focused != commentPane ||
+			app.fileTree.rows[app.fileTree.cursor].path != app.tab().path {
+			t.Fatalf("%c selected %q, focus %v", step.key, app.tab().path, app.focused)
+		}
+	}
+	for i := range app.tabs {
+		app.tabs[i].pinned = false
+	}
+	app = pressKey(app, 'N')
+	if app.tab().path != pins[2].Source {
+		t.Fatal("N moved to an unpinned tab")
 	}
 }
 

@@ -45,6 +45,8 @@ type fileBrowser struct {
 	restoringVisibility bool
 	pendingDir          string
 	openPath            string
+	previewPath         string
+	previewOrigin       *viewVisit
 	focusFile           bool
 	step                int
 	stepPath            string // last file selected for opening, even if it could not be displayed
@@ -298,11 +300,17 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 			return cmd
 		}
 	}
-	if path := browser.openPath; path != "" {
-		browser.openPath = ""
+	if path := cmp.Or(browser.openPath, browser.previewPath); path != "" {
+		preview := browser.openPath == ""
+		browser.openPath, browser.previewPath = "", ""
 		if len(m.tabs) > 0 && m.sourcePath(m.tab().path) == path {
 			browser.stepPath = ""
-			if browser.focusFile {
+			if !preview {
+				m.acceptBrowserPreview(path)
+				browser.reveal = path
+				m.syncBrowserTree()
+			}
+			if !preview && browser.focusFile {
 				m.focused = contentPane
 				m.updateCommentSidebar()
 				m.rebuildContent()
@@ -310,18 +318,19 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 			return nil
 		}
 		if i := m.browserTabIndex(path); i >= 0 && m.tabs[i].doc != nil {
-			m.browsing.back = appendViewVisit(m.browsing.back, m.currentViewVisit())
-			m.browsing.forward = nil
+			if !preview && !m.acceptBrowserPreview(path) {
+				m.rememberViewVisit()
+			}
 			m.activateTab(i)
 			m.refreshViewDocument(false)
-			if !browser.focusFile && m.sidebarVisible() {
+			if (preview || !browser.focusFile) && m.sidebarVisible() {
 				m.focused = commentPane
 				m.renderFileTree()
 			}
-			return nil
+			return m.restartViewWatch()
 		}
 		return m.loadViewLink(viewLinkLoadedMsg{
-			path: path, fromBrowser: true, keepTreeFocus: !browser.focusFile,
+			path: path, fromBrowser: true, preview: preview, keepTreeFocus: preview || !browser.focusFile,
 		})
 	}
 	if !m.sidebarVisible() || m.sidebarView != filesView || m.isearch.active {
@@ -342,6 +351,9 @@ func (m *AppModel) prepareBrowserTree() tea.Cmd {
 		row := tree.rows[i]
 		if row.more {
 			m.appendBrowserPage(row.path, i)
+			if browser.previewPath != "" {
+				return m.prepareBrowserTree()
+			}
 			break
 		}
 		if !row.isDir || row.collapsed {
@@ -780,10 +792,14 @@ func (m *AppModel) appendBrowserEntries(path string, end, moreRow int) {
 	if !dir.node.more {
 		dir.entries, dir.next = nil, 0
 	}
-	if tree.cursor == moreRow && firstAdded != "" {
+	selectedMore := tree.cursor == moreRow && firstAdded != ""
+	if selectedMore {
 		browser.reveal = firstAdded
 	}
 	m.syncBrowserTree()
+	if selectedMore && m.readOnly && m.fileTreeFocused() {
+		m.previewBrowserRow(tree.rows[tree.cursor])
+	}
 }
 
 func browserLabel(name string) string {
@@ -813,6 +829,33 @@ func (m *AppModel) openBrowserRow(row treeRow, focusFile bool) {
 	}
 	m.browser.openPath, m.browser.focusFile = row.path, focusFile
 	m.browser.stepPath = row.path
+}
+
+func (m *AppModel) previewBrowserRow(row treeRow) {
+	if !row.browserFile() {
+		return
+	}
+	browser := m.browser
+	if browser.previewOrigin == nil {
+		origin := viewVisit{}
+		if m.hasCurrentVisit() {
+			origin = m.currentViewVisit()
+		}
+		browser.previewOrigin = &origin
+	}
+	browser.previewPath = row.path
+}
+
+// Record the file or folder that was open before browsing the tree.
+func (m *AppModel) acceptBrowserPreview(path string) bool {
+	if m.browser == nil || m.browser.previewOrigin == nil {
+		return false
+	}
+	if origin, ok := m.viewHistoryOrigin(); ok && (origin.folder != nil || origin.tab.path != path) {
+		m.browsing.back = appendViewVisit(m.browsing.back, origin)
+		m.browsing.forward = nil
+	}
+	return true
 }
 
 func (m AppModel) emptyBrowserHeader() string {

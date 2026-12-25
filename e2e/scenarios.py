@@ -1451,8 +1451,8 @@ def transient_views() -> None:
                 assert "last.md" not in screen(), screen()
             elif name == "browse-focus-dir":
                 wait_until(lambda: "child.md" in screen() and "last.md" in screen(), "expanded folder and siblings")
-                tmux("send-keys", "-t", pane, "Down", "Enter")
-                wait_until(lambda: "Directory browser sample" in screen(), "cursor starts on the focused folder")
+                tmux("send-keys", "-t", pane, "Down")
+                wait_until(lambda: "Directory browser sample" in screen(), "moving the Files cursor previews its file")
             elif name in ("browse-relative", "browse-absolute"):
                 wait_until(lambda: "Directory browser sample" in screen(), "focus a file in its parent directory")
                 assert "last.md" not in screen(), screen()
@@ -1472,6 +1472,10 @@ def transient_views() -> None:
                 wait_until(lambda: "Directory browser sample" in screen(), "open the first CLI pin")
                 tmux("send-keys", "-t", pane, "Tab")
                 wait_until(lambda: "Final browser file" in screen(), "cycle to the second CLI pin")
+                tmux("send-keys", "-t", pane, "s", "N")
+                wait_until(lambda: "Directory browser sample" in screen(), "N in Files selects the previous pin")
+                tmux("send-keys", "-t", pane, "n")
+                wait_until(lambda: "Final browser file" in screen(), "n stays in Files and selects the next pin")
             elif name == "implicit-view-doc":
                 wait_until(lambda: "guide.md" in screen(), "file viewer lists siblings")
                 assert "view-branch" in screen().splitlines()[1], screen()
