@@ -21,6 +21,22 @@ type Config struct {
 
 var defaultTrimSuffixes = []string{".tmpl", ".tpl", ".template"}
 
+func init() {
+	lexers.Register(chroma.MustNewLexer(&chroma.Config{
+		Name:      "Git Ignore",
+		Aliases:   []string{"gitignore"},
+		Filenames: []string{".gitignore", ".ignore", ".rgignore", ".fdignore"},
+	}, func() chroma.Rules {
+		return chroma.Rules{
+			"root": {
+				{Pattern: `^#[^\r\n]*`, Type: chroma.CommentSingle},
+				{Pattern: `^!`, Type: chroma.Operator},
+				{Pattern: `[^\n]+|\n`, Type: chroma.Text},
+			},
+		}
+	}))
+}
+
 type FileType struct {
 	Pattern  string `toml:"pattern" json:"pattern"`
 	Language string `toml:"language" json:"language"`

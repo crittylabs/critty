@@ -63,6 +63,48 @@ func TestSyntaxAssociations(t *testing.T) {
 	}
 }
 
+func TestIgnoreFileHighlighting(t *testing.T) {
+	t.Parallel()
+	const source = "# Comment\r\n\r\n/build/\n!keep\n\\!literal\nname!suffix\n\\#literal\nname#suffix\n # pattern\n ! pattern\n# Last comment"
+	const comments = "# Comment# Last comment"
+	for _, path := range []string{".gitignore", ".ignore", ".rgignore", ".fdignore", ".git/info/exclude", "share/.sync/IgnoreList"} {
+		t.Run(path, func(t *testing.T) {
+			lexer := codeLexer(path, source, nil)
+			if lexer == nil || lexer.Config().Name != "Git Ignore" {
+				t.Fatalf("lexer for %s = %v", path, lexer)
+			}
+			tokens, err := syntax.Tokenise(lexer, source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var text, highlighted, operators strings.Builder
+			for token := range tokens {
+				text.WriteString(token.Value)
+				switch token.Type {
+				case chroma.CommentSingle:
+					highlighted.WriteString(token.Value)
+				case chroma.Operator:
+					if text.Len()-len(token.Value) != strings.Index(source, "\n!")+1 {
+						t.Fatalf("highlighted a non-leading %q", token.Value)
+					}
+					operators.WriteString(token.Value)
+				case chroma.Text:
+				default:
+					t.Fatalf("unexpected token %v for %q", token.Type, token.Value)
+				}
+			}
+			if text.String() != source || highlighted.String() != comments || operators.String() != "!" {
+				t.Fatalf("text = %q, comments = %q, operators = %q", text.String(), highlighted.String(), operators.String())
+			}
+		})
+	}
+	for _, path := range []string{"share/IgnoreList", "info/exclude"} {
+		if lexer := codeLexer(path, source, nil); lexer != nil && lexer.Config().Name == "Git Ignore" {
+			t.Errorf("unexpected ignore-file lexer for %s", path)
+		}
+	}
+}
+
 func TestSyntaxViewNavigationAndReload(t *testing.T) {
 	rules, err := syntax.Compile(syntax.Config{Files: []syntax.FileType{{Pattern: "*.note", Language: "markdown"}}}, "")
 	if err != nil {

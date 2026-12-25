@@ -572,6 +572,14 @@ SmartCase switch to change it for the session; the configuration file is unchang
 
 ## Syntax associations
 
+Critty highlights comment lines beginning with `#` and leading `!` markers
+in `.gitignore`, `.ignore`, `.rgignore`, `.fdignore`, `.git/info/exclude`,
+and Resilio Sync's `.sync/IgnoreList`.  Use the `gitignore` language to apply
+the same highlighting to other files or code fences.  In Resilio Sync, the
+shared `!` color is a display convention.  See the
+[Ignore List guide](https://help.resilio.com/hc/en-us/articles/205458165-Ignoring-files-in-Sync-Ignore-List)
+for Sync's pattern syntax.
+
 Define custom code-fence language names and associate filenames with supported
 languages in your user settings.
 

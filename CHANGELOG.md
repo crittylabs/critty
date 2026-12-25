@@ -5,6 +5,7 @@
 ### Added
 
 - Show embedded screenshots in the Story sidebar, including from untracked scratch directories inside the project.  Attached documents resolve images within their own project.  Attach a screenshot to keep its reviewed pixels on resume or to embed an image from outside that project.
+- Highlight comments and leading `!` markers in Git, ripgrep, fd, and Resilio Sync ignore files.
 
 ### Fixed
 

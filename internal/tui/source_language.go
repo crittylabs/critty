@@ -72,6 +72,11 @@ func filenameLexer(filename, source string) chroma.Lexer {
 		return lexers.Get("emacs-lisp")
 	case ".profile", ".kshrc", ".zprofile", ".zlogin", ".zlogout", ".zshenv":
 		return lexers.Get("bash")
+	case "exclude", "IgnoreList":
+		path := "/" + filepath.ToSlash(filename)
+		if strings.HasSuffix(path, "/.git/info/exclude") || strings.HasSuffix(path, "/.sync/IgnoreList") {
+			return lexers.Get("gitignore")
+		}
 	}
 	if (strings.HasPrefix(base, "Gemfile.") || strings.HasPrefix(base, "Rakefile.")) && !strings.HasSuffix(base, ".lock") {
 		return lexers.Get("ruby")
