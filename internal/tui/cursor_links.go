@@ -480,11 +480,14 @@ func readSourcePrefix(path string) ([]byte, error) {
 }
 
 func (m AppModel) openLink(destination string, editor bool) tea.Cmd {
-	arg, ok := m.linkArgument(destination, editor)
-	if !ok {
+	if web, ok := webImageURL(destination); ok {
+		return openExternalLink(web, web)
+	}
+	arg, ok := m.localLinkPath(destination, editor)
+	if !ok || !regularFile(arg) {
 		return nil
 	}
-	if !m.allowsCurrentDocument() || filepath.IsAbs(arg) && !m.allowsProjectPath(arg) {
+	if !m.allowsCurrentDocument() || !m.allowsProjectPath(arg) {
 		return func() tea.Msg { return linkOpenErrorMsg(restrictedMessage) }
 	}
 	return openExternalLink(arg, destination)

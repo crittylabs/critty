@@ -5,6 +5,7 @@
 ### Fixed
 
 - Keep spaces visible at soft wraps in code and diffs, so adjacent words do not appear joined across rows.
+- Open HTTP and HTTPS links directly in the default browser, even from restricted projects or documents outside the project.  Remote image embeds open in the lightbox when previewable and in the browser when previews are unavailable.
 
 ## 4.2.0
 

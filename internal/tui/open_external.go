@@ -43,9 +43,15 @@ var startOpener = func(name, arg string) error {
 	return toolexec.Run(context.Background(), exec.Command(name, arg))
 }
 
-// openImageExternally opens an image, linked video, or web URL with the desktop's
-// default application, except in remote sessions.
+// openImageExternally opens local media with the default application and
+// remote media with the browser.
 func (m *AppModel) openImageExternally(target imageTarget) tea.Cmd {
+	if target.url != "" {
+		if web, ok := webImageURL(target.url); ok {
+			return openExternalLink(web, web)
+		}
+		return m.reportLocationError("Cannot open link: unsupported or invalid destination.")
+	}
 	if !m.allowsCurrentDocument() || !m.allowsProjectPath(target.path) {
 		return m.flashWarning(restrictedMessage)
 	}
@@ -82,16 +88,9 @@ func openImageTarget(source gitpkg.ReviewSource, target imageTarget) string {
 }
 
 // externalOpenArgument validates the target and returns an argument the
-// opener cannot mistake for an option: an http(s) URL or an absolute path to
-// a media file.  Before-side images are extracted from the review source.
+// opener cannot mistake for an option: an absolute path to a media file.
+// Before-side images are extracted from the review source.
 func externalOpenArgument(source gitpkg.ReviewSource, target imageTarget) (string, error) {
-	if target.url != "" {
-		u, ok := webImageURL(target.url)
-		if !ok {
-			return "", fmt.Errorf("not a web URL")
-		}
-		return u, nil
-	}
 	if !imagePath(target.path) && !target.isVideo() {
 		return "", fmt.Errorf("not an image file")
 	}

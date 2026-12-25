@@ -14,6 +14,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/kitty"
+	"github.com/crittylabs/critty/v4/internal/config"
 	"github.com/crittylabs/critty/v4/internal/document"
 	"github.com/crittylabs/critty/v4/internal/icons"
 	"github.com/crittylabs/critty/v4/internal/remoteimage"
@@ -171,66 +172,43 @@ func TestFirstImageLinkChecksTerminal(t *testing.T) {
 	if err := os.WriteFile(path, previewPNG(t, 16, 8), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, remote := range []bool{false, true} {
-		for _, supported := range []bool{false, true} {
+	for _, supported := range []bool{false, true} {
+		t.Run(strconv.FormatBool(supported), func(t *testing.T) {
 			app := setupAppWithDoc(t, "Gallery")
 			app.images = newImageDisplay()
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-			app.reload.context = ctx
-			url := "https://images.example.org/asset"
-			destination := path
-			if remote {
-				app.remoteImages = remoteimage.New([]string{"images.example.org"}, 0)
-				destination = url
-			}
 			opened := stubOpener(t, false)
-			cmd, ok := app.activateReference(destination)
+			cmd, ok := app.activateReference(path)
 			if !ok || cmd == nil || !app.images.checking || app.pendingImageLink == nil {
-				t.Fatalf("%s did not start a capability check", destination)
+				t.Fatalf("%s did not start a capability check", path)
 			}
 			id := app.images.probeID
 			app, _ = updateApp(app, imageProbeMsg{id})
 			if supported {
 				app, _ = updateApp(app, uv.KittyGraphicsEvent{Options: kitty.Options{ID: id}, Payload: []byte("OK")})
-				app, cmd = updateApp(app, tea.CursorPositionMsg{X: 0, Y: imageProbeRow - 1})
-				if remote {
-					probed := false
-					for _, next := range cmd().(tea.BatchMsg) {
-						if msg, ok := next().(remoteLinkProbeMsg); ok && msg.url == url {
-							probed = true
-						}
-					}
-					if !probed || !app.images.enabled {
-						t.Fatal("remote link did not continue after the capability check")
-					}
-				} else if app.modal != lightboxModal || app.lightbox.target.path != path {
+				app, _ = updateApp(app, tea.CursorPositionMsg{X: 0, Y: imageProbeRow - 1})
+				if app.modal != lightboxModal || app.lightbox.target.path != path {
 					t.Fatal("local link did not open after the capability check")
 				}
 			} else {
-				app, cmd = updateApp(app, imageProbeSkippedMsg{id: id})
-				if remote {
-					if status := openStatus(cmd); status != "Opened "+url {
-						t.Fatalf("unsupported terminal link fallback: %q", status)
-					}
-				} else if app.locationError == "" || len(*opened) != 0 {
+				app, _ = updateApp(app, imageProbeSkippedMsg{id: id})
+				if app.locationError == "" || len(*opened) != 0 {
 					t.Fatal("unavailable local image did not report its error")
 				}
 			}
 			if app.pendingImageLink != nil {
 				t.Fatal("completed capability check retained its link")
 			}
-		}
+		})
 	}
 }
 
-func TestRemoteLinkProbe(t *testing.T) {
+func TestRemoteEmbedProbe(t *testing.T) {
 	const url = "https://images.example.org/asset"
 	opened := stubOpener(t, false)
-	app := setupAppWithDoc(t, "[gallery]("+url+")\n")
+	app := setupAppWithDoc(t, "![gallery]("+url+")\n")
 	app.images.enabled = true
-	app.images.hidden = true
 	app.remoteImages = remoteimage.New([]string{"images.example.org"}, 0)
+	app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // Exercise the failed HEAD path without contacting a server.
 	app.reload.context = ctx
@@ -252,6 +230,47 @@ func TestRemoteLinkProbe(t *testing.T) {
 	_, cmd = updateApp(app, probe)
 	if cmd != nil {
 		t.Fatal("late probe changed the active dialog")
+	}
+}
+
+func TestWebLinkAndEmbedOutsideProject(t *testing.T) {
+	const web = "https://example.org/changes/1"
+	const embed = "https://example.org/screenshots/current"
+	opened := stubOpener(t, false)
+	app := setupAppWithDoc(t, "- [Change #1]("+web+")\n\n![Screenshot]("+embed+")\n")
+	app.remoteImages = remoteimage.New([]string{"example.org"}, 0)
+	// Keep an image hit target that was rendered before the boundary changed.
+	app.tab().markdownImages = app.findMarkdownImages()().(markdownImagesMsg).images
+	target := app.tab().markdownImages[0].target()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.setProjectAccess(root, config.Trusted)
+	app.images.enabled = true
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 40})
+	cells, _ := linkCells(app.View().Content, web)
+	if len(cells) == 0 {
+		t.Fatal("expected OSC 8 link to the web URL")
+	}
+	point := cells[0]
+	app = pressMouse(app, point.X, point.Y)
+	app, cmd := updateApp(app, tea.MouseReleaseMsg{X: point.X, Y: point.Y, Button: tea.MouseLeft})
+	if got := openStatus(cmd); got != "Opened "+web {
+		t.Fatalf("ordinary link: %q, location error %q", got, app.locationError)
+	}
+	cmd, _ = app.activateReference(target.uri())
+	if got := openStatus(cmd); got != "Opened "+embed {
+		t.Fatalf("remote embed: %q, location error %q", got, app.locationError)
+	}
+	app.setProjectAccess(root, config.Untrusted)
+	app.tab().cursorLine = 1
+	if got := openStatus(app.openReferenceAtCursor()); got != "Opened "+web {
+		t.Fatalf("keyboard in restricted project: %q", got)
+	}
+	want := []string{externalOpener() + " " + web, externalOpener() + " " + embed, externalOpener() + " " + web}
+	if !slices.Equal(*opened, want) || app.modal != noModal || app.pendingImageLink != nil {
+		t.Fatalf("open calls = %v, modal = %v, pending = %v", *opened, app.modal, app.pendingImageLink)
 	}
 }
 

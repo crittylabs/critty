@@ -378,11 +378,15 @@ func TestExternalOpenRefusesRemoteAndUnsafeTargets(t *testing.T) {
 		{imageTarget{path: "missing.png"}, "no such file"},
 		{imageTarget{path: "a.txt"}, "not an image file"},
 		{imageTarget{path: "script.command", line: 1}, "not an image file"},
-		{imageTarget{url: "ftp://example.org/a.png"}, "not a web URL"},
 	} {
 		if status := openImageTarget(gitpkg.ReviewSource{}, tc.target); !strings.Contains(status, tc.want) {
 			t.Errorf("%+v: %q", tc.target, status)
 		}
+	}
+	app := AppModel{}
+	app.openImageExternally(imageTarget{url: "ftp://example.org/a.png"})
+	if !strings.Contains(app.locationError, "unsupported or invalid destination") {
+		t.Errorf("unsupported media URL: %q", app.locationError)
 	}
 	if len(*opened) != 0 {
 		t.Fatalf("opened=%v", *opened)

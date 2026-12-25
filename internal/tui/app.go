@@ -1342,13 +1342,10 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.image {
-			cmd := m.previewInLightbox(imageTarget{url: msg.url}, nil)
+			cmd := m.openImageWithSiblings(msg.imageTarget, m.lineImages(msg.imageTarget))
 			return m, cmd
 		}
-		if !m.allowsCurrentDocument() {
-			return m, m.reportLocationError(restrictedMessage)
-		}
-		return m, openExternalLink(msg.url, msg.url)
+		return m, m.openImageExternally(msg.imageTarget)
 	case linkOpenErrorMsg:
 		return m, m.reportLocationError(string(msg))
 	case watchReadyMsg:

@@ -51,7 +51,7 @@ Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, n
 - Run `critty trust --show [DIR]` to check the project's status.  Both this command and `critty doctor` show the source of inherited trust as `(codex)`, `(claude)` or `(mise)`.
 - Run `critty trust --reset [DIR]` to forget the saved Critty decision and return to automatic detection.
 - Run `critty trust [DIR]` to choose again or `critty untrust [DIR]` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
-- Unknown and restricted projects skip Markdown filters, project prompt templates, remote images, LaTeX, registered applications and the system link opener.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
+- Unknown and restricted projects skip Markdown filters, project prompt templates, remote image previews, LaTeX, registered applications and the system opener for local files.  You can still open HTTP and HTTPS links in your browser on a local desktop.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
 
 Restrictions cover these Critty features.  Git, search tools and other programs on your PATH still run with your user permissions.  Review the tools and configuration you use.
 
@@ -648,13 +648,17 @@ wildcard does not span dots.  You can combine a leading dot with a wildcard
 pattern.  For GitHub attachment URLs, allow `github.com` as well as the
 matching redirect host.
 
-When you open an ordinary link, Critty checks the host against the allowlist
-locally.  For an allowed host, it checks terminal image support first if
-needed.  Only after the terminal confirms support does Critty send an HTTP
-HEAD request in the background.  Other terminals use the usual link opener.
-If HEAD returns 403, 405, or 501, Critty retries from the original URL with a
-GET request for the first byte (`Range: bytes=0-0`).  This also works for
-GitHub attachments whose redirect URLs are signed for GET.  Both checks share
+Ordinary HTTP and HTTPS links open directly in your default browser.  HTTPS
+image embeds can open in the lightbox when the document is eligible for
+previews, the host is allowed, and terminal image support is available and
+enabled.  When a preview is unavailable, following the embed opens its URL
+in the browser.  The lightbox also offers an Open button.
+
+Critty checks the headers of visible embeds and of embeds you open whose media
+type is still unknown.  If HEAD returns 403, 405, or 501, Critty retries
+from the original URL with a GET request for the first byte
+(`Range: bytes=0-0`).  This also works for GitHub attachments whose redirect
+URLs are signed for GET.  Both checks share
 a five-second timeout and apply the same host rules to every redirect.
 
 Critty reads the final response headers and closes the probe without reading
@@ -664,9 +668,8 @@ URLs without an extension.  Other formats, failed checks, and images known
 to exceed 5 MiB use the usual link opener.  The full image download also
 enforces the 5 MiB limit.
 
-For HTTPS URLs embedded with `![]()` in Markdown documents, Critty uses the
-same headers-only check on visible embeds.  A `video/*` response adds a
-**Play video** button that opens the original URL with the system opener.
+For HTTPS URLs embedded with `![]()` in Markdown documents, a `video/*`
+response adds a **Play video** button that opens the original URL with the system opener.
 The button also works in terminals without image support.
 
 Each redirect must match the allowlist.  Critty fetches images over HTTPS on

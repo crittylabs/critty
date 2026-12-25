@@ -182,13 +182,18 @@ func (m *AppModel) imageSpans(line int, before bool) []linkSpan {
 
 // openImage enlarges a previewable image in the lightbox or uses the system opener.
 func (m *AppModel) openImage(target imageTarget) tea.Cmd {
-	if target.url != "" && target.line > 0 && len(m.tabs) > 0 && m.images.enabled && m.remoteImages.Allows(target.url) {
+	if target.url != "" && target.line > 0 && len(m.tabs) > 0 &&
+		m.images.enabled && !m.images.hidden && m.canPreviewImage(target) && m.imageTargetProblem(target) == "" {
 		for _, ref := range m.tab().markdownImages {
 			if ref.target() == target && !ref.remoteChecked {
 				m.linkRequest++
-				return m.followLinkedImage(linkedImageRequest{
+				request := linkedImageRequest{
 					imageTarget: target, request: m.linkRequest, tab: m.activeTab, modal: m.modal,
-				})
+				}
+				ctx, client := m.previewContext(), m.remoteImages
+				return func() tea.Msg {
+					return remoteLinkProbeMsg{request, client.IsPreviewable(ctx, target.url)}
+				}
 			}
 		}
 	}
@@ -227,7 +232,8 @@ func (m *AppModel) openImageWithSiblings(target imageTarget, siblings []imageTar
 	if cmd, ok := m.openOutsideImage(target); ok {
 		return cmd
 	}
-	if m.canPreviewImage(target) && m.images.enabled && !m.images.hidden {
+	if m.canPreviewImage(target) && m.images.enabled && !m.images.hidden &&
+		(target.url == "" || m.imageTargetProblem(target) == "") {
 		return m.previewInLightbox(target, siblings)
 	}
 	return m.openImageExternally(target)
@@ -278,17 +284,13 @@ func (m *AppModel) openLinkedImage(destination string, editor bool) (tea.Cmd, bo
 	m.linkRequest++
 	m.pendingImageLink = nil
 	r := linkedImageRequest{request: m.linkRequest, tab: m.activeTab, modal: m.modal}
-	if m.remoteImages.Allows(destination) {
-		r.url = destination
-	} else {
-		path, ok := m.localLinkPath(destination, editor)
-		if !ok || !imagePath(path) || !regularFile(path) {
-			return nil, false
-		}
-		r.path = path
-		if cmd, ok := m.openOutsideImage(r.imageTarget); ok {
-			return cmd, true
-		}
+	path, ok := m.localLinkPath(destination, editor)
+	if !ok || !imagePath(path) || !regularFile(path) {
+		return nil, false
+	}
+	r.path = path
+	if cmd, ok := m.openOutsideImage(r.imageTarget); ok {
+		return cmd, true
 	}
 	if m.images.enabled {
 		return m.followLinkedImage(r), true
@@ -307,19 +309,10 @@ func (m *AppModel) followLinkedImage(r linkedImageRequest) tea.Cmd {
 	if problem := m.imageTargetProblem(r.imageTarget); problem != "" {
 		return m.reportLocationError(problem)
 	}
-	if r.url == "" {
-		if !m.images.enabled {
-			return m.reportLocationError("Image previews are unavailable in this terminal.")
-		}
-		return m.previewInLightbox(r.imageTarget, nil)
-	}
 	if !m.images.enabled {
-		return openExternalLink(r.url, r.url)
+		return m.reportLocationError("Image previews are unavailable in this terminal.")
 	}
-	ctx, client := m.previewContext(), m.remoteImages
-	return func() tea.Msg {
-		return remoteLinkProbeMsg{r, client.IsPreviewable(ctx, r.url)}
-	}
+	return m.previewInLightbox(r.imageTarget, nil)
 }
 
 func (m *AppModel) openImageLink(uri string) (tea.Cmd, bool) {
