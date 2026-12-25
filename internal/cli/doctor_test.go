@@ -286,6 +286,15 @@ func TestDoctorGitHubCLIRequirements(t *testing.T) {
 }
 
 func TestDoctorPythonRequirements(t *testing.T) {
+	requirements, err := skillContent.ReadFile("skill/critty-ai-review/scripts/codex-review-requirements.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, ok := strings.CutPrefix(strings.TrimSpace(string(requirements)), "mcp==")
+	if !ok || version == "" {
+		t.Fatalf("missing MCP pin in bundled requirements: %q", requirements)
+	}
+
 	oldOutput, oldLook := commandOutput, lookPath
 	t.Cleanup(func() { commandOutput, lookPath = oldOutput, oldLook })
 	lookPath = func(name string) (string, error) { return name, nil }
@@ -297,9 +306,9 @@ func TestDoctorPythonRequirements(t *testing.T) {
 	}{
 		{9, "unavailable", false, "warn", "warn", "warn"},
 		{10, "unavailable", false, "ok", "warn", "warn"},
-		{11, "2.3.0", true, "ok", "ok", "ok"},
-		{15, "2.2.0", true, "ok", "ok", "warn"},
-		{15, "2.3.0", false, "ok", "ok", "warn"},
+		{11, version, true, "ok", "ok", "ok"},
+		{15, "0.0.0", true, "ok", "ok", "warn"},
+		{15, version, false, "ok", "ok", "warn"},
 	} {
 		commandOutput = func(cmd *exec.Cmd) ([]byte, error) {
 			if cmd.Path != "/review/venv/python" || len(cmd.Args) != 5 || cmd.Args[1] != "-I" || cmd.Args[2] != "-B" || cmd.Stdin != nil {
