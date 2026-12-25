@@ -2,18 +2,24 @@
 
 ## Unreleased
 
-### Added
+## 4.3.0
 
-- Show embedded screenshots in the Story sidebar, including from untracked scratch directories inside the project.  Attached documents resolve images within their own project.  Attach a screenshot to keep its reviewed pixels on resume or to embed an image from outside that project.
-- Highlight comments and leading `!` markers in Git, ripgrep, fd, and Resilio Sync ignore files.
-- Preview files as you move through the Files tree in `view`.  Press Enter to focus a file, or use `n` and `N` in Files to cycle pinned tabs.
+### Review with screenshots and fewer interruptions
+
+- See embedded screenshots beside the diff in the Story sidebar, including images in untracked scratch directories inside the project.  Attached documents resolve images within their own project.  Attach a screenshot to preserve its reviewed pixels on resume or include an image from outside that project.  [Review with a Story](https://github.com/crittylabs/critty/blob/v4.3.0/docs/reviewing-changes.md).
+- Start reviews opened by Codex or Claude Code in **Restricted** mode when the checkout has no trust decision.  You can comment and approve while restricted.  Use the header to decide about trust when a feature requires it.  Existing decisions still apply, and starting a review saves no new decision.  [Project trust](https://github.com/crittylabs/critty/blob/v4.3.0/docs/configuration.md#project-trust).
+- The Codex second-opinion integration uses MCP Python SDK 2.4.1.  `critty doctor` checks the version bundled with the integration.
+
+### Browse files and folders
+
+- In `critty view`, move through Files to preview each item in the content pane.  Press Enter to focus it.  In Files, use `n` and `N` to cycle pinned tabs.
+- Keep SmartCase, Lines, Caret, and Images visible while directory previews load.  The same Lines setting applies to files and directories, and numbering starts at 1 for the directory entries after a folder note.
+- Comments and leading `!` markers are highlighted in Git, ripgrep, fd, and Resilio Sync ignore files.
 
 ### Fixed
 
-- Open reviews from Codex and Claude Code in Restricted mode when the project has no trust decision, so you can start reviewing and use the header to decide about trust when needed.
+- Open HTTP and HTTPS links in the default browser, including from restricted projects.  Remote image embeds open in the lightbox when a preview is available and in the browser otherwise.
 - Keep spaces visible at soft wraps in code and diffs, so adjacent words do not appear joined across rows.
-- Open HTTP and HTTPS links directly in the default browser, even from restricted projects or documents outside the project.  Remote image embeds open in the lightbox when previewable and in the browser when previews are unavailable.
-- Keep the SmartCase, Lines, Caret, and Images controls visible when browsing directories and while their previews load.  The same Lines setting applies to files and directory previews, whose entry numbers start at 1.
 
 ## 4.2.0
 

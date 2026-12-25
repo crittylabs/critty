@@ -63,7 +63,7 @@ After installing or upgrading the skills, run `critty doctor` from your project 
 
 Critty no longer reads project `.critty.toml` files.  Review any settings you want to keep before moving them to `~/.config/critty/config.toml` or `~/.config/critty/config.d/*.toml`.  These files apply across projects.  See the [configuration reference](docs/configuration.md).
 
-When you first open a project, check the directory and decide whether to trust it.  In **Restricted** mode you can read files, review changes and open your editor with `M-e`.  Trust enables features such as automatic Markdown filters and application shortcuts.  Click **Restricted** or press `M-T` to change your decision.  You can also [use mise's trust decisions](docs/configuration.md#trust-projects-through-mise).
+When you first open a project yourself, check the directory and decide whether to trust it.  Reviews opened by Codex or Claude Code can start in **Restricted** mode while you decide.  You can read, comment and approve in that mode, and open your editor with `M-e`.  Trust enables features such as automatic Markdown filters and application shortcuts.  Click **Restricted** or press `M-T` to change your decision.  You can also [reuse trust decisions from other tools](docs/configuration.md#project-trust).
 
 ### Terminals and multiplexers
 
@@ -77,6 +77,8 @@ Use a terminal with Kitty graphics and Unicode image placeholders.  With tmux, e
 
 Ask your agent to "Use Critty to review these changes before committing."  Read the diff, select a line or range, and leave an inline comment.  Choose **Comment** to send feedback or **Approve** when you are satisfied.  Your agent can reopen the review with replies and revisions.
 
+An agent can attach a [Story](docs/reviewing-changes.md) to walk you through a change, with links into the diff and inline screenshots beside it.
+
 ```sh
 critty README.md             # Read a document
 critty review --staged       # Review staged changes
@@ -86,7 +88,7 @@ critty sessions resume <id>  # Continue a saved review
 
 ## Browse files and read Markdown
 
-Run `critty DIR` to browse and search just that directory.  Use `critty --focus src .` to expand `src` while keeping the rest of the project in view.  Select a folder to read its README or Obsidian folder note alongside a linked index.
+Run `critty DIR` to browse and search just that directory.  Use `critty --focus src .` to expand `src` while keeping the rest of the project in view.  Move through Files to preview each item, then press Enter to focus its content.  A folder preview shows its README or Obsidian folder note alongside a linked index.
 
 Set [additional project markers](docs/configuration.md#project-roots) such as `.svn` or `.project` to choose where browsing starts when you open a file.  In a trusted project, press `a` and a shortcut to open the selection in a [configured application](docs/configuration.md#applications).
 
