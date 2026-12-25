@@ -125,30 +125,8 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 	if p := m.story.viewer; p != nil && p.isearch.active && m.modal == noModal {
 		return p.renderISearchPrompt() + strings.Repeat("\n ", max(0, p.isearch.echoRows-1)), nil, nil
 	}
-	if p := m.folder.pane; p != nil && m.modal == noModal && !m.controlXPending {
-		if p.isearch.active {
-			return p.renderISearchPrompt(), nil, nil
-		}
-		if m.notice.text == "" && m.locationError == "" {
-			actions := ""
-			if m.folder.note != nil {
-				actions += " · `I` images"
-			}
-			if len(m.applications) > 0 {
-				actions += " · `a` applications · `M-e` edit"
-			}
-			if m.focused == contentPane {
-				if guide := p.footerSourceGuide(false); guide != "" {
-					footer, keys := renderFooterKeys(guide+actions+" · `Esc` close", footerStyle, m.width, top)
-					return appendFooterProblem(footer, p.currentCommandProblem(), m.width), keys, nil
-				}
-			}
-			footer, keys := renderFooterKeys(" Local folder preview"+actions+" · `Tab` switch panes · `Esc` close", footerStyle, m.width, top)
-			if m.focused == contentPane {
-				footer = appendFooterProblem(footer, p.currentCommandProblem(), m.width)
-			}
-			return footer, keys, nil
-		}
+	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal && !m.controlXPending {
+		return p.renderISearchPrompt(), nil, nil
 	}
 
 	echo, style, wrap, guide := m.footerEcho()
@@ -168,7 +146,11 @@ func (m AppModel) renderFooterParts(top int) (string, []footerKeyRegion, []place
 	var left string
 	if guide {
 		left, keys = renderFooterKeys(echo, style, echoWidth, top)
-		left = appendFooterProblem(left, m.currentCommandProblem(), echoWidth)
+		pane := &m
+		if m.folder.pane != nil && m.focused == contentPane {
+			pane = m.folder.pane
+		}
+		left = appendFooterProblem(left, pane.currentCommandProblem(), echoWidth)
 	} else {
 		left = renderFooterEcho(echo, style, echoWidth, wrap)
 	}
@@ -467,6 +449,20 @@ func (m AppModel) footerEcho() (string, lipgloss.Style, bool, bool) {
 		return "`M-?` close Help", footerStyle, false, true
 	case m.modal != noModal:
 		return footerHelpPrompt, footerStyle, false, false
+	}
+	if m.folder.pane != nil {
+		source := ""
+		if p := m.folder.pane; p != nil && m.focused == contentPane {
+			source = p.footerSourceGuide(false)
+		}
+		hint := "`Tab` switch panes · `Esc` close"
+		if source != "" {
+			hint = source + " · `Esc` close"
+		}
+		if len(m.applications) > 0 {
+			hint += " · `a` applications · `M-e` edit"
+		}
+		return hint, footerStyle, false, true
 	}
 	guide := m.footerFocusGuide()
 	if len(m.applications) > 0 && (m.focused == contentPane || m.focused == commentPane && m.sidebarView == filesView) {
@@ -871,7 +867,7 @@ func (m AppModel) footerActions() []footerButton {
 		return nil
 	case m.focused == commitPane && m.comparison.selection.hasText():
 		return []footerButton{copyText}
-	case len(m.tabs) == 0:
+	case len(m.tabs) == 0 && m.browser == nil:
 		return nil
 	}
 	buttons := []footerButton{

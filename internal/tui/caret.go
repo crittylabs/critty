@@ -297,6 +297,8 @@ func (m AppModel) caretButton() string {
 	active := m.caretMode
 	if m.storyFocused() {
 		active = m.story.viewer != nil && m.story.viewer.caretMode
+	} else if m.folder.active() {
+		active = m.folder.pane != nil && m.folder.pane.caretMode
 	}
 	return m.renderFooterStatus(m.footerToggle(active), "Caret")
 }

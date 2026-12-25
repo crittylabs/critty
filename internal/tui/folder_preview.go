@@ -40,6 +40,10 @@ type folderTarget struct {
 	index int
 }
 
+func (f folderPreview) active() bool {
+	return f.target != nil && f.target.dir != ""
+}
+
 type folderLoaded struct {
 	target    *folderTarget
 	note      *document.Document
@@ -237,7 +241,7 @@ func (m *AppModel) directoryListing(msg folderLoaded) FileTab {
 	}
 	doc := document.FromContent(dir, []byte(md.String()))
 	return FileTab{path: dir, doc: doc, state: &fileReview{}, cursorLine: line, symbols: m.icons,
-		viewDocument: true, highlighted: true, isMarkdown: true}
+		viewDocument: true, highlighted: true, isMarkdown: true, folderIndex: true}
 }
 
 func (m *AppModel) writeDirectoryEntry(md *strings.Builder, entry *treeNode, info os.FileInfo) {
@@ -272,6 +276,8 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 	if msg.err != nil {
 		if msg.reload {
 			m.locationError = "Cannot reload folder: " + msg.err.Error()
+		} else {
+			m.folder.target = &folderTarget{path: msg.target.path}
 		}
 		return
 	}
@@ -324,8 +330,8 @@ func (m *AppModel) showFolderPreview(msg folderLoaded) {
 	m.folder.pane = &AppModel{
 		access: m.access, rootMarkers: m.rootMarkers,
 		tabs: []FileTab{tab}, readOnly: true, viewMode: true, embedded: true,
-		contentViewport: viewport.New(), hideLineNumbers: true,
-		icons: m.icons, paths: m.paths, maxWrapWidth: m.maxWrapWidth, maxFrontmatterLines: m.maxFrontmatterLines,
+		contentViewport: viewport.New(),
+		icons:           m.icons, paths: m.paths, maxWrapWidth: m.maxWrapWidth, maxFrontmatterLines: m.maxFrontmatterLines,
 		remoteImages: m.remoteImages, math: m.math, mermaid: m.mermaid, svg: m.svg,
 		searchHistory: m.searchHistory,
 	}
@@ -395,6 +401,7 @@ func (m *AppModel) layoutFolderPreview() {
 	}
 	p.width, p.height = m.contentPaneWidth(), m.height
 	p.focused = m.focused
+	p.hideLineNumbers = m.hideLineNumbers
 	p.contentViewport.SetWidth(m.contentViewport.Width())
 	p.contentViewport.SetHeight(m.contentViewport.Height())
 	m.syncFolderImageDisplay()
@@ -497,7 +504,7 @@ func (m *AppModel) focusFolderPreview(focus pane) {
 }
 
 func (m *AppModel) closeFolderPreview() {
-	m.folder.pane = nil
+	m.folder = folderPreview{target: &folderTarget{path: m.folder.target.path}}
 	if len(m.tabs) == 0 {
 		m.focused = commentPane
 	}
@@ -661,12 +668,6 @@ func (m *AppModel) folderPreviewClick(mouse tea.Mouse) (bool, tea.Cmd) {
 		m.focusFolderPreview(contentPane)
 		return true, nil
 	}
-	if mouse.Y >= bottom {
-		if button, ok := buttonRect(m.renderFooter(), bottom+1, "Esc close"); ok && button.contains(mouse) {
-			m.closeFolderPreview()
-		}
-		return true, nil
-	}
 	return false, nil
 }
 
@@ -701,7 +702,12 @@ func (m *AppModel) folderPreviewKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 	}
 	switch {
+	case msg.String() == "#":
+		m.flashReviewKeyButton(msg)
+		m.toggleLineNumbers()
+		return true, nil
 	case key.Matches(msg, keys.Images):
+		m.flashReviewKeyButton(msg)
 		return true, m.toggleImages()
 	case key.Matches(msg, keys.Cancel):
 		m.closeFolderPreview()

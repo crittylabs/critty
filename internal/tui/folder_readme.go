@@ -70,6 +70,20 @@ func appendFolderIndex(tab *FileTab, index string) {
 	tab.highlighted, tab.isMarkdown = true, true
 }
 
+func (t *FileTab) folderLineNumber(source int) int {
+	if t.markdownBreak == 0 {
+		if t.viewPage != nil {
+			return source
+		}
+		return source - firstDirectoryEntryLine + 1
+	}
+	if source <= t.markdownBreak-1 {
+		return source
+	}
+	// A blank line and the separator precede the generated index.
+	return source - (t.markdownBreak + 2 + firstDirectoryEntryLine) + 1
+}
+
 func (m *AppModel) folderNoteSeparator(path string, width int) string {
 	line := m.paneRail(contentPane)
 	rule := func(n int) string { return line.Render(strings.Repeat("─", n)) }

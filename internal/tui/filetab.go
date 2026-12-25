@@ -45,6 +45,7 @@ type FileTab struct {
 	refreshFilters        bool
 	markdownProjection    *markdownFilterProjection
 	markdownBreak         int // Number of lines before an independent Markdown section.
+	folderIndex           bool
 	markdownSourceView    bool
 	markdownLineOverride  lineRef
 	oldPath               string

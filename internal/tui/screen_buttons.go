@@ -137,6 +137,15 @@ func (m *AppModel) pressScreenButton(id screenButton) (tea.Cmd, bool) {
 			_, cmd := m.handleStoryNavigationKey(tea.KeyPressMsg{Code: tea.KeyF7})
 			return cmd, true
 		}
+		if p := m.folder.pane; p != nil {
+			p.toggleCaretMode()
+			m.focused = p.focused
+			m.renderFileTree()
+			return nil, true
+		}
+		if m.folder.active() {
+			return nil, true
+		}
 		m.toggleCaretMode()
 	case buttonImages:
 		return m.toggleImages(), true

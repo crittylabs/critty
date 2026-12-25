@@ -1891,6 +1891,11 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			switch msg.String() {
+			case "#":
+				m.toggleLineNumbers()
+				return m, nil
+			case "I":
+				return m, m.toggleImages()
 			case "alt+left", "alt+b", "alt+shift+b", "alt+shift+B", "alt+B":
 				return m, m.stepViewHistory(false)
 			case "alt+right", "alt+f", "alt+shift+f", "alt+shift+F", "alt+F":
@@ -4806,8 +4811,7 @@ func (m *AppModel) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	if len(m.tabs) == 0 && m.modal != referenceMenuModal {
 		if m.browser != nil && m.modal == noModal {
-			var layout renderedScreenLayout
-			m.locateBarButtons(&layout, m.renderReviewBar(), true)
+			_, layout := m.renderReviewScreen()
 			if id, ok := layout.at(mouse); ok {
 				cmd, _ := m.pressScreenButton(id)
 				return m, cmd

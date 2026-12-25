@@ -12,6 +12,7 @@
 
 - Keep spaces visible at soft wraps in code and diffs, so adjacent words do not appear joined across rows.
 - Open HTTP and HTTPS links directly in the default browser, even from restricted projects or documents outside the project.  Remote image embeds open in the lightbox when previewable and in the browser when previews are unavailable.
+- Keep the SmartCase, Lines, Caret, and Images controls visible when browsing directories and while their previews load.  The same Lines setting applies to files and directory previews, whose entry numbers start at 1.
 
 ## 4.2.0
 

@@ -475,12 +475,20 @@ func (m *AppModel) rebuildDocumentContent() {
 
 		// Line number
 		sourceNumber := t.markdownOrigin(t.previewCursorRef(lineRef{line: lineNum}).line).source
-		numStr := t.renderLineNumber(sourceNumber)
+		if t.folderIndex {
+			sourceNumber = t.folderLineNumber(sourceNumber)
+		}
+		var numStr string
+		if sourceNumber > 0 {
+			numStr = t.renderLineNumber(sourceNumber)
+		} else {
+			numStr = lineNumStyle.Render("")
+		}
 		rank := m.rankMove(t, lineNum)
 		if tableBlockMap[lineNum] != nil {
 			rank = min(1, max(-1, slot-i))
 		}
-		if isCursor || isSelected || rank != 0 {
+		if sourceNumber > 0 && (isCursor || isSelected || rank != 0) {
 			numStyle := lineNumStyle
 			if isCursor {
 				numStyle = cursorLineNumStyle

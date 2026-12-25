@@ -25,9 +25,17 @@ func (m *AppModel) toggleLineNumbers() {
 	attention := m.captureDiffAttention()
 	m.clearTextSelection()
 	m.hideLineNumbers = !m.hideLineNumbers
+	var folderAttention diffAttention
+	if p := m.folder.pane; p != nil {
+		folderAttention = p.captureDiffAttention()
+		p.clearTextSelection()
+	}
 	m.recalculateLayout()
 	m.rebuildContent()
 	m.restoreDiffAttention(attention)
+	if p := m.folder.pane; p != nil {
+		p.restoreDiffAttention(folderAttention)
+	}
 }
 
 func (m AppModel) lineNumbersButton() string {

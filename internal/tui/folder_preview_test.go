@@ -16,6 +16,82 @@ import (
 	"github.com/crittylabs/critty/v4/internal/searchhistory"
 )
 
+func TestFolderFooterControlsStayInPlaceWhileLoading(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"first", "second"} {
+		dir := filepath.Join(root, name)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# "+name+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "sample.txt"), []byte("Sample\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(root, root, true, AppConfig{})
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 28})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app, cmd = pressKeyCmd(app, tea.KeyDown)
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.target.dir != filepath.Join(root, "first") || len(app.tabs) != 0 {
+		t.Fatal("expected the first directory without file tabs")
+	}
+	_, before := app.renderReviewScreen()
+	for _, id := range []screenButton{buttonSmartCase, buttonLineNumbers, buttonCaret, buttonImages} {
+		if !before.has(id) {
+			t.Fatalf("missing footer button %d in the first directory", id)
+		}
+	}
+	lines := before.rect(buttonLineNumbers)
+	app = clickMouse(app, lines.left, lines.top)
+	if app.hideLineNumbers || app.folder.pane.hideLineNumbers {
+		t.Fatal("clicking Lines did not show line numbers")
+	}
+	p := app.folder.pane
+	rows := strings.Split(ansi.Strip(p.contentViewport.GetContent()), "\n")
+	for _, expected := range []struct{ text, number string }{
+		{"End of README.md", ""},
+		{"README.md", "1"},
+		{"sample.txt", "2"},
+	} {
+		// Find the last match so the README entry follows the separator.
+		var found string
+		for _, row := range rows {
+			if strings.Contains(row, expected.text) {
+				found = row
+			}
+		}
+		if found == "" || strings.TrimSpace(found[:min(len(found), p.sourceGutterWidth())]) != expected.number {
+			t.Errorf("row for %q has the wrong gutter, want %q: %q", expected.text, expected.number, found)
+		}
+	}
+	app, cmd = pressKeyCmd(app, tea.KeyDown)
+	if app.folder.pane != nil {
+		t.Fatal("expected an in-flight folder preview")
+	}
+	_, loading := app.renderReviewScreen()
+	for _, id := range []screenButton{buttonSmartCase, buttonLineNumbers, buttonCaret, buttonImages} {
+		if !loading.has(id) || loading.rect(id) != before.rect(id) {
+			t.Fatalf("footer button %d moved while loading", id)
+		}
+	}
+	app, _ = updateApp(app, browserTestMessage[folderLoaded](t, cmd))
+	if app.folder.target.dir != filepath.Join(root, "second") || app.folder.pane.hideLineNumbers {
+		t.Fatal("expected the second directory to retain line numbers")
+	}
+	app = pressKey(app, '#')
+	if !app.hideLineNumbers || !app.folder.pane.hideLineNumbers {
+		t.Fatal("pressing # did not hide directory line numbers")
+	}
+	caret := loading.rect(buttonCaret)
+	app = clickMouse(app, caret.left, caret.top)
+	if !app.folder.pane.caretMode || app.focused != contentPane {
+		t.Fatal("clicking Caret did not enter the folder pane in Caret mode")
+	}
+}
+
 func TestFolderPreviewColorsAfterBackgroundProbe(t *testing.T) {
 	previousDark, previousBackground := terminalIsDark, terminalBackground
 	t.Cleanup(func() { initAdaptiveStylesWithBackground(previousDark, previousBackground) })
