@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Show embedded screenshots in the Story sidebar, including from untracked scratch directories inside the project.  Attached documents resolve images within their own project.  Attach a screenshot to keep its reviewed pixels on resume or to embed an image from outside that project.
+
 ### Fixed
 
 - Keep spaces visible at soft wraps in code and diffs, so adjacent words do not appear joined across rows.

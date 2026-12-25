@@ -155,6 +155,9 @@ func TestOutsideImageOpensInItsOwnViewer(t *testing.T) {
 	if err := os.Mkdir(filepath.Dir(target), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(filepath.Dir(target), ".obsidian"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(target, previewPNG(t, 10, 10), 0o600); err != nil {
 		t.Fatal(err)
 	}

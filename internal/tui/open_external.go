@@ -52,11 +52,19 @@ func (m *AppModel) openImageExternally(target imageTarget) tea.Cmd {
 		}
 		return m.reportLocationError("Cannot open link: unsupported or invalid destination.")
 	}
-	if !m.allowsCurrentDocument() || !m.allowsProjectPath(target.path) {
+	doc, attached := m.attachments[target.path]
+	view := m.imageProjectView(target.project)
+	if !view.access.allows("") {
+		if target.project != nil {
+			return m.flashWarning("The attachment's project is restricted.")
+		}
 		return m.flashWarning(restrictedMessage)
 	}
+	if problem := m.imageTargetProblem(target); problem != "" {
+		return m.flashWarning(problem)
+	}
 	source := m.imageSource()
-	if doc, ok := m.attachments[target.path]; ok && doc.Image != "" && m.session != nil {
+	if attached && doc.Image != "" && m.session != nil {
 		path, err := doc.ImagePath(m.session.Dir)
 		if err != nil {
 			return m.flashWarning(err.Error())

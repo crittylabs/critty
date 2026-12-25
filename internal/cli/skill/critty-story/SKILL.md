@@ -14,6 +14,8 @@ description: Author a walkthrough beside a Critty diff for consequential decisio
 
 Follow `/critty` to launch and continue the interactive review. Pass `--story <scratch-directory>/story.md` with the scope arguments and required attachments. For a GitHub PR, follow the [guided PR workflow](../critty-pr/SKILL.md) to fetch once and open the exact snapshot used for the walkthrough. Use `--focus PATH:LINE` to start at the first source reference. Verify that the Story tab opens beside the diff and that a source reference jumps to the intended line.
 
+For a screenshot, save `screenshot.png` beside the Story in the scratch directory and write `![Screenshot](screenshot.png)`.  Attach every screenshot the reviewer needs to make an approval decision.  Pass `--attachment <scratch-directory>/screenshot.png` alongside `--story` to save its snapshot.  For an external image, point the Markdown path to the file passed to `--attachment`.  See [attached documents](../critty-cli/references/inputs.md#attached-documents) for image limits and resume syntax.
+
 Apply feedback to the reviewed source or the walkthrough as appropriate. Before resuming, reply in each affected thread and apply `/critty`'s per-round Story criteria. Update the story for each round that displays one, using the current diff and verified source references.
 
 See the [review input reference](../critty-cli/references/inputs.md) for source reference syntax and attachment replacement behavior.

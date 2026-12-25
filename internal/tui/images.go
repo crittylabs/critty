@@ -478,7 +478,7 @@ func (m *AppModel) refreshPreviews(manual bool) {
 			ref := &tab.markdownImages[i]
 			if ref.url == "" && (manual || m.markdownImageVisible(*ref)) {
 				ref.refresh = !ref.target().isVideo()
-			} else if manual && m.remoteImages.Allows(ref.url) {
+			} else if manual && m.imagePreviewClient(ref.project).Allows(ref.url) {
 				ref.refresh, ref.remoteChecked = true, false
 			}
 		}
@@ -517,7 +517,7 @@ func (m *AppModel) prepareImage() tea.Cmd {
 	if p := m.folder.pane; p != nil {
 		folderCache = p.releaseHiddenMarkdownImages()
 	}
-	return tea.Batch(m.releaseHiddenMarkdownImages(), folderCache, m.prepareVisibleImage())
+	return tea.Batch(m.releaseHiddenMarkdownImages(), folderCache, m.prepareVisibleImage(), m.prepareStoryImages())
 }
 
 func (m *AppModel) prepareVisibleImage() tea.Cmd {
@@ -1166,7 +1166,7 @@ func (m *AppModel) forgetImage(id int) tea.Cmd {
 	if p := m.folder.pane; p != nil {
 		cmd = tea.Batch(cmd, p.forgetImage(id))
 	}
-	return cmd
+	return tea.Batch(cmd, m.forgetStoryImage(id))
 }
 
 func (img inlineImage) placement(quiet int) string {

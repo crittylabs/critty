@@ -1238,6 +1238,9 @@ func (m AppModel) updateMessage(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	if handled, cmd := m.storyImageMessage(msg); handled {
+		return m, cmd
+	}
 	if handled, cmd := m.folderImageMessage(msg); handled {
 		return m, cmd
 	}

@@ -320,13 +320,12 @@ type commentImageBoundaryMsg struct {
 }
 
 func (m AppModel) loadCommentImage(key commentImageKey) tea.Cmd {
-	documentPath := m.previewDocumentPath()
 	blocked := commentImageBoundaryMsg{access: m.access, key: key}
 	if len(m.tabs) > 0 {
 		blocked.path, blocked.doc = m.tab().path, m.tab().doc
 	}
 	return func() tea.Msg {
-		if !m.isSessionAttachment(key.target.path) && !m.access.contains(documentPath) {
+		if !m.isSessionAttachment(key.target.path) && !m.allowsPreviewDocument() {
 			return blocked
 		}
 		if key.renderBody != "" {

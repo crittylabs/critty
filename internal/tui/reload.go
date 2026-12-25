@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -126,6 +127,9 @@ func (m *AppModel) backgroundContext() context.Context {
 func (m *AppModel) refreshGenerated(manual bool) {
 	m.refreshMarkdownFilters()
 	m.refreshPreviews(manual)
+	if manual {
+		m.refreshStoryImages()
+	}
 }
 
 func (m *AppModel) requestReload(force bool) tea.Cmd {
@@ -363,6 +367,7 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 		}
 	}
 	next := msg.model
+	sameImageAttachments := maps.Equal(imageAttachments(m.attachments), imageAttachments(next.attachments))
 	hasCurrentChanges := false
 	for _, tab := range next.tabs {
 		if tab.attachment == nil && tab.path != overallCommentsPath && !tab.outsideChanges {
@@ -385,7 +390,11 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 					tab.preview.after.keepImage()
 				}
 			}
-			if !changed && (tab.attachment != nil || !m.multiFile) && previous.markdownImages != nil {
+			reuseImageRefs := !m.multiFile
+			if tab.attachment != nil {
+				reuseImageRefs = sameImageAttachments
+			}
+			if !changed && reuseImageRefs && previous.markdownImages != nil {
 				tab.markdownImages = reloadMarkdownImages(previous.markdownImages)
 				tab.markdownImagesPending = true
 			}
@@ -423,6 +432,24 @@ func (m *AppModel) finishReload(msg reloadMsg) (cmd tea.Cmd) {
 	next.addHistoryTabs(false)
 	oldTabs := m.tabs
 	defer func() { cmd = tea.Batch(cmd, m.releaseRetiredMarkdownImages(oldTabs)) }()
+	var storyImages imageDeletions
+	for i := range m.story.tab.markdownImages {
+		storyImages.drop(&m.story.tab.markdownImages[i].previewSide)
+	}
+	defer func() { cmd = tea.Batch(cmd, m.images.delete(&storyImages)) }()
+	copyStoryImageState(&m.story.tab, &FileTab{})
+	if m.story.document == nil || next.story.document == nil || m.story.document.Revision != next.story.document.Revision ||
+		m.story.document.Path() != next.story.document.Path() {
+		m.story.tab, m.story.viewer = FileTab{}, nil
+	} else if m.story.tab.doc != nil {
+		// The text can stay the same while a referenced image changes.
+		// Give the reloaded previews a fresh identity for in-flight results.
+		m.story.tab.doc = document.FromContent(m.story.tab.path, []byte(next.story.document.Content))
+		m.story.tab.attachment = next.story.document
+		if p := m.story.viewer; p != nil {
+			p.tab().doc, p.tab().attachment = m.story.tab.doc, m.story.tab.attachment
+		}
+	}
 	m.tabs, m.source, m.baseRef = next.tabs, next.source, next.baseRef
 	m.documentSnapshot = next.documentSnapshot
 	m.attachments = next.attachments

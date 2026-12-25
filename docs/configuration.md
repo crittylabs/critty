@@ -331,8 +331,10 @@ and must be a single path component.
 - A directory beneath a worktree root with no tracked files below it is independent.
   Look for markers only within the untracked portion of the worktree, stopping
   before the first ancestor containing tracked files.  If there is no such
-  marker, the starting directory is the project root.  Files and Search in an
-  independent directory ignore the enclosing worktree's Git exclusion rules.
+  marker, the starting directory is the project root.  This lets you open a
+  scratch workspace or a nested vault with its own trust decision and file
+  visibility.  Files and Search in an independent directory ignore the
+  enclosing worktree's Git exclusion rules.
   Local `.ignore` and `.rgignore` files still apply.
 - Outside Git, the nearest marker wins.  Without one, project trust uses the
   starting directory.  When opening a file directly, Files can extend to your
@@ -352,6 +354,33 @@ boundaries.  The reviewed or browsed scope depends on how you open Critty.
 In a directory viewer, `..` extends the browsing scope to its parent and
 applies the same Git tracking and marker rules to that directory.  Browsing
 beyond the opening project does not grant trust to the new location.
+
+### Project boundaries for attachments and images
+
+A review can include notes and an asset manifest kept alongside release
+files in another project.  Relative image paths in an attached document or
+Story resolve from its original directory.  An attachment under the review
+project uses that project's image and trust rules.  An attachment from
+another project uses its own project's boundary and trust decision.  This
+allows the document to show images from its own workspace while keeping
+each project's access rules in effect.
+
+A local image can be previewed when its resolved path is under the owning
+project root and outside any explicitly marked child project.  This includes
+untracked or ignored directories such as `.critty/tmp/`.  A scratch directory
+can remain an independent workspace when opened directly and still supply a
+screenshot to a review of the enclosing project.  Critty follows symbolic
+links before enforcing this boundary, so an image link pointing outside the
+project needs explicit attachment to preview automatically.
+
+To make a screenshot part of the reviewed snapshot, add it with
+`--attachment` and point the Story's Markdown image at its original path.
+Critty uses the saved image for that reference, including on resume and when
+the original is outside the project or has disappeared.  This keeps the
+reviewed pixels tied to the review and keeps access scoped to the individual
+file the author supplied.  Unattached local images are read from disk, and
+remote previews use the owning project's trust and the global [remote
+image allowlist](#remote-image-previews).
 
 ## Applications
 

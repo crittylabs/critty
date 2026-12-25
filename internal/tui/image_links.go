@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 
 	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/remoteimage"
 )
 
 // imageTarget identifies a local file or a web image.  A document reference
@@ -25,7 +26,9 @@ type imageTarget struct {
 	compare bool // a file revision with a Before/After caption
 	url     string
 	line    int
-	video   bool // a remote URL classified by the metadata probe
+	video   bool           // a remote URL classified by the metadata probe
+	story   bool           // opened from the Story sidebar
+	project *projectAccess // attachment's project, when separate from the review
 }
 
 func (t imageTarget) uri() string {
@@ -190,7 +193,8 @@ func (m *AppModel) openImage(target imageTarget) tea.Cmd {
 				request := linkedImageRequest{
 					imageTarget: target, request: m.linkRequest, tab: m.activeTab, modal: m.modal,
 				}
-				ctx, client := m.previewContext(), m.remoteImages
+				view := m.imageProjectView(target.project)
+				ctx, client := view.previewContext(), view.remoteImages
 				return func() tea.Msg {
 					return remoteLinkProbeMsg{request, client.IsPreviewable(ctx, target.url)}
 				}
@@ -244,7 +248,14 @@ func (m *AppModel) previewInLightbox(target imageTarget, siblings []imageTarget)
 }
 
 func (m AppModel) canPreviewImage(target imageTarget) bool {
-	return !target.isVideo() && (target.url == "" || m.remoteImages.Allows(target.url))
+	return !target.isVideo() && (target.url == "" || m.imagePreviewClient(target.project).Allows(target.url))
+}
+
+func (m AppModel) imagePreviewClient(project *projectAccess) *remoteimage.Client {
+	if project != nil {
+		return project.remote
+	}
+	return m.remoteImages
 }
 
 // lineImages returns the images referenced on the same document line as
@@ -320,7 +331,21 @@ func (m *AppModel) openImageLink(uri string) (tea.Cmd, bool) {
 	if !ok {
 		return nil, false
 	}
+	if len(m.tabs) > 0 {
+		target = markdownImageTarget(m.tab().markdownImages, target)
+	}
 	return m.openImage(target), true
+}
+
+func markdownImageTarget(refs []markdownImage, target imageTarget) imageTarget {
+	for _, ref := range refs {
+		candidate := ref.target()
+		candidate.project = nil
+		if candidate == target {
+			return ref.target()
+		}
+	}
+	return target
 }
 
 // openImageAtCursor opens the image file of the active tab or the first image

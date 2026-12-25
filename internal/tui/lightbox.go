@@ -44,6 +44,10 @@ type lightboxLoadedMsg struct {
 
 func (m AppModel) loadLightboxImage(target imageTarget) tea.Cmd {
 	dark := terminalIsDark
+	m = m.imageProjectView(target.project)
+	if target.story {
+		m.tabs, m.activeTab = []FileTab{m.story.tab}, 0
+	}
 	return func() tea.Msg {
 		if target.url != "" {
 			return lightboxLoadedMsg{target, m.loadRemotePreview(target.url, imageLoadedMsg{})}

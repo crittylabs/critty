@@ -404,7 +404,10 @@ func (m *AppModel) layoutFolderPreview() {
 // The embedded viewer shares terminal capability and image ownership with
 // the parent, while retaining its own document and viewport.
 func (m *AppModel) syncFolderImageDisplay() bool {
-	p := m.folder.pane
+	return m.syncEmbeddedImageDisplay(m.folder.pane)
+}
+
+func (m *AppModel) syncEmbeddedImageDisplay(p *AppModel) bool {
 	changed := p.images.enabled != m.images.enabled || p.images.hidden != m.images.hidden || p.images.cell != m.images.cell
 	p.images.enabled, p.images.hidden, p.images.cell = m.images.enabled, m.images.hidden, m.images.cell
 	p.images.sent, p.images.tmux = m.images.sent, m.images.tmux
@@ -419,23 +422,26 @@ func (m *AppModel) folderImageMessage(msg tea.Msg) (bool, tea.Cmd) {
 	if p == nil {
 		return false, nil
 	}
-	var doc *document.Document
-	switch msg := msg.(type) {
-	case markdownImagesMsg:
-		doc = msg.doc
-	case imageLoadedMsg:
-		doc = msg.previewDoc
-	case imageTransmittedMsg:
-		doc = msg.previewDoc
-	case markdownVideoProbeMsg:
-		doc = msg.previewDoc
-	}
-	if doc == nil || doc != p.tab().doc {
+	if doc := previewMessageDocument(msg); doc == nil || doc != p.tab().doc {
 		return false, nil
 	}
 	model, cmd := p.updateMessage(msg)
 	*p = model.(AppModel)
 	return true, cmd
+}
+
+func previewMessageDocument(msg tea.Msg) *document.Document {
+	switch msg := msg.(type) {
+	case markdownImagesMsg:
+		return msg.doc
+	case imageLoadedMsg:
+		return msg.previewDoc
+	case imageTransmittedMsg:
+		return msg.previewDoc
+	case markdownVideoProbeMsg:
+		return msg.previewDoc
+	}
+	return nil
 }
 
 func (m *AppModel) folderTabIndex() int {

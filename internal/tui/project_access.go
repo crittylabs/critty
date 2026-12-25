@@ -138,6 +138,7 @@ func (m *AppModel) resetProjectPreviews() tea.Cmd {
 	for i := range m.tabs {
 		reset(&m.tabs[i])
 	}
+	reset(&m.story.tab)
 	for _, history := range [][]viewVisit{m.browsing.back, m.browsing.forward} {
 		for i := range history {
 			reset(&history[i].tab)
@@ -160,6 +161,10 @@ func (a *projectAccess) allows(path string) bool {
 }
 
 func (a *projectAccess) contains(path string) bool {
+	return a.containsPath(path, true)
+}
+
+func (a *projectAccess) containsPath(path string, checkTrackedDirectory bool) bool {
 	if a == nil {
 		return true
 	}
@@ -177,14 +182,14 @@ func (a *projectAccess) contains(path string) bool {
 	if !info.IsDir() {
 		path = filepath.Dir(path)
 	}
-	return a.containsDirectory(path)
+	return a.containsDirectory(path, checkTrackedDirectory)
 }
 
-func (a *projectAccess) containsDirectory(path string) bool {
+func (a *projectAccess) containsDirectory(path string, checkTrackedDirectory bool) bool {
 	if !within(a.root, path) {
 		return false
 	}
-	if a.git && path != a.root {
+	if checkTrackedDirectory && a.git && path != a.root {
 		project, err := config.LocateProject(path, a.markers)
 		if err != nil || project.Independent {
 			return false
@@ -204,7 +209,7 @@ func (m *AppModel) allowsCurrentDocument() bool {
 }
 
 func (m *AppModel) allowsPreviewDocument() bool {
-	return m.access.contains(m.previewDocumentPath())
+	return m.access.containsPath(m.previewDocumentPath(), len(m.tabs) == 0 || m.tab().attachment == nil)
 }
 
 func (m *AppModel) previewDocumentPath() string {
@@ -214,17 +219,44 @@ func (m *AppModel) previewDocumentPath() string {
 	tab := m.tab()
 	path := tab.path
 	if tab.attachment != nil {
-		if tab.attachment.Image != "" {
+		if tab.attachment.Source == "" || tab.attachment.Image != "" {
 			return ""
 		}
-		path = tab.attachment.Source
-	} else if tab.isDeleted || path == overallCommentsPath {
+		return filepath.Dir(m.sourcePath(tab.attachment.Source))
+	}
+	if tab.isDeleted || path == overallCommentsPath {
 		return ""
 	}
 	if path != "" {
 		path = m.sourcePath(path)
 	}
 	return path
+}
+
+// An explicitly attached document can refer to images in its own project.
+// Keep the review's scope for sources in its scratch directories.
+func (m AppModel) attachmentImageProject(dir string) *projectAccess {
+	if dir == "" || m.access.containsPath(dir, false) {
+		return nil
+	}
+	project := &projectAccess{ctx: m.access.ctx, markers: m.rootMarkers}
+	root, err := config.TrustRoot(dir, m.rootMarkers)
+	if err != nil {
+		return project
+	}
+	project.root = root
+	if status, err := config.ProjectTrust(root); err == nil && status == config.Trusted {
+		project.trusted = true
+		project.remote = m.access.remote
+	}
+	return project
+}
+
+func (m AppModel) imageProjectView(project *projectAccess) AppModel {
+	if project != nil {
+		m.access, m.remoteImages = project, project.remote
+	}
+	return m
 }
 
 // Git blobs and supplied images do not follow working tree links.
@@ -250,7 +282,7 @@ func (m *AppModel) allowsLocalImage(path string) bool {
 	if err != nil {
 		return false
 	}
-	return m.access.contains(abs) || m.isSessionAttachment(abs)
+	return m.access.containsPath(abs, false) || m.isSessionAttachment(abs)
 }
 
 // Session attachments belong to the review even when its current document
@@ -272,11 +304,20 @@ func (m *AppModel) isSessionAttachment(path string) bool {
 }
 
 func (m *AppModel) allowsImageDocument(path string) bool {
-	return m.isSessionAttachment(path) || m.allowsPreviewDocument()
+	_, attached := m.attachments[path]
+	return attached || m.isSessionAttachment(path) || m.allowsPreviewDocument()
 }
 
 func (m *AppModel) imageTargetProblem(target imageTarget) string {
-	if !m.allowsPreviewDocument() && (target.url != "" || !m.isSessionAttachment(target.path)) {
+	if target.project != nil {
+		view := m.imageProjectView(target.project)
+		m = &view
+	}
+	path := target.path
+	if target.url != "" {
+		path = ""
+	}
+	if !target.story && !m.allowsImageDocument(path) {
 		return previewBoundaryMessage
 	}
 	if target.url != "" {

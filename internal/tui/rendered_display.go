@@ -710,7 +710,7 @@ func (m *AppModel) prepareRenderedDisplay() {
 		}
 		before := source == t.markdown.before
 		if !t.markdownSourceView && len(source.imageMarkLines) > 0 {
-			sides := make(map[string]*previewSide)
+			images := make(map[string]*markdownImage)
 			for i := range t.markdownImages {
 				ref := &t.markdownImages[i]
 				if ref.before != before {
@@ -723,17 +723,23 @@ func (m *AppModel) prepareRenderedDisplay() {
 				if key == "" {
 					continue
 				}
-				side := sides[key]
-				if side == nil || side.image == nil && (ref.image != nil || ref.failed) {
-					sides[key] = &ref.previewSide
+				current := images[key]
+				if current == nil || current.image == nil && (ref.image != nil || ref.failed) {
+					images[key] = ref
 				}
 			}
 			source.updateImageMarks(func(uri string, local bool) string {
 				if local {
-					return localImageSuffix(t.symbols, sides[uri])
+					if ref := images[uri]; ref != nil {
+						return localImageSuffix(t.symbols, &ref.previewSide)
+					}
+					return ""
 				}
 				url, _ := webImageURL(uri)
-				return remoteImageMark(m.icons, m.remoteImages.Allows(url), sides[url])
+				if ref := images[url]; ref != nil {
+					return remoteImageMark(m.icons, m.imagePreviewClient(ref.project).Allows(url), &ref.previewSide)
+				}
+				return remoteImageMark(m.icons, m.remoteImages.Allows(url), nil)
 			})
 		}
 		wrapWidth := m.wrappingViewportWidth()

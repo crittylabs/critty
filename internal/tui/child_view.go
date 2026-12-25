@@ -78,7 +78,8 @@ func (m *AppModel) askChildViewer(link, path string, line int, outsideTree bool)
 // An explicit request to open a live image can cross a project boundary in
 // its own viewer, where the destination project makes its own trust decision.
 func (m *AppModel) openOutsideImage(target imageTarget) (tea.Cmd, bool) {
-	if target.url != "" || target.before || !imagePath(target.path) || m.allowsPreviewFile(target.path, false) {
+	view := m.imageProjectView(target.project)
+	if target.url != "" || target.before || !imagePath(target.path) || view.allowsPreviewFile(target.path, false) {
 		return nil, false
 	}
 	path, err := filepath.EvalSymlinks(m.sourcePath(target.path))

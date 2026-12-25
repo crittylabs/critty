@@ -19,6 +19,8 @@ import (
 	"github.com/crittylabs/critty/v4/internal/document"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/imageinfo"
+	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 type markdownImage struct {
@@ -27,6 +29,7 @@ type markdownImage struct {
 	path                                  string
 	url                                   string
 	destination                           string // original local Markdown destination
+	project                               *projectAccess
 	remoteChecked, remoteVideo            bool
 	size                                  image.Point
 	local                                 bool
@@ -74,7 +77,7 @@ func (ref *markdownImage) resetImage() {
 }
 
 func (ref markdownImage) target() imageTarget {
-	return imageTarget{path: ref.path, url: ref.url, before: ref.before, line: ref.line, video: ref.remoteVideo}
+	return imageTarget{path: ref.path, url: ref.url, before: ref.before, line: ref.line, video: ref.remoteVideo, project: ref.project}
 }
 
 type markdownImagesMsg struct {
@@ -221,14 +224,18 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 	documentPath := m.previewDocumentPath()
 	return func() tea.Msg {
 		msg := markdownImagesMsg{access: m.access, path: t.path, doc: t.doc, images: []markdownImage{}}
-		if !m.access.contains(documentPath) {
+		if t.attachment == nil && !m.access.contains(documentPath) {
 			msg.images, msg.blocked = nil, true
 			return msg
 		}
 		local := t.attachment != nil || !m.multiFile || t.viewDocument
 		docPath := t.path
+		var attachedImages map[string]imageAttachment
+		var imageProject *projectAccess
 		if t.attachment != nil {
 			docPath = t.attachment.Source
+			attachedImages = imageAttachments(m.attachments)
+			imageProject = m.attachmentImageProject(documentPath)
 		}
 		appendRefs := func(content, path string, before bool) {
 			wikiPaths := make(map[string]string)
@@ -236,7 +243,7 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 				if len(msg.images) >= 64 {
 					break
 				}
-				img := markdownImage{line: ref.line, before: before, local: local, start: ref.start, end: ref.end, size: ref.size}
+				img := markdownImage{line: ref.line, before: before, local: local, start: ref.start, end: ref.end, size: ref.size, project: imageProject}
 				if u, ok := webImageURL(ref.destination); ok && !ref.wiki {
 					img.url = u
 					msg.images = append(msg.images, img)
@@ -259,6 +266,10 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 				if imagePath == "" {
 					continue
 				}
+				if key := imageAttachmentKey(attachedImages, imagePath); key != "" {
+					imagePath = key
+					img.project = nil
+				}
 				if !local {
 					abs, err := filepath.Abs(imagePath)
 					cwd, cwdErr := os.Getwd()
@@ -278,6 +289,9 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 					img.destination = ref.destination
 				}
 				msg.images = append(msg.images, img)
+			}
+			if m.isStoryViewer() || imageProject != nil {
+				return
 			}
 			for _, ref := range m.renderedRefs(content, nil) {
 				if len(msg.images) >= 64 {
@@ -304,6 +318,33 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 		sort.SliceStable(msg.images, func(i, j int) bool { return msg.images[i].line < msg.images[j].line })
 		return msg
 	}
+}
+
+type imageAttachment struct{ key, revision string }
+
+func imageAttachments(docs map[string]review.AttachedDocument) map[string]imageAttachment {
+	attachments := make(map[string]imageAttachment)
+	for key, doc := range docs {
+		if !doc.Removed && doc.Source != "" && (doc.Image != "" || imageinfo.SVGPath(doc.Source)) {
+			attachments[doc.Source] = imageAttachment{key, doc.Revision}
+		}
+	}
+	return attachments
+}
+
+func imageAttachmentKey(attachments map[string]imageAttachment, path string) string {
+	if key := attachments[path].key; key != "" || len(attachments) == 0 {
+		return key
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return attachments[real].key
+	}
+	// The original can be missing on resume. Resolve the directory so an
+	// attachment still matches a path written through an alias such as /tmp.
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return attachments[filepath.Join(dir, filepath.Base(path))].key
+	}
+	return ""
 }
 
 func resolveWikiImagePath(origin, destination string) string {
@@ -349,8 +390,9 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 	}
 	source := m.imageSource()
 	documentPath := m.previewDocumentPath()
+	view := m.imageProjectView(ref.project)
 	return func() tea.Msg {
-		if !m.access.contains(documentPath) {
+		if tab.attachment == nil && !m.access.contains(documentPath) {
 			msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 			return msg
 		}
@@ -361,21 +403,26 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 		}
 		if ref.url != "" {
 			if !ref.remoteChecked {
-				ctx := m.previewContext()
-				return markdownVideoProbeMsg{msg, m.remoteImages.IsVideo(ctx, ref.url)}
+				ctx := view.previewContext()
+				return markdownVideoProbeMsg{msg, view.remoteImages.IsVideo(ctx, ref.url)}
 			}
-			return m.loadRemotePreview(ref.url, msg)
+			return view.loadRemotePreview(ref.url, msg)
 		}
 		if ref.local {
 			source = gitpkg.ReviewSource{}
 		}
-		if !m.allowsPreviewFile(ref.path, ref.before && !ref.local) {
+		if !view.allowsPreviewFile(ref.path, ref.before && !ref.local) {
 			msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 			return msg
 		}
+		if _, attached := m.attachments[ref.path]; attached {
+			data, err := m.imageContent(ref.path, false)
+			msg.err = err
+			return m.encodeImage(data, ref.path, msg)
+		}
 		data, err := source.PreviewContent(ref.path, ref.before && !ref.local, maxPreviewBytes)
 		msg.err = err
-		return m.encodeImage(data, ref.path, msg)
+		return view.encodeImage(data, ref.path, msg)
 	}
 }
 
@@ -607,6 +654,9 @@ func (ref *markdownImage) resetPlacementFailure() {
 }
 
 func (m *AppModel) finishMarkdownPlacement(msg markdownPlacementMsg) tea.Cmd {
+	if handled, cmd := m.finishStoryImagePlacement(msg); handled {
+		return cmd
+	}
 	if p := m.folder.pane; p != nil {
 		if cmd := p.finishMarkdownPlacement(msg); cmd != nil {
 			return cmd
@@ -729,6 +779,9 @@ func (m *AppModel) toggleImages() tea.Cmd {
 	}
 	m.images.hidden = !m.images.hidden
 	if !m.images.hidden {
+		for i := range m.story.tab.markdownImages {
+			m.story.tab.markdownImages[i].resetPlacementFailure()
+		}
 		view := m
 		if m.folder.pane != nil {
 			view = m.folder.pane

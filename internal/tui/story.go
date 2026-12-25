@@ -77,6 +77,8 @@ func (m *AppModel) layoutStory() {
 	}
 	if p := story.viewer; p != nil {
 		if m.storyViewerActive() {
+			m.syncEmbeddedImageDisplay(p)
+			copyStoryImageState(p.tab(), &story.tab)
 			p.width, p.height = m.width, m.height
 			p.contentViewport.SetWidth(width)
 			p.contentViewport.SetHeight(m.commentViewport.Height())
@@ -105,6 +107,7 @@ func (m *AppModel) layoutStory() {
 		pane.tableResize = m.tableResize
 	}
 	pane.tabs[index] = story.tab
+	m.syncEmbeddedImageDisplay(&pane)
 	pane.contentViewport.SetWidth(width)
 	pane.contentViewport.SetHeight(m.commentViewport.Height())
 	pane.tab().ensureHighlightCache()
@@ -272,6 +275,19 @@ func (m *AppModel) updateStoryTextSelection(mouse tea.Mouse, autoScroll bool) {
 }
 
 func (m *AppModel) focusStoryReference(uri string) tea.Cmd {
+	if target, ok := imageLink(uri); ok {
+		target = markdownImageTarget(m.story.tab.markdownImages, target)
+		target.story = true
+		var siblings []imageTarget
+		for _, ref := range m.story.tab.markdownImages {
+			if ref.line == target.line && ref.renderBody == "" && !ref.remoteVideo {
+				sibling := ref.target()
+				sibling.story = true
+				siblings = append(siblings, sibling)
+			}
+		}
+		return m.openImageWithSiblings(target, siblings)
+	}
 	if strings.HasPrefix(uri, panelTabPrefix) && m.story.tab.activatePanelTab(uri) {
 		m.focused = commentPane
 		m.story.selection.retainForPanelSwitch(m.story.tab.doc)

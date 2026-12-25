@@ -30,6 +30,7 @@ func (m *AppModel) storyViewer() *AppModel {
 		lineColumn: story.lineColumn, textSelection: story.selection,
 	}
 	pane.tabs[index] = story.tab
+	m.syncEmbeddedImageDisplay(pane)
 	pane.tab().cursorLine = max(1, story.sourceLine(story.cursor))
 	pane.textSelection.tab = index
 	pane.isearch.isearchOptions = m.isearch.isearchOptions

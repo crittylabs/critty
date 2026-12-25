@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 
 	"github.com/crittylabs/critty/v4/internal/config"
-	"github.com/crittylabs/critty/v4/internal/review"
 )
 
 func TestCommentEditorPreviewsImagesAfterTypingPause(t *testing.T) {
@@ -92,7 +91,7 @@ func TestCommentEditorPreviewsImagesAfterTypingPause(t *testing.T) {
 	}
 }
 
-func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
+func TestCommentPastedImageOutsideProjectBoundary(t *testing.T) {
 	root := newGitRepo(t)
 	root, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -106,7 +105,7 @@ func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := setupPrivateAppWithDoc(t, "Story\n")
-	app.tab().attachment = &review.AttachedDocument{Source: story, Name: "story.md", Story: true}
+	app.tab().path = story
 	app.session.Meta.Workdir = root
 	app.setProjectAccess(root, config.Trusted)
 	t.Cleanup(app.access.cancel)
@@ -160,7 +159,7 @@ func TestStoryCommentPastedImageOutsideProjectBoundary(t *testing.T) {
 	if msg := app.loadLightboxImage(key.target)().(lightboxLoadedMsg); msg.err != nil {
 		t.Fatalf("loading pasted image in lightbox: %v", msg.err)
 	}
-	outside := filepath.Join(root, "scratch", "outside.png")
+	outside := filepath.Join(t.TempDir(), "outside.png")
 	if err := os.WriteFile(outside, previewPNG(t, 8, 4), 0o600); err != nil {
 		t.Fatal(err)
 	}
