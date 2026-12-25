@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -332,6 +331,13 @@ func (m *AppModel) openGotoLine() tea.Cmd {
 }
 
 func (m *AppModel) handleLocationModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.externalFilePrompt != nil && m.modal == openExternalModal {
+		switch msg.String() {
+		case "esc", "ctrl+c", "n", "N":
+			m.dismissLocationModal()
+			return m, nil
+		}
+	}
 	if msg.String() == "esc" || msg.String() == "ctrl+c" {
 		if m.lineInput.hasSelection() {
 			m.lineInput.clearSelection()
@@ -379,7 +385,7 @@ func (m *AppModel) handleLocationModal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 		if m.modalFocus == 0 {
 			return m, m.confirmSourceEditor()
 		}
-		m.modal = noModal
+		m.dismissLocationModal()
 	}
 	return m, nil
 }
@@ -430,25 +436,32 @@ func (m *AppModel) handleLocationModalMouse(mouse tea.Mouse) (tea.Model, tea.Cmd
 		} else if region.action.focus == 0 {
 			return m, m.confirmSourceEditor()
 		} else {
-			m.modal = noModal
+			m.dismissLocationModal()
 		}
 		return m, nil
 	}
 	return m, nil
 }
 
-func (m *AppModel) confirmSourceEditor() tea.Cmd {
-	external, viewer := m.modal == openExternalModal, m.modal == openViewerModal
+func (m *AppModel) dismissLocationModal() {
 	m.modal = noModal
-	var cmd tea.Cmd
+	if prompt := m.externalFilePrompt; prompt != nil {
+		m.modal, m.modalFocus = prompt.modal, prompt.focus
+		m.externalFilePrompt = nil
+	}
+}
+
+func (m *AppModel) confirmSourceEditor() tea.Cmd {
+	viewer := m.modal == openViewerModal
+	if prompt := m.externalFilePrompt; m.modal == openExternalModal && prompt != nil {
+		m.dismissLocationModal()
+		return prompt.file.open()
+	}
+	m.modal = noModal
 	if viewer {
 		return m.openChildViewer(m.pendingLocation.path, m.pendingLocation.line, false)
 	}
-	if external {
-		cmd = m.openLink((&url.URL{Path: m.pendingLocation.path}).String(), false)
-	} else {
-		cmd = m.openSourceEditor(m.pendingLocation)
-	}
+	cmd := m.openSourceEditor(m.pendingLocation)
 	if cmd == nil {
 		return m.reportLocationError("File does not exist on disk.")
 	}
@@ -494,7 +507,11 @@ func (m AppModel) locationModalContent(width int) (string, []modalMouseRegion) {
 	caption, explanation := "Open in editor?", "This location is not in the review."
 	openIcon := icons.Edit
 	if m.modal == openExternalModal {
-		caption, explanation = "Open in external application?", "This file cannot be displayed in Critty."
+		caption, explanation = "Open in external application?", "Your default application will open this file."
+		if prompt := m.externalFilePrompt; prompt != nil {
+			pathColor := lipgloss.LightDark(terminalIsDark)(headerPathCyan, textColors.cyan)
+			target = lipgloss.NewStyle().Foreground(pathColor).Render(lipgloss.Wrap(trustLabel(prompt.file.path), max(1, width), "/"))
+		}
 		openIcon = icons.External
 	}
 	title, closeRegion := m.modalTitle(caption, width)

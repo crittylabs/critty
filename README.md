@@ -13,9 +13,9 @@ Review changes, refine documents, make choices, and approve actions with your ag
 
 Critty opens a diff, document, or questionnaire alongside your agent conversation.  Leave feedback on the lines that matter, send it back, and review the next revision in the same session.
 
-In this questionnaire, the reviewer selects related items, writes answers, and rearranges priorities before sending them back to the agent.
+In this questionnaire, the reviewer selects related items, writes an answer, ranks four priorities, and sorts tasks into two groups before sending the answers back to the agent.
 
-https://github.com/user-attachments/assets/0de97308-ff76-4fca-9b92-48ae52902dcf
+https://github.com/user-attachments/assets/28dac58d-2bd8-4bac-a9e2-ab4b7936384d
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 

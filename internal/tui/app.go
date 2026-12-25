@@ -342,6 +342,7 @@ type AppModel struct {
 	finishVerdict        review.Verdict
 	lineInput            lineEditor
 	pendingLocation      sourceLocation
+	externalFilePrompt   *externalFilePrompt
 	childViewer          childViewerRequest
 	pendingImageLink     *linkedImageRequest
 	linkRequest          uint64

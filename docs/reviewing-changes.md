@@ -10,9 +10,9 @@ Critty opens a review pane or tab in the detected multiplexer, or a new window o
 
 When a change needs explanation, your agent can add a **Story** beside the diff.  Follow a link to the lines the Story explains, then click the orange backlink to return to the passage.  To comment on the walkthrough, select a passage and press Enter.  The [critty-story skill](../internal/cli/skill/critty-story/SKILL.md) describes when agents include a walkthrough.
 
-The agent's Story explains the retry budget.  Its link takes you to the exact value in the diff, and the orange backlink in the margin returns you to the explanation.
+The agent's Story explains the retry budget and embeds a screenshot of the benchmark note.  Its link takes you to the retry limit in the diff.
 
-![Story beside the diff with the digit 5 highlighted on line 13](https://github.com/user-attachments/assets/d7c53ce1-4b57-464f-a4c6-1c1879fc4661 "Captured with v4.0.0")
+![An embedded screenshot in the Story sidebar beside the staged retry policy change](https://github.com/user-attachments/assets/f2192a4e-d0f1-4526-98dc-19b3a4195b7c "Captured with v4.3.0")
 
 ## Compare rounds and commits
 
@@ -58,11 +58,15 @@ Word-level highlights estimate corresponding lines even when a change also adds 
 
 ## Review round trips with Claude Code
 
-https://github.com/user-attachments/assets/6c28906e-2f30-4ed6-aaf4-f8e3f8b5ae99
+https://github.com/user-attachments/assets/9522310c-f02c-4ca7-8fce-6d2244acf37a
 
 ## Review round trips with Codex
 
-https://github.com/user-attachments/assets/61b1b6a0-1353-4064-b786-9ff3c1c0a243
+https://github.com/user-attachments/assets/f302468a-0aa3-43aa-819b-3e2318c2c682
+
+## Watch a review update
+
+https://github.com/user-attachments/assets/2a86242b-7d1c-465f-b60e-6f69ea17427e
 
 ## Resume a saved review
 

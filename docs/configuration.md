@@ -32,6 +32,8 @@ Critty checks both finish prompts for the current review mode at startup.  If th
 
 When you first open a project in a viewer or start a review yourself, check the directory shown in **Trust this project?**  Reviews opened by Codex or Claude Code start in **Restricted** mode when the project has no decision.  You can read the review, add comments and replies, and submit or approve it while restricted.  Open the trust dialog from the header whenever you need a feature that requires trust.  Starting a restricted review saves no trust decision.
 
+![A staged review open in Restricted mode with Submit available](https://github.com/user-attachments/assets/e40f9b10-d976-4a9a-acb0-96572b3146b3 "Captured with v4.3.0")
+
 Trust lets Critty run [filter commands](#markdown-fence-filters) automatically when you view matching Markdown code blocks.  The dialog shows up to three examples from your current settings.  Trust covers all filters you enable for this project, including those you add later.  It also lets you launch registered applications.  Choose **Untrust** to read and review without these features.  Choose **Untrust once** (Esc) at the first-visit prompt to restrict this visit without saving a choice.
 
 ![The first-visit project trust dialog with an example filter and four trust choices](https://github.com/user-attachments/assets/4507708e-5512-409c-a196-44876d134926 "Captured with v4.0.0")
@@ -53,11 +55,13 @@ Critty stores each decision separately under `$XDG_CONFIG_HOME/critty/trust/`, n
 - Run `critty trust --show [DIR]` to check the project's status.  Both this command and `critty doctor` show the source of inherited trust as `(codex)`, `(claude)` or `(mise)`.
 - Run `critty trust --reset [DIR]` to forget the saved Critty decision and return to automatic detection.
 - Run `critty trust [DIR]` to choose again or `critty untrust [DIR]` to revoke trust.  Reopen other viewers and reviews to pick up the saved decision.
-- Unknown and restricted projects skip Markdown filters, project prompt templates, remote image previews, LaTeX, registered applications and the system opener for local files.  You can still open HTTP and HTTPS links in your browser on a local desktop.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
+- Unknown and restricted projects skip Markdown filters, project prompt templates, remote image previews, LaTeX, and registered applications.  You can still open HTTP and HTTPS links in your browser on a local desktop.  Git text conversion needs trust before the diff is loaded.  Reopen the review after granting trust to use it.
 
 Restrictions cover these Critty features.  Git, search tools and other programs on your PATH still run with your user permissions.  Review the tools and configuration you use.
 
 Local images, Mermaid diagrams and RaTeX previews work without trust.  Critty runs preview tools outside the restricted project and skips executables inside it.  When trust prevents a filter or LaTeX from running, the echo area explains why while the cursor is on the affected formula or anywhere in its code block.
+
+When a local file link needs the default desktop application, Critty shows the resolved file path and asks whether to open it.  The confirmation applies to that open only, even in a trusted project.  Open a local video embed with **Play video**.  If its extension and media signature match a format Critty recognizes, it opens directly.  Otherwise Critty asks before opening the file.  The desktop application handles playback.
 
 Images outside the current project open in their own viewer when you explicitly follow the link and trust the destination project.  If that project is untrusted or has no trust decision, its trust prompt appears first.  Declining or canceling returns to the original session without opening the image.
 

@@ -302,7 +302,10 @@ func TestImageLinksOpenLightboxAndExternally(t *testing.T) {
 func TestMarkdownVideoPreviewOpensSystemPlayer(t *testing.T) {
 	opened := stubOpener(t, false)
 	app, _ := formTestAppWithContent(t, "![Video](./clip%20one.mp4)\n")
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	app.tab().attachment.Source = filepath.Join(dir, "media.md")
 	path := filepath.Join(dir, "clip one.mp4")
 	if err := os.WriteFile(path, []byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"), 0o600); err != nil {
@@ -332,6 +335,62 @@ func TestMarkdownVideoPreviewOpensSystemPlayer(t *testing.T) {
 		}
 	}
 	t.Fatal("missing clickable Play video preview")
+}
+
+func TestUnverifiedVideoRequiresConfirmation(t *testing.T) {
+	opened := stubOpener(t, false)
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	notVideo := filepath.Join(dir, "text.mp4")
+	command := filepath.Join(dir, "target.command")
+	disguised := filepath.Join(dir, "alias.mp4")
+	for _, path := range []string{notVideo, command} {
+		if err := os.WriteFile(path, []byte("Not a recording.\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(command, disguised); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{notVideo, disguised} {
+		app, _ := formTestAppWithContent(t, "![Video](<"+path+">)\n")
+		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 32})
+		app, _ = updateApp(app, app.findMarkdownImages()())
+		app, cmd := pressKeyCmd(app, 'o')
+		if cmd != nil || app.modal != openExternalModal || app.modalFocus != 1 || len(*opened) != 0 {
+			t.Fatalf("unverified video should require confirmation: %s", path)
+		}
+		physical, err := filepath.EvalSymlinks(path)
+		if err != nil || app.externalFilePrompt.file.path != physical {
+			t.Fatalf("confirmation did not resolve %s: %v", path, err)
+		}
+		app = pressKey(app, tea.KeyEnter)
+		if app.modal != noModal || len(*opened) != 0 {
+			t.Fatal("default action must cancel playback")
+		}
+	}
+}
+
+func TestExternalFileConfirmationRejectsReplacement(t *testing.T) {
+	opened := stubOpener(t, false)
+	path := filepath.Join(t.TempDir(), "file.pdf")
+	if err := os.WriteFile(path, []byte("%PDF-1.7\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app, _ := formTestAppWithContent(t, "[Open](<"+path+">)\n")
+	app.openLocalApplication(path, path)
+	if err := os.Rename(path, path+".original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("Replacement.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, cmd := pressKeyCmd(app, 'y')
+	if status := openStatus(cmd); !strings.Contains(status, "destination changed") || len(*opened) != 0 {
+		t.Fatalf("opening a replaced file: %q, %v", status, *opened)
+	}
 }
 
 func TestMarkdownRemoteVideoPreviewOpensURL(t *testing.T) {

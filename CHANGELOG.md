@@ -19,6 +19,7 @@
 ### Fixed
 
 - Open HTTP and HTTPS links in the default browser, including from restricted projects.  Remote image embeds open in the lightbox when a preview is available and in the browser otherwise.
+- See the resolved path before a local link opens a file in the default desktop application.  The confirmation applies to that open only.  Embedded videos with a recognized media signature can play directly.
 - Keep spaces visible at soft wraps in code and diffs, so adjacent words do not appear joined across rows.
 
 ## 4.2.0

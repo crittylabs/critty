@@ -30,6 +30,10 @@ Use `--attachment FILE` to pin a file alongside the directory, even if it lives 
 
 Select a folder to read its README or Obsidian folder note above a linked index.  Click the folder icon to expand or collapse it while keeping your place in the open file.
 
+![A folder README above its linked directory index in a dark terminal](https://github.com/user-attachments/assets/a0d33fcc-34db-49ef-a3a1-1170633edf83 "Captured with v4.3.0")
+
+![The same folder preview in a light terminal](https://github.com/user-attachments/assets/db3b81c5-0f62-44c2-ae25-cc5e1f590f83 "Captured with v4.3.0")
+
 Move up or down in the Files tree to preview the selected file.  Press Enter to move focus into the file or offer to open it in an external application.  Browsing past files leaves the navigation history unchanged.  From the Files sidebar, use `n` and `N` to move to the next or previous pinned tab while keeping focus in the sidebar.
 
 Press <kbd>a</kbd> in Files, a content tab, or Outline to open the selection in a [configured application](configuration.md#applications).  Press its key to launch it immediately, or click its name.  <kbd>M-a</kbd> also opens the menu, including from a project search field, except where it invokes Ask AI.  <kbd>M-e</kbd> opens the selection directly in your editor.  Critty reloads changed live source after the editor exits, including in reviews and folder previews, even with Watch off.  The cursor and scroll position are preserved where possible.  In Outline, both commands use the selected heading or symbol's line.
@@ -86,7 +90,7 @@ Input fields select the same way: drag in the comment editor or a single-line in
 
 Without a text selection, <kbd>M-w</kbd> copies the current source line or selected line range.  On a comment it copies the body; on a thread it copies the parent and all replies with author names, retaining the original Markdown.  Press <kbd>@</kbd> to copy a file/line reference or comment ID.  With a line range selected, it copies a reference such as `@src/main.go#L64-L68`.  Follow these references in comments and attached documents by clicking them.  In an attachment, <kbd>M-o</kbd> follows a reference on the cursor line.  A reference such as `@src/main.go#L64:8-12` highlights the specified characters.  The orange gutter link takes you back to the referring comment.  Comment IDs select their thread.
 
-Local Markdown links in review documents select an existing tab first.  Without a matching tab, Markdown, files recognized by your syntax rules, and files detected as text open in the editor; other files, including videos and PDFs, open in the OS default application.  View mode keeps document navigation inside Critty.  External applications do not open over SSH.
+Local Markdown links in review documents select an existing tab first.  Without a matching tab, Markdown, files recognized by your syntax rules, and files detected as text open in the editor.  Other files, such as PDFs, open in the OS default application after you confirm the resolved path.  A video embed offers a **Play video** button that opens recognized media directly.  View mode keeps document navigation inside Critty.  External applications do not open over SSH.
 
 ## Navigate source and Markdown outlines
 
@@ -95,6 +99,8 @@ The outline below the Files tree lets you jump to Markdown headings or source de
 Follow the source outline as you move through code, or jump to a Markdown heading.  <kbd>M-G</kbd> focuses the outline; Enter returns to the source.
 
 ![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/affaa599-57b6-420a-a774-2517642b83bc "Captured with v4.0.0")
+
+https://github.com/user-attachments/assets/2b1a541d-bee9-4eb2-9352-f3d07bdb884e
 
 ## Step through links
 
@@ -190,6 +196,8 @@ Click **Open in viewer** or press `Enter` to open an image in the system viewer.
 Read formulas, diagrams, and vector images alongside their source.  Missing renderers can be installed with `critty install tools`.
 
 ## Block and inline math expressions
+
+https://github.com/user-attachments/assets/f22bde19-7c02-41b7-96d6-8eb912c54b11
 
 ![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/03193a8b-5112-49cf-bc1f-56843b19ffb2 "Captured with v4.0.0")
 

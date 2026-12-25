@@ -71,11 +71,11 @@ func (m AppModel) finishDocumentsLoad(msg documentsLoadedMsg) (tea.Model, tea.Cm
 	m.rebuildContent()
 	m.updateCommentSidebar()
 	m.focusStartupLocation()
+	var openCmd tea.Cmd
 	if msg.unsupportedView != "" {
-		m.pendingLocation = sourceLocation{path: msg.unsupportedView}
-		m.modal, m.modalFocus = openExternalModal, 1
+		openCmd = m.openLocalApplication(msg.unsupportedView, msg.unsupportedView)
 	}
 	m.focusNewReply()
 	cmd := m.resumeEditorDraft()
-	return m, cmd
+	return m, tea.Batch(openCmd, cmd)
 }

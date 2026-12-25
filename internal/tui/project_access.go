@@ -210,10 +210,6 @@ func (a *projectAccess) containsDirectory(path string, checkTrackedDirectory boo
 	return true
 }
 
-func (m *AppModel) allowsCurrentDocument() bool {
-	return m.access.allows("") && m.allowsPreviewDocument()
-}
-
 func (m *AppModel) allowsPreviewDocument() bool {
 	return m.access.containsPath(m.previewDocumentPath(), len(m.tabs) == 0 || m.tab().attachment == nil)
 }

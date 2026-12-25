@@ -239,9 +239,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		if msg.preview {
 			return nil
 		}
-		m.pendingLocation = sourceLocation{path: msg.path}
-		m.modal, m.modalFocus = openExternalModal, 1
-		return nil
+		return m.openLocalApplication(msg.path, msg.path)
 	}
 	if msg.location != nil && msg.location.line > 0 && (msg.doc == nil || !msg.doc.HasLine(msg.location.line)) {
 		return m.reportLocationError("Line is outside the current file.")

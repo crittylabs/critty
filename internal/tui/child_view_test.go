@@ -107,14 +107,18 @@ func TestLinkOutsideProjectAsksForChildViewer(t *testing.T) {
 	if _, ok := app.followLink(filepath.Join(project, "inside.md")); !ok || app.modal != noModal {
 		t.Fatalf("link inside the project: followed %v, modal %v", ok, app.modal)
 	}
-	// A recording has nothing to show in a viewer, so its application opens
-	// it without a question.
+	// A recording has nothing to show in a viewer.  Ask before opening its
+	// physical path in the default application.
 	clip := filepath.Join(vault, "notes", "clip.mp4")
 	if err := os.WriteFile(clip, []byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if cmd, ok := app.followLink("clip.mp4"); !ok || cmd == nil || app.modal != noModal {
+	if cmd, ok := app.followLink("clip.mp4"); !ok || cmd != nil || app.modal != openExternalModal {
 		t.Fatalf("link to a recording: followed %v, cmd %v, modal %v", ok, cmd, app.modal)
+	}
+	content, _ = app.locationModalContent(200)
+	if !strings.Contains(content, trustLabel(app.externalFilePrompt.file.path)) {
+		t.Fatalf("confirmation did not show the destination: %s", content)
 	}
 }
 

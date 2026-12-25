@@ -276,7 +276,10 @@ func TestWebLinkAndEmbedOutsideProject(t *testing.T) {
 
 func TestEditorOpenNearestImageOrLink(t *testing.T) {
 	opened := stubOpener(t, false)
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Chdir(dir)
 	if err := os.WriteFile("a.png", previewPNG(t, 160, 80), 0o644); err != nil {
 		t.Fatal(err)
@@ -316,7 +319,11 @@ func TestEditorOpenNearestImageOrLink(t *testing.T) {
 		t.Fatalf("nearest URL: %q modal=%v", status, app.modal)
 	}
 	app.modalTextarea.MoveToEnd()
-	_, cmd = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'o', Mod: tea.ModAlt})
+	if cmd != nil || app.modal != openExternalModal || len(*opened) != 1 {
+		t.Fatal("local file link in a comment must ask before opening")
+	}
+	app, cmd = pressKeyCmd(app, 'y')
 	if status := openStatus(cmd); status != "Opened notes.txt" || !strings.HasSuffix((*opened)[1], " "+filepath.Join(dir, "notes.txt")) {
 		t.Fatalf("local link: %q opened=%v", status, *opened)
 	}
@@ -393,7 +400,10 @@ func TestOpenNonImageMarkdownTarget(t *testing.T) {
 	for _, markup := range []string{"[Video](./clip%20one.mp4)\n", "![](./clip%20one.mp4)\n"} {
 		t.Run(markup, func(t *testing.T) {
 			opened := stubOpener(t, false)
-			dir := t.TempDir()
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
 			path := filepath.Join(dir, "clip one.mp4")
 			if err := os.WriteFile(path, []byte("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"), 0o600); err != nil {
 				t.Fatal(err)
@@ -409,7 +419,15 @@ func TestOpenNonImageMarkdownTarget(t *testing.T) {
 					t.Fatalf("video link should open externally: status=%q opened=%v", status, *opened)
 				}
 			}
-			check(app.openReferenceAtCursor(), 1)
+			confirm := func(cmd tea.Cmd, count int) {
+				t.Helper()
+				if app.modal != openExternalModal || len(*opened) != count-1 || openStatus(cmd) != "" {
+					t.Fatal("file link must ask before opening")
+				}
+				app, cmd = pressKeyCmd(app, 'y')
+				check(cmd, count)
+			}
+			confirm(app.openReferenceAtCursor(), 1)
 			cells, _ := linkCells(app.contentViewport.GetContent(), "./clip%20one.mp4")
 			if len(cells) == 0 {
 				t.Fatal("video target has no clickable cells")
@@ -418,12 +436,12 @@ func TestOpenNonImageMarkdownTarget(t *testing.T) {
 			point := cells[len(cells)-1]
 			app = pressMouse(app, left+point.X, top+point.Y)
 			app, cmd := updateApp(app, tea.MouseReleaseMsg{X: left + point.X, Y: top + point.Y, Button: tea.MouseLeft})
-			check(cmd, 2)
+			confirm(cmd, 2)
 			app.session.Meta.CWD = dir
 			app.openLineComment()
 			app.modalTextarea.SetValue(markup)
 			app.modalTextarea.MoveToEnd()
-			check(app.openReferenceAtCursor(), 3)
+			confirm(app.openReferenceAtCursor(), 3)
 			remoteSession = func() bool { return true }
 			cmd, _ = app.followLink("./clip%20one.mp4")
 			if status := openStatus(cmd); !strings.HasPrefix(status, "Not opened:") || len(*opened) != 3 {
@@ -475,16 +493,25 @@ func TestUnreviewedLinkUsesSyntaxAndContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			cmd, ok := app.followLink(path)
-			if !ok || cmd == nil {
+			if !ok {
 				t.Fatal("local link did not produce an action")
 			}
 			if tc.editor {
+				if cmd == nil {
+					t.Fatal("source link did not produce an editor action")
+				}
 				ready, ok := cmd().(sourceEditorReadyMsg)
 				if !ok || ready.err != nil || ready.cmd.Args[len(ready.cmd.Args)-1] != path || len(*opened) != 0 {
 					t.Fatalf("source link did not open in the editor: %+v opened=%v", ready, *opened)
 				}
-			} else if status := openStatus(cmd); status != "Opened "+path || len(*opened) != 1 {
-				t.Fatalf("non-source link did not open externally: %q opened=%v", status, *opened)
+			} else {
+				if cmd != nil || app.modal != openExternalModal || len(*opened) != 0 {
+					t.Fatal("non-source link must ask before opening")
+				}
+				app, cmd = pressKeyCmd(app, 'y')
+				if status := openStatus(cmd); status != "Opened "+path || len(*opened) != 1 {
+					t.Fatalf("non-source link did not open externally: %q opened=%v", status, *opened)
+				}
 			}
 		})
 	}

@@ -21,6 +21,8 @@ Use [request formats](references/requests.md) for push, publication, release/dep
 
 Keep publication text separate from review instructions and controls.  The publishable body belongs in its own attached payload; a path alone is not a reviewed snapshot.  Attach all alternatives when a choice changes the payload.
 
+Show media in the approval document with relative embeds such as `![Screenshot](./screenshot.png)` and `![Walkthrough](./walkthrough.mp4)`.  Keep review copies together in the review project's scratch directory.  Attach each screenshot to preserve the reviewed pixels and keep the video available at its relative path through all rounds.  On a local desktop the video embed offers a **Play video** button.  Verify that the reviewer can open and play the recording from the review before asking for approval.  When approval covers uploading files, attach the manifest with their exact hashes as well.
+
 ## Review
 
 For changes and supporting documents:
