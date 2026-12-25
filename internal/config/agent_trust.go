@@ -107,7 +107,11 @@ func agentConfigDir(env string) string {
 	return os.Getenv(env)
 }
 
-// These markers are only hints for asking a question.  They cannot grant
+// InvokedByAgent identifies when a review can start without an interactive
+// trust decision. It never grants trust.
+func InvokedByAgent() bool { return invokingAgent() != "" }
+
+// These markers only change when and how we ask a question.  They cannot grant
 // trust.  Ambiguous nested agent environments give no offer.
 func invokingAgent() string {
 	if agent, ok := os.LookupEnv("CRITTY_TRUST_AGENT"); ok {

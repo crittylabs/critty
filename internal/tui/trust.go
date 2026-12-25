@@ -301,22 +301,30 @@ func (p *trustPrompt) saveChoice(choice int, status config.TrustStatus) error {
 }
 
 func (p *trustPrompt) chooseAgentTrust(choice int) (tea.Model, tea.Cmd) {
-	if choice != cancelTrust {
-		if err := config.SaveAgentTrustPreference(p.offerAgent, choice == grantTrust); err != nil {
-			p.err, p.offset = err, 0
-			return p, tea.Raw("\a")
-		}
-	}
-	p.offerAgent, p.offset, p.err = "", 0, nil
-	// Re-read the current decision after the user chooses an option.  The
-	// source record or a Critty override might have changed while asking.
-	status, err := config.ProjectTrust(p.root)
-	if err != nil || status == config.Unknown {
+	status, err := p.readAgentTrustChoice(choice)
+	if err != nil {
 		p.err = err
+		return p, tea.Raw("\a")
+	}
+	p.err = nil
+	if status == config.Unknown {
 		return p, nil
 	}
 	p.decision = status
 	return p.startReview()
+}
+
+func (p *trustPrompt) readAgentTrustChoice(choice int) (config.TrustStatus, error) {
+	if choice != cancelTrust {
+		if err := config.SaveAgentTrustPreference(p.offerAgent, choice == grantTrust); err != nil {
+			p.offset = 0
+			return config.Unknown, err
+		}
+	}
+	p.offerAgent, p.offset = "", 0
+	// Re-read the current decision after the user chooses an option.  The
+	// source record or a Critty override might have changed while asking.
+	return config.ProjectTrust(p.root)
 }
 
 func (p *trustPrompt) startReview() (tea.Model, tea.Cmd) {
@@ -336,6 +344,9 @@ func (m *AppModel) openTrustDialog() {
 	p.current = config.Untrusted
 	if m.access.trusted {
 		p.current = config.Trusted
+	} else if config.InvokedByAgent() {
+		decision, err := config.InteractiveProjectTrust(p.root)
+		p.offerAgent, p.err = decision.OfferAgent, err
 	}
 	m.trustDialog = p
 }
@@ -345,6 +356,18 @@ func (m *AppModel) updateTrustDialog(msg tea.Msg) tea.Cmd {
 	choice, ok := p.input(msg)
 	if !ok {
 		return nil
+	}
+	if p.offerAgent != "" {
+		status, err := p.readAgentTrustChoice(choice)
+		p.err = err
+		if err != nil {
+			return tea.Raw("\a")
+		}
+		if status != config.Trusted {
+			return nil
+		}
+		m.trustDialog = nil
+		return m.changeProjectTrust(status)
 	}
 	if choice == cancelTrust {
 		m.trustDialog = nil

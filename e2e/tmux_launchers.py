@@ -177,9 +177,10 @@ def verify(binary: Path, tmux_binary: Path) -> None:
                 expected = other or source
                 out_path, err_path = root / f"{name}.out", root / f"{name}.err"
                 with out_path.open("wb") as out, err_path.open("wb") as err:
+                    agent = "codex" if name == "default" else ""
                     process = subprocess.Popen(
                         [str(binary), "review", str(plan), *args],
-                        env=env,
+                        env={**env, "CRITTY_TRUST_AGENT": agent},
                         stdout=out,
                         stderr=err,
                         cwd=root,
@@ -199,11 +200,18 @@ def verify(binary: Path, tmux_binary: Path) -> None:
                         return ""
 
                     pane = wait(review_pane, "review pane")
+                    if agent:
+                        wait(
+                            lambda: "Restricted"
+                            in tmux("capture-pane", "-p", "-t", pane),
+                            "agent review opened restricted",
+                        )
+                        tmux("send-keys", "-t", pane, "M-T")
+                        prompt = "Change project trust (currently restricted)"
+                    else:
+                        prompt = "Trust this project?"
                     wait(
-                        lambda pane=pane: (
-                            "Trust this project?"
-                            in tmux("capture-pane", "-p", "-t", pane)
-                        ),
+                        lambda: prompt in tmux("capture-pane", "-p", "-t", pane),
                         "trust prompt",
                     )
                     tmux("send-keys", "-t", pane, "Escape")

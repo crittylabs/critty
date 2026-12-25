@@ -196,7 +196,7 @@ func runTUISession(cfg *config.Config, sess *review.Session, mode *reviewMode, s
 		output = tty
 	}
 	options = append(options, tmuxColorOptions(output)...)
-	p := tea.NewProgram(tui.WithProjectTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...)
+	p := tea.NewProgram(tui.WithReviewProjectTrust(model, cfg.TrustRoot, cfg.MarkdownFilters), options...)
 
 	srv := &tuiServer{cfg: cfg, sess: sess, mode: mode, program: p, done: make(chan struct{}), connected: make(chan struct{}), delivered: make(chan struct{}), rebootClient: &rebootClient}
 

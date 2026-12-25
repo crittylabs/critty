@@ -557,3 +557,67 @@ func TestInheritAgentTrustPrompt(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentReviewDefersProjectTrust(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("CRITTY_TRUST_AGENT", "claude")
+	claude := t.TempDir()
+	t.Setenv("CRITTY_TRUST_CLAUDE_CONFIG_DIR", claude)
+	root, err := config.TrustRoot(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(map[string]any{"projects": map[string]any{root: map[string]bool{"hasTrustDialogAccepted": true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(claude, ".claude.json"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	open := func(dir string, wantTrusted bool) AppModel {
+		t.Helper()
+		model := NewApp(filepath.Join(dir, "note.md"), AppConfig{})
+		result := WithReviewProjectTrust(model, dir, nil)
+		app, ok := result.(AppModel)
+		if !ok || app.access.trusted != wantTrusted {
+			t.Fatalf("review for %q should open directly with trusted=%t, got %T", dir, wantTrusted, result)
+		}
+		return app
+	}
+	app := open(root, false)
+	app.openTrustDialog()
+	if app.trustDialog == nil || app.trustDialog.offerAgent != "claude" || app.trustDialog.current != config.Untrusted {
+		t.Fatal("expected the inheritance offer while the review remains restricted")
+	}
+	app.updateTrustDialog(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if app.trustDialog == nil || app.trustDialog.offerAgent != "" {
+		t.Fatal("Decide project should show the ordinary trust dialog")
+	}
+	app.updateTrustDialog(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if decision, err := config.LookupProjectTrust(root); err != nil || decision.Status != config.Unknown {
+		t.Fatalf("opening a restricted review or canceling changed the decision: %+v, %v", decision, err)
+	}
+	app = open(root, false)
+	app.openTrustDialog()
+	app.updateTrustDialog(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if !app.access.trusted || app.trustDialog != nil {
+		t.Fatal("enabling inheritance should trust the open review and dismiss the dialog")
+	}
+	open(root, true)
+	other, err := config.TrustRoot(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open(other, false)
+	if _, ok := WithRequiredProjectTrust(AppModel{}, other, nil).(*trustPrompt); !ok {
+		t.Fatal("a viewer that requires trust should still prompt")
+	}
+	if err := config.SetProjectTrust(root, config.Untrusted); err != nil {
+		t.Fatal(err)
+	}
+	open(root, false)
+	t.Setenv("CRITTY_TRUST_AGENT", "")
+	if _, ok := WithReviewProjectTrust(AppModel{}, other, nil).(*trustPrompt); !ok {
+		t.Fatal("a manual review should still prompt on first visit")
+	}
+}
