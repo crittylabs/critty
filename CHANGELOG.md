@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reuse queries between Project Search and incremental search with `M-p` and `M-n`.  Project Search saves a query when you press Enter or use its results.  Press `M-#` during incremental search to search the project with the current pattern and search options.
 - See comments and leading `!` markers highlighted in any file matching `.*ignore`, including `.obsidianignore` and `.dockerignore`.  Patterns use the terminal's default text color.
 
 ## 4.3.0

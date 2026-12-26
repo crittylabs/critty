@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crittylabs/critty/v4/internal/document"
 	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/searchhistory"
 )
 
 const (
@@ -68,6 +69,8 @@ type projectSearch struct {
 	entries                          []resultEntry
 	status                           string
 	request, preview                 int
+	ring                             int
+	recorded                         bool
 	automatic                        bool
 	cancel                           context.CancelFunc
 	root                             string
@@ -134,7 +137,8 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 		if m.browser != nil {
 			s.includeIgnored = m.browser.includeIgnored
 		}
-		for i := range s.inputs {
+		s.inputs[queryField] = newLineEditor("", 0)
+		for i := globField; i <= typeField; i++ {
 			s.inputs[i] = newLineEditor("", 1024)
 		}
 	}
@@ -148,6 +152,7 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 	m.focused, m.sidebarView, m.viewMode = commentPane, projectSearchView, false
 	m.outline.focused = false
 	s.prefix = false
+	s.ring = 0
 	s.focus(queryField)
 	m.recalculateLayout()
 	m.rebuildContent()
@@ -175,6 +180,38 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 		}
 		return labels
 	})
+}
+
+func (m *AppModel) openProjectSearchFromISearch(search *AppModel) tea.Cmd {
+	query := search.isearch.query
+	if search.isearch.editing {
+		query = search.isearchInput.Value()
+	}
+	entry := search.isearch.historyEntry(query)
+	finish := search.exitISearch(false)
+	if search == m.story.viewer {
+		m.syncStoryViewer()
+	}
+	return tea.Batch(finish, m.openProjectSearch(), m.search.applyEntry(entry))
+}
+
+func (s *projectSearch) applyEntry(entry searchhistory.Entry) tea.Cmd {
+	s.inputs[queryField].replace(entry.Query)
+	s.mode, s.caseFold = parseISearchMode(entry.Mode), entry.CaseFold
+	if s.inputs[queryField].Value() == "" {
+		return s.schedule()
+	}
+	return s.run(true)
+}
+
+func (m *AppModel) recordProjectSearch() tea.Cmd {
+	s := m.search
+	query := s.inputs[queryField].Value()
+	if s.recorded || query == "" {
+		return nil
+	}
+	s.recorded, s.ring = true, 0
+	return m.recordSearch(s.historyEntry(query))
 }
 
 func (s *projectSearch) refreshTypes() {
@@ -330,9 +367,19 @@ func (m *AppModel) projectKey(msg tea.KeyPressMsg) tea.Cmd {
 		if s.field == hitsField && len(s.hits) > 0 {
 			m.focused = contentPane
 			m.rebuildContent()
+			return m.recordProjectSearch()
+		}
+		if cmd := s.run(false); cmd != nil {
+			return tea.Batch(cmd, m.recordProjectSearch())
+		}
+		return nil
+	case "alt+p", "alt+n":
+		if s.field == queryField {
+			if entry, ok := m.isearchHistory().step(&s.ring, key == "alt+p"); ok {
+				return s.applyEntry(entry)
+			}
 			return nil
 		}
-		return s.run(false)
 	}
 	if s.field == hitsField {
 		return m.projectResultKey(msg)
@@ -424,6 +471,9 @@ func (s *projectSearch) stop() {
 }
 
 func (s *projectSearch) edited() tea.Cmd {
+	if s.field == queryField {
+		s.ring = 0
+	}
 	if s.field == typeField {
 		s.labelFocus = 0
 		s.refreshTypes()
@@ -467,6 +517,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 	s.hits, s.paths, s.status, s.selected = nil, nil, "Searching…", 0
 	s.entries = nil
 	s.automatic = automatic
+	s.recorded = false
 	if !automatic {
 		s.focus(queryField)
 	}
@@ -650,27 +701,28 @@ func (m *AppModel) previewProjectHit(index int) tea.Cmd {
 	if len(s.hits) == 0 {
 		return nil
 	}
+	history := m.recordProjectSearch()
 	s.selected = max(0, min(index, len(s.hits)-1))
 	hit := s.hits[s.selected]
 	s.preview++
 	p := projectPreview{id: s.preview, hit: hit}
 	path := filepath.Join(s.root, hit.path)
 	if s.review != nil {
-		return m.previewReviewSearchHit(p, path)
+		return tea.Batch(history, m.previewReviewSearchHit(p, path))
 	}
 	if len(m.tabs) > 0 && m.tab().path == path && m.tab().doc.HasLine(hit.line) {
 		p.doc, p.page = m.tab().doc, m.tab().viewPage
 		m.showProjectPreview(p)
-		return nil
+		return history
 	}
-	return func() tea.Msg {
+	return tea.Batch(history, func() tea.Msg {
 		var unsupported bool
 		p.doc, p.page, unsupported, p.err = readViewDocument(path, hit.line)
 		if unsupported {
 			p.err = fmt.Errorf("Unsupported file")
 		}
 		return p
-	}
+	})
 }
 func (m *AppModel) showProjectPreview(p projectPreview) {
 	s := m.search
@@ -1464,6 +1516,7 @@ func (m *AppModel) projectMouse(mouse tea.Mouse) (bool, tea.Cmd) {
 			s.focus(hitsField)
 			if entry.isDir {
 				entry.collapsed = !entry.collapsed
+				return true, m.recordProjectSearch()
 			} else {
 				return true, m.previewProjectHit(entry.first)
 			}

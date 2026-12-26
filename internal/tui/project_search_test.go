@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/review"
+	"github.com/crittylabs/critty/v4/internal/searchhistory"
 )
 
 func TestReviewReferenceDiscussion(t *testing.T) {
@@ -582,6 +583,9 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 	if len(s.hits) != 1 || s.field != queryField || app.View().Cursor == nil {
 		t.Fatalf("hits %v, field %d", s.hits, s.field)
 	}
+	if len(app.searchHistory.entries) != 0 {
+		t.Fatal("live results were recorded before using them")
+	}
 	if excerpt := s.hits[0].excerpt(15); strings.Count(excerpt, sourceJumpColumnStyle().Bold(true).Render("αβγδ")) != 2 {
 		t.Fatalf("expected both matches highlighted in %q", excerpt)
 	}
@@ -592,6 +596,108 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 	}
 	if result := browserTestMessage[projectResults](t, send(tea.KeyPressMsg{Code: tea.KeyEnter})); len(result.hits) != 1 {
 		t.Fatal("manual search for two characters failed")
+	}
+	want := []searchhistory.Entry{{Query: "αβ", Mode: "regexp"}}
+	if !slices.Equal(app.searchHistory.entries, want) {
+		t.Fatalf("history = %+v, want %+v", app.searchHistory.entries, want)
+	}
+}
+
+func TestProjectSearchSharesISearchHistory(t *testing.T) {
+	t.Parallel()
+	for _, method := range []string{"keyboard", "mouse"} {
+		t.Run(method, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "a.txt")
+			if err := os.WriteFile(path, []byte("alpha\nBETA\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			store := &searchhistory.Store{Path: filepath.Join(t.TempDir(), "history.json"), Project: "directory:" + root}
+			app := NewFileBrowser(path, root, false, AppConfig{SearchHistory: store})
+			app, _ = updateApp(app, app.loadDocuments()())
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+			app = altKey(ctrlKey(app, 's'), 's')
+			app = typeSearch(app, "w")
+			app = typeSearch(altKey(app, 's'), "i")
+			app = pressKey(typeSearch(app, "beta"), tea.KeyEnter)
+			app = altKey(app, '#')
+			app, cmd := pressKeyCmd(typeSearch(app, "alpha"), tea.KeyEnter)
+			app, _ = updateApp(app, browserTestMessage[projectResults](t, cmd))
+			app = altKey(app, '#')
+			app = altKey(app, 'p')
+			app = altKey(app, 'p')
+			s := app.search
+			if s.inputs[queryField].Value() != "beta" || s.mode != isearchWord || !s.caseFold {
+				t.Fatalf("M-p did not recall the isearch pattern and options")
+			}
+			app = altKey(app, 'n')
+			if s.inputs[queryField].Value() != "alpha" || s.mode != isearchRegexp || s.caseFold {
+				t.Fatalf("M-n did not return to the newer project search")
+			}
+			app, cmd = updateApp(app, tea.KeyPressMsg{Code: 'p', Mod: tea.ModAlt})
+			app, _ = updateApp(app, browserTestMessage[projectResults](t, cmd))
+			if len(s.hits) != 1 || s.hits[0].line != 2 {
+				t.Fatalf("live search for the recalled pattern = %+v", s.hits)
+			}
+			beta := searchhistory.Entry{Query: "beta", Mode: "word", CaseFold: true}
+			alpha := searchhistory.Entry{Query: "alpha", Mode: "regexp"}
+			if saved, err := store.Load(); err != nil || !slices.Equal(saved, []searchhistory.Entry{beta, alpha}) {
+				t.Fatalf("history before using results = %+v, %v", saved, err)
+			}
+			if method == "keyboard" {
+				app = pressKey(app, tea.KeyPgDown)
+			} else {
+				left, top, _, _ := app.commentBounds()
+				row := slices.Index(app.projectLayout().rows, hitsField)
+				if row < 0 {
+					t.Fatal("no visible search result")
+				}
+				app, _ = updateApp(app, tea.MouseClickMsg{X: left + 2, Y: top + row, Button: tea.MouseLeft})
+			}
+			if saved, err := store.Load(); err != nil || !slices.Equal(saved, []searchhistory.Entry{alpha, beta}) {
+				t.Fatalf("history after using results = %+v, %v", saved, err)
+			}
+			app = pressKey(app, tea.KeyEnter)
+			app = altKey(ctrlKey(app, 's'), 'p')
+			if s := app.isearch; !s.active || s.historyEntry(s.query) != beta {
+				t.Fatalf("isearch did not recall the latest project search")
+			}
+			app = altKey(app, 'p')
+			if s := app.isearch; s.historyEntry(s.query) != alpha {
+				t.Fatalf("isearch did not recall the query entered in Project Search")
+			}
+		})
+	}
+}
+
+func TestProjectSearchFromISearch(t *testing.T) {
+	t.Parallel()
+	for _, method := range []string{"incremental", "editing"} {
+		t.Run(method, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "a.txt")
+			if err := os.WriteFile(path, []byte("1\nAB\nabc\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			app := NewFileBrowser(path, root, false, AppConfig{})
+			app, _ = updateApp(app, app.loadDocuments()())
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
+			app = typeSearch(altKey(ctrlKey(app, 's'), 's'), "w")
+			app = typeSearch(altKey(app, 's'), "i")
+			if method == "editing" {
+				app = altKey(app, 'e')
+			}
+			app = typeSearch(app, "ab")
+			app, cmd := updateApp(app, tea.KeyPressMsg{Code: '#', Mod: tea.ModAlt})
+			s := app.search
+			if app.isearch.active || !app.projectSearchFocused() || s.field != queryField || s.inputs[queryField].Value() != "ab" || s.mode != isearchWord || !s.caseFold {
+				t.Fatal("M-# did not transfer the active search to Find")
+			}
+			result := browserTestMessage[projectResults](t, cmd)
+			if len(result.hits) != 1 || result.hits[0].line != 2 {
+				t.Fatalf("project search results = %+v", result.hits)
+			}
+		})
 	}
 }
 

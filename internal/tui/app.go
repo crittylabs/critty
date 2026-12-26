@@ -1647,6 +1647,15 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if handled, cmd := m.startLinkNavKey(msg); handled {
 		return m, cmd
 	}
+	switch msg.String() {
+	case "alt+#", "alt+shift+3", "alt+shift+#":
+		if m.modal == noModal && m.canProjectSearch() {
+			if search := m.activePaneSearch(); search != nil {
+				return m, m.openProjectSearchFromISearch(search)
+			}
+			return m, m.openProjectSearch()
+		}
+	}
 	if p := m.folder.pane; p != nil && p.isearch.active && m.modal == noModal {
 		handled, cmd := p.handleISearchKey(msg)
 		if handled {
@@ -1683,7 +1692,7 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.modal == noModal && !m.isearch.active && m.canProjectSearch() {
 		switch msg.String() {
-		case "f3", "alt+#", "alt+shift+3", "alt+shift+#":
+		case "f3":
 			cmd := m.openProjectSearch()
 			return m, cmd
 		}
@@ -6564,6 +6573,8 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		projectSearch.items = append(projectSearch.items,
 			helpItem{keys: "P", desc: "pin or unpin a reference file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
 			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},
+			helpItem{keys: "M-# (during C-s/C-r)", desc: "search the project with the current incremental search pattern"},
+			helpItem{keys: "M-p/M-n (Find)", desc: "recall an older/newer pattern from the shared incremental search history"},
 			helpItem{keys: "Esc", desc: "return from Search to Files"},
 			helpItem{keys: "M-A", desc: "pin all files in Search, or unpin them if all are pinned.  A also works in results"},
 			helpItem{keys: "M-L", desc: "switch between Tree and List.  L also works in results"},

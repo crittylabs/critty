@@ -776,21 +776,24 @@ func (m *AppModel) isearchRecall(older bool) {
 // isearchRingStep moves the ring position one entry older or newer and
 // returns the entry there.
 func (m *AppModel) isearchRingStep(older bool) (searchhistory.Entry, bool) {
-	s := &m.isearch
-	entries := m.isearchHistory().entries
+	return m.isearchHistory().step(&m.isearch.ring, older)
+}
+
+func (h *isearchHistory) step(position *int, older bool) (searchhistory.Entry, bool) {
+	entries := h.entries
 	n := len(entries)
 	if n == 0 {
 		return searchhistory.Entry{}, false
 	}
 	switch {
 	case older:
-		s.ring = s.ring%n + 1
-	case s.ring <= 1:
-		s.ring = n
+		*position = *position%n + 1
+	case *position <= 1 || *position > n:
+		*position = n
 	default:
-		s.ring--
+		*position--
 	}
-	return entries[n-s.ring], true
+	return entries[n-*position], true
 }
 
 func (m *AppModel) refreshISearchLayout() {
@@ -929,10 +932,11 @@ func (m *AppModel) isearchHistory() *isearchHistory {
 	return m.searchHistory
 }
 
-// recordISearch adds the finished query to the shared history.
-func (m *AppModel) recordISearch() tea.Cmd {
-	s := m.isearch
-	entry := searchhistory.Entry{Query: s.query, Mode: s.mode.String(), CaseFold: s.caseFold}
+func (o isearchOptions) historyEntry(query string) searchhistory.Entry {
+	return searchhistory.Entry{Query: query, Mode: o.mode.String(), CaseFold: o.caseFold}
+}
+
+func (m *AppModel) recordSearch(entry searchhistory.Entry) tea.Cmd {
 	history := m.isearchHistory()
 	history.entries = searchhistory.Push(history.entries, entry)
 	if history.store == nil {
@@ -1401,7 +1405,7 @@ func (m *AppModel) endISearch(cancel, record bool) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	if record && s.query != "" {
-		cmd = m.recordISearch()
+		cmd = m.recordSearch(s.historyEntry(s.query))
 	}
 	s.cancelFolderScan()
 	s.folderStart = nil
