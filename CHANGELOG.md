@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- See comments and leading `!` markers highlighted in any file matching `.*ignore`, including `.obsidianignore` and `.dockerignore`.  Patterns use the terminal's default text color.
+
 ## 4.3.0
 
 ### Review with screenshots and fewer interruptions

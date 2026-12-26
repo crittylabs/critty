@@ -188,7 +188,10 @@ func (m *markdownSource) highlightSyntaxSegments(projection markdownProjection, 
 		}
 		end := pos + len(token.Value)
 		kind := token.Type
-		if kind == chroma.Error {
+		switch kind {
+		case chroma.None:
+			kind = 0
+		case chroma.Error:
 			kind = chroma.Text
 		}
 		tokenStyle := style

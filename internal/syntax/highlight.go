@@ -64,6 +64,11 @@ func NewHighlighter(lexer chroma.Lexer, style *chroma.Style, observers ...func(c
 	}
 	lexer = chroma.Coalesce(lexer)
 
+	// Tokens marked None use the terminal foreground. Chroma otherwise falls
+	// back to the syntax theme's Text entry for these tokens.
+	if plain, err := style.Builder().Add(chroma.None, "noinherit").Build(); err == nil {
+		style = plain
+	}
 	formatter := formatters.Get("terminal256")
 
 	return func(content string) []string {

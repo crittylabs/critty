@@ -25,13 +25,13 @@ func init() {
 	lexers.Register(chroma.MustNewLexer(&chroma.Config{
 		Name:      "Git Ignore",
 		Aliases:   []string{"gitignore"},
-		Filenames: []string{".gitignore", ".ignore", ".rgignore", ".fdignore"},
+		Filenames: []string{".*ignore"},
 	}, func() chroma.Rules {
 		return chroma.Rules{
 			"root": {
 				{Pattern: `^#[^\r\n]*`, Type: chroma.CommentSingle},
 				{Pattern: `^!`, Type: chroma.Operator},
-				{Pattern: `[^\n]+|\n`, Type: chroma.Text},
+				{Pattern: `[^\n]+|\n`, Type: chroma.None},
 			},
 		}
 	}))

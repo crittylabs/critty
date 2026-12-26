@@ -67,7 +67,10 @@ func TestIgnoreFileHighlighting(t *testing.T) {
 	t.Parallel()
 	const source = "# Comment\r\n\r\n/build/\n!keep\n\\!literal\nname!suffix\n\\#literal\nname#suffix\n # pattern\n ! pattern\n# Last comment"
 	const comments = "# Comment# Last comment"
-	for _, path := range []string{".gitignore", ".ignore", ".rgignore", ".fdignore", ".git/info/exclude", "share/.sync/IgnoreList"} {
+	for _, path := range []string{
+		".gitignore", ".ignore", ".rgignore", ".fdignore", ".dockerignore",
+		"vault/.obsidianignore", "project/.custom.ignore", ".git/info/exclude", "share/.sync/IgnoreList",
+	} {
 		t.Run(path, func(t *testing.T) {
 			lexer := codeLexer(path, source, nil)
 			if lexer == nil || lexer.Config().Name != "Git Ignore" {
@@ -88,7 +91,7 @@ func TestIgnoreFileHighlighting(t *testing.T) {
 						t.Fatalf("highlighted a non-leading %q", token.Value)
 					}
 					operators.WriteString(token.Value)
-				case chroma.Text:
+				case chroma.None:
 				default:
 					t.Fatalf("unexpected token %v for %q", token.Type, token.Value)
 				}
@@ -98,7 +101,7 @@ func TestIgnoreFileHighlighting(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{"share/IgnoreList", "info/exclude"} {
+	for _, path := range []string{"share/IgnoreList", "info/exclude", "project/custom.ignore"} {
 		if lexer := codeLexer(path, source, nil); lexer != nil && lexer.Config().Name == "Git Ignore" {
 			t.Errorf("unexpected ignore-file lexer for %s", path)
 		}

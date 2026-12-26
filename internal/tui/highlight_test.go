@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v3"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/pelletier/go-toml/v2"
@@ -100,5 +101,36 @@ func TestPatchSyntaxColors(t *testing.T) {
 				t.Errorf("dark=%v: patch line %q has no distinct syntax color", dark, ansi.Strip(lines[n]))
 			}
 		}
+	}
+}
+
+func TestIgnorePatternColors(t *testing.T) {
+	wasDark := terminalIsDark
+	t.Cleanup(func() { initAdaptiveStyles(wasDark) })
+	const source = "# Local files\n/scratch/\n!keep.md"
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{{"light", false}, {"dark", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			initAdaptiveStyles(tc.dark)
+			doc := parseMarkdownSource(strings.Split("```gitignore\n"+source+"\n```", "\n"), nil)
+			base := lipgloss.NewStyle()
+			fence := make([]string, 3)
+			for i := range fence {
+				fence[i] = doc.lines[i+1].render(nil, base, base, nil)
+			}
+			file := newCodeHighlighter(codeLexer(".obsidianignore", source, nil))(source)
+			for _, lines := range [][]string{file, fence} {
+				if len(lines) != 3 || ansi.Strip(strings.Join(lines, "\n")) != source || lines[1] != "/scratch/" {
+					t.Fatalf("unexpected ignore patterns: %q", lines)
+				}
+				_, comment := renderedCells(lines[0])
+				_, exception := renderedCells(lines[2])
+				if comment[0].Fg == nil || exception[0].Fg == nil || exception[1].Fg != nil {
+					t.Fatalf("expected foreground only on the comment and the leading !: %q", lines)
+				}
+			}
+		})
 	}
 }
