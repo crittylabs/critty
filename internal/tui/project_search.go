@@ -108,7 +108,7 @@ func (s *projectSearch) focus(field int) {
 		e.Focus()
 	}
 }
-func (m *AppModel) openProjectSearch() tea.Cmd {
+func (m *AppModel) focusProjectSearch() tea.Cmd {
 	if m.search == nil {
 		m.search = &projectSearch{}
 	}
@@ -182,7 +182,11 @@ func (m *AppModel) openProjectSearch() tea.Cmd {
 	})
 }
 
-func (m *AppModel) openProjectSearchFromISearch(search *AppModel) tea.Cmd {
+func (m *AppModel) openProjectSearch() tea.Cmd {
+	search := m.activePaneSearch()
+	if search == nil {
+		return m.focusProjectSearch()
+	}
 	query := search.isearch.query
 	if search.isearch.editing {
 		query = search.isearchInput.Value()
@@ -192,7 +196,7 @@ func (m *AppModel) openProjectSearchFromISearch(search *AppModel) tea.Cmd {
 	if search == m.story.viewer {
 		m.syncStoryViewer()
 	}
-	return tea.Batch(finish, m.openProjectSearch(), m.search.applyEntry(entry))
+	return tea.Batch(finish, m.focusProjectSearch(), m.search.applyEntry(entry))
 }
 
 func (s *projectSearch) applyEntry(entry searchhistory.Entry) tea.Cmd {

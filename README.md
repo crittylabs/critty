@@ -15,7 +15,7 @@ Critty opens a diff, document, or questionnaire alongside your agent conversatio
 
 In this questionnaire, the reviewer selects related items, writes an answer, ranks four priorities, and sorts tasks into two groups before sending the answers back to the agent.
 
-https://github.com/user-attachments/assets/28dac58d-2bd8-4bac-a9e2-ab4b7936384d
+https://github.com/user-attachments/assets/144f51b6-f73e-47e4-8e43-782a4ccc5e81
 
 > **critty** is the new name of crit, originally published as `kevindutra/crit`, with the fixes and improvements developed as TCrit.  See the [changelog](CHANGELOG.md) for the release history.
 
@@ -71,6 +71,8 @@ Reviews open alongside your conversation in supported multiplexers or in a new t
 
 ### Image previews
 
+Read math, Mermaid diagrams, and SVGs alongside your Markdown.  When you return to a file with Images on, Critty reserves space for previously viewed images and diagrams while they reload.
+
 Use a terminal with Kitty graphics and Unicode image placeholders.  With tmux, enable image passthrough and run `critty doctor` in the foreground to check it.  For math, Mermaid, and SVG, install the optional renderers with `critty install tools`.  See [preview requirements and limitations](docs/reading-and-navigation.md#image-previews).
 
 ## Basic workflow
@@ -92,7 +94,9 @@ Run `critty DIR` to browse and search just that directory.  Use `critty --focus 
 
 Set [additional project markers](docs/configuration.md#project-roots) such as `.svn` or `.project` to choose where browsing starts when you open a file.  In a trusted project, press `a` and a shortcut to open the selection in a [configured application](docs/configuration.md#applications).
 
-Search across the directory with `C-x /` and pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.  Use the shared **Ignored** control in Files and Search to include ignored files.
+Press `C-x /`, `M-#`, or `F3` to search the whole project.  During incremental search, any of these shortcuts carries over your query and matching options.  Recall queries from either search with `M-p` and `M-n`.
+
+Pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.  Use the shared **Ignored** control in Files and Search to include ignored files.
 
 Click a Markdown table header to compare values such as response times or file sizes.  Sorting changes only the display, so each row keeps its original line number.  Drag a column divider to give a wide column more room.  Press `T` or click the triangle next to a hovered cell to navigate, sort, resize columns, toggle row lines, and select rectangular cell ranges for copying.
 

@@ -22,7 +22,7 @@ When you open a symbolic link directly, Critty opens the target in its own proje
 
 Files displays symbolic links with amber names and a link icon, including links to directories.  Select a link to read the stored path.  Click the path or press <kbd>o</kbd> to follow it.  A link outside the current project offers a separate viewer.  Press <kbd>q</kbd> to return to the original viewer.  To inspect a link directly, use `critty view --focus LINK DIR` with its containing directory or open it in Files.
 
-![A symbolic link destination with ordinary and ignored symbolic links in Files](https://github.com/user-attachments/assets/8adaf693-13dd-4a0b-9ec2-a625e74959ac "Captured with v4.2.0")
+![A symbolic link destination with ordinary and ignored symbolic links in Files](https://github.com/user-attachments/assets/e689a82b-dc40-4b14-bcf1-9fca6539e38b "Captured with v4.4.0")
 
 In Git diffs and document reviews, the stored path is reviewable text.  A changed symbolic link has a destination on either side of the diff, and a type change between a link and a regular file shows the link path alongside the file's changes.  The header identifies a binary file on the other side of a type change.  Following a destination opens the corresponding live filesystem path.
 
@@ -30,17 +30,19 @@ Use `--attachment FILE` to pin a file alongside the directory, even if it lives 
 
 Select a folder to read its README or Obsidian folder note above a linked index.  Click the folder icon to expand or collapse it while keeping your place in the open file.
 
-![A folder README above its linked directory index in a dark terminal](https://github.com/user-attachments/assets/a0d33fcc-34db-49ef-a3a1-1170633edf83 "Captured with v4.3.0")
+![A folder README above its linked directory index in a dark terminal](https://github.com/user-attachments/assets/9866c2fa-c93e-435f-be4d-372ae705af0f "Captured with v4.4.0")
 
-![The same folder preview in a light terminal](https://github.com/user-attachments/assets/db3b81c5-0f62-44c2-ae25-cc5e1f590f83 "Captured with v4.3.0")
+![The same folder preview in a light terminal](https://github.com/user-attachments/assets/2433f70d-34cb-4e82-a83e-65cf51b81733 "Captured with v4.4.0")
 
 Move up or down in the Files tree to preview the selected file.  Press Enter to move focus into the file or offer to open it in an external application.  Browsing past files leaves the navigation history unchanged.  From the Files sidebar, use `n` and `N` to move to the next or previous pinned tab while keeping focus in the sidebar.
 
 Press <kbd>a</kbd> in Files, a content tab, or Outline to open the selection in a [configured application](configuration.md#applications).  Press its key to launch it immediately, or click its name.  <kbd>M-a</kbd> also opens the menu, including from a project search field, except where it invokes Ask AI.  <kbd>M-e</kbd> opens the selection directly in your editor.  Critty reloads changed live source after the editor exits, including in reviews and folder previews, even with Watch off.  The cursor and scroll position are preserved where possible.  In Outline, both commands use the selected heading or symbol's line.
 
-Use `C-x /` or `M-#` to search across the project.  Narrow the results by path or file type.  Click the **Ignored** control in the sidebar's lower-right border to include ignored files in both Search and Files.  Tracked files and non-ignored dotfiles are included by default.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
+Use `C-x /`, `M-#`, or `F3` to search across the project.  During incremental search, all three shortcuts carry the current query and matching options into Project Search.  Press Enter or use a result to save the query in the shared search history.
 
-![Project search with ignored files hidden and a formatted Markdown preview](https://github.com/user-attachments/assets/aeb1b279-46ab-496a-a56d-c15ba72294b5 "Captured with v4.2.0")
+Narrow the results by path or file type.  Click the **Ignored** control in the sidebar's lower-right border to include ignored files in both Search and Files.  Tracked files and non-ignored dotfiles are included by default.  Press `u` to inspect the source of a formatted line until you move away.  Press `P` to pin a file or `M-A` to pin all matching files.  While any tabs are pinned, Tab and Shift+Tab cycle through those tabs.
+
+![Project search with ignored files hidden and a formatted Markdown preview](https://github.com/user-attachments/assets/a2638317-57f3-4351-9252-4e5d80ba1599 "Captured with v4.4.0")
 
 Click a Markdown table header to sort in ascending order.  Click again to reverse the order and a third time to restore the original rows.  For example, you can compare working sets measured in KiB, MiB, and GiB.
 
@@ -48,39 +50,39 @@ When a column is too narrow or too wide, drag its divider, or double-click the d
 
 Hold Shift while moving with the arrow keys, or drag from cell padding, to select a rectangular range.  Copy with <kbd>M-w</kbd> to get a Markdown table with the original column headers.  On local macOS, spreadsheet applications can paste the exact selected cells as an HTML table.
 
-![A pinned benchmark report with a sorted Markdown table and rectangular cell selection](https://github.com/user-attachments/assets/0b295e38-ea30-41a7-910d-be2f4322597e "Captured with v4.2.0")
+![A pinned benchmark report with a sorted Markdown table and rectangular cell selection](https://github.com/user-attachments/assets/b4bef8e7-2231-4aa8-9968-e4474546066c "Captured with v4.4.0")
 
 For a large text file, press `>` to reach **Load more** and press Enter or click to read the next page.  When forward incremental search reaches the end of the loaded text, press `y` to read another page or `n` to move to the next file.
 
-![Incremental search asks whether to read another page](https://github.com/user-attachments/assets/1b68a8d2-8713-4f0f-8c5b-cfc9e02ca056 "Captured with v4.0.0")
+![Incremental search asks whether to read another page](https://github.com/user-attachments/assets/73ff2bed-b7f0-4eb2-ac12-0292dd241040 "Captured with v4.4.0")
 
 ## Reading Markdown in view mode
 
 Browse documents without starting a review.  Headings, highlighted code blocks, tables, task lists, alerts, and callouts stay readable in dark and light terminals.  Common inline HTML such as `<b>`, `<u>`, `<del>`, `<mark>`, `<kbd>`, and `<a href>` is shown as formatting when its tags are matched.
 
-![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/6e71abad-9039-40b6-9b01-9a6124cba346 "Captured with v4.0.0")
+![Markdown view with code, a table, task lists, and callouts in a dark terminal](https://github.com/user-attachments/assets/b9738bcb-b302-4403-9a08-3d1fae33d103 "Captured with v4.4.0")
 
-![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/d23d91ba-5a57-43c1-a81f-5e6c86f462a7 "Captured with v4.0.0")
+![The same Markdown document in a light terminal](https://github.com/user-attachments/assets/c7819838-0257-4e18-b495-b68be6bb44b3 "Captured with v4.4.0")
 
 In an Obsidian vault, follow Wiki links and read embedded notes and blocks, highlights, foldable callouts, tags, and Tasks statuses.  See [Read an Obsidian vault in Critty](obsidian.md) for examples, community plugin support, and how to run Bases and DataviewJS queries.
 
-![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/7cd1a53c-d49d-4884-b917-0eefb5ffac30 "Captured with v4.0.0")
+![Obsidian highlights, a Wiki link, a callout, task statuses, and an embedded block](https://github.com/user-attachments/assets/e294d443-c60d-4f1d-aa9e-b73680297b31 "Captured with v4.4.0")
 
 ## Inspecting Markdown source
 
 Press <kbd>M-u</kbd> to inspect the markup behind the formatted document.
 
-![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/9e1b9e94-2eca-4b39-8721-2938c36a3927 "Captured with v4.0.0")
+![Syntax-highlighted Markdown source in a dark terminal](https://github.com/user-attachments/assets/155c767f-0dc5-4c77-9b6e-fa7307434a73 "Captured with v4.4.0")
 
-![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/3f357550-4f2d-4987-babe-78a46419481c "Captured with v4.0.0")
+![Syntax-highlighted Markdown source in a light terminal](https://github.com/user-attachments/assets/1af9acf3-b036-4ed0-85db-2fe07d91dadb "Captured with v4.4.0")
 
 ## Reading standalone patches
 
 Inspect a patch in unified or side-by-side view, with syntax highlighting for the changed source.
 
-![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/0eb0a061-721b-45ff-b74d-8e683b03d9ca "Captured with v4.0.0")
+![A standalone patch in side-by-side view in a dark terminal](https://github.com/user-attachments/assets/4777fe25-b31a-440a-a1e3-b2f5d9d77667 "Captured with v4.4.0")
 
-![The same patch in a light terminal](https://github.com/user-attachments/assets/2b739866-11a5-477f-a45c-b2668599a1dd "Captured with v4.0.0")
+![The same patch in a light terminal](https://github.com/user-attachments/assets/7e337fe5-6589-4828-bfb0-61a422455c3d "Captured with v4.4.0")
 
 ## Select and copy text
 
@@ -98,9 +100,9 @@ The outline below the Files tree lets you jump to Markdown headings or source de
 
 Follow the source outline as you move through code, or jump to a Markdown heading.  <kbd>M-G</kbd> focuses the outline; Enter returns to the source.
 
-![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/affaa599-57b6-420a-a774-2517642b83bc "Captured with v4.0.0")
+![Source declarations and their outline in Ghostty](https://github.com/user-attachments/assets/a237d059-5f9f-43e3-8e3f-52fa71da642e "Captured with v4.4.0")
 
-https://github.com/user-attachments/assets/2b1a541d-bee9-4eb2-9352-f3d07bdb884e
+https://github.com/user-attachments/assets/33a6b03f-c7ab-4ee5-ab23-d5167089e752
 
 ## Step through links
 
@@ -149,13 +151,13 @@ While writing a comment or reply, press <kbd>C-r</kbd> to search backward from t
 
 When you open a file with `critty FILE` or `critty view FILE`, incremental search defaults to the current file.  When you open a directory or review, search in the source pane covers all files by default.  Use the **Files** button or <kbd>M-s</kbd> <kbd>m</kbd> during search to switch scopes.  Critty keeps your choice for the rest of the session.  Selecting lines temporarily limits search to that file.
 
-New searches use regular expressions and smart case: a lowercase query ignores case, and one with an uppercase letter matches case.  Turn the footer's **SmartCase** switch off, with a click or <kbd>M-s</kbd> <kbd>s</kbd>, to make every search match case; incremental search and project search share it.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, or <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries with their original matching mode and case settings.  Worktrees of the same repository share this history.
+New searches use regular expressions and smart case: a lowercase query ignores case, and one with an uppercase letter matches case.  Turn the footer's **SmartCase** switch off, with a click or <kbd>M-s</kbd> <kbd>s</kbd>, to make every search match case; incremental search and project search share it.  Regular expressions support backreferences and lookaround.  Press <kbd>M-e</kbd> to edit a long query in place, or <kbd>M-p</kbd> / <kbd>M-n</kbd> to recall earlier queries with their original matching mode and case settings.  Project Search and incremental search share this history across worktrees of the same repository.
 
-![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/7adde313-0eb1-4bcc-b4a6-39b42ffdca10 "Captured with v4.0.0")
+![Incremental search finds matches across attached files by default](https://github.com/user-attachments/assets/e5770c97-c306-41e7-b8ba-01f01d1ee7bc "Captured with v4.4.0")
 
 ## Image previews
 
-Recently viewed image, math, and Mermaid previews stay cached when switching files.  Known preview dimensions remain available with the loaded document even when image data is evicted, keeping the layout stable while it reloads.
+With Images on, Critty reuses recent previews when you switch files.  It remembers the dimensions of images, math, and Mermaid diagrams separately, so text stays in place while a preview reloads.  If the size has changed, Critty adjusts the space to fit.
 
 Image previews need a terminal with Kitty graphics protocol support and Unicode image placeholders, such as Kitty, Ghostty, iTerm2, or the Herdr desktop app.  Through tmux or Herdr TUI, enable image passthrough; for tmux, run `tmux set -g allow-passthrough on`.
 
@@ -163,7 +165,7 @@ With `allow-passthrough on`, keep the Critty pane selected in the only client di
 
 After enabling passthrough, run `critty doctor` in the foreground of that terminal to probe image support and check forwarding settings.  Herdr TUI checks read local configuration; running server and remote client settings may differ.
 
-PNG, JPEG, GIF, and WebP are supported directly.  SVG previews use `rsvg-convert`, `merman-cli`, or `resvg` found on PATH, with no extra setting.  SVG files retain their XML source alongside the preview; Markdown images and comment editors support SVG too.  Large or unsupported images appear as text placeholders.  Supplied patches can show Before and After SVG previews when they contain complete source snapshots.  You can opt in to previews from selected HTTPS hosts with `remote_image_hosts`.  See [SVG preview details](configuration.md#svg-previews) and [remote image setup](configuration.md#remote-image-previews).
+PNG, JPEG, GIF, and WebP are supported directly.  SVG previews use `rsvg-convert`, `merman-cli`, or `resvg` found on PATH, with no extra setting.  A self-contained `<svg>` element in a Markdown document shows its preview below the closing tag.  SVG files retain their XML source alongside the preview; Markdown images and comment editors support SVG too.  Large or unsupported images appear as text placeholders.  Supplied patches can show Before and After SVG previews when they contain complete source snapshots.  You can opt in to previews from selected HTTPS hosts with `remote_image_hosts`.  See [SVG preview details](configuration.md#svg-previews) and [remote image setup](configuration.md#remote-image-previews).
 
 Markdown math expressions in `$...$` and `$$...$$` can appear as images in documents and comments, including code blocks such as suggestions and Markdown examples.  Inline formulas follow the surrounding text size; wide block formulas in document views scroll horizontally.  Copying keeps the original TeX; searching, selecting lines, or turning Images off reveals the source.  The comment editor keeps the source with previews below it.  Single-line expressions try RaTeX found on PATH first, with LaTeX plus dvipng as fallback; multiline expressions use LaTeX directly.  These optional tools stay outside Critty, and missing tools or rendering failures leave the source visible.  See [math preview setup and limits](configuration.md#math-previews).
 
@@ -173,23 +175,23 @@ Attach images alongside review documents with `--attachment image.png`, includin
 
 ## Previewing an image attachment
 
-![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/88881117-80cc-47e6-8c3b-f8d8472b3bb2 "Captured with v4.0.0")
+![An image attached directly to a review in Ghostty](https://github.com/user-attachments/assets/a3e29f44-c968-446a-a871-6cbf9a14f32f "Captured with v4.4.0")
 
 ## Reviewing an image replacement
 
 Compare the Before and After previews with the format, pixel dimensions, and file size listed for each image when available.
 
-![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/0b19b136-9af3-455f-8ec1-00d718c006df "Captured with v4.0.0")
+![Before and After image previews in Ghostty](https://github.com/user-attachments/assets/a5bdb0a7-926f-484d-91d8-eaf9fe028635 "Captured with v4.4.0")
 
 ## Previewing an image while writing a comment
 
-![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/3d240ba6-b2d7-4ceb-a45d-8057ce142ef6 "Captured with v4.0.0")
+![Image preview beneath a comment draft in Ghostty](https://github.com/user-attachments/assets/90756633-6152-4f54-9d2d-f92cd9b97ba5 "Captured with v4.4.0")
 
 ## Inspecting an attached image in the lightbox
 
 Click **Open in viewer** or press `Enter` to open an image in the system viewer.  For videos embedded with `![]()`, click **Play video** below the embed to open the system player.  Remote videos use the [HTTPS host allowlist](configuration.md#remote-image-previews).
 
-![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/968bc78e-0716-4d08-a69d-2840d98d3a2b "Captured with v4.0.0")
+![Lightbox showing a local image from an attached Markdown document](https://github.com/user-attachments/assets/ff3cce75-393d-4333-99df-c9429f80925d "Captured with v4.4.0")
 
 ## Previewing math, Mermaid diagrams, and SVG images
 
@@ -197,14 +199,14 @@ Read formulas, diagrams, and vector images alongside their source.  Missing rend
 
 ## Block and inline math expressions
 
-https://github.com/user-attachments/assets/f22bde19-7c02-41b7-96d6-8eb912c54b11
+https://github.com/user-attachments/assets/6d9268d6-8b39-4221-be23-ed671de1bc23
 
-![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/03193a8b-5112-49cf-bc1f-56843b19ffb2 "Captured with v4.0.0")
+![Math formulas rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/e10a848b-b691-4f24-a77f-62d63f13752f "Captured with v4.4.0")
 
 ## Mermaid diagrams
 
-![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/a6e64643-360b-45ff-b2a8-b5079219d5b3 "Captured with v4.0.0")
+![A Mermaid flowchart rendered in a Critty review in Ghostty](https://github.com/user-attachments/assets/1238e859-7070-4838-a6f2-3a96fea1c742 "Captured with v4.4.0")
 
 ## SVG images
 
-![An SVG image rendered in a Critty review](https://github.com/user-attachments/assets/6295ce14-1375-4144-b328-a86ae3758b61 "Captured with v4.0.0")
+![An SVG image rendered in a Critty review](https://github.com/user-attachments/assets/f0855be3-4e88-4baf-9bfe-89087583a62f "Captured with v4.4.0")

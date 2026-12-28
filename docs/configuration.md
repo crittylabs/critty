@@ -32,11 +32,11 @@ Critty checks both finish prompts for the current review mode at startup.  If th
 
 When you first open a project in a viewer or start a review yourself, check the directory shown in **Trust this project?**  Reviews opened by Codex or Claude Code start in **Restricted** mode when the project has no decision.  You can read the review, add comments and replies, and submit or approve it while restricted.  Open the trust dialog from the header whenever you need a feature that requires trust.  Starting a restricted review saves no trust decision.
 
-![A staged review open in Restricted mode with Submit available](https://github.com/user-attachments/assets/e40f9b10-d976-4a9a-acb0-96572b3146b3 "Captured with v4.3.0")
+![A staged review open in Restricted mode with Submit available](https://github.com/user-attachments/assets/65e13694-4ed5-44f4-b834-898e2f6ca5fa "Captured with v4.4.0")
 
 Trust lets Critty run [filter commands](#markdown-fence-filters) automatically when you view matching Markdown code blocks.  The dialog shows up to three examples from your current settings.  Trust covers all filters you enable for this project, including those you add later.  It also lets you launch registered applications.  Choose **Untrust** to read and review without these features.  Choose **Untrust once** (Esc) at the first-visit prompt to restrict this visit without saving a choice.
 
-![The first-visit project trust dialog with an example filter and four trust choices](https://github.com/user-attachments/assets/4507708e-5512-409c-a196-44876d134926 "Captured with v4.0.0")
+![The first-visit project trust dialog with an example filter and four trust choices](https://github.com/user-attachments/assets/a49706c8-dbd6-4e64-b46d-68ae37f1eefc "Captured with v4.4.0")
 
 Choose **Trust once** (<kbd>t</kbd>) to grant trust for the lifetime of the current Critty process.  This preserves any saved decision and applies if you switch between viewing and reviewing the same project within that process.  A child process or a fresh invocation makes its own trust decision.
 
@@ -44,7 +44,7 @@ To set trust at startup, pass `--trusted` or `--untrusted` to a viewer or review
 
 The header shows **Restricted** after the project name while restrictions apply.  Press <kbd>M-T</kbd> (Alt+Shift+T), click **Restricted**, or click the project name in a trusted project to change the decision.  Esc cancels.  The change applies to the current viewer or review and future visits.  Revoking trust restores the original Markdown in place of filter output.
 
-![A restricted project shows the original unsorted code fence and explains why its filter was skipped](https://github.com/user-attachments/assets/872bbb7d-99fd-4f10-86c6-7b1d0958dfaf "Captured with v4.0.0")
+![A restricted project shows the original unsorted code fence and explains why its filter was skipped](https://github.com/user-attachments/assets/10701774-1698-4e3a-b195-44355b57ed3a "Captured with v4.4.0")
 
 You can always press <kbd>M-e</kbd> to open the selection in `$EDITOR` (default `vi`).  The editor applies its own security settings.  Launching the same editor through the applications menu still requires trust.
 
@@ -578,6 +578,8 @@ SmartCase switch to change it for the session; the configuration file is unchang
 
 ## Syntax associations
 
+Critty highlights directives, versions, replacement arrows, and comments in `go.mod` files and diffs.  Use `gomod` or `go.mod` as the language for a fenced example.
+
 Critty highlights comment lines beginning with `#` and leading `!` markers
 in files matching `.*ignore`, such as `.gitignore`, `.ignore`, and
 `.obsidianignore`.  It also highlights `.git/info/exclude` and Resilio Sync's
@@ -652,17 +654,19 @@ Detection estimates availability, not the terminal's selected font or actual gly
 
 ## Preview caching
 
-Within one viewer, recently viewed Markdown images, math, and Mermaid diagrams
-keep their terminal images across file switches.  Hidden images are evicted
-in order of last use when decoded pixels exceed 64 MiB; visible images remain
-available even when they exceed that budget.  Known image dimensions and
-display rows remain with every loaded document after eviction, keeping the
-layout stable while pixels reload.  On refresh, Critty compares image
-content by its SHA-256 digest in the background and keeps the displayed
+Within one viewer, Critty keeps recently displayed previews across file
+switches.  It evicts hidden images in order of last use when decoded pixels
+exceed 64 MiB.  Visible images stay available even if they exceed that budget.
+Critty remembers the dimensions of up to 256 previews separately, so it can
+reserve space while an image, formula, or diagram reloads.  On refresh, Critty
+compares SHA-256 digests in the background and keeps the displayed
 preview when the content is unchanged.  Use `M-r` to refresh remote embeds.
 If rendering fails, the source stays visible.  Resizing recomputes the
 dimensions for the new pane size, and reloading changed content invalidates
 them.
+
+Critty also caches up to 16 MiB of encoded terminal images for reuse across
+views, with a limit of 256 entries and a lifetime of 30 minutes.
 
 Math, Mermaid, and SVG renderers each retain up to 16 MiB of generated PNGs,
 with at most 256 results per renderer.  Math and Mermaid results expire after

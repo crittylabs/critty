@@ -672,8 +672,17 @@ func TestProjectSearchSharesISearchHistory(t *testing.T) {
 
 func TestProjectSearchFromISearch(t *testing.T) {
 	t.Parallel()
-	for _, method := range []string{"incremental", "editing"} {
-		t.Run(method, func(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		editing bool
+		keys    []tea.KeyPressMsg
+	}{
+		{"M-#", false, []tea.KeyPressMsg{{Code: '#', Mod: tea.ModAlt}}},
+		{"F3", false, []tea.KeyPressMsg{{Code: tea.KeyF3}}},
+		{"C-x /", false, []tea.KeyPressMsg{{Code: 'x', Mod: tea.ModCtrl}, {Code: '/', Text: "/"}}},
+		{"editing", true, []tea.KeyPressMsg{{Code: '#', Mod: tea.ModAlt}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			path := filepath.Join(root, "a.txt")
 			if err := os.WriteFile(path, []byte("1\nAB\nabc\n"), 0600); err != nil {
@@ -684,14 +693,17 @@ func TestProjectSearchFromISearch(t *testing.T) {
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
 			app = typeSearch(altKey(ctrlKey(app, 's'), 's'), "w")
 			app = typeSearch(altKey(app, 's'), "i")
-			if method == "editing" {
+			if tc.editing {
 				app = altKey(app, 'e')
 			}
 			app = typeSearch(app, "ab")
-			app, cmd := updateApp(app, tea.KeyPressMsg{Code: '#', Mod: tea.ModAlt})
+			var cmd tea.Cmd
+			for _, key := range tc.keys {
+				app, cmd = updateApp(app, key)
+			}
 			s := app.search
 			if app.isearch.active || !app.projectSearchFocused() || s.field != queryField || s.inputs[queryField].Value() != "ab" || s.mode != isearchWord || !s.caseFold {
-				t.Fatal("M-# did not transfer the active search to Find")
+				t.Fatal("project search did not inherit the active query and matching options")
 			}
 			result := browserTestMessage[projectResults](t, cmd)
 			if len(result.hits) != 1 || result.hits[0].line != 2 {

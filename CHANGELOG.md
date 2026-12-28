@@ -2,12 +2,28 @@
 
 ## Unreleased
 
-- Reuse queries between Project Search and incremental search with `M-p` and `M-n`.  Project Search saves a query when you press Enter or use its results.  Press `M-#` during incremental search to search the project with the current pattern and search options.
-- See comments and leading `!` markers highlighted in any file matching `.*ignore`, including `.obsidianignore` and `.dockerignore`.  Patterns use the terminal's default text color.
-- See directives, versions, comments, and replacement arrows highlighted when viewing `go.mod` files and diffs.
-- Clear the Executable field in the Reboot dialog to see a dimmed `critty` placeholder.  Press Enter to restart with `critty` from PATH.
-- With Images on, previously viewed images, Mermaid diagrams, and math previews load faster when you return to a file.  Each preview keeps its space unless its size changes.
-- See previews of self-contained `<svg>` elements written directly in Markdown documents, below their source.
+## 4.4.0
+
+### Move seamlessly from Incremental Search to Project Search
+
+- Press `C-x /`, `M-#`, or `F3` during Incremental Search to search the whole project with the same query and matching options.
+- Use `M-p` and `M-n` in either search to recall queries from both.  Project Search saves a query when you press Enter or use its results.
+
+### Syntax highlighting
+
+- Two more kinds of files now have syntax highlighting in previews and diffs.
+  - In `go.mod`, spot directives, versions, replacement arrows, and comments.
+  - In `.*ignore` files such as `.gitignore`, comments and leading `!` markers stand out while patterns keep the terminal's default text color.
+
+### Preview images in place
+
+- With Images on, Critty caches the dimensions of images, Mermaid diagrams, and math expressions.  When you return to a file, it reserves that space before the previews load, so text stays put unless their size changes.
+- Previews load faster when you switch files or views.  Critty reuses cached PNGs instead of encoding the same image again.
+- See a preview below a self-contained `<svg>` element written directly in a Markdown document.
+
+### Restart Critty
+
+- Press Enter with the Executable field empty in Reboot to restart with `critty` from PATH.  The field now shows `critty` as a dimmed placeholder.  Previously it looked like typed text, but pressing Enter produced an error.
 
 ## 4.3.0
 

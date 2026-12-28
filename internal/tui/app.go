@@ -1648,11 +1648,8 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	switch msg.String() {
-	case "alt+#", "alt+shift+3", "alt+shift+#":
+	case "alt+#", "alt+shift+3", "alt+shift+#", "f3":
 		if m.modal == noModal && m.canProjectSearch() {
-			if search := m.activePaneSearch(); search != nil {
-				return m, m.openProjectSearchFromISearch(search)
-			}
 			return m, m.openProjectSearch()
 		}
 	}
@@ -1691,11 +1688,6 @@ func (m *AppModel) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.startKeyboardResize()
 	}
 	if m.modal == noModal && !m.isearch.active && m.canProjectSearch() {
-		switch msg.String() {
-		case "f3":
-			cmd := m.openProjectSearch()
-			return m, cmd
-		}
 		if m.sidebarView == projectSearchView && m.sidebarVisible() {
 			s := m.search
 			if s.prefix {
@@ -5353,9 +5345,10 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	pending := m.controlXPending
 	m.controlXPending = false
 	key := msg.String()
-	searching := m.activePaneSearch() != nil
 	if m.modal == noModal {
 		switch {
+		case pending && key == "/" && m.canProjectSearch():
+			return true, m.openProjectSearch()
 		case pending && (key == "up" || key == "down" || key == "left" || key == "right"):
 			return true, m.movePaneFocus(key)
 		case key == "ctrl+x" && !pending:
@@ -5363,7 +5356,7 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			return true, nil
 		case key == "ctrl+g" && pending:
 			return true, nil
-		case searching:
+		case m.activePaneSearch() != nil:
 			return pending, nil
 		}
 	}
@@ -5383,8 +5376,6 @@ func (m *AppModel) handleControlX(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, tea.Quit
 	case m.modal == noModal && msg.String() == "w":
 		return true, m.startKeyboardResize()
-	case m.modal == noModal && m.canProjectSearch() && msg.String() == "/":
-		return true, m.openProjectSearch()
 	case (source || editor) && msg.String() == "h":
 		m.locationError, m.clipboardStatus = "", ""
 		if editor {
@@ -6572,8 +6563,7 @@ func (m AppModel) helpGroups(innerWidth int) [][]helpGroup {
 		}
 		projectSearch.items = append(projectSearch.items,
 			helpItem{keys: "P", desc: "pin or unpin a reference file.  Click the bottom right of the file or the right edge of its name in Files or Search"},
-			helpItem{keys: "C-x / · M-# · F3", desc: "focus the project search pattern"},
-			helpItem{keys: "M-# (during C-s/C-r)", desc: "search the project with the current incremental search pattern"},
+			helpItem{keys: "C-x / · M-# · F3", desc: "focus project search, carrying over any active incremental search"},
 			helpItem{keys: "M-p/M-n (Find)", desc: "recall an older/newer pattern from the shared incremental search history"},
 			helpItem{keys: "Esc", desc: "return from Search to Files"},
 			helpItem{keys: "M-A", desc: "pin all files in Search, or unpin them if all are pinned.  A also works in results"},

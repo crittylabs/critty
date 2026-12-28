@@ -60,13 +60,13 @@ The script requires `gh`, `jq`, and `sha256sum` or `shasum`.  Authenticate `gh` 
 
 v4.3.0 recordings:
 
-- [Math, Mermaid and SVG previews](https://github.com/crittylabs/critty/releases/download/v4.3.0/previews-v4.3.0.mp4)
-- [Source and Markdown outlines](https://github.com/crittylabs/critty/releases/download/v4.3.0/outlines-v4.3.0.mp4)
-- [Review and commit with Claude Code](https://github.com/crittylabs/critty/releases/download/v4.3.0/review-flow-claude-v4.3.0.mp4)
-- [Review and commit with Codex](https://github.com/crittylabs/critty/releases/download/v4.3.0/review-flow-codex-v4.3.0.mp4)
-- [Claude Code requesting a Codex Astra review](https://github.com/crittylabs/critty/releases/download/v4.3.0/ai-review-claude-codex-astra-v4.3.0.mp4)
-- [Answering a questionnaire](https://github.com/crittylabs/critty/releases/download/v4.3.0/answering-questions-v4.3.0.mp4)
-- [Live review updates and references](https://github.com/crittylabs/critty/releases/download/v4.3.0/updates-v4.3.0.mp4)
+- [Math, Mermaid and SVG previews](https://github.com/crittylabs/critty/releases/download/v4.4.0/previews-v4.4.0.mp4)
+- [Source and Markdown outlines](https://github.com/crittylabs/critty/releases/download/v4.4.0/outlines-v4.4.0.mp4)
+- [Review and commit with Claude Code](https://github.com/crittylabs/critty/releases/download/v4.4.0/review-flow-claude-v4.4.0.mp4)
+- [Review and commit with Codex](https://github.com/crittylabs/critty/releases/download/v4.4.0/review-flow-codex-v4.4.0.mp4)
+- [Claude Code requesting a Codex Astra review](https://github.com/crittylabs/critty/releases/download/v4.4.0/ai-review-claude-codex-astra-v4.4.0.mp4)
+- [Answering a questionnaire](https://github.com/crittylabs/critty/releases/download/v4.4.0/answering-questions-v4.4.0.mp4)
+- [Live review updates and references](https://github.com/crittylabs/critty/releases/download/v4.4.0/updates-v4.4.0.mp4)
 
 ## Sending Alt keys and mouse events from a tape
 
