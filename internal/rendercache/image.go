@@ -36,20 +36,42 @@ func (c cachedImage) same(other cachedImage) bool {
 type ImageCache[K comparable] struct {
 	mu      sync.Mutex
 	results Cache[K, cachedImage]
+	active  K
+	done    chan struct{}
 }
 
 // Load returns a cached image, or evaluates it when missing or explicitly
 // refreshed. A canceled evaluation is returned without being cached.
 func (c *ImageCache[K]) Load(ctx context.Context, key K, ttl time.Duration, refresh bool, render func() ([]byte, error)) (Image, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !refresh {
-		if cached, ok := c.results.Get(key); ok {
-			return cached.image, cached.err
+	// A slow converter must not block hits for unrelated keys.  Readers
+	// of the active key wait for the refreshed result.
+	for {
+		c.mu.Lock()
+		if !refresh && (c.done == nil || c.active != key) {
+			if cached, ok := c.results.Get(key); ok {
+				c.mu.Unlock()
+				return cached.image, cached.err
+			}
+		}
+		if c.done == nil {
+			c.active, c.done = key, make(chan struct{})
+			c.mu.Unlock()
+			break
+		}
+		done := c.done
+		c.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return Image{}, ctx.Err()
+		case <-done:
 		}
 	}
 	data, err := render()
 	result := cachedImage{Image{Data: data, Digest: Sum(data)}, err}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	close(c.done)
+	c.done = nil
 	if ctx.Err() == nil {
 		result = c.results.Store(key, result, len(data), ttl, result.same)
 	}

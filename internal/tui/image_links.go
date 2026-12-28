@@ -247,11 +247,11 @@ func (m *AppModel) previewInLightbox(target imageTarget, siblings []imageTarget)
 	return m.openLightbox(target, siblings)
 }
 
-func (m AppModel) canPreviewImage(target imageTarget) bool {
+func (m *AppModel) canPreviewImage(target imageTarget) bool {
 	return !target.isVideo() && (target.url == "" || m.imagePreviewClient(target.project).Allows(target.url))
 }
 
-func (m AppModel) imagePreviewClient(project *projectAccess) *remoteimage.Client {
+func (m *AppModel) imagePreviewClient(project *projectAccess) *remoteimage.Client {
 	if project != nil {
 		return project.remote
 	}

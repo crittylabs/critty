@@ -137,10 +137,8 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 		if ratexErr = r.run(ctx, r.ratex, dir, formula+"\n", args...); ratexErr == nil {
 			entries, err := os.ReadDir(out)
 			if err == nil && len(entries) == 1 && !entries[0].IsDir() {
-				if data, err := readPNG(filepath.Join(out, entries[0].Name())); err == nil {
-					if normalized, err := normalizePNG(data, inline); err == nil {
-						return normalized, nil
-					}
+				if normalized, err := readMathPNG(filepath.Join(out, entries[0].Name()), inline); err == nil {
+					return normalized, nil
 				}
 			}
 		}
@@ -172,11 +170,7 @@ func (r *Renderer) render(ctx context.Context, formula string, inline, dark bool
 	if err := r.run(ctx, r.dvipng, dir, "", "--nogs", "-D", "920", "--gamma", "1", "-T", "tight", "-bg", "Transparent", "-fg", "rgb "+rgb, "-o", "formula.png", "formula.dvi"); err != nil {
 		return nil, err
 	}
-	data, err := readPNG(filepath.Join(dir, "formula.png"))
-	if err != nil {
-		return nil, err
-	}
-	return normalizePNG(data, inline)
+	return readMathPNG(filepath.Join(dir, "formula.png"), inline)
 }
 
 // These environments enter display math themselves.  Inner environments such
@@ -193,21 +187,8 @@ func displayEnvironment(formula string) bool {
 
 // Both engines rasterize at four times the target size.  Use one resampler
 // and padding instead of mixing their native antialiasing/padding.
-func normalizePNG(data []byte, inline bool) ([]byte, error) {
-	source, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	bounds := source.Bounds()
-	ink := image.Rectangle{}
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			_, _, _, alpha := source.At(x, y).RGBA()
-			if alpha != 0 {
-				ink = ink.Union(image.Rect(x, y, x+1, y+1))
-			}
-		}
-	}
+func normalizePNG(source image.Image, inline bool) ([]byte, error) {
+	ink := inkBounds(source)
 	if ink.Empty() {
 		return nil, fmt.Errorf("empty math image")
 	}
@@ -230,13 +211,44 @@ func normalizePNG(data []byte, inline bool) ([]byte, error) {
 	return encoded.Bytes(), nil
 }
 
-func readPNG(path string) ([]byte, error) {
-	return renderexec.ReadPNG(path, "math image", func(width, height int) error {
+// Only the outermost nontransparent pixels of each row affect the crop.
+func inkBounds(source image.Image) image.Rectangle {
+	bounds := source.Bounds()
+	var ink image.Rectangle
+	visible := func(x, y int) bool {
+		_, _, _, a := source.At(x, y).RGBA()
+		return a != 0
+	}
+	if img, ok := source.(image.RGBA64Image); ok {
+		visible = func(x, y int) bool { return img.RGBA64At(x, y).A != 0 }
+	}
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		left, right := bounds.Min.X, bounds.Max.X
+		for left < right && !visible(left, y) {
+			left++
+		}
+		if left == right {
+			continue
+		}
+		for right > left+1 && !visible(right-1, y) {
+			right--
+		}
+		ink = ink.Union(image.Rect(left, y, right, y+1))
+	}
+	return ink
+}
+
+func readMathPNG(path string, inline bool) ([]byte, error) {
+	source, err := renderexec.DecodePNG(path, "math image", func(width, height int) error {
 		if width <= 0 || height <= 0 || width > (16<<20)/height {
 			return fmt.Errorf("math image exceeds 16 megapixels")
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return normalizePNG(source, inline)
 }
 
 func runCommand(ctx context.Context, executable, dir, input string, args ...string) error {

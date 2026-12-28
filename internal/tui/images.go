@@ -1,14 +1,9 @@
 package tui
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"maps"
 	"math/rand/v2"
 	"os"
@@ -30,11 +25,10 @@ import (
 	"github.com/crittylabs/critty/v4/internal/mathrender"
 	"github.com/crittylabs/critty/v4/internal/rendercache"
 	"github.com/crittylabs/critty/v4/internal/svgrender"
-	_ "golang.org/x/image/webp"
 )
 
 const maxPreviewBytes = 5 << 20
-const maxPreviewPixels = 16 << 20
+const maxPreviewPixels = imageinfo.MaxPixels
 
 const imageProbeDelay = 150 * time.Millisecond
 const imageProbeTimeout = 500 * time.Millisecond
@@ -72,9 +66,8 @@ func (s *sentImages) remove(ids []int) {
 }
 
 type imageDisplay struct {
-	sent *sentImages
-	// Preview metadata survives replacing a browser tab or evicting pixels.
-	previewInfo *rendercache.Cache[previewInfoKey, imageinfo.Info]
+	sent  *sentImages
+	cache *previewCache
 	// commentEpoch advances when comment images exceed their budget, to
 	// tell the ones still shown from the rest.  commentBytes is the total
 	// at the last advance, so one overflow is examined once.
@@ -258,8 +251,8 @@ type imageReadyMsg struct {
 func newImageDisplay() imageDisplay {
 	return imageDisplay{
 		probeID: newImageID(), tmux: os.Getenv("TMUX") != "", cell: cellPixelSize(),
-		sent:        &sentImages{ids: make(map[int]struct{})},
-		previewInfo: &rendercache.Cache[previewInfoKey, imageinfo.Info]{},
+		sent:  &sentImages{ids: make(map[int]struct{})},
+		cache: &previewCache{},
 	}
 }
 
@@ -447,24 +440,6 @@ func (m AppModel) fileImagePreview() bool {
 	return m.textFilePreview() || t.isBinary && imagePath(t.path) && (m.patch == nil || t.attachment != nil)
 }
 
-func decodePreview(data []byte) (image.Image, error) {
-	if len(data) > maxPreviewBytes {
-		return nil, fmt.Errorf("image exceeds 5 MiB")
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPreviewPixels/cfg.Height {
-		return nil, fmt.Errorf("image exceeds 16 megapixels")
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	return img, nil
-}
-
 func (m *AppModel) refreshPreviews(manual bool) {
 	if p := m.folder.pane; p != nil {
 		p.refreshPreviews(manual)
@@ -481,7 +456,7 @@ func (m *AppModel) refreshPreviews(manual bool) {
 		tab.refreshImages = manual && (!tab.markdownImagesPending || len(tab.markdownImages) == 0)
 		for i := range tab.markdownImages {
 			ref := &tab.markdownImages[i]
-			if ref.url == "" && (manual || m.markdownImageVisible(*ref)) {
+			if ref.url == "" && (manual || m.markdownImageVisible(ref)) {
 				ref.refresh = !ref.target().isVideo()
 			} else if manual && m.imagePreviewClient(ref.project).Allows(ref.url) {
 				ref.refresh, ref.remoteChecked = true, false
@@ -504,7 +479,8 @@ func (m *AppModel) watchPreviews() bool {
 	if mermaidFilePath(tab.path) {
 		return m.mermaid.Available() && (tab.preview.before.attempted || tab.preview.after.attempted)
 	}
-	for _, ref := range tab.markdownImages {
+	for i := range tab.markdownImages {
+		ref := &tab.markdownImages[i]
 		if tab.markdownImagesPending && ref.url == "" && ref.attempted && m.markdownImageVisible(ref) {
 			return true
 		}
@@ -650,30 +626,6 @@ func (m AppModel) readImageInfo(path string, before bool) imageinfo.Info {
 	info, _ := imageinfo.Read(data)
 	info.Bytes = size
 	return info
-}
-
-type previewInfoKey struct {
-	path, url                string
-	before                   bool
-	svg                      rendercache.Digest
-	renderLine, renderColumn int
-	renderKind               renderedKind
-	renderInline             bool
-}
-
-func (d imageDisplay) cachedPreviewInfo(key previewInfoKey) imageinfo.Info {
-	if d.previewInfo == nil {
-		return imageinfo.Info{}
-	}
-	info, _ := d.previewInfo.Get(key)
-	return info
-}
-
-func (d *imageDisplay) rememberPreviewInfo(key previewInfoKey, info imageinfo.Info) {
-	if d.previewInfo == nil {
-		d.previewInfo = &rendercache.Cache[previewInfoKey, imageinfo.Info]{}
-	}
-	d.previewInfo.Store(key, info, 0, rendercache.Forever, nil)
 }
 
 func filePreviewSourceInfo(doc *document.Document) imageinfo.Info {
@@ -841,41 +793,6 @@ func (m AppModel) imageFileSource(path string) gitpkg.ReviewSource {
 	return m.imageSource()
 }
 
-func (d imageDisplay) encode(data []byte, msg imageLoadedMsg) imageLoadedMsg {
-	if msg.err != nil {
-		return msg
-	}
-	if msg.managesPreview() {
-		if msg.digest == (rendercache.Digest{}) {
-			msg.digest = rendercache.Sum(data)
-		}
-		if msg.refresh && msg.digest == msg.previousDigest {
-			msg.unchanged = true
-			return msg
-		}
-	}
-	msg.info, _ = imageinfo.Read(data)
-	img, err := decodePreview(data)
-	msg.err = err
-	if err != nil {
-		return msg
-	}
-	if msg.rendered && msg.renderKind != renderedMermaid {
-		img = centerMath(img, d.cell, msg.renderInline)
-	}
-	msg.id = newImageID()
-	msg.width, msg.height = img.Bounds().Dx(), img.Bounds().Dy()
-	var out bytes.Buffer
-	msg.err = kitty.EncodeGraphics(&out, img, &kitty.Options{ID: msg.id, Action: kitty.Transmit, Format: kitty.PNG, Transmission: kitty.Direct, Quiet: 2, Chunk: true, ChunkFormatter: d.wrap})
-	msg.sequence = out.String()
-	return msg
-}
-
-func (d imageDisplay) encodeGenerated(image rendercache.Image, msg imageLoadedMsg) imageLoadedMsg {
-	msg.digest = image.Digest
-	return d.encode(image.Data, msg)
-}
-
 func (m AppModel) loadRemotePreview(rawURL string, msg imageLoadedMsg) imageLoadedMsg {
 	ctx := m.previewContext()
 	remote, err := m.remoteImages.Fetch(ctx, rawURL)
@@ -893,6 +810,10 @@ func imageLoadForTab(msg imageLoadedMsg, tab *FileTab, side *previewSide) imageL
 		msg.previousDigest = side.image.digest
 	}
 	return msg
+}
+
+func (msg imageLoadedMsg) stale(access *projectAccess) bool {
+	return msg.access != nil && msg.access != access || msg.rendered && msg.renderDark != terminalIsDark
 }
 
 func (msg imageLoadedMsg) managesPreview() bool {
@@ -923,91 +844,32 @@ func (m *AppModel) storeImageInfo(t *FileTab, before bool, info imageinfo.Info) 
 	}
 }
 
+func (m *AppModel) rememberLoadedPreview(tab *FileTab, msg imageLoadedMsg) {
+	if msg.width <= 0 || msg.height <= 0 {
+		return
+	}
+	// Math padding depends on cell aspect ratio.  Keep its unpadded size.
+	info := msg.info
+	if !msg.rendered || msg.renderKind != renderedMath {
+		info.Width, info.Height = msg.width, msg.height
+	}
+	if msg.markdown > 0 {
+		ref := &tab.markdownImages[msg.markdown-1]
+		if key := ref.previewInfoKey(tab.path); key != (previewInfoKey{}) {
+			ref.info = info
+			m.images.rememberPreviewInfo(key, info)
+		}
+	} else if tab.viewDocument && !msg.before {
+		m.images.rememberPreviewInfo(previewInfoKey{path: tab.path}, info)
+	}
+}
+
 func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
-	if msg.access != nil && msg.access != m.access {
+	if msg.stale(m.access) {
 		return m, nil
 	}
-	if msg.rendered && msg.renderDark != terminalIsDark {
-		return m, nil
-	}
-	if msg.remoteURL != "" || msg.previewDoc != nil {
-		matched := false
-		for i := range m.tabs {
-			if m.tabs[i].matchesImageLoad(msg) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			return m, nil
-		}
-	}
-	if msg.comment == nil {
-		var problem string
-		if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
-			problem = msg.err.Error()
-		}
-		for i := range m.tabs {
-			t := &m.tabs[i]
-			if !t.matchesImageLoad(msg) {
-				continue
-			}
-			t.imageSide(msg.before, msg.markdown).problem = problem
-			if msg.markdown > 0 && msg.rendered && msg.renderKind == renderedMath {
-				t.markdownImages[msg.markdown-1].latexRestricted = errors.Is(msg.err, mathrender.ErrLaTeXRestricted)
-			}
-		}
-	}
-	if msg.managesPreview() && (msg.unchanged || msg.err != nil) {
-		var changed bool
-		var deleted imageDeletions
-		for i := range m.tabs {
-			if !m.tabs[i].matchesImageLoad(msg) {
-				continue
-			}
-			side := m.tabs[i].imageSide(msg.before, msg.markdown)
-			side.loading = false
-			if msg.err != nil && !side.failed {
-				side.failed, changed = true, true
-				deleted.drop(side)
-			}
-		}
-		if changed && len(m.tabs) > 0 && m.tab().state != nil {
-			m.rebuildContent()
-		}
-		return m, m.images.delete(&deleted)
-	}
-	if msg.comment == nil {
-		for i := range m.tabs {
-			tab := &m.tabs[i]
-			if !tab.matchesImageLoad(msg) {
-				continue
-			}
-			if msg.markdown == 0 {
-				m.storeImageInfo(tab, msg.before, msg.info)
-			}
-			if msg.err != nil || msg.width <= 0 || msg.height <= 0 {
-				continue
-			}
-			// Math's padding depends on cell aspect ratio. Cache the unpadded
-			// dimensions so a new terminal size can compute its own padding.
-			info := msg.info
-			if !msg.rendered || msg.renderKind != renderedMath {
-				info.Width, info.Height = msg.width, msg.height
-			}
-			if msg.markdown > 0 {
-				ref := &tab.markdownImages[msg.markdown-1]
-				if key := ref.previewInfoKey(tab.path); key != (previewInfoKey{}) {
-					ref.info = info
-					m.images.rememberPreviewInfo(key, info)
-				}
-			} else if tab.viewDocument && !msg.before {
-				m.images.rememberPreviewInfo(previewInfoKey{path: tab.path}, info)
-			}
-		}
-	}
-	if msg.err != nil {
-		if msg.comment != nil {
+	if msg.comment != nil {
+		if msg.err != nil {
 			if side := m.commentImages[*msg.comment]; side != nil {
 				side.failed = true
 			}
@@ -1015,20 +877,56 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 			m.updateCommentSidebar()
 			return m, nil
 		}
-		for i := range m.tabs {
-			if m.tabs[i].matchesImageLoad(msg) {
-				m.tabs[i].imageSide(msg.before, msg.markdown).failed = true
-			}
-		}
-		if len(m.tabs) > 0 && m.tab().state != nil {
-			m.rebuildContent()
-		}
-		return m, nil
+		return m, m.images.transmit(msg)
 	}
+	var problem string
+	if msg.err != nil && !errors.Is(msg.err, context.Canceled) {
+		problem = msg.err.Error()
+	}
+	var deleted imageDeletions
+	matched, changed := false, false
+	for i := range m.tabs {
+		tab := &m.tabs[i]
+		if !tab.matchesImageLoad(msg) {
+			continue
+		}
+		matched = true
+		side := tab.imageSide(msg.before, msg.markdown)
+		side.problem = problem
+		if msg.markdown > 0 && msg.rendered && msg.renderKind == renderedMath {
+			tab.markdownImages[msg.markdown-1].latexRestricted = errors.Is(msg.err, mathrender.ErrLaTeXRestricted)
+		}
+		if msg.managesPreview() && (msg.unchanged || msg.err != nil) {
+			side.loading = false
+			if msg.err != nil && !side.failed {
+				side.failed, changed = true, true
+				deleted.drop(side)
+			}
+			continue
+		}
+		if msg.markdown == 0 {
+			m.storeImageInfo(tab, msg.before, msg.info)
+		}
+		if msg.err != nil {
+			side.failed, changed = true, true
+			continue
+		}
+		m.rememberLoadedPreview(tab, msg)
+	}
+	if changed && m.tab().state != nil {
+		m.rebuildContent()
+	}
+	if !matched || msg.err != nil || msg.unchanged {
+		return m, m.images.delete(&deleted)
+	}
+	return m, m.images.transmit(msg)
+}
+
+func (d imageDisplay) transmit(msg imageLoadedMsg) tea.Cmd {
 	sequence := msg.sequence
 	msg.sequence = ""
-	m.images.sent.add(msg.id)
-	return m, tea.Sequence(tea.Raw(sequence), func() tea.Msg { return imageTransmittedMsg{msg} })
+	d.sent.add(msg.id)
+	return tea.Sequence(tea.Raw(sequence), func() tea.Msg { return imageTransmittedMsg{msg} })
 }
 
 func (m AppModel) imagePreviewLayout() (width, height int, horizontal bool) {
@@ -1359,13 +1257,10 @@ func (m AppModel) finishImageInfo(msg imageInfoMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m AppModel) finishImageTransmission(msg imageTransmittedMsg) (tea.Model, tea.Cmd) {
-	if msg.access != nil && msg.access != m.access {
+	if msg.stale(m.access) {
 		var deleted imageDeletions
 		deleted.add(msg.id)
 		return m, m.images.delete(&deleted)
-	}
-	if msg.rendered && msg.renderDark != terminalIsDark {
-		return m, nil
 	}
 	if msg.comment != nil {
 		if side := m.commentImages[*msg.comment]; side != nil {

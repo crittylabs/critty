@@ -1,8 +1,10 @@
 package rendercache
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -103,4 +105,49 @@ func TestImageCacheRefreshesContentDigest(t *testing.T) {
 	if cached := load(false); calls != 3 || second.Digest == first.Digest || cached.Digest != second.Digest {
 		t.Fatal("a different image did not replace the cached result and its digest")
 	}
+}
+
+func TestImageCacheDuringRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var cache ImageCache[int]
+		load := func(ctx context.Context, key int) string {
+			img, err := cache.Load(ctx, key, DefaultTTL, false, func() ([]byte, error) {
+				return []byte("old"), nil
+			})
+			if err != nil {
+				return err.Error()
+			}
+			return string(img.Data)
+		}
+		load(t.Context(), 1)
+		load(t.Context(), 2)
+		release := make(chan struct{})
+		go func() {
+			_, err := cache.Load(t.Context(), 1, DefaultTTL, true, func() ([]byte, error) {
+				<-release
+				return []byte("new"), nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+		synctest.Wait()
+		var refreshed, other string
+		go func() { refreshed = load(t.Context(), 1) }()
+		go func() { other = load(t.Context(), 2) }()
+		synctest.Wait()
+		if refreshed != "" || other != "old" {
+			t.Errorf("during refresh: active=%q, other=%q", refreshed, other)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if got := load(ctx, 3); got != context.Canceled.Error() {
+			t.Errorf("canceled wait returned %q", got)
+		}
+		close(release)
+		synctest.Wait()
+		if refreshed != "new" {
+			t.Errorf("reader got %q after refresh", refreshed)
+		}
+	})
 }

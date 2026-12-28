@@ -246,15 +246,73 @@ func testPreviewTerminalRoundTrip(t *testing.T, lost int, encoded bool) {
 	}
 }
 
+func TestCachedPreviewTransmission(t *testing.T) {
+	t.Parallel()
+	// Use enough detail for several Kitty chunks.
+	img := image.NewNRGBA(image.Rect(0, 0, 128, 128))
+	for i := range img.Pix {
+		img.Pix[i] = byte(i * i >> 8)
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, img); err != nil {
+		t.Fatal(err)
+	}
+	d := imageDisplay{cache: &previewCache{}}
+	for _, tmux := range []bool{false, true} {
+		d.tmux = tmux
+		first := d.encode(data.Bytes(), imageLoadedMsg{markdown: 1})
+		if first.err != nil || !strings.Contains(first.sequence, "m=1") {
+			t.Fatalf("expected chunked transmission: %v", first.err)
+		}
+		key := transmissionKey{digest: first.digest, tmux: tmux}
+		msg := imageLoadedMsg{path: "other.png"}
+		if !d.cache.reuse(key, &msg) || msg.info != first.info || msg.path != "other.png" {
+			t.Fatal("transmission lost metadata or replaced the request")
+		}
+		var want strings.Builder
+		err := kitty.EncodeGraphics(&want, img, &kitty.Options{ID: msg.id, Action: kitty.Transmit, Format: kitty.PNG, Transmission: kitty.Direct, Quiet: 2, Chunk: true, ChunkFormatter: d.wrap})
+		if err != nil || msg.sequence != want.String() {
+			t.Fatalf("cached transmission differs from a fresh one (tmux=%t): %v", tmux, err)
+		}
+	}
+}
+
+func TestCachedMathCanvas(t *testing.T) {
+	t.Parallel()
+	d := imageDisplay{cache: &previewCache{}, cell: cellSize{8, 16}}
+	data := previewPNG(t, 40, 60)
+	for _, tc := range []struct {
+		name          string
+		math, inline  bool
+		cell          cellSize
+		width, height int
+	}{
+		{"plain", false, false, cellSize{8, 16}, 40, 60},
+		{"block", true, false, cellSize{8, 16}, 48, 96},
+		{"inline", true, true, cellSize{8, 16}, 48, 144},
+		{"resized", true, true, cellSize{10, 16}, 60, 144},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d.cell = tc.cell
+			for range 2 {
+				msg := d.encode(data, imageLoadedMsg{rendered: tc.math, renderKind: renderedMath, renderInline: tc.inline})
+				if msg.err != nil || msg.width != tc.width || msg.height != tc.height || msg.info.Width != 40 || msg.info.Height != 60 {
+					t.Fatalf("canvas %dx%d, source %v, error %v", msg.width, msg.height, msg.info, msg.err)
+				}
+			}
+		})
+	}
+}
+
 func TestPreviewDecodeLimits(t *testing.T) {
 	t.Parallel()
 	data := previewPNG(t, 3, 2)
-	img, err := decodePreview(data)
+	img, _, err := decodePreview(data)
 	if err != nil || img.Bounds().Dx() != 3 || img.Bounds().Dy() != 2 {
 		t.Fatalf("decode: %v, %v", img, err)
 	}
 	for _, data := range [][]byte{nil, []byte("not an image"), make([]byte, maxPreviewBytes+1)} {
-		if _, err := decodePreview(data); err == nil {
+		if _, _, err := decodePreview(data); err == nil {
 			t.Fatal("accepted invalid or oversized image")
 		}
 	}
@@ -269,7 +327,7 @@ func TestPreviewDecodeLimits(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := decodePreview(oversized.Bytes()); err == nil || !strings.Contains(err.Error(), "16 megapixels") {
+	if _, _, err := decodePreview(oversized.Bytes()); err == nil || !strings.Contains(err.Error(), "16 megapixels") {
 		t.Fatalf("oversized canvas: %v", err)
 	}
 }

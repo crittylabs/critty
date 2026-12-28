@@ -96,7 +96,7 @@ func (ref markdownImage) previewInfoKey(documentPath string) previewInfoKey {
 	return previewInfoKey{path: ref.path, url: ref.url, before: ref.before && ref.path != ""}
 }
 
-func (m AppModel) restoreMarkdownPreviewInfo(documentPath string, refs []markdownImage) bool {
+func (m *AppModel) restoreMarkdownPreviewInfo(documentPath string, refs []markdownImage) bool {
 	reserved := false
 	for i := range refs {
 		ref := &refs[i]
@@ -218,7 +218,7 @@ func localImagePath(documentPath, destination string) (string, bool) {
 	return filepath.Clean(path), imagePath(path)
 }
 
-func (m AppModel) hasMarkdownPreviews() bool {
+func (m *AppModel) hasMarkdownPreviews() bool {
 	for _, ref := range m.tab().markdownImages {
 		if m.canPreviewImage(ref.target()) {
 			return true
@@ -503,11 +503,11 @@ func (m *AppModel) finishMarkdownVideoProbe(msg markdownVideoProbeMsg) tea.Cmd {
 	return m.images.delete(&deleted)
 }
 
-func (m AppModel) markdownImageSize(img *inlineImage) (int, int) {
+func (m *AppModel) markdownImageSize(img *inlineImage) (int, int) {
 	return img.size(min(44, m.wrappingViewportWidth()-m.sourceGutterWidth()), min(19, max(5, m.contentViewport.Height())), m.images.cell)
 }
 
-func (m AppModel) markdownImageVisible(ref markdownImage) bool {
+func (m *AppModel) markdownImageVisible(ref *markdownImage) bool {
 	if m.tab().markdownSourceAt(ref.line, ref.before) {
 		return false
 	}
@@ -558,7 +558,7 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 				continue
 			}
 			bytes += img.width * img.height * 4
-			if i == m.activeTab && !m.images.hidden && m.markdownImageVisible(*ref) {
+			if i == m.activeTab && !m.images.hidden && m.markdownImageVisible(ref) {
 				img.lastUsed = m.images.cacheClock
 			}
 		}
@@ -570,7 +570,7 @@ func (m *AppModel) releaseHiddenMarkdownImages() tea.Cmd {
 	for i := range m.tabs {
 		for j := range m.tabs[i].markdownImages {
 			ref := &m.tabs[i].markdownImages[j]
-			if ref.transmitted() && !(i == m.activeTab && !m.images.hidden && m.markdownImageVisible(*ref)) {
+			if ref.transmitted() && ref.image.lastUsed != m.images.cacheClock {
 				hidden = append(hidden, ref)
 			}
 		}
@@ -616,7 +616,7 @@ func (m *AppModel) prepareMarkdownImages() tea.Cmd {
 		if ref.latexRestricted && !ref.attempted {
 			continue
 		}
-		if !m.markdownImageVisible(*ref) {
+		if !m.markdownImageVisible(ref) {
 			ref.resetPlacementFailure()
 			continue
 		}

@@ -418,7 +418,7 @@ func (m *AppModel) syncEmbeddedImageDisplay(p *AppModel) bool {
 	changed := p.images.enabled != m.images.enabled || p.images.hidden != m.images.hidden || p.images.cell != m.images.cell
 	p.images.enabled, p.images.hidden, p.images.cell = m.images.enabled, m.images.hidden, m.images.cell
 	p.images.sent, p.images.tmux = m.images.sent, m.images.tmux
-	p.images.previewInfo = m.images.previewInfo
+	p.images.cache = m.images.cache
 	return changed
 }
 

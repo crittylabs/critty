@@ -293,7 +293,7 @@ func (line *markdownLine) displayTokens() []markdownToken {
 	return line.tokens
 }
 
-func (m AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int, int) {
+func (m *AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int, int) {
 	if ref.renderBody == "" {
 		if ref.size.X == 0 {
 			return m.markdownImageSize(img)
@@ -351,7 +351,7 @@ func (m AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int,
 	return img.mathFit(width, min(19, max(5, m.contentViewport.Height())), m.images.cell)
 }
 
-func (m AppModel) pendingMarkdownPreviewSize(ref markdownImage) (int, int) {
+func (m *AppModel) pendingMarkdownPreviewSize(ref markdownImage) (int, int) {
 	if ref.info.Width <= 0 || ref.info.Height <= 0 {
 		return ref.columns, ref.rows
 	}

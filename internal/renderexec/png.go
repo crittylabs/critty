@@ -4,6 +4,7 @@ package renderexec
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"os"
@@ -15,6 +16,26 @@ const maxPNGBytes = 5 << 20
 // pass check before any pixels are allocated, and it decodes completely. The
 // label names the preview in size errors.
 func ReadPNG(path, label string, check func(width, height int) error) ([]byte, error) {
+	data, err := readPNG(path, label, check)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// DecodePNG applies the same limits as ReadPNG and returns the decoded pixels.
+func DecodePNG(path, label string, check func(width, height int) error) (image.Image, error) {
+	data, err := readPNG(path, label, check)
+	if err != nil {
+		return nil, err
+	}
+	return png.Decode(bytes.NewReader(data))
+}
+
+func readPNG(path, label string, check func(width, height int) error) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -32,9 +53,6 @@ func ReadPNG(path, label string, check func(width, height int) error) ([]byte, e
 		return nil, err
 	}
 	if err := check(cfg.Width, cfg.Height); err != nil {
-		return nil, err
-	}
-	if _, err := png.Decode(bytes.NewReader(data)); err != nil {
 		return nil, err
 	}
 	return data, nil

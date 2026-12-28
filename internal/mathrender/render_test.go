@@ -166,11 +166,7 @@ func TestNormalizePNGKeepsThinRulesVisible(t *testing.T) {
 				source.SetNRGBA(x, 11, ink)
 				source.SetNRGBA(x, 24, ink)
 			}
-			var data bytes.Buffer
-			if err := png.Encode(&data, source); err != nil {
-				t.Fatal(err)
-			}
-			dataOut, err := normalizePNG(data.Bytes(), false)
+			dataOut, err := normalizePNG(source, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -199,11 +195,7 @@ func TestInlineMathHasNoSidePadding(t *testing.T) {
 			source.SetNRGBA(x, y, color.NRGBA{A: 255})
 		}
 	}
-	var data bytes.Buffer
-	if err := png.Encode(&data, source); err != nil {
-		t.Fatal(err)
-	}
-	result, err := normalizePNG(data.Bytes(), true)
+	result, err := normalizePNG(source, true)
 	if err != nil {
 		t.Fatal(err)
 	}
