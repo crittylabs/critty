@@ -299,7 +299,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 		m.folder = folderPreview{}
 	}
 	if refs := msg.imageRefs; refs != nil && refs.access == m.access && !tab.markdownImagesPending {
-		m.restoreMarkdownPreviewInfo(refs.images)
+		m.restoreMarkdownPreviewInfo(tab.path, refs.images)
 		tab.markdownImages, tab.markdownImagesPending, tab.previewBlocked = refs.images, true, refs.blocked
 	}
 	if msg.fragment != "" {
@@ -349,7 +349,7 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 func (m *AppModel) newViewTab(path string, doc *document.Document) FileTab {
 	tab := FileTab{path: path, syntax: m.syntax, symbols: m.icons, doc: doc, state: &fileReview{}, cursorLine: 1, viewDocument: true,
 		isBinary: !isSymlink(path) && imagePath(path) && !strings.HasSuffix(strings.ToLower(path), ".svg")}
-	if imagePath(path) {
+	if imagePath(path) || mermaidFilePath(path) {
 		tab.preview.after.info = m.images.cachedPreviewInfo(previewInfoKey{path: path})
 	}
 	if !tab.isBinary {

@@ -82,18 +82,25 @@ func (ref markdownImage) target() imageTarget {
 	return imageTarget{path: ref.path, url: ref.url, before: ref.before, line: ref.line, video: ref.remoteVideo, project: ref.project}
 }
 
-func (ref markdownImage) previewInfoKey() previewInfoKey {
+func (ref markdownImage) previewInfoKey(documentPath string) previewInfoKey {
 	if ref.svgSource != "" {
 		return previewInfoKey{svg: rendercache.Sum([]byte(ref.svgSource))}
+	}
+	if ref.renderBody != "" && ref.renderFirst > 0 {
+		return previewInfoKey{
+			path: documentPath, before: ref.before,
+			renderLine: ref.renderFirst, renderColumn: ref.renderColumn,
+			renderKind: ref.renderKind, renderInline: ref.renderInline,
+		}
 	}
 	return previewInfoKey{path: ref.path, url: ref.url, before: ref.before && ref.path != ""}
 }
 
-func (m AppModel) restoreMarkdownPreviewInfo(refs []markdownImage) bool {
+func (m AppModel) restoreMarkdownPreviewInfo(documentPath string, refs []markdownImage) bool {
 	reserved := false
 	for i := range refs {
 		ref := &refs[i]
-		if key := ref.previewInfoKey(); key != (previewInfoKey{}) && m.canPreviewImage(ref.target()) {
+		if key := ref.previewInfoKey(documentPath); key != (previewInfoKey{}) && m.canPreviewImage(ref.target()) {
 			if info := m.images.cachedPreviewInfo(key); info.Width > 0 {
 				ref.info = info
 			}
@@ -767,10 +774,7 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 				block.content = ref.image.linkedPlaceholder(target.uri())
 			}
 		case block.allowed:
-			cols, rows := ref.columns, ref.rows
-			if ref.info.Width > 0 && ref.info.Height > 0 {
-				cols, rows = m.markdownPreviewSize(ref, &inlineImage{width: ref.info.Width, height: ref.info.Height})
-			}
+			cols, rows := m.pendingMarkdownPreviewSize(ref)
 			if cols > 0 && rows > 0 {
 				row := strings.Repeat(" ", min(width, cols+2))
 				block.content = strings.TrimSuffix(strings.Repeat(row+"\n", rows), "\n")
@@ -802,9 +806,9 @@ func (m *AppModel) markdownFencePreviewRows(ref lineRef, width int) []string {
 		}
 		if img := image.image; img != nil && img.ready && img.columns+2 <= available {
 			blocks = append(blocks, img.placeholder())
-		} else if image.rows > 0 && image.columns+2 <= available {
-			row := strings.Repeat(" ", image.columns+2)
-			blocks = append(blocks, strings.TrimSuffix(strings.Repeat(row+"\n", image.rows), "\n"))
+		} else if cols, rows := m.pendingMarkdownPreviewSize(image); rows > 0 && cols+2 <= available {
+			row := strings.Repeat(" ", cols+2)
+			blocks = append(blocks, strings.TrimSuffix(strings.Repeat(row+"\n", rows), "\n"))
 		}
 	}
 	var rows []string
@@ -876,7 +880,7 @@ func (m AppModel) finishMarkdownImages(msg markdownImagesMsg) (tea.Model, tea.Cm
 				}
 				m.tabs[i].refreshImages = false
 			}
-			reserved := m.restoreMarkdownPreviewInfo(refs)
+			reserved := m.restoreMarkdownPreviewInfo(msg.path, refs)
 			m.tabs[i].markdownImages = refs
 			m.tabs[i].previewBlocked = msg.blocked
 			if i == m.activeTab && (reserved || slices.ContainsFunc(msg.images, func(ref markdownImage) bool {

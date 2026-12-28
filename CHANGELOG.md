@@ -6,7 +6,7 @@
 - See comments and leading `!` markers highlighted in any file matching `.*ignore`, including `.obsidianignore` and `.dockerignore`.  Patterns use the terminal's default text color.
 - See directives, versions, comments, and replacement arrows highlighted when viewing `go.mod` files and diffs.
 - Clear the Executable field in the Reboot dialog to see a dimmed `critty` placeholder.  Press Enter to restart with `critty` from PATH.
-- With Images on, revisiting an image file or a Markdown document reserves space for known images while their pixels load.  The layout updates if the image size changes.
+- With Images on, revisiting a file reserves space for previously viewed images, Mermaid diagrams, and math previews while they load.  The layout updates if their size changes.
 - See previews of self-contained `<svg>` elements written directly in Markdown documents, below their source.
 
 ## 4.3.0

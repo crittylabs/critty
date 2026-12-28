@@ -11,7 +11,9 @@ import (
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/crittylabs/critty/v4/internal/config"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
+	"github.com/crittylabs/critty/v4/internal/mathrender"
 	"github.com/crittylabs/critty/v4/internal/mermaidrender"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
 
@@ -22,6 +24,96 @@ func enableMermaid(t *testing.T, app *AppModel) {
 		t.Fatal(err)
 	}
 	app.mermaid = mermaidrender.New(exe, "off", nil)
+}
+
+func TestFilesRetainGeneratedPreviewSpace(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, source string
+		kind               renderedKind
+		inline             bool
+	}{
+		{"Mermaid file", "b.mmd", "flowchart LR\nA-->B", renderedMermaid, false},
+		{"Mermaid fence", "b.md", "```mermaid\nflowchart LR\nA-->B\n```", renderedMermaid, false},
+		{"block math", "b.md", "$$\n\\frac{1}{2}\n$$", renderedMath, false},
+		{"inline math", "b.md", "Before $\\frac{1}{2}$ after.", renderedMath, true},
+		{"math in example", "b.md", "```markdown\nBefore $\\frac{1}{2}$ after.\n```", renderedMath, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			start, preview, next := filepath.Join(root, "a.txt"), filepath.Join(root, tc.file), filepath.Join(root, "c.txt")
+			for path, content := range map[string]string{start: "start", preview: tc.source + "\n\nAfter the preview.\n", next: "next"} {
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app := NewFileBrowser(start, root, false, AppConfig{})
+			enableMermaid(t, &app)
+			app.math = mathrender.New("/missing/ratex")
+			app, _ = updateApp(app, app.loadDocuments()())
+			app.images.enabled = true
+			app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+			app.toggleSidebarView()
+			app.images.cell = cellSize{width: 8, height: 16}
+			move := func(key rune) {
+				var cmd tea.Cmd
+				app, cmd = pressKeyCmd(app, key)
+				app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+			}
+			place := func(height int) {
+				t.Helper()
+				var ref int
+				if tc.file == "b.md" {
+					if len(app.tab().markdownImages) != 1 {
+						t.Fatalf("generated image references = %d, want 1", len(app.tab().markdownImages))
+					}
+					ref = 1
+				}
+				data := previewPNG(t, 96, height)
+				loaded := app.images.encodeGenerated(rendercache.Image{Data: data, Digest: rendercache.Sum(data)}, imageLoadedMsg{
+					path: preview, previewDoc: app.tab().doc, markdown: ref,
+					rendered: true, renderKind: tc.kind, renderInline: tc.inline, renderDark: terminalIsDark,
+				})
+				if loaded.err != nil {
+					t.Fatal(loaded.err)
+				}
+				app, _ = updateApp(app, loaded)
+				app, _ = updateApp(app, imageTransmittedMsg{loaded})
+				if ref == 0 {
+					img := app.tab().preview.after.image
+					app, _ = updateApp(app, imageReadyMsg{path: preview, id: img.id, columns: img.columns, rows: img.rows})
+				} else {
+					app, _ = updateApp(app, markdownPlacementMsg{id: loaded.id})
+				}
+				if !strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+					t.Fatal("generated pixels were not placed")
+				}
+			}
+			line := strings.Count(tc.source, "\n") + 3
+			row := func() int { return app.contentLayout.lineRanges[line].start }
+			move('j')
+			place(96)
+			want := row()
+			move('j')
+			move('k')
+			if got := row(); got != want || strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+				t.Fatalf("pending preview put source at row %d, want %d without pixels", got, want)
+			}
+			place(96)
+			if got := row(); got != want {
+				t.Fatalf("placed preview put source at row %d, want %d", got, want)
+			}
+			move('j')
+			move('k')
+			if got := row(); got != want {
+				t.Fatalf("pending preview put source at row %d, want %d before new dimensions", got, want)
+			}
+			place(192)
+			if got := row(); got <= want {
+				t.Fatalf("taller preview kept source at row %d, want after %d", got, want)
+			}
+		})
+	}
 }
 
 func TestRenderedPreviewLineNavigation(t *testing.T) {

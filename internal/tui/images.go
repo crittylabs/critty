@@ -653,9 +653,12 @@ func (m AppModel) readImageInfo(path string, before bool) imageinfo.Info {
 }
 
 type previewInfoKey struct {
-	path, url string
-	before    bool
-	svg       rendercache.Digest
+	path, url                string
+	before                   bool
+	svg                      rendercache.Digest
+	renderLine, renderColumn int
+	renderKind               renderedKind
+	renderInline             bool
 }
 
 func (d imageDisplay) cachedPreviewInfo(key previewInfoKey) imageinfo.Info {
@@ -986,11 +989,15 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 			if msg.err != nil || msg.width <= 0 || msg.height <= 0 {
 				continue
 			}
+			// Math's padding depends on cell aspect ratio. Cache the unpadded
+			// dimensions so a new terminal size can compute its own padding.
 			info := msg.info
-			info.Width, info.Height = msg.width, msg.height
+			if !msg.rendered || msg.renderKind != renderedMath {
+				info.Width, info.Height = msg.width, msg.height
+			}
 			if msg.markdown > 0 {
 				ref := &tab.markdownImages[msg.markdown-1]
-				if key := ref.previewInfoKey(); key != (previewInfoKey{}) {
+				if key := ref.previewInfoKey(tab.path); key != (previewInfoKey{}) {
 					ref.info = info
 					m.images.rememberPreviewInfo(key, info)
 				}

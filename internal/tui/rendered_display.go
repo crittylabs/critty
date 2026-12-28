@@ -351,6 +351,17 @@ func (m AppModel) markdownPreviewSize(ref markdownImage, img *inlineImage) (int,
 	return img.mathFit(width, min(19, max(5, m.contentViewport.Height())), m.images.cell)
 }
 
+func (m AppModel) pendingMarkdownPreviewSize(ref markdownImage) (int, int) {
+	if ref.info.Width <= 0 || ref.info.Height <= 0 {
+		return ref.columns, ref.rows
+	}
+	size := image.Pt(ref.info.Width, ref.info.Height)
+	if ref.renderBody != "" && ref.renderKind == renderedMath {
+		size = mathCanvasSize(size, m.images.cell, ref.renderInline)
+	}
+	return m.markdownPreviewSize(ref, &inlineImage{width: size.X, height: size.Y})
+}
+
 // A 32-pixel math em occupies two thirds of a text line.
 const mathLineHeight = 48
 
@@ -388,16 +399,21 @@ func (img inlineImage) mathFit(width, height int, cell cellSize) (int, int) {
 // Center the pixels too, so a fraction does not sit half a row below prose.
 func centerMath(img image.Image, cell cellSize, inline bool) image.Image {
 	bounds := img.Bounds()
+	size := mathCanvasSize(bounds.Size(), cell, inline)
+	canvas := image.NewNRGBA(image.Rectangle{Max: size})
+	offset := image.Pt((size.X-bounds.Dx())/2, (size.Y-bounds.Dy())/2)
+	draw.Draw(canvas, bounds.Sub(bounds.Min).Add(offset), img, bounds.Min, draw.Src)
+	return canvas
+}
+
+func mathCanvasSize(size image.Point, cell cellSize, inline bool) image.Point {
 	cell = mathCell(cell)
-	geometry := inlineImage{width: bounds.Dx(), height: bounds.Dy()}
+	geometry := inlineImage{width: size.X, height: size.Y}
 	cols, rows := geometry.mathNativeCells(cell)
 	if inline {
 		rows |= 1
 	}
-	canvas := image.NewNRGBA(image.Rect(0, 0, cols*mathLineHeight*cell.width/cell.height, rows*mathLineHeight))
-	offset := image.Pt((canvas.Bounds().Dx()-bounds.Dx())/2, (canvas.Bounds().Dy()-bounds.Dy())/2)
-	draw.Draw(canvas, bounds.Sub(bounds.Min).Add(offset), img, bounds.Min, draw.Src)
-	return canvas
+	return image.Pt(cols*mathLineHeight*cell.width/cell.height, rows*mathLineHeight)
 }
 
 type previewDisplaySpan struct {
@@ -764,6 +780,9 @@ func (m *AppModel) prepareRenderedDisplay() {
 						continue
 					}
 					ref.renderOffset = t.horizontalOffsets[ref.renderFirst]
+					if ref.renderBody != "" && !ref.renderBelow && (ref.image == nil || !ref.image.ready) {
+						ref.columns, ref.rows = m.pendingMarkdownPreviewSize(ref)
+					}
 					refs = append(refs, ref)
 				}
 			}
