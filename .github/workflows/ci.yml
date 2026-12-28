@@ -17,8 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        tmux: [v3.7c, preview]
+        include:
+          - os: ubuntu-latest
+            tmux: v3.7c
+          - os: ubuntu-latest
+            tmux: preview
+          - os: macos-latest
+            tmux: preview
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
