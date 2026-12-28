@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -145,6 +146,77 @@ func TestExitMenuHelpAndMouse(t *testing.T) {
 		}
 	}
 	t.Fatal("Cancel button not found")
+}
+
+func TestRebootClearedExecutableUsesDefault(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, executable string
+		prepare          func(AppModel) AppModel
+		clear            tea.KeyPressMsg
+	}{
+		{"backward word", "critty", nil, tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl}},
+		{"forward word", "critty", func(app AppModel) AppModel { return ctrlKey(app, 'a') }, tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}},
+		{"selected path", "/original/critty", func(app AppModel) AppModel { return pressKey(ctrlKey(app, 'x'), 'h') }, tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, "source\n")
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			app.defaultReboot = func() string { return tc.executable }
+			app.resolveReboot = func(path string) (string, error) {
+				if path != "critty" {
+					return "", fmt.Errorf("unexpected executable %q", path)
+				}
+				return path, nil
+			}
+			app = pressKey(openExitMenuForTest(t, app), 'r')
+			if tc.prepare != nil {
+				app = tc.prepare(app)
+			}
+			app, _ = updateApp(app, tc.clear)
+			dialog := app.exitMenu.reboot
+			if value := dialog.input.Value(); value != "" {
+				t.Fatalf("executable was not cleared: %q", value)
+			}
+			view := ansi.Strip(app.View().Content)
+			app, cmd := updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
+			if !isQuit(cmd) || app.RebootRequest().Executable != "critty" {
+				t.Fatalf("Enter did not reboot with critty: %s", dialog.problem)
+			}
+			if !strings.Contains(view, "> critty") || !strings.Contains(view, "default from PATH") {
+				t.Fatal("the empty field did not identify critty as the PATH default")
+			}
+		})
+	}
+}
+
+func TestRebootExecutablePlaceholderIsFaint(t *testing.T) {
+	wasDark, background := terminalIsDark, terminalBackground
+	t.Cleanup(func() { initAdaptiveStylesWithBackground(wasDark, background) })
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			initAdaptiveStyles(dark)
+			app := setupPrivateAppWithDoc(t, "source\n")
+			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+			app = pressKey(openExitMenuForTest(t, app), 'r')
+			fieldStyle := func(app AppModel) uv.Style {
+				for line := range strings.SplitSeq(app.View().Content, "\n") {
+					if strings.Contains(ansi.Strip(line), "> critty") {
+						return sourceWordStyle(t, line, "critty")
+					}
+				}
+				t.Fatal("missing executable field")
+				return uv.Style{}
+			}
+			if style := fieldStyle(app); style.Attrs&uv.AttrFaint != 0 {
+				t.Fatal("the executable input was faint")
+			}
+			app = ctrlKey(app, 'w')
+			if style := fieldStyle(app); style.Attrs&uv.AttrFaint == 0 {
+				t.Fatal("the executable placeholder was not faint")
+			}
+		})
+	}
 }
 
 func TestExitMenuStartupTrust(t *testing.T) {

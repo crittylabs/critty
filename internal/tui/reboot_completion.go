@@ -94,7 +94,7 @@ func (d *rebootDialog) completionKey() completionKey {
 // first listing in a command; filter the cached names on the UI loop.
 func (d *rebootDialog) refreshCompletion(complete bool) tea.Cmd {
 	c := &d.completion
-	if d.focus != rebootInputFocus || d.input.hasSelection() {
+	if d.focus != rebootInputFocus || d.input.hasSelection() || !complete && d.input.Value() == "" {
 		c.items, d.completionRequest = nil, nil
 		c.key = completionKey{}
 		return nil

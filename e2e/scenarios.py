@@ -318,6 +318,7 @@ def reboot_review() -> None:
     executable = ROOT / "reboot-entrypoint"
     replacement = ROOT / "reboot-replacement"
     override = ROOT / "bin" / "reboot-override"
+    default_command = ROOT / "bin" / "critty"
     marker = ROOT / "reboot.pid"
     override_marker = ROOT / "reboot-override.pid"
     for wrapper, output in [(replacement, marker), (override, override_marker)]:
@@ -390,6 +391,20 @@ def reboot_review() -> None:
         )
         assert restarted_pid == pid
         review.wait_screen("Draft before reboot", "draft after selecting executable")
+        override_marker.unlink()
+        default_command.symlink_to(override)
+        review.keys("C-x", "C-c", "r")
+        review.wait_screen("Reboot Critty", "Reboot dialog before clearing the field")
+        review.keys("C-x", "h", "C-w")
+        review.wait_screen("default from PATH", "empty executable explains its source")
+        review.wait_screen("> critty", "default command shown in the empty field")
+        review.keys("Enter")
+        restarted_pid = wait_until(
+            lambda: override_marker.exists() and override_marker.read_text().strip(),
+            "reboot with the default command on PATH",
+        )
+        assert restarted_pid == pid
+        review.wait_screen("Draft before reboot", "draft after rebooting from PATH")
         assert not review.result.exists(), "reboot ended the blocking review client"
         review.keys("C-s")
         wait_until(review.comments, "rebooted comment saved")
@@ -403,13 +418,14 @@ def reboot_review() -> None:
         review.completed(True)
         assert json.loads(review.summary.read_text())["round"] == 1
         report(
-            "Exit menu reboots through the original executable link, restores drafts, and keeps the client waiting"
+            "Exit menu reboots through the original link or a PATH command, restores drafts, and keeps the client waiting"
         )
     finally:
         config.write_text(original)
         executable.unlink()
         replacement.unlink()
         override.unlink()
+        default_command.unlink(missing_ok=True)
 
 
 def tree_review() -> None:

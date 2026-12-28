@@ -15,7 +15,10 @@ const (
 	rebootConfirmFocus
 )
 
-const rebootInputPrompt = "> "
+const (
+	rebootInputPrompt    = "> "
+	rebootDefaultCommand = "critty"
+)
 
 type rebootDialog struct {
 	input             lineEditor
@@ -37,7 +40,7 @@ type rebootEditorPasteMsg struct {
 }
 
 func (menu *exitMenuState) openReboot(defaultPath func() string, ring killRing) tea.Cmd {
-	path := "critty"
+	path := rebootDefaultCommand
 	if defaultPath != nil {
 		path = defaultPath()
 	}
@@ -226,9 +229,14 @@ func (m AppModel) rebootModalContent(width int) (string, []modalMouseRegion) {
 	d := m.exitMenu.reboot
 	title, closeRegion := m.modalTitle("Reboot Critty", width)
 	message := lipgloss.Wrap("Re-execute Critty using the selected executable and reload settings.", width, "")
-	label := "Executable:  " + keyLabelStyle().Render("TAB") + footerStyle.Render(" complete")
+	label := "Executable:  "
+	text, _ := d.input.view(max(1, width-lipgloss.Width(rebootInputPrompt)), rebootDefaultCommand)
+	if d.input.Value() == "" {
+		label += footerDescStyle.Render("default from PATH") + "  "
+		text = lipgloss.NewStyle().Faint(true).Render(text)
+	}
+	label += keyLabelStyle().Render("TAB") + footerStyle.Render(" complete")
 	prefix := title + "\n" + message + "\n\n" + lipgloss.Wrap(label, width, "") + "\n"
-	text, _ := d.input.view(max(1, width-lipgloss.Width(rebootInputPrompt)), "critty")
 	regions := []modalMouseRegion{{
 		rect:   mouseRect{top: strings.Count(prefix, "\n"), bottom: strings.Count(prefix, "\n") + 1, right: width},
 		action: modalMouseAction{lineInput: true},

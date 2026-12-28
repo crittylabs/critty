@@ -203,7 +203,11 @@ func (m *AppModel) requestReboot() tea.Cmd {
 	if resolve == nil {
 		return dialog.fail("Reboot is unavailable in this session.")
 	}
-	path, err := resolve(dialog.input.Value())
+	executable := dialog.input.Value()
+	if executable == "" {
+		executable = rebootDefaultCommand
+	}
+	path, err := resolve(executable)
 	if err != nil {
 		return dialog.fail(err.Error())
 	}

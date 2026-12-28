@@ -5,6 +5,7 @@
 - Reuse queries between Project Search and incremental search with `M-p` and `M-n`.  Project Search saves a query when you press Enter or use its results.  Press `M-#` during incremental search to search the project with the current pattern and search options.
 - See comments and leading `!` markers highlighted in any file matching `.*ignore`, including `.obsidianignore` and `.dockerignore`.  Patterns use the terminal's default text color.
 - See directives, versions, comments, and replacement arrows highlighted when viewing `go.mod` files and diffs.
+- Clear the Executable field in the Reboot dialog to see a dimmed `critty` placeholder.  Press Enter to restart with `critty` from PATH.
 
 ## 4.3.0
 
