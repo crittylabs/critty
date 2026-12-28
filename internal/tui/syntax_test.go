@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,6 +105,57 @@ func TestIgnoreFileHighlighting(t *testing.T) {
 	for _, path := range []string{"share/IgnoreList", "info/exclude", "project/custom.ignore"} {
 		if lexer := codeLexer(path, source, nil); lexer != nil && lexer.Config().Name == "Git Ignore" {
 			t.Errorf("unexpected ignore-file lexer for %s", path)
+		}
+	}
+}
+
+func TestGoModHighlighting(t *testing.T) {
+	const path = "project/go.mod"
+	const source = "module \"example.org/sample\"\r\n\r\n  go 1.27rc1\n" +
+		"toolchain go1.27.5-custom // pinned\n" +
+		"require (\n\texample.org/dep v1.2.3-0.20261201000000-abcdefabcdef+incompatible// indirect\n)\n" +
+		"replace example.org/v1.2.3 v1.2.4 => \"../local//path\"\n" +
+		"retract [v1.0.0, v1.1.0-rc.1]\n" +
+		"ignore (\n  tool\n)\ntool example.org/cmd/sample\n" +
+		"godebug default=go1.27\nexclude example.org/dep v1.0.0"
+
+	lexer := codeLexer(path, source, nil)
+	if lexer == nil || lexer.Config().Name != "Go Module" {
+		t.Fatalf("lexer for %s = %v", path, lexer)
+	}
+	if other := codeLexer("project/model.mod", "", nil); other == nil || other.Config().Name != "AMPL" {
+		t.Fatalf("lexer for model.mod = %v, want AMPL", other)
+	}
+	var rules *syntax.Rules
+	if rules.Lexer("gomod") != lexer || rules.Lexer("go.mod") != lexer {
+		t.Fatal("go.mod fence aliases did not select the Go Module lexer")
+	}
+	tokens, err := syntax.Tokenise(lexer, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plain strings.Builder
+	highlighted := make(map[chroma.TokenType][]string)
+	for token := range tokens {
+		plain.WriteString(token.Value)
+		if token.Type != chroma.Text {
+			highlighted[token.Type] = append(highlighted[token.Type], token.Value)
+		}
+	}
+	if plain.String() != source {
+		t.Fatal("highlighting changed the module source")
+	}
+	for kind, want := range map[chroma.TokenType][]string{
+		chroma.Keyword:             {"module", "go", "toolchain", "require", "replace", "retract", "ignore", "tool", "godebug", "exclude"},
+		chroma.LiteralNumber:       {"1.27rc1", "go1.27.5-custom", "v1.2.3-0.20261201000000-abcdefabcdef+incompatible", "v1.2.4", "v1.0.0", "v1.1.0-rc.1", "v1.0.0"},
+		chroma.LiteralStringDouble: {`"example.org/sample"`, `"../local//path"`},
+		chroma.CommentSingle:       {"// pinned", "// indirect"},
+		chroma.Operator:            {"=>"},
+		chroma.Punctuation:         {"(", ")", "[", ",", "]", "(", ")"},
+		chroma.Error:               nil,
+	} {
+		if got := highlighted[kind]; !slices.Equal(got, want) {
+			t.Errorf("%s tokens = %q, want %q", kind, got, want)
 		}
 	}
 }
