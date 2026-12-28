@@ -11,6 +11,7 @@ import (
 
 	"github.com/crittylabs/critty/v4/internal/document"
 	"github.com/crittylabs/critty/v4/internal/icons"
+	"github.com/crittylabs/critty/v4/internal/imageinfo"
 )
 
 const viewHistoryLimit = 64
@@ -35,6 +36,8 @@ type viewLinkLoadedMsg struct {
 	location      *sourceLocation
 	doc           *document.Document
 	page          *viewFilePage
+	imageInfo     imageinfo.Info
+	imageRefs     *markdownImagesMsg
 	unsupported   bool
 	reload        bool
 	force         bool
@@ -186,12 +189,29 @@ func (m *AppModel) loadViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	if msg.location != nil {
 		focusLine = max(focusLine, msg.location.line)
 	}
+	showImages := m.images.enabled && !m.images.hidden
+	measureImage := showImages && imagePath(msg.path) && m.images.cachedPreviewInfo(previewInfoKey{path: msg.path}).Width == 0
+	view := *m
 	return func() tea.Msg {
 		if msg.fromBrowser && !viewableFile(msg.path) {
 			msg.err = fmt.Errorf("not a regular file")
 			return msg
 		}
 		msg.doc, msg.page, msg.unsupported, msg.err = readViewDocument(msg.path, focusLine)
+		if measureImage && view.access.contains(msg.path) {
+			msg.imageInfo = filePreviewSourceInfo(msg.doc)
+		}
+		if showImages && msg.doc != nil {
+			tab := FileTab{path: msg.path, doc: msg.doc, syntax: view.syntax, viewDocument: true}
+			if tab.markdownFile() {
+				// Discover references before displaying the browser tab, so a
+				// cached size can reserve space on its very first frame.
+				preview := view
+				preview.tabs, preview.activeTab = []FileTab{tab}, 0
+				refs := preview.findMarkdownImages()().(markdownImagesMsg)
+				msg.imageRefs = &refs
+			}
+		}
 		return msg
 	}
 }
@@ -246,6 +266,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	tab := m.newViewTab(msg.path, msg.doc)
 	tab.viewPage = msg.page
+	if msg.imageInfo.Width > 0 {
+		tab.preview.after.info = msg.imageInfo
+	}
 	line, ok := viewFragmentLine(&tab, msg.fragment, msg.wiki)
 	if !ok {
 		return m.reportLocationError("Anchor not found: " + msg.fragment)
@@ -274,6 +297,10 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 	}
 	if !msg.reload {
 		m.folder = folderPreview{}
+	}
+	if refs := msg.imageRefs; refs != nil && refs.access == m.access && !tab.markdownImagesPending {
+		m.restoreMarkdownPreviewInfo(refs.images)
+		tab.markdownImages, tab.markdownImagesPending, tab.previewBlocked = refs.images, true, refs.blocked
 	}
 	if msg.fragment != "" {
 		tab.cursorLine = line
@@ -322,6 +349,9 @@ func (m *AppModel) finishViewLink(msg viewLinkLoadedMsg) tea.Cmd {
 func (m *AppModel) newViewTab(path string, doc *document.Document) FileTab {
 	tab := FileTab{path: path, syntax: m.syntax, symbols: m.icons, doc: doc, state: &fileReview{}, cursorLine: 1, viewDocument: true,
 		isBinary: !isSymlink(path) && imagePath(path) && !strings.HasSuffix(strings.ToLower(path), ".svg")}
+	if imagePath(path) {
+		tab.preview.after.info = m.images.cachedPreviewInfo(previewInfoKey{path: path})
+	}
 	if !tab.isBinary {
 		tab.ensureHighlightCache()
 	}

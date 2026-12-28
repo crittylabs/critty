@@ -20,6 +20,7 @@ import (
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/icons"
 	"github.com/crittylabs/critty/v4/internal/imageinfo"
+	"github.com/crittylabs/critty/v4/internal/rendercache"
 	"github.com/crittylabs/critty/v4/internal/review"
 )
 
@@ -41,6 +42,7 @@ type markdownImage struct {
 	latexRestricted                       bool
 	renderFirst, renderColumn, renderStop int
 	renderSource                          string
+	svgSource                             string
 	// start and end bound the reference text on its line.
 	start, end        int
 	columns, rows     int // retain layout while pixels are released or reloading
@@ -71,13 +73,34 @@ func (ref *markdownImage) resetImage() {
 	if img := ref.image; img != nil && img.rows > 0 {
 		ref.columns, ref.rows = img.columns, img.rows
 	}
-	ref.previewSide = previewSide{}
+	ref.previewSide = previewSide{info: ref.info}
 	ref.remoteChecked, ref.remoteVideo = false, false
 	ref.placementFailures = 0
 }
 
 func (ref markdownImage) target() imageTarget {
 	return imageTarget{path: ref.path, url: ref.url, before: ref.before, line: ref.line, video: ref.remoteVideo, project: ref.project}
+}
+
+func (ref markdownImage) previewInfoKey() previewInfoKey {
+	if ref.svgSource != "" {
+		return previewInfoKey{svg: rendercache.Sum([]byte(ref.svgSource))}
+	}
+	return previewInfoKey{path: ref.path, url: ref.url, before: ref.before && ref.path != ""}
+}
+
+func (m AppModel) restoreMarkdownPreviewInfo(refs []markdownImage) bool {
+	reserved := false
+	for i := range refs {
+		ref := &refs[i]
+		if key := ref.previewInfoKey(); key != (previewInfoKey{}) && m.canPreviewImage(ref.target()) {
+			if info := m.images.cachedPreviewInfo(key); info.Width > 0 {
+				ref.info = info
+			}
+			reserved = reserved || ref.info.Width > 0
+		}
+	}
+	return reserved
 }
 
 type markdownImagesMsg struct {
@@ -290,6 +313,14 @@ func (m AppModel) findMarkdownImages() tea.Cmd {
 				}
 				msg.images = append(msg.images, img)
 			}
+			for _, ref := range markdownSVGRefs(content) {
+				if len(msg.images) >= 64 {
+					break
+				}
+				ref.before, ref.local = before, true
+				ref.project = imageProject
+				msg.images = append(msg.images, ref)
+			}
 			if m.isStoryViewer() || imageProject != nil {
 				return
 			}
@@ -395,6 +426,9 @@ func (m AppModel) loadMarkdownImage(index int) tea.Cmd {
 		if tab.attachment == nil && !m.access.contains(documentPath) {
 			msg.err = fmt.Errorf("%s", previewBoundaryMessage)
 			return msg
+		}
+		if ref.svgSource != "" {
+			return view.encodePreview([]byte(ref.svgSource), true, msg)
 		}
 		if msg.rendered {
 			image, err := m.renderSource(ref.renderKind, ref.renderBody, ref.renderInline, msg.renderDark, msg.refresh)
@@ -727,10 +761,20 @@ func (m *AppModel) renderMarkdownImages(line int, before bool) string {
 		switch {
 		case ref.failed:
 		case ref.image != nil && ref.image.ready:
-			block.content = ref.image.linkedPlaceholder(target.uri())
-		case ref.columns > 0 && ref.rows > 0:
-			row := strings.Repeat(" ", min(width, ref.columns+2))
-			block.content = strings.TrimSuffix(strings.Repeat(row+"\n", ref.rows), "\n")
+			if ref.svgSource != "" {
+				block.content = ref.image.placeholder()
+			} else {
+				block.content = ref.image.linkedPlaceholder(target.uri())
+			}
+		case block.allowed:
+			cols, rows := ref.columns, ref.rows
+			if ref.info.Width > 0 && ref.info.Height > 0 {
+				cols, rows = m.markdownPreviewSize(ref, &inlineImage{width: ref.info.Width, height: ref.info.Height})
+			}
+			if cols > 0 && rows > 0 {
+				row := strings.Repeat(" ", min(width, cols+2))
+				block.content = strings.TrimSuffix(strings.Repeat(row+"\n", rows), "\n")
+			}
 		}
 		blocks = append(blocks, block)
 	}
@@ -832,11 +876,12 @@ func (m AppModel) finishMarkdownImages(msg markdownImagesMsg) (tea.Model, tea.Cm
 				}
 				m.tabs[i].refreshImages = false
 			}
+			reserved := m.restoreMarkdownPreviewInfo(refs)
 			m.tabs[i].markdownImages = refs
 			m.tabs[i].previewBlocked = msg.blocked
-			if i == m.activeTab && slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
+			if i == m.activeTab && (reserved || slices.ContainsFunc(msg.images, func(ref markdownImage) bool {
 				return ref.target().isVideo()
-			}) {
+			})) {
 				m.rebuildContent()
 			}
 		}

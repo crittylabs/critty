@@ -21,6 +21,60 @@ import (
 	"github.com/crittylabs/critty/v4/internal/review"
 )
 
+func TestFilesMarkdownPreviewRetainsImageSpace(t *testing.T) {
+	root := t.TempDir()
+	start, page, next := filepath.Join(root, "a.txt"), filepath.Join(root, "b.md"), filepath.Join(root, "c.txt")
+	for path, data := range map[string][]byte{
+		start: []byte("start"), page: []byte("![](image.png)\n\nAfter the image.\n"), next: []byte("next"),
+		filepath.Join(root, "image.png"): previewPNG(t, 80, 48),
+	} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := NewFileBrowser(start, root, false, AppConfig{})
+	app, _ = updateApp(app, app.loadDocuments()())
+	app.images.enabled = true
+	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
+	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+	app.toggleSidebarView()
+	app.images.cell = cellSize{width: 8, height: 16}
+	move := func(key rune, path string) tea.Cmd {
+		t.Helper()
+		var cmd tea.Cmd
+		app, cmd = pressKeyCmd(app, key)
+		app, cmd = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+		if app.tab().path != path {
+			t.Fatalf("preview selected %q, want %q", app.tab().path, path)
+		}
+		return cmd
+	}
+	place := func(cmd tea.Cmd) {
+		t.Helper()
+		loaded := browserTestMessage[imageLoadedMsg](t, cmd)
+		if loaded.err != nil {
+			t.Fatal(loaded.err)
+		}
+		app, _ = updateApp(app, loaded)
+		app, _ = updateApp(app, imageTransmittedMsg{loaded})
+		app, _ = updateApp(app, markdownPlacementMsg{id: loaded.id})
+		if !strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+			t.Fatal("placed Markdown image is missing")
+		}
+	}
+	place(move('j', page))
+	want := app.contentLayout.lineRanges[3].start
+	move('j', next)
+	cmd = move('k', page)
+	if got := app.contentLayout.lineRanges[3].start; got != want || strings.ContainsRune(app.contentViewport.GetContent(), kitty.Placeholder) {
+		t.Fatalf("source row on returning to the Markdown file = %d, want %d with pixels pending", got, want)
+	}
+	place(cmd)
+	if got := app.contentLayout.lineRanges[3].start; got != want {
+		t.Fatalf("source row after rendering = %d, want %d", got, want)
+	}
+}
+
 func TestMarkdownImageRefs(t *testing.T) {
 	source := "![one](a.png) ![two](b%20c.png)\n" +
 		"`![code](no.png)` \\![escaped](no.png)\n" +

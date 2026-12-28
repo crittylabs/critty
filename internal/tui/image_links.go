@@ -266,7 +266,7 @@ func (m *AppModel) lineImages(target imageTarget) []imageTarget {
 	}
 	var targets []imageTarget
 	for _, ref := range m.tab().markdownImages {
-		if ref.renderBody == "" && ref.line == target.line && ref.before == target.before {
+		if ref.renderBody == "" && ref.svgSource == "" && ref.line == target.line && ref.before == target.before {
 			if candidate := ref.target(); !candidate.isVideo() {
 				targets = append(targets, candidate)
 			}

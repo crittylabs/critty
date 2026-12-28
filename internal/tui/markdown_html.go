@@ -231,8 +231,7 @@ func containsHTMLTagPrefix(source, name string) bool {
 	}
 }
 
-func markdownHTMLReferences(node ast.Node, source, tag, attr string, add func(int, int, string)) {
-	var start, end int
+func markdownHTMLRange(node ast.Node) (start, end int) {
 	switch n := node.(type) {
 	case *ast.RawHTML:
 		indices := n.Value.Indices()
@@ -249,6 +248,11 @@ func markdownHTMLReferences(node ast.Node, source, tag, attr string, add func(in
 	default:
 		return
 	}
+	return
+}
+
+func markdownHTMLReferences(node ast.Node, source, tag, attr string, add func(int, int, string)) {
+	start, end := markdownHTMLRange(node)
 	if start < 0 || end < start || end > len(source) {
 		return
 	}

@@ -741,7 +741,7 @@ SVG images are previewed automatically when `rsvg-convert`, `merman-cli`, or `re
 Run `critty install tools svg` to install a missing converter with mise or
 Homebrew.  See [preview tool installation](#install-preview-tools).
 
-Local SVG references work in Markdown, comments, the comment editor, and the image lightbox.  Opening an SVG file or attaching it for review also shows a preview above its XML source, retaining source text, line comments, and diff coordinates.  Attached SVGs remain text snapshots, so their source and preview survive source-file removal and review resumption.  `I` / `M-i` outside input and `M-i` in the editor toggle SVG with other images.  When conversion is unavailable or fails, the source or image reference remains visible.
+Local SVG references work in Markdown, comments, the comment editor, and the image lightbox.  Self-contained `<svg>` elements in Markdown documents show a preview below their closing tag.  Opening an SVG file or attaching it for review shows a preview above its XML source, retaining source text, line comments, and diff coordinates.  Attached SVGs remain text snapshots, so their source and preview survive source-file removal and review resumption.  `I` / `M-i` outside input and `M-i` in the editor toggle SVG with other images.  When conversion is unavailable or fails, the source or image reference remains visible.
 
 SVG diffs show Before and After previews above the source.  In Split View, the previews align with the corresponding source columns.  Supplied patches use their saved source snapshots, including for the image lightbox; patches without a complete source snapshot retain the XML diff without a preview.
 

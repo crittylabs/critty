@@ -610,7 +610,7 @@ func TestLightboxCyclesImageRevisions(t *testing.T) {
 			for _, before := range app.tab().previewSides() {
 				for _, side := range app.tab().previewSides() {
 					img := app.tab().preview.side(side).image
-					app, _ = updateApp(app, imageReadyMsg{path: app.tab().path, before: side, columns: img.columns, rows: img.rows})
+					app, _ = updateApp(app, imageReadyMsg{path: app.tab().path, before: side, id: img.id, columns: img.columns, rows: img.rows})
 				}
 				target := app.tab().imageTarget(before)
 				_, cells := linkCells(app.View().Content, target.uri())

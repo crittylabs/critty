@@ -55,6 +55,14 @@ func (r *Renderer) Render(ctx context.Context, source []byte) (rendercache.Image
 	})
 }
 
+// PreviewSize estimates the raster dimensions without running a converter.
+func PreviewSize(source []byte) (int, int, error) {
+	if len(source) > maxBytes {
+		return 0, 0, fmt.Errorf("SVG exceeds 5 MiB")
+	}
+	return dimensions(source)
+}
+
 func (r *Renderer) render(ctx context.Context, source []byte) ([]byte, error) {
 	width, height, err := dimensions(source)
 	if err != nil {

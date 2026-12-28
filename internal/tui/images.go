@@ -29,6 +29,7 @@ import (
 	"github.com/crittylabs/critty/v4/internal/imageinfo"
 	"github.com/crittylabs/critty/v4/internal/mathrender"
 	"github.com/crittylabs/critty/v4/internal/rendercache"
+	"github.com/crittylabs/critty/v4/internal/svgrender"
 	_ "golang.org/x/image/webp"
 )
 
@@ -72,6 +73,8 @@ func (s *sentImages) remove(ids []int) {
 
 type imageDisplay struct {
 	sent *sentImages
+	// Preview metadata survives replacing a browser tab or evicting pixels.
+	previewInfo *rendercache.Cache[previewInfoKey, imageinfo.Info]
 	// commentEpoch advances when comment images exceed their budget, to
 	// tell the ones still shown from the rest.  commentBytes is the total
 	// at the last advance, so one overflow is examined once.
@@ -248,13 +251,15 @@ type imageReadyMsg struct {
 	path          string
 	comment       *commentImageKey
 	before        bool
+	id            int
 	columns, rows int
 }
 
 func newImageDisplay() imageDisplay {
 	return imageDisplay{
 		probeID: newImageID(), tmux: os.Getenv("TMUX") != "", cell: cellPixelSize(),
-		sent: &sentImages{ids: make(map[int]struct{})},
+		sent:        &sentImages{ids: make(map[int]struct{})},
+		previewInfo: &rendercache.Cache[previewInfoKey, imageinfo.Info]{},
 	}
 }
 
@@ -574,7 +579,7 @@ func (m *AppModel) prepareVisibleImage() tea.Cmd {
 			if !img.resize(cols, rows) {
 				continue
 			}
-			msg := imageReadyMsg{path: t.path, before: before, columns: cols, rows: rows}
+			msg := imageReadyMsg{path: t.path, before: before, id: img.id, columns: cols, rows: rows}
 			cmds = append(cmds, m.images.place(*img, msg))
 			layoutChanged = true
 		} else if !side.attempted && !side.refresh {
@@ -644,6 +649,42 @@ func (m AppModel) readImageInfo(path string, before bool) imageinfo.Info {
 	}
 	info, _ := imageinfo.Read(data)
 	info.Bytes = size
+	return info
+}
+
+type previewInfoKey struct {
+	path, url string
+	before    bool
+	svg       rendercache.Digest
+}
+
+func (d imageDisplay) cachedPreviewInfo(key previewInfoKey) imageinfo.Info {
+	if d.previewInfo == nil {
+		return imageinfo.Info{}
+	}
+	info, _ := d.previewInfo.Get(key)
+	return info
+}
+
+func (d *imageDisplay) rememberPreviewInfo(key previewInfoKey, info imageinfo.Info) {
+	if d.previewInfo == nil {
+		d.previewInfo = &rendercache.Cache[previewInfoKey, imageinfo.Info]{}
+	}
+	d.previewInfo.Store(key, info, 0, rendercache.Forever, nil)
+}
+
+func filePreviewSourceInfo(doc *document.Document) imageinfo.Info {
+	if doc == nil || doc.Symlink || len(doc.Content) > maxPreviewBytes {
+		return imageinfo.Info{}
+	}
+	if imageinfo.SVGPath(doc.Path) {
+		width, height, err := svgrender.PreviewSize([]byte(doc.Content))
+		if err != nil {
+			return imageinfo.Info{}
+		}
+		return imageinfo.Info{Width: width, Height: height, Bytes: int64(len(doc.Content)), Format: "SVG"}
+	}
+	info, _ := imageinfo.Read([]byte(doc.Content))
 	return info
 }
 
@@ -726,10 +767,7 @@ func (m AppModel) loadImage(before bool) tea.Cmd {
 		sourcePath = t.oldPath
 	}
 	dark := terminalIsDark
-	msg := imageLoadedMsg{path: path, before: before}
-	if mermaidFilePath(sourcePath) {
-		msg = imageLoadForTab(msg, t, t.preview.side(before))
-	}
+	msg := imageLoadForTab(imageLoadedMsg{path: path, before: before}, t, t.preview.side(before))
 	return func() tea.Msg {
 		return m.loadFilePreview(sourcePath, dark, msg)
 	}
@@ -936,10 +974,28 @@ func (m AppModel) finishImageLoad(msg imageLoadedMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.images.delete(&deleted)
 	}
-	if msg.comment == nil && msg.markdown == 0 {
+	if msg.comment == nil {
 		for i := range m.tabs {
-			if m.tabs[i].matchesImageLoad(msg) {
-				m.storeImageInfo(&m.tabs[i], msg.before, msg.info)
+			tab := &m.tabs[i]
+			if !tab.matchesImageLoad(msg) {
+				continue
+			}
+			if msg.markdown == 0 {
+				m.storeImageInfo(tab, msg.before, msg.info)
+			}
+			if msg.err != nil || msg.width <= 0 || msg.height <= 0 {
+				continue
+			}
+			info := msg.info
+			info.Width, info.Height = msg.width, msg.height
+			if msg.markdown > 0 {
+				ref := &tab.markdownImages[msg.markdown-1]
+				if key := ref.previewInfoKey(); key != (previewInfoKey{}) {
+					ref.info = info
+					m.images.rememberPreviewInfo(key, info)
+				}
+			} else if tab.viewDocument && !msg.before {
+				m.images.rememberPreviewInfo(previewInfoKey{path: tab.path}, info)
 			}
 		}
 	}
@@ -987,30 +1043,24 @@ func (m AppModel) renderImagePreview() string {
 		return ""
 	}
 	t := m.tab()
-	ready := func(side previewSide) bool { return side.image != nil && side.image.ready }
-	if !ready(t.preview.before) && !ready(t.preview.after) {
-		return ""
-	}
-	link := func(before bool) string { return t.imageTarget(before).uri() }
+	width, height, horizontal := m.imagePreviewLayout()
 	split := m.textFilePreview() && m.alternateDiff(t)
 	if !t.compareImages() && !split {
-		side := t.preview.side(t.isDeleted)
-		if ready(*side) {
-			return side.image.linkedPlaceholder(link(t.isDeleted))
-		}
+		return m.fileImageBlock(t.isDeleted, width, height)
+	}
+	leftImage, rightImage := m.fileImageBlock(true, width, height), m.fileImageBlock(false, width, height)
+	if leftImage == "" && rightImage == "" {
 		return ""
 	}
-	width, _, horizontal := m.imagePreviewLayout()
-	column := func(label string, before bool, width int) string {
+	column := func(label, content string, before bool, width int) string {
 		if !t.compareImages() && before != t.isDeleted {
 			return strings.Repeat(" ", width)
 		}
 		side := *t.preview.side(before)
-		content := "  Loading image…"
 		if side.failed {
 			content = "  Preview unavailable"
-		} else if ready(side) {
-			content = side.image.linkedPlaceholder(link(before))
+		} else if content == "" {
+			content = "  Loading image…"
 		}
 		return lipgloss.NewStyle().Width(width).Render("  " + t.imageCaption(label, before) + "\n" + content)
 	}
@@ -1018,7 +1068,7 @@ func (m AppModel) renderImagePreview() string {
 	if split {
 		rightWidth = m.diffContentWidth() - 3 - width
 	}
-	before, after := column("Before", true, width), column("After", false, rightWidth)
+	before, after := column("Before", leftImage, true, width), column("After", rightImage, false, rightWidth)
 	if split {
 		rows := max(lipgloss.Height(before), lipgloss.Height(after))
 		separator := strings.TrimSuffix(strings.Repeat(" │ \n", rows), "\n")
@@ -1028,6 +1078,31 @@ func (m AppModel) renderImagePreview() string {
 		return lipgloss.JoinHorizontal(lipgloss.Top, before, "  ", after)
 	}
 	return before + "\n\n" + after
+}
+
+// Reserve the same cells the placement will use while pixels are pending.
+// Store pixel dimensions, so a window resize can re-fit the empty slot.
+func (m AppModel) fileImageBlock(before bool, width, height int) string {
+	tab := m.tab()
+	side := tab.preview.side(before)
+	if img := side.image; img != nil && img.ready {
+		return img.linkedPlaceholder(tab.imageTarget(before).uri())
+	}
+	if !m.images.enabled || side.failed {
+		return ""
+	}
+	img := inlineImage{width: side.info.Width, height: side.info.Height}
+	if side.image != nil {
+		img.width, img.height = side.image.width, side.image.height
+	}
+	if img.width <= 0 || img.height <= 0 || img.width > maxPreviewPixels/img.height {
+		return ""
+	}
+	cols, rows := img.size(width, height, m.images.cell)
+	if rows == 0 {
+		return ""
+	}
+	return strings.TrimSuffix(strings.Repeat(strings.Repeat(" ", cols+2)+"\n", rows), "\n")
 }
 
 func (img inlineImage) size(width, height int, cell cellSize) (int, int) {
@@ -1304,7 +1379,7 @@ func (m AppModel) finishImageTransmission(msg imageTransmittedMsg) (tea.Model, t
 			side.image = &inlineImage{id: msg.id, width: msg.width, height: msg.height, digest: msg.digest}
 		}
 	}
-	if !matched && msg.managesPreview() {
+	if !matched {
 		deleted.add(msg.id)
 	}
 	return m, m.images.delete(&deleted)
@@ -1324,7 +1399,7 @@ func (m AppModel) finishImagePlacement(msg imageReadyMsg) (tea.Model, tea.Cmd) {
 			continue
 		}
 		img := m.tabs[i].preview.side(msg.before).image
-		if img != nil && img.columns == msg.columns && img.rows == msg.rows {
+		if img != nil && img.id == msg.id && img.columns == msg.columns && img.rows == msg.rows {
 			img.ready = true
 		}
 	}

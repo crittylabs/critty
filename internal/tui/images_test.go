@@ -1001,13 +1001,14 @@ func TestPreviewFallbackAndResize(t *testing.T) {
 	if app.prepareImage() == nil {
 		t.Fatal("missing initial placement")
 	}
-	cols, rows := app.tab().preview.after.image.columns, app.tab().preview.after.image.rows
-	model, _ := app.Update(imageReadyMsg{path: "file.png", columns: cols - 1, rows: rows})
+	img := app.tab().preview.after.image
+	cols, rows := img.columns, img.rows
+	model, _ := app.Update(imageReadyMsg{path: "file.png", id: img.id, columns: cols - 1, rows: rows})
 	app = model.(AppModel)
 	if app.tab().preview.after.image.ready {
 		t.Fatal("stale resize completion accepted")
 	}
-	model, _ = app.Update(imageReadyMsg{path: "file.png", columns: cols, rows: rows})
+	model, _ = app.Update(imageReadyMsg{path: "file.png", id: img.id, columns: cols, rows: rows})
 	app = model.(AppModel)
 	if !app.tab().preview.after.image.ready {
 		t.Fatal("placement did not become visible")
