@@ -79,6 +79,7 @@ type projectSearch struct {
 	reviewFilesDirty                 bool
 	visibilityDirty                  bool
 	ignoredPaths                     map[string]bool
+	binaryFiles                      *searchBinaryCache
 }
 
 func (m AppModel) projectSearchFocused() bool {
@@ -133,6 +134,7 @@ func (m *AppModel) focusProjectSearch() tea.Cmd {
 		if m.browser != nil {
 			s.git = m.browser.searchGit
 			s.independent = m.browser.independent
+			s.binaryFiles = &m.browser.binarySearchFiles
 		}
 		if m.browser != nil {
 			s.includeIgnored = m.browser.includeIgnored
@@ -539,6 +541,10 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 	if s.review != nil {
 		return s.gitReviewSearch(ctx, cancel, query, scope)
 	}
+	if s.binaryFiles == nil {
+		s.binaryFiles = &searchBinaryCache{}
+	}
+	scope.binaryFiles = s.binaryFiles
 	if _, err := exec.LookPath("rg"); err != nil {
 		return s.grep(ctx, cancel, query, scope)
 	}
@@ -568,7 +574,7 @@ func (s *projectSearch) run(automatic bool) tea.Cmd {
 		defer cancel()
 		result := projectResults{id: id}
 		search := func(files []string) error {
-			return result.rgBatch(ctx, root, glob, append(args, files...))
+			return result.rgBatch(ctx, scope, append(args, files...))
 		}
 		if !scope.git {
 			result.setSearchError(search([]string{"."}))
@@ -593,11 +599,11 @@ func (r *projectResults) setSearchError(err error) {
 	}
 }
 
-func (result *projectResults) rgBatch(ctx context.Context, root, glob string, args []string) error {
+func (result *projectResults) rgBatch(ctx context.Context, scope projectScope, args []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "rg", args...)
-	cmd.Dir = root
+	cmd.Dir = scope.root
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.StdoutPipe()
@@ -608,13 +614,15 @@ func (result *projectResults) rgBatch(ctx context.Context, root, glob string, ar
 		return err
 	}
 	decoder := json.NewDecoder(out)
+	viewable := make(projectViewableFiles)
 	for decoder.More() {
 		var event struct {
 			Type string
 			Data struct {
-				Path, Lines struct{ Text string }
-				Line        int `json:"line_number"`
-				Submatches  []projectMatch
+				Path       struct{ Text string }
+				Lines      struct{ Text *string }
+				Line       int `json:"line_number"`
+				Submatches []projectMatch
 			}
 		}
 		if err := decoder.Decode(&event); err != nil {
@@ -627,10 +635,13 @@ func (result *projectResults) rgBatch(ctx context.Context, root, glob string, ar
 			continue
 		}
 		path := filepath.Clean(d.Path.Text)
-		if imagePath(path) || !projectGlobMatches(glob, path) {
+		if imagePath(path) || !projectGlobMatches(scope.glob, path) || !viewable.allows(scope, path) {
 			continue
 		}
-		result.hits = append(result.hits, projectHit{path, strings.TrimRight(d.Lines.Text, "\r\n"), d.Line, d.Submatches})
+		if d.Lines.Text == nil || strings.ContainsRune(*d.Lines.Text, '\x00') {
+			continue
+		}
+		result.hits = append(result.hits, projectHit{path, strings.TrimRight(*d.Lines.Text, "\r\n"), d.Line, d.Submatches})
 		if len(result.hits) == 1000 {
 			result.status = "First 1000 lines"
 			cancel()
@@ -714,7 +725,7 @@ func (m *AppModel) previewProjectHit(index int) tea.Cmd {
 	if s.review != nil {
 		return tea.Batch(history, m.previewReviewSearchHit(p, path))
 	}
-	if len(m.tabs) > 0 && m.tab().path == path && m.tab().doc.HasLine(hit.line) {
+	if len(m.tabs) > 0 && m.tab().path == path && m.tab().doc != nil && m.tab().doc.HasLine(hit.line) {
 		p.doc, p.page = m.tab().doc, m.tab().viewPage
 		m.showProjectPreview(p)
 		return history

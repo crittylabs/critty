@@ -76,7 +76,7 @@ func (m *AppModel) prepareFolderSearch() tea.Cmd {
 	m.browser.searchID++
 	ctx, cancel := context.WithCancel(context.Background())
 	folder.scan = &browserSearchScan{id: m.browser.searchID, after: after, cancel: cancel}
-	return browserSearchCommand(ctx, cancel, m.browser.root.path, after, directory, s.forward, folder.scan.id, *s)
+	return browserSearchCommand(ctx, cancel, m.browser, after, directory, s.forward, folder.scan.id, *s)
 }
 
 func (m *AppModel) finishFolderBrowserSearch(result browserSearchResult) bool {

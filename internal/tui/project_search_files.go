@@ -16,6 +16,20 @@ type projectScope struct {
 	root, glob                       string
 	git, independent, includeIgnored bool
 	labels                           []string
+	binaryFiles                      *searchBinaryCache
+}
+
+// Check only files that produced hits, using the same first page as the viewer.
+type projectViewableFiles map[string]bool
+
+func (files projectViewableFiles) allows(scope projectScope, path string) bool {
+	if allowed, ok := files[path]; ok {
+		return allowed
+	}
+	_, _, unsupported, err := readViewPageWithCache(filepath.Join(scope.root, path), nil, scope.binaryFiles)
+	allowed := err == nil && !unsupported
+	files[path] = allowed
+	return allowed
 }
 
 // Explicit file arguments bypass ripgrep's type filters.
@@ -55,6 +69,9 @@ func (s projectScope) batches(ctx context.Context, rg bool, search func([]string
 			ok, _ := filepath.Match(p, filepath.Base(path))
 			return ok
 		}) {
+			return nil
+		}
+		if s.binaryFiles.contains(filepath.Join(s.root, path)) {
 			return nil
 		}
 		files = append(files, "./"+path)

@@ -52,6 +52,7 @@ type fileBrowser struct {
 	stepPath            string // last file selected for opening, even if it could not be displayed
 	searchID            uint64
 	searchRelease       tea.Cmd
+	binarySearchFiles   searchBinaryCache
 }
 
 type browserDirectory struct {

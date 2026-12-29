@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Project Search in the viewer skips files it cannot display as text, including JAR archives.
+  Project Search and incremental search across Files reuse recent checks for unchanged binary files.
+
 ## 4.4.0
 
 ### Move seamlessly from Incremental Search to Project Search

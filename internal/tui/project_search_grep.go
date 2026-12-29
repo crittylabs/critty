@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/alecthomas/chroma/v3/lexers"
@@ -37,7 +38,7 @@ func grepTypePatterns(labels []string) []string {
 }
 
 func (s *projectSearch) grep(ctx context.Context, cancel context.CancelFunc, query string, scope projectScope) tea.Cmd {
-	root, id := s.root, s.request
+	id := s.request
 	args := []string{"-EnIH", "--null", "--color=always"}
 	if !s.caseSensitive(query) {
 		args = append(args, "-i")
@@ -58,7 +59,7 @@ func (s *projectSearch) grep(ctx context.Context, cancel context.CancelFunc, que
 			return result
 		}
 		result.setSearchError(scope.batches(ctx, false, func(files []string) error {
-			return result.grepBatch(ctx, bin, root, append(args, files...))
+			return result.grepBatch(ctx, bin, scope, append(args, files...))
 		}))
 		return result
 	}
@@ -66,11 +67,11 @@ func (s *projectSearch) grep(ctx context.Context, cancel context.CancelFunc, que
 
 // Request only match highlighting, with NUL-terminated filenames.  This keeps
 // offsets in grep's own dialect, including locale-sensitive word boundaries.
-func (r *projectResults) grepBatch(ctx context.Context, bin, root string, args []string) error {
+func (r *projectResults) grepBatch(ctx context.Context, bin string, scope projectScope, args []string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Dir = root
+	cmd.Dir = scope.root
 	cmd.Env = append(cmd.Environ(), "GREP_OPTIONS=", "GREP_COLOR=01;31", "GREP_COLORS=ms=01;31:mc=01;31:fn=:ln=:se=:ne")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -82,6 +83,7 @@ func (r *projectResults) grepBatch(ctx context.Context, bin, root string, args [
 		return err
 	}
 	reader := bufio.NewReader(pipe)
+	viewable := make(projectViewableFiles)
 	for {
 		var path, line string
 		path, err = reader.ReadString(0)
@@ -102,8 +104,12 @@ func (r *projectResults) grepBatch(ctx context.Context, bin, root string, args [
 			err = fmt.Errorf("unexpected grep output")
 			break
 		}
+		path = filepath.Clean(strings.TrimSuffix(path, "\x00"))
+		if !viewable.allows(scope, path) || !utf8.ValidString(body) || strings.ContainsRune(body, '\x00') {
+			continue
+		}
 		text, matches := grepMatches(strings.TrimRight(body, "\r\n"))
-		r.hits = append(r.hits, projectHit{filepath.Clean(strings.TrimSuffix(path, "\x00")), text, n, matches})
+		r.hits = append(r.hits, projectHit{path, text, n, matches})
 		if len(r.hits) >= 1000 {
 			r.status = "First 1000 lines"
 			err = fs.SkipAll

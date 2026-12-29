@@ -642,6 +642,10 @@ func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) 
 	if !app.isearch.found || app.tab().path != next || app.tab().cursorLine != 2 || app.modal != noModal {
 		t.Fatalf("next file = %q at line %d, modal %v", app.tab().path, app.tab().cursorLine, app.modal)
 	}
+	binary := filepath.Join(root, "one", "unsupported.bin")
+	if !app.browser.binarySearchFiles.contains(binary) {
+		t.Fatal("Files search did not cache the unsupported file")
+	}
 	repeat('s')
 	if app.tab().path != filepath.Join(root, "root.txt") {
 		t.Fatal("root-level file must follow the directories")
@@ -663,6 +667,11 @@ func TestFileBrowserISearchFollowsExpandedTreeAndSkipsBinaryFiles(t *testing.T) 
 	app = ctrlKey(app, 's')
 	if app.isearchAllFiles() {
 		t.Fatal("the Files button should also set the scope for the next search")
+	}
+	app = ctrlKey(app, 'g')
+	app.openProjectSearch()
+	if !app.search.binaryFiles.contains(binary) {
+		t.Fatal("Project Search did not reuse the Files search cache")
 	}
 }
 

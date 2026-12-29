@@ -143,11 +143,12 @@ func (m *AppModel) startBrowserSearchScan() tea.Cmd {
 	scan := s.browser.scan
 	ctx, cancel := context.WithCancel(context.Background())
 	scan.cancel = cancel
-	return browserSearchCommand(ctx, cancel, m.browser.root.path, scan.after, scan.directory, s.forward, scan.id, *s)
+	return browserSearchCommand(ctx, cancel, m.browser, scan.after, scan.directory, s.forward, scan.id, *s)
 }
 
-func browserSearchCommand(ctx context.Context, cancel context.CancelFunc, root, after string, directory, forward bool, id uint64, state isearchState) tea.Cmd {
+func browserSearchCommand(ctx context.Context, cancel context.CancelFunc, browser *fileBrowser, after string, directory, forward bool, id uint64, state isearchState) tea.Cmd {
 	query := isearchState{isearchOptions: state.isearchOptions, query: state.query, re: state.re}
+	root, cache := browser.root.path, &browser.binarySearchFiles
 	return func() tea.Msg {
 		defer cancel()
 		result := browserSearchResult{id: id}
@@ -158,7 +159,7 @@ func browserSearchCommand(ctx context.Context, cancel context.CancelFunc, root, 
 			if imagePath(path) || !regularFile(path) {
 				return false
 			}
-			doc, page, unsupported, err := readViewDocument(path, 0)
+			doc, page, unsupported, err := readViewDocumentWithCache(path, 0, cache)
 			if err != nil || unsupported {
 				return false
 			}

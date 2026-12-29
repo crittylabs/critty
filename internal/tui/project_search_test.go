@@ -998,6 +998,9 @@ func TestProjectSearchBackends(t *testing.T) {
 		".settings":          "visible in Files\n",
 		".config/nested.txt": "visible in Files\n",
 		"generated.txt":      "visible in Files\n",
+		"archive.jar":        "PK\x03\x04\x00visible in Files\n",
+		"invalid.dat":        "\xff\nvisible in Files\n",
+		"document.pdf":       "%PDF-1.7\nvisible in Files\n",
 		".ignore":            "excluded.txt\n",
 		".rgignore":          "also-excluded.txt\n",
 		"excluded.txt":       "ignored match\n",
@@ -1094,6 +1097,12 @@ func TestProjectGitSearch(t *testing.T) {
 		}
 	}
 	runGitIn(t, root, "add", ".config/a.go", "tracked.go", "deleted.go", "pkg/a.go")
+	archive := filepath.Join(root, "archive.jar")
+	binary := []byte("target\nPK\x03\x04\x00")
+	if err := os.WriteFile(archive, binary, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGitIn(t, root, "add", "archive.jar")
 	outside := filepath.Join(t.TempDir(), "outside")
 	if err := os.Rename(filepath.Join(root, "pkg"), outside); err != nil {
 		t.Fatal(err)
@@ -1109,6 +1118,9 @@ func TestProjectGitSearch(t *testing.T) {
 	}
 	for _, bin := range []string{"rg", "grep"} {
 		t.Run(bin, func(t *testing.T) {
+			if err := os.WriteFile(archive, binary, 0600); err != nil {
+				t.Fatal(err)
+			}
 			dir := t.TempDir()
 			for _, tool := range []string{bin, "git"} {
 				path, err := exec.LookPath(tool)
@@ -1141,6 +1153,15 @@ func TestProjectGitSearch(t *testing.T) {
 			check(".config/a.go", "new.go", "tracked.go")
 			s.toggleMode("h")
 			check(".config/a.go", "ignored.go", "new.go", "tracked.go")
+			if bin == "rg" && !app.browser.binarySearchFiles.contains(archive) {
+				t.Fatal("Project Search did not cache the unsupported file")
+			}
+			if err := os.WriteFile(archive, []byte("target\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			s.labels = nil
+			s.inputs[1].SetValue("*.jar")
+			check("archive.jar")
 		})
 	}
 }

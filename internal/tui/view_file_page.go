@@ -34,6 +34,10 @@ type viewPageLoadedMsg struct {
 }
 
 func readViewDocument(path string, focusLine int) (*document.Document, *viewFilePage, bool, error) {
+	return readViewDocumentWithCache(path, focusLine, nil)
+}
+
+func readViewDocumentWithCache(path string, focusLine int, cache *searchBinaryCache) (*document.Document, *viewFilePage, bool, error) {
 	if isSymlink(path) {
 		doc, err := document.LoadEntry(path)
 		return doc, nil, false, err
@@ -42,7 +46,7 @@ func readViewDocument(path string, focusLine int) (*document.Document, *viewFile
 		doc, err := document.Load(path)
 		return doc, nil, false, err
 	}
-	content, page, unsupported, err := readViewPage(path, nil)
+	content, page, unsupported, err := readViewPageWithCache(path, nil, cache)
 	if err != nil || unsupported {
 		return nil, nil, unsupported, err
 	}
@@ -65,6 +69,13 @@ func readViewDocument(path string, focusLine int) (*document.Document, *viewFile
 }
 
 func readViewPage(path string, previous *viewFilePage) ([]byte, *viewFilePage, bool, error) {
+	return readViewPageWithCache(path, previous, nil)
+}
+
+func readViewPageWithCache(path string, previous *viewFilePage, cache *searchBinaryCache) ([]byte, *viewFilePage, bool, error) {
+	if cache.contains(path) {
+		return nil, nil, true, nil
+	}
 	if !regularFile(path) {
 		return nil, nil, false, fmt.Errorf("not a regular file: %s", path)
 	}
@@ -109,6 +120,9 @@ func readViewPage(path string, previous *viewFilePage) ([]byte, *viewFilePage, b
 	content := data[:cut]
 	if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 ||
 		previous == nil && bytes.HasPrefix(content, []byte("%PDF-")) {
+		if cache != nil {
+			cache.remember(path, info)
+		}
 		return nil, nil, true, nil
 	}
 	var page *viewFilePage
