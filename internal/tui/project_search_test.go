@@ -1000,6 +1000,7 @@ func TestProjectSearchBackends(t *testing.T) {
 		"generated.txt":      "visible in Files\n",
 		"archive.jar":        "PK\x03\x04\x00visible in Files\n",
 		"invalid.dat":        "\xff\nvisible in Files\n",
+		"late.dat":           strings.Repeat("x", viewTextProbeBytes) + "\n\xff\nvisible after probe\n",
 		"document.pdf":       "%PDF-1.7\nvisible in Files\n",
 		".ignore":            "excluded.txt\n",
 		".rgignore":          "also-excluded.txt\n",
@@ -1071,6 +1072,11 @@ func TestProjectSearchBackends(t *testing.T) {
 			run("", 3)
 			run("*.txt", 2)
 			run(".config/*.txt", 1)
+			s.inputs[0].SetValue("visible after probe")
+			hits = run("", 1)
+			if hits[0].path != "late.dat" {
+				t.Fatalf("expected a match in the file with a valid prefix, got %+v", hits)
+			}
 			s.inputs[0].SetValue("ignored match")
 			want := 0
 			if bin == "grep" {

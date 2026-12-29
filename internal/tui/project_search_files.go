@@ -19,15 +19,14 @@ type projectScope struct {
 	binaryFiles                      *searchBinaryCache
 }
 
-// Check only files that produced hits, using the same first page as the viewer.
+// Probe the prefix only once for each file that produced hits.
 type projectViewableFiles map[string]bool
 
 func (files projectViewableFiles) allows(scope projectScope, path string) bool {
 	if allowed, ok := files[path]; ok {
 		return allowed
 	}
-	_, _, unsupported, err := readViewPageWithCache(filepath.Join(scope.root, path), nil, scope.binaryFiles)
-	allowed := err == nil && !unsupported
+	allowed := scope.binaryFiles.allows(filepath.Join(scope.root, path))
 	files[path] = allowed
 	return allowed
 }

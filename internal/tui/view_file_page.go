@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -14,8 +15,9 @@ import (
 )
 
 const (
-	viewPageBytes = 1024 * 1024
-	viewPageLines = 10_000
+	viewTextProbeBytes = 4 * 1024
+	viewPageBytes      = 1024 * 1024
+	viewPageLines      = 10_000
 )
 
 type viewFilePage struct {
@@ -76,21 +78,11 @@ func readViewPageWithCache(path string, previous *viewFilePage, cache *searchBin
 	if cache.contains(path) {
 		return nil, nil, true, nil
 	}
-	if !regularFile(path) {
-		return nil, nil, false, fmt.Errorf("not a regular file: %s", path)
-	}
-	file, err := os.Open(path)
+	file, info, err := openViewFile(path)
 	if err != nil {
 		return nil, nil, false, err
 	}
 	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, nil, false, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, nil, false, fmt.Errorf("not a regular file: %s", path)
-	}
 	var offset int64
 	if previous != nil {
 		if !sameViewFile(info, previous.file) {
@@ -101,11 +93,15 @@ func readViewPageWithCache(path string, previous *viewFilePage, cache *searchBin
 			return nil, nil, false, err
 		}
 	}
-	// One extra byte tells us whether there is more and lets us detect an
-	// incomplete UTF-8 sequence or CRLF at the byte boundary.
-	data, err := io.ReadAll(io.LimitReader(file, viewPageBytes+1))
+	data, unsupported, err := readViewPageBytes(file, previous == nil)
 	if err != nil {
 		return nil, nil, false, err
+	}
+	if unsupported {
+		if cache != nil {
+			cache.remember(path, info)
+		}
+		return nil, nil, true, nil
 	}
 	if previous != nil {
 		current, err := file.Stat()
@@ -118,11 +114,7 @@ func readViewPageWithCache(path string, previous *viewFilePage, cache *searchBin
 	}
 	cut := viewPageEnd(data)
 	content := data[:cut]
-	if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 ||
-		previous == nil && bytes.HasPrefix(content, []byte("%PDF-")) {
-		if cache != nil {
-			cache.remember(path, info)
-		}
+	if !validViewText(content) {
 		return nil, nil, true, nil
 	}
 	var page *viewFilePage
@@ -130,6 +122,63 @@ func readViewPageWithCache(path string, previous *viewFilePage, cache *searchBin
 		page = &viewFilePage{file: info, offset: offset + int64(cut)}
 	}
 	return content, page, false, nil
+}
+
+func openViewFile(path string) (*os.File, os.FileInfo, error) {
+	if !regularFile(path) {
+		return nil, nil, fmt.Errorf("not a regular file: %s", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, nil, fmt.Errorf("not a regular file: %s", path)
+	}
+	return file, info, nil
+}
+
+func readViewPageBytes(source io.Reader, first bool) ([]byte, bool, error) {
+	if first {
+		reader := bufio.NewReaderSize(source, viewTextProbeBytes)
+		unsupported, err := probeViewText(reader)
+		if err != nil || unsupported {
+			return nil, unsupported, err
+		}
+		source = reader
+	}
+	// One extra byte tells us whether there is more and lets us detect an
+	// incomplete UTF-8 sequence or CRLF at the byte boundary.
+	data, err := io.ReadAll(io.LimitReader(source, viewPageBytes+1))
+	return data, false, err
+}
+
+func probeViewText(reader *bufio.Reader) (bool, error) {
+	prefix, err := reader.Peek(viewTextProbeBytes)
+	if err != nil && err != io.EOF {
+		return false, err
+	}
+	if err == nil {
+		// A valid rune may continue beyond the probe.
+		start := len(prefix) - 1
+		for start > len(prefix)-utf8.UTFMax && !utf8.RuneStart(prefix[start]) {
+			start--
+		}
+		if !utf8.FullRune(prefix[start:]) {
+			prefix = prefix[:start]
+		}
+	}
+	return bytes.HasPrefix(prefix, []byte("%PDF-")) || !validViewText(prefix), nil
+}
+
+func validViewText(data []byte) bool {
+	return utf8.Valid(data) && bytes.IndexByte(data, 0) < 0
 }
 
 func sameViewFile(a, b os.FileInfo) bool {

@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Project Search in the viewer skips files it cannot display as text, including JAR archives.
+- Project Search in the viewer checks the first 4 KiB of matching files to skip binary files such as JAR archives.
   Project Search and incremental search across Files reuse recent checks for unchanged binary files.
 
 ## 4.4.0

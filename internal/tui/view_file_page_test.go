@@ -1,16 +1,62 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
+
+func TestViewTextProbeStopsBeforeReadingTheRest(t *testing.T) {
+	for _, sample := range []struct{ name, prefix string }{
+		{"NUL", "PK\x03\x04\x00"},
+		{"invalid UTF-8", "\xff"},
+		{"PDF", "%PDF-1.7"},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			prefix := sample.prefix + strings.Repeat("a", viewTextProbeBytes-len(sample.prefix))
+			source := io.MultiReader(strings.NewReader(prefix), iotest.ErrReader(errors.New("read past the probe")))
+			if _, unsupported, err := readViewPageBytes(source, true); !unsupported || err != nil {
+				t.Fatalf("unsupported = %t, error = %v", unsupported, err)
+			}
+		})
+	}
+}
+
+func TestViewTextProbeChecksBeyondItsUTF8Boundary(t *testing.T) {
+	for _, sample := range []struct {
+		name, suffix string
+		unsupported  bool
+	}{
+		{"split rune", "界\n", false},
+		{"truncated rune at EOF", "\xe7", true},
+		{"NUL beyond the probe", "界\x00", true},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "sample.txt")
+			body := strings.Repeat("x", viewTextProbeBytes-1) + sample.suffix
+			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cache := &searchBinaryCache{}
+			content, _, unsupported, err := readViewPageWithCache(path, nil, cache)
+			if err != nil || unsupported != sample.unsupported || !unsupported && string(content) != body {
+				t.Fatalf("unsupported = %t, want %t, error = %v, got %d bytes", unsupported, sample.unsupported, err, len(content))
+			}
+			if cache.contains(path) {
+				t.Fatal("a failure beyond the probe disqualified the file from Project Search")
+			}
+		})
+	}
+}
 
 func TestViewFileLoadsMoreFromTheContentPane(t *testing.T) {
 	t.Parallel()

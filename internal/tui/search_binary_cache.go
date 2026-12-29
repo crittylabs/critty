@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bufio"
 	"os"
 	"sync"
 	"time"
@@ -10,8 +11,8 @@ import (
 
 const searchBinaryTTL = 30 * time.Second
 
-// Keep only files the viewer rejected as text.  Overlapping search commands
-// can share these decisions without retaining file contents.
+// Cache only binary prefixes.  Overlapping search commands can share these
+// decisions without retaining file contents.
 type searchBinaryCache struct {
 	mu    sync.Mutex
 	files rendercache.Cache[string, os.FileInfo]
@@ -29,6 +30,22 @@ func (c *searchBinaryCache) contains(path string) bool {
 	}
 	current, err := os.Stat(path)
 	return err == nil && sameViewFile(current, cached)
+}
+
+func (c *searchBinaryCache) allows(path string) bool {
+	if c.contains(path) {
+		return false
+	}
+	file, info, err := openViewFile(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = file.Close() }()
+	unsupported, err := probeViewText(bufio.NewReaderSize(file, viewTextProbeBytes))
+	if unsupported {
+		c.remember(path, info)
+	}
+	return err == nil && !unsupported
 }
 
 func (c *searchBinaryCache) remember(path string, info os.FileInfo) {
