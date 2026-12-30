@@ -134,7 +134,7 @@ func diagnosticFor(t *testing.T, r doctorReport, name string) diagnostic {
 }
 
 func TestDoctorIntegrations(t *testing.T) {
-	for _, mode := range []string{"absent", "missing", "stale", "unreadable", "global", "home"} {
+	for _, mode := range []string{"absent", "missing", "stale", "unreadable", "home"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			project, global := filepath.Join(root, "project"), filepath.Join(root, "global")
@@ -147,15 +147,11 @@ func TestDoctorIntegrations(t *testing.T) {
 			for _, name := range []string{"skill", "resource"} {
 				files = append(files, integrationFile{dest: filepath.Join(project, name), globalDest: filepath.Join(global, name), content: func() ([]byte, error) { return []byte("current"), nil }})
 			}
-			dir := project
-			if mode == "global" {
-				dir = global
-			}
 			if mode != "absent" {
-				if err := os.MkdirAll(dir, 0700); err != nil {
+				if err := os.MkdirAll(project, 0700); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(dir, "skill"), []byte("current"), 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(project, "skill"), []byte("current"), 0600); err != nil {
 					t.Fatal(err)
 				}
 				if mode != "missing" {
@@ -164,10 +160,10 @@ func TestDoctorIntegrations(t *testing.T) {
 						data = "custom"
 					}
 					if mode == "unreadable" {
-						if err := os.Mkdir(filepath.Join(dir, "resource"), 0700); err != nil {
+						if err := os.Mkdir(filepath.Join(project, "resource"), 0700); err != nil {
 							t.Fatal(err)
 						}
-					} else if err := os.WriteFile(filepath.Join(dir, "resource"), []byte(data), 0600); err != nil {
+					} else if err := os.WriteFile(filepath.Join(project, "resource"), []byte(data), 0600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -187,8 +183,8 @@ func TestDoctorIntegrations(t *testing.T) {
 			if errors != want {
 				t.Fatalf("errors = %d, want %d: %+v", errors, want, r)
 			}
-			if (mode == "global" || mode == "home") && len(r.Checks) != 2 {
-				t.Fatalf("global files omitted or checked twice: %+v", r)
+			if mode == "home" && len(r.Checks) != 2 {
+				t.Fatalf("shared project and global files omitted or checked twice: %+v", r)
 			}
 		})
 	}

@@ -146,24 +146,20 @@ func TestTfilAncestor(t *testing.T) {
 	}
 }
 
-func TestTfilWrapperHeader(t *testing.T) {
-	for _, tt := range []struct {
-		name, content string
-		want          bool
-	}{
-		{"generated", "#!/bin/sh\n# tfil-wrapper\nexec tfil\n", true},
-		{"short", "#!/bin/sh\n# tfil-wrapper", false},
-		{"later comment", "#!/bin/sh\n# custom wrapper\n# tfil-wrapper\n", false},
-		{"similar marker", "#!/bin/sh\n# tfil-wrapper-other\n", false},
-		{"other script", "#!/bin/sh\nexec tfil --critty-notify codex\n", false},
+func TestTfilRejectsNonWrapperHeaders(t *testing.T) {
+	for _, tt := range []struct{ name, content string }{
+		{"short", "#!/bin/sh\n# tfil-wrapper"},
+		{"later comment", "#!/bin/sh\n# custom wrapper\n# tfil-wrapper\n"},
+		{"similar marker", "#!/bin/sh\n# tfil-wrapper-other\n"},
+		{"other script", "#!/bin/sh\nexec tfil --critty-notify codex\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "codex")
 			if err := os.WriteFile(path, []byte(tt.content), 0755); err != nil {
 				t.Fatal(err)
 			}
-			if got := isTfilWrapper(path); got != tt.want {
-				t.Fatalf("recognized: %v, want %v", got, tt.want)
+			if isTfilWrapper(path) {
+				t.Fatal("recognized a non-wrapper header")
 			}
 		})
 	}

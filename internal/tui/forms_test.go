@@ -391,6 +391,12 @@ func TestFormKeyboardMouseAndSourcePositions(t *testing.T) {
 		t.Fatal("label did not wrap")
 	}
 	app.tab().cursorLine = 2
+	app = pressKey(app, 'v')
+	app = pressKey(app, ' ')
+	if len(app.missingForms()) != 1 {
+		t.Fatal("single-line selection toggled a form control")
+	}
+	app = pressKey(app, 'v')
 	app = pressKey(app, ' ')
 	if len(app.missingForms()) != 0 {
 		t.Fatalf("Space did not confirm: %+v", app.forms)
@@ -478,17 +484,6 @@ func TestFormApprovalGrantsHumanConsent(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(app.session.Dir, "result-1.json")); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestFormSelectionNeedsMultipleLines(t *testing.T) {
-	t.Parallel()
-	app, _ := formTestApp(t)
-	app.tab().cursorLine = 2
-	app = pressKey(app, 'v')
-	app = pressKey(app, ' ')
-	if len(app.missingForms()) != 1 {
-		t.Fatal("single-line selection toggled a form control")
 	}
 }
 
@@ -761,17 +756,16 @@ func TestFormTextAnswers(t *testing.T) {
 
 func TestFormListModal(t *testing.T) {
 	t.Parallel()
+	app, _ := formTestAppWithContent(t, "# Questions\n\n- [ ] All <!-- form: id=all select-all=r -->\n\n## Q1. Retry?\n\n- [ ] Bounded <!-- form: id=retry value=bounded tags=r -->\n- [ ] Manual <!-- form: id=retry value=manual -->\n\n## Q2. Why?\n\n- [ ] Reason <!-- form: id=reason text required -->\n- [ ] Publish <!-- form: id=publish consent -->\n")
+	app.toggleForm(8)
+	app = pressKey(app, 'F')
+	if app.modal != formListModal {
+		t.Fatal("F did not open the answer list")
+	}
 	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
 		t.Run(fmt.Sprintf("nerd=%t", symbols), func(t *testing.T) {
-			app, _ := formTestAppWithContent(t, "# Questions\n\n- [ ] All <!-- form: id=all select-all=r -->\n\n## Q1. Retry?\n\n- [ ] Bounded <!-- form: id=retry value=bounded tags=r -->\n- [ ] Manual <!-- form: id=retry value=manual -->\n\n## Q2. Why?\n\n- [ ] Reason <!-- form: id=reason text required -->\n- [ ] Publish <!-- form: id=publish consent -->\n")
 			app.icons = symbols
-			app.rebuildContent()
-			app.toggleForm(8)
-			view := func() string { return ansi.Strip(app.View().Content) }
-			app = pressKey(app, 'F')
-			if app.modal != formListModal {
-				t.Fatal("F did not open the answer list")
-			}
+			view := ansi.Strip(app.View().Content)
 			for _, want := range []string{
 				"Q1. Retry?",
 				symbols.Join(symbols.Glyph(icons.Check, "✓"), "retry · Manual"),
@@ -780,35 +774,35 @@ func TestFormListModal(t *testing.T) {
 				symbols.Join(symbols.Glyph(icons.RadioUnchecked, "○"), "Publish"),
 				"1 of 3 answered",
 			} {
-				if !strings.Contains(view(), want) {
-					t.Fatalf("missing %q in %q", want, view())
+				if !strings.Contains(view, want) {
+					t.Fatalf("missing %q in %q", want, view)
 				}
-			}
-			for _, row := range app.formListRows() {
-				if row.item.SelectAll != nil {
-					t.Fatal("select-all item listed as an answer")
-				}
-			}
-			app = pressKey(app, 'u')
-			if strings.Contains(view(), "retry") || app.formList.selected != 0 {
-				t.Fatalf("filter kept answered items: %q", view())
-			}
-			app = pressKey(app, 'j')
-			app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyEnter})
-			if app.modal != noModal || app.tab().cursorLine != 13 || !app.tab().cursorOnForm || app.focused != contentPane {
-				t.Fatalf("Enter did not go to Publish: modal %v line %d", app.modal, app.tab().cursorLine)
-			}
-			app = pressKey(app, 'F')
-			for _, region := range app.modalMouseRegions() {
-				if region.action.pick && region.action.pickIndex == 0 {
-					app = clickMouse(app, region.rect.left, region.rect.top)
-					break
-				}
-			}
-			if app.modal != noModal || app.tab().cursorLine != 12 {
-				t.Fatalf("click did not go to Reason: modal %v line %d", app.modal, app.tab().cursorLine)
 			}
 		})
+	}
+	for _, row := range app.formListRows() {
+		if row.item.SelectAll != nil {
+			t.Fatal("select-all item listed as an answer")
+		}
+	}
+	app = pressKey(app, 'u')
+	if view := ansi.Strip(app.View().Content); strings.Contains(view, "retry") || app.formList.selected != 0 {
+		t.Fatalf("filter kept answered items: %q", view)
+	}
+	app = pressKey(app, 'j')
+	app = pressKey(app, tea.KeyEnter)
+	if app.modal != noModal || app.tab().cursorLine != 13 || !app.tab().cursorOnForm || app.focused != contentPane {
+		t.Fatalf("Enter did not go to Publish: modal %v line %d", app.modal, app.tab().cursorLine)
+	}
+	app = pressKey(app, 'F')
+	for _, region := range app.modalMouseRegions() {
+		if region.action.pick && region.action.pickIndex == 0 {
+			app = clickMouse(app, region.rect.left, region.rect.top)
+			break
+		}
+	}
+	if app.modal != noModal || app.tab().cursorLine != 12 {
+		t.Fatalf("click did not go to Reason: modal %v line %d", app.modal, app.tab().cursorLine)
 	}
 }
 

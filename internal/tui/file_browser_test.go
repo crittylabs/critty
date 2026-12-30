@@ -110,8 +110,6 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 			if visible["empty"] || visible["ignored-only"] || visible["removed"] || visible["kept"] != tc.repository {
 				t.Errorf("unexpected visibility for nested directories: %v", visible)
 			}
-			dark, background := terminalIsDark, terminalBackground
-			t.Cleanup(func() { initAdaptiveStylesWithBackground(dark, background) })
 			for i, row := range app.fileTree.rows {
 				if row.name == "tracked.tmp" && row.untracked {
 					t.Fatal("tracked file is marked untracked")
@@ -122,7 +120,9 @@ func TestViewFilesHonorGlobalGitIgnore(t *testing.T) {
 				if row.untracked != tc.repository {
 					t.Fatalf("untracked marker = %t, want %t", row.untracked, tc.repository)
 				}
-				if tc.repository {
+				if tc.configured {
+					dark, background := terminalIsDark, terminalBackground
+					t.Cleanup(func() { initAdaptiveStylesWithBackground(dark, background) })
 					for _, dark := range []bool{false, true} {
 						initAdaptiveStyles(dark)
 						app.setTreeCursor(i)
@@ -306,7 +306,7 @@ func TestViewFilesUseRipgrepOutsideWorktrees(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check := func(t *testing.T, want []string) {
+	check := func(t *testing.T, want []string) AppModel {
 		t.Helper()
 		app := NewFileBrowser(root, root, true, AppConfig{})
 		app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
@@ -320,12 +320,11 @@ func TestViewFilesUseRipgrepOutsideWorktrees(t *testing.T) {
 		if !slices.Equal(paths, want) {
 			t.Errorf("root entries = %q, want %q", paths, want)
 		}
+		return app
 	}
 	filtered := []string{"deep", "sub", ".gitignore", ".ignore", ".rgignore", ".settings", "generated.txt"}
-	check(t, filtered)
-	app := NewFileBrowser(root, root, true, AppConfig{})
+	app := check(t, filtered)
 	sub := filepath.Join(root, "sub")
-	app.browser.addDirectory(sub, nil)
 	nested := browserTestMessage[browserDirectoryLoaded](t, app.browser.readDirectory(sub))
 	if nested.err != nil || len(nested.entries) != 1 || nested.entries[0].Name() != "a\nb.txt" {
 		t.Fatalf("nested entries = %v, error = %v", nested.entries, nested.err)
@@ -502,47 +501,7 @@ func TestViewFilesCyclesPinnedTabs(t *testing.T) {
 	}
 }
 
-func TestFileBrowserRevealsInitialFileBeyondFirstPage(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for i := range fileBrowserPageSize + 1 {
-		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("file-%03d.txt", i)), []byte("text"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	path := filepath.Join(root, "file-128.txt")
-	app := NewFileBrowser(path, root, false, AppConfig{})
-	app, _ = updateApp(app, app.loadDocuments()())
-	app, cmd := updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
-	app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
-	if row := app.fileTree.rows[app.fileTree.cursor]; row.path != path || row.tabIndex != 0 {
-		t.Fatalf("initial file was not revealed: %+v", row)
-	}
-	app, cmd = updateApp(app, tea.KeyPressMsg{Code: '{', Mod: tea.ModAlt})
-	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if got := filepath.Base(app.tab().path); got != "file-127.txt" {
-		t.Fatalf("previous file = %q, want file-127.txt", got)
-	}
-	app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
-	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if app.tab().path != path || len(app.tabs) != 1 {
-		t.Fatalf("next file = %q (%d tabs), want %q", app.tab().path, len(app.tabs), path)
-	}
-	count := 0
-	for _, row := range app.fileTree.rows {
-		if row.path == path {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Fatalf("initial file appears %d times", count)
-	}
-}
-
-func TestFileBrowserFileStepLoadsNextPageWithSidebarHidden(t *testing.T) {
+func TestFileBrowserCrossesPageBoundary(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	for i := range fileBrowserPageSize + 1 {
@@ -550,21 +509,62 @@ func TestFileBrowserFileStepLoadsNextPageWithSidebarHidden(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	path := filepath.Join(root, "file-127.txt")
-	app := NewFileBrowser(path, root, false, AppConfig{})
-	app.viewMode = true
-	app, _ = updateApp(app, app.loadDocuments()())
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
-	app, cmd := updateApp(app, tea.KeyPressMsg{Code: '}', Mod: tea.ModAlt})
-	app, cmd = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
-	app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
-	if got := filepath.Base(app.tab().path); got != "file-128.txt" || app.sidebarVisible() {
-		t.Fatalf("next file = %q, sidebar visible = %t", got, app.sidebarVisible())
+	lastOnPage := filepath.Join(root, "file-127.txt")
+	nextPage := filepath.Join(root, "file-128.txt")
+	start := func(path string, hidden bool) (AppModel, tea.Cmd) {
+		app := NewFileBrowser(path, root, false, AppConfig{})
+		app.viewMode = hidden
+		app, _ = updateApp(app, app.loadDocuments()())
+		return updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 26})
 	}
-	app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
-	if got := filepath.Base(app.tab().path); got != "file-128.txt" || app.browser.openPath != "" {
-		t.Fatalf("next at the end moved from %q", got)
-	}
+	t.Run("reveal initial file", func(t *testing.T) {
+		marker := filepath.Join(root, ".git")
+		if err := os.Mkdir(marker, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Remove(marker); err != nil {
+				t.Error(err)
+			}
+		})
+		app, cmd := start(nextPage, false)
+		app, _ = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+		if row := app.fileTree.rows[app.fileTree.cursor]; row.path != nextPage || row.tabIndex != 0 {
+			t.Fatalf("initial file was not revealed: %+v", row)
+		}
+		app, cmd = updateApp(app, tea.KeyPressMsg{Code: '{', Mod: tea.ModAlt})
+		app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+		if got := app.tab().path; got != lastOnPage {
+			t.Fatalf("previous file = %q, want %q", got, lastOnPage)
+		}
+		app, cmd = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+		app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+		if app.tab().path != nextPage || len(app.tabs) != 1 {
+			t.Fatalf("next file = %q (%d tabs), want %q", app.tab().path, len(app.tabs), nextPage)
+		}
+		count := 0
+		for _, row := range app.fileTree.rows {
+			if row.path == nextPage {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("initial file appears %d times", count)
+		}
+	})
+	t.Run("file step with sidebar hidden", func(t *testing.T) {
+		app, _ := start(lastOnPage, true)
+		app, cmd := updateApp(app, tea.KeyPressMsg{Code: '}', Mod: tea.ModAlt})
+		app, cmd = updateApp(app, browserTestMessage[browserDirectoryLoaded](t, cmd))
+		app, _ = updateApp(app, browserTestMessage[viewLinkLoadedMsg](t, cmd))
+		if got := app.tab().path; got != nextPage || app.sidebarVisible() {
+			t.Fatalf("next file = %q, sidebar visible = %t", got, app.sidebarVisible())
+		}
+		app, _ = updateApp(app, tea.KeyPressMsg{Code: tea.KeyTab})
+		if got := app.tab().path; got != nextPage || app.browser.openPath != "" {
+			t.Fatalf("next at the end moved from %q", got)
+		}
+	})
 }
 
 func TestFileBrowserFileStepKeepsCursorOnUnsupportedFile(t *testing.T) {

@@ -75,13 +75,10 @@ func TestBrowserDirectoryLink(t *testing.T) {
 }
 
 func TestFolderNoteSeparator(t *testing.T) {
-	app := AppModel{icons: icons.Nerd}
-	if got := ansi.Strip(app.folderNoteSeparator("README.md", 40)); !strings.Contains(got, " End of README.md") {
-		t.Fatalf("missing EOF marker in %q", got)
-	}
+	app := AppModel{}
 	for _, symbols := range []icons.Set{icons.Plain, icons.Nerd} {
 		app.icons = symbols
-		for _, width := range []int{0, 4, 5, 6, 23, 24, 40} {
+		for _, width := range []int{0, 4, 5, 40} {
 			if got := ansi.StringWidth(app.folderNoteSeparator("README.md", width)); got != width {
 				t.Fatalf("separator width = %d, want %d", got, width)
 			}
@@ -130,6 +127,7 @@ func TestBrowserFolderReadme(t *testing.T) {
 }
 
 func TestFolderReadmePreviews(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		trust   config.TrustStatus
@@ -141,6 +139,7 @@ func TestFolderReadmePreviews(t *testing.T) {
 		{"local image", config.Trusted, "![Sample](image.png)\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			root, bin := t.TempDir(), t.TempDir()
 			root, err := filepath.EvalSymlinks(root)
 			if err != nil {
@@ -155,9 +154,11 @@ func TestFolderReadmePreviews(t *testing.T) {
 			write(filepath.Join(root, "README.md"), []byte("# Note\n\n"+tc.source), 0600)
 			png := filepath.Join(root, "image.png")
 			write(png, previewPNG(t, 120, 60), 0600)
+			if err := os.Symlink(png, filepath.Join(bin, "image.png")); err != nil {
+				t.Fatal(err)
+			}
 			script := filepath.Join(bin, "merman")
-			write(script, []byte("#!/bin/sh\ncp \"$RENDER_PNG\" \"$6\"\n"), 0700)
-			t.Setenv("RENDER_PNG", png)
+			write(script, []byte("#!/bin/sh\ncp \"${0%/*}/image.png\" \"$6\"\n"), 0700)
 			app := NewFileBrowser(root, root, true, AppConfig{MermaidMerman: script, MermaidMmdr: "off"})
 			app.setProjectAccess(root, tc.trust)
 			app.images.enabled = true

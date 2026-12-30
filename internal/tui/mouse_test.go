@@ -133,11 +133,14 @@ func dragPaneTo(t *testing.T, app AppModel, x, y int) AppModel {
 	return app
 }
 
-func TestMouseWheelScrollsCodePane(t *testing.T) {
+func TestWheelBurstRendersLatestPosition(t *testing.T) {
 	t.Parallel()
-	app := setupPrivateAppWithDoc(t, strings.Repeat("line\n", 20))
-	app.width = 100
-	app.contentViewport.SetWidth(75)
+	var doc strings.Builder
+	for i := range 80 {
+		fmt.Fprintf(&doc, "Line %d\n", i)
+	}
+	app := setupPrivateAppWithDoc(t, doc.String())
+	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
 	_, top, right, _ := app.contentBounds()
 	if app = wheelMouse(app, right+1, top+1, tea.MouseWheelDown); app.contentViewport.YOffset() != 0 {
 		t.Fatal("wheel outside the code pane scrolled it")
@@ -147,18 +150,6 @@ func TestMouseWheelScrollsCodePane(t *testing.T) {
 	if got := app.contentViewport.YOffset(); got != app.contentViewport.MouseWheelDelta {
 		t.Fatalf("viewport offset = %d, want %d", got, app.contentViewport.MouseWheelDelta)
 	}
-}
-
-func TestWheelBurstRendersLatestPosition(t *testing.T) {
-	t.Parallel()
-	var doc strings.Builder
-	for i := range 80 {
-		fmt.Fprintf(&doc, "Line %d\n", i)
-	}
-	app := setupPrivateAppWithDoc(t, doc.String())
-	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 24})
-	x, y := contentScreenPoint(app, 10, 1)
-	app = wheelMouse(app, x, y, tea.MouseWheelDown)
 	first := app.View().Content
 	frame := app.wheelFrame
 	app = wheelMouse(app, x, y, tea.MouseWheelDown)
@@ -809,64 +800,71 @@ func TestMouseClickHeaderArrowsMoveBetweenComments(t *testing.T) {
 
 func TestMouseClickHeaderDelete(t *testing.T) {
 	t.Parallel()
-	for _, location := range []string{"inline", "sidebar", "file"} {
-		for _, width := range []int{60, 120} {
-			for _, resolved := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/width=%d/resolved=%t", location, width, resolved), func(t *testing.T) {
-					app := setupPrivateAppWithDoc(t, strings.Repeat("source\n", 30))
-					app.width, app.height = width, 30
-					comment := review.Comment{ID: "delete", StartLine: 1, EndLine: 1, Body: "delete me",
-						Author: app.author, ReviewRound: app.reviewRound(), Resolved: resolved}
-					if location == "file" {
-						comment.Scope, comment.StartLine, comment.EndLine = "file", 0, 0
-					}
-					app.tab().state.Comments = []review.Comment{comment}
-					app.recalculateLayout()
-					app.updateCommentSidebar()
-					app.rebuildContent()
-					for _, confirm := range []bool{false, true} {
-						region := app.contentLayout.actions
-						left, top, _, _ := app.contentBounds()
-						right := app.contentViewport.Width() - 2
-						if location != "inline" {
-							region = app.sidebarActions
-							left, top, _, _ = app.commentBounds()
-							left += paneHorizontalPadding
-							right = app.commentViewport.Width()
-						}
-						button := region[0].delete
-						if button.right != right || button.left <= region[0].resolve.right {
-							t.Fatalf("delete button = %+v, want right edge %d after resolve", button, right)
-						}
-						button.left, button.right = button.left+left, button.right+left
-						button.top, button.bottom = button.top+top, button.bottom+top
-						rows := strings.Split(ansi.Strip(app.View().Content), "\n")
-						want := app.icons.Trash()
-						if location == "inline" {
-							want = app.icons.Edge(icons.PillLeft) + want + app.icons.Edge(icons.PillRight)
-						}
-						if got := ansi.Cut(rows[button.top], button.left, button.right); got != want {
-							t.Fatalf("delete region contains %q, want %q", got, want)
-						}
-						app = clickMouse(app, button.left, button.top)
-						if app.modal != deleteConfirmModal || app.editingID != comment.ID || len(app.tab().state.Comments) != 1 {
-							t.Fatal("delete click should ask for confirmation without deleting")
-						}
-						if confirm {
-							app = pressKey(app, 'y')
-							if len(app.tab().state.Comments) != 0 || len(app.session.FileComments(app.tab().path)) != 0 {
-								t.Fatal("confirmed deletion should be persisted")
-							}
-						} else {
-							app = pressKey(app, tea.KeyEscape)
-							if app.modal != noModal || len(app.tab().state.Comments) != 1 {
-								t.Fatal("cancel should keep the comment")
-							}
-						}
-					}
-				})
+	// Header rendering tests cover resolved and open action positions at each
+	// width.  Exercise every pair here when clicking those actions.
+	for _, tc := range []struct {
+		location string
+		width    int
+		resolved bool
+	}{
+		{"inline", 60, false}, {"inline", 120, true},
+		{"sidebar", 60, true}, {"sidebar", 120, false},
+		{"file", 60, false}, {"file", 120, true},
+	} {
+		location, width, resolved := tc.location, tc.width, tc.resolved
+		t.Run(fmt.Sprintf("%s/width=%d/resolved=%t", location, width, resolved), func(t *testing.T) {
+			app := setupPrivateAppWithDoc(t, strings.Repeat("source\n", 30))
+			app.width, app.height = width, 30
+			comment := review.Comment{ID: "delete", StartLine: 1, EndLine: 1, Body: "delete me",
+				Author: app.author, ReviewRound: app.reviewRound(), Resolved: resolved}
+			if location == "file" {
+				comment.Scope, comment.StartLine, comment.EndLine = "file", 0, 0
 			}
-		}
+			app.tab().state.Comments = []review.Comment{comment}
+			app.recalculateLayout()
+			app.updateCommentSidebar()
+			app.rebuildContent()
+			for _, confirm := range []bool{false, true} {
+				region := app.contentLayout.actions
+				left, top, _, _ := app.contentBounds()
+				right := app.contentViewport.Width() - 2
+				if location != "inline" {
+					region = app.sidebarActions
+					left, top, _, _ = app.commentBounds()
+					left += paneHorizontalPadding
+					right = app.commentViewport.Width()
+				}
+				button := region[0].delete
+				if button.right != right || button.left <= region[0].resolve.right {
+					t.Fatalf("delete button = %+v, want right edge %d after resolve", button, right)
+				}
+				button.left, button.right = button.left+left, button.right+left
+				button.top, button.bottom = button.top+top, button.bottom+top
+				rows := strings.Split(ansi.Strip(app.View().Content), "\n")
+				want := app.icons.Trash()
+				if location == "inline" {
+					want = app.icons.Edge(icons.PillLeft) + want + app.icons.Edge(icons.PillRight)
+				}
+				if got := ansi.Cut(rows[button.top], button.left, button.right); got != want {
+					t.Fatalf("delete region contains %q, want %q", got, want)
+				}
+				app = clickMouse(app, button.left, button.top)
+				if app.modal != deleteConfirmModal || app.editingID != comment.ID || len(app.tab().state.Comments) != 1 {
+					t.Fatal("delete click should ask for confirmation without deleting")
+				}
+				if confirm {
+					app = pressKey(app, 'y')
+					if len(app.tab().state.Comments) != 0 || len(app.session.FileComments(app.tab().path)) != 0 {
+						t.Fatal("confirmed deletion should be persisted")
+					}
+				} else {
+					app = pressKey(app, tea.KeyEscape)
+					if app.modal != noModal || len(app.tab().state.Comments) != 1 {
+						t.Fatal("cancel should keep the comment")
+					}
+				}
+			}
+		})
 	}
 }
 

@@ -207,6 +207,7 @@ func TestCustomLauncherRoundTrip(t *testing.T) {
 	t.Setenv("LAUNCHER_TEST_DIR", dir)
 	t.Setenv("PATH", "/usr/bin:/bin")
 	file := launcherScript(t, filepath.Join(dir, "launcher with 'quotes' $literal"), `
+[ ! -e "$LAUNCHER_TEST_DIR/reject-$1" ] || exit 1
 case "$1" in
 check) cat > "$LAUNCHER_TEST_DIR/check" ;;
 open) cat > "$LAUNCHER_TEST_DIR/open"; printf 'pane\000\n' ;;
@@ -222,6 +223,16 @@ esac
 	}
 	launch, err := launcher.open(nil)
 	if err != nil {
+		t.Fatal(err)
+	}
+	rejectClose := filepath.Join(dir, "reject-close")
+	if err := os.WriteFile(rejectClose, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := launch.close(); err == nil {
+		t.Fatal("close failure lost")
+	}
+	if err := os.Remove(rejectClose); err != nil {
 		t.Fatal(err)
 	}
 	if err := launch.close(); err != nil {
@@ -244,40 +255,11 @@ esac
 	if !bytes.Equal(token, []byte("pane\x00\n")) {
 		t.Fatalf("close token changed: %q", token)
 	}
-}
-
-func TestCustomLauncherFailureStages(t *testing.T) {
-	previousOrigin := reviewOrigin
-	reviewOrigin = terminalbinding.Origin{SSH: true, PID: 2}
-	t.Cleanup(func() { reviewOrigin = previousOrigin })
-	dir := t.TempDir()
-	t.Setenv("PATH", "/usr/bin:/bin")
-	// Availability-check failure is covered by TestLauncherOrderAndFinalError.
-	for _, operation := range []string{"open", "close"} {
-		t.Run(operation, func(t *testing.T) {
-			file := launcherScript(t, filepath.Join(dir, operation), "cat > /dev/null\n[ \"$1\" != "+shellEscape(operation)+" ]\n")
-			mode := &reviewMode{sessionKey: "0123456789ab"}
-			launcher, err := newCustomLauncher(file, nil, mode)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := launcher.check(); err != nil {
-				t.Fatal(err)
-			}
-			launch, err := launcher.open(nil)
-			if operation == "open" {
-				if err == nil || launch != nil {
-					t.Fatal("open failure lost")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := launch.close(); err == nil {
-				t.Fatal("close failure lost")
-			}
-		})
+	if err := os.WriteFile(filepath.Join(dir, "reject-open"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if launch, err := launcher.open(nil); err == nil || launch != nil {
+		t.Fatalf("open failure lost: launch = %+v, error = %v", launch, err)
 	}
 }
 

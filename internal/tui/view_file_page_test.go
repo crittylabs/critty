@@ -16,6 +16,7 @@ import (
 )
 
 func TestViewTextProbeStopsBeforeReadingTheRest(t *testing.T) {
+	t.Parallel()
 	for _, sample := range []struct{ name, prefix string }{
 		{"NUL", "PK\x03\x04\x00"},
 		{"invalid UTF-8", "\xff"},
@@ -32,6 +33,7 @@ func TestViewTextProbeStopsBeforeReadingTheRest(t *testing.T) {
 }
 
 func TestViewTextProbeChecksBeyondItsUTF8Boundary(t *testing.T) {
+	t.Parallel()
 	for _, sample := range []struct {
 		name, suffix string
 		unsupported  bool
@@ -60,14 +62,15 @@ func TestViewTextProbeChecksBeyondItsUTF8Boundary(t *testing.T) {
 
 func TestViewFileLoadsMoreFromTheContentPane(t *testing.T) {
 	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "sample.txt")
+	first := strings.Repeat("A line\r\n", viewPageLines)
+	if err := os.WriteFile(path, []byte(first+"Last line"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, method := range []string{"keyboard", "mouse"} {
 		t.Run(method, func(t *testing.T) {
-			root := t.TempDir()
-			path := filepath.Join(root, "sample.txt")
-			first := strings.Repeat("A line\r\n", viewPageLines)
-			if err := os.WriteFile(path, []byte(first+"Last line"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			t.Parallel()
 			app := NewFileBrowser(path, root, false, AppConfig{MathRaTeX: "off"})
 			app, _ = updateApp(app, app.loadDocuments()())
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 80, Height: 24})
@@ -178,14 +181,15 @@ func TestFileBrowserISearchOffersTheNextPage(t *testing.T) {
 
 func TestFileBrowserISearchDeclinesTheNextPageWithCancelKeys(t *testing.T) {
 	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "sample.txt")
+	first := strings.Repeat("line\n", viewPageLines)
+	if err := os.WriteFile(path, []byte(first+"needle\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, key := range []rune{'c', 'g'} {
 		t.Run(string(key), func(t *testing.T) {
-			root := t.TempDir()
-			path := filepath.Join(root, "sample.txt")
-			first := strings.Repeat("line\n", viewPageLines)
-			if err := os.WriteFile(path, []byte(first+"needle\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			t.Parallel()
 			app := NewFileBrowser(path, root, false, AppConfig{MathRaTeX: "off"})
 			app, _ = updateApp(app, app.loadDocuments()())
 			app = ctrlKey(app, 's')

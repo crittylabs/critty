@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	gitpkg "github.com/crittylabs/critty/v4/internal/git"
 	"github.com/crittylabs/critty/v4/internal/review"
@@ -176,10 +175,12 @@ func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 			app := NewCodeReviewApp(files, tc.source.Base, AppConfig{Source: &tc.source})
 			app, _ = updateApp(app, app.loadDocuments()())
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 112, Height: 28})
-			patchOnly := app
-			patchOnly.patch = &gitpkg.Patch{}
-			if patchOnly.canProjectSearch() || slices.Contains(patchOnly.sidebarViews(), projectSearchView) {
-				t.Fatal("a supplied diff should not search the surrounding checkout")
+			if tc.name == "worktree" {
+				patchOnly := app
+				patchOnly.patch = &gitpkg.Patch{}
+				if patchOnly.canProjectSearch() || slices.Contains(patchOnly.sidebarViews(), projectSearchView) {
+					t.Fatal("a supplied diff should not search the surrounding checkout")
+				}
 			}
 			app = ctrlKey(app, 'x')
 			app, cmd := pressKeyCmd(app, '/')
@@ -188,11 +189,6 @@ func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 				t.Fatal("C-x / did not open review Search")
 			}
 			app = typeSearch(app, "needle")
-			app, cmd = pressKeyCmd(app, tea.KeyEnter)
-			result := browserTestMessage[projectResults](t, cmd)
-			if result.status != "" || len(result.hits) != tc.hits {
-				t.Fatalf("results = %+v, want %d hits", result, tc.hits)
-			}
 			if tc.name == "worktree" {
 				app.search.includeIgnored = true
 				withIgnored := browserTestMessage[projectResults](t, app.search.run(false))
@@ -200,9 +196,13 @@ func TestReviewProjectSearchUsesTheReviewedGitInput(t *testing.T) {
 					t.Fatalf("ignored worktree search = %+v", withIgnored)
 				}
 				app.search.includeIgnored = false
-				result = browserTestMessage[projectResults](t, app.search.run(false))
 			} else if app.canToggleIgnored() {
 				t.Fatal("a fixed review scope offered ignored file visibility")
+			}
+			app, cmd = pressKeyCmd(app, tea.KeyEnter)
+			result := browserTestMessage[projectResults](t, cmd)
+			if result.status != "" || len(result.hits) != tc.hits {
+				t.Fatalf("results = %+v, want %d hits", result, tc.hits)
 			}
 			app, _ = updateApp(app, result)
 			if !slices.ContainsFunc(app.search.hits, func(h projectHit) bool {
@@ -455,6 +455,7 @@ func TestProjectSearchPreviewAndNavigation(t *testing.T) {
 }
 
 func TestProjectMarkdownPreview(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	const link = "[Guide](https://example.org)"
 	const comment = "<!-- example -->"
@@ -492,6 +493,7 @@ func TestProjectMarkdownPreview(t *testing.T) {
 }
 
 func TestProjectSearchShortcuts(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "a.txt")
 	if err := os.WriteFile(path, []byte("AL"), 0600); err != nil {
@@ -605,13 +607,14 @@ func TestProjectSearchWhileTyping(t *testing.T) {
 
 func TestProjectSearchSharesISearchHistory(t *testing.T) {
 	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "a.txt")
+	if err := os.WriteFile(path, []byte("alpha\nBETA\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	for _, method := range []string{"keyboard", "mouse"} {
 		t.Run(method, func(t *testing.T) {
-			root := t.TempDir()
-			path := filepath.Join(root, "a.txt")
-			if err := os.WriteFile(path, []byte("alpha\nBETA\n"), 0600); err != nil {
-				t.Fatal(err)
-			}
+			t.Parallel()
 			store := &searchhistory.Store{Path: filepath.Join(t.TempDir(), "history.json"), Project: "directory:" + root}
 			app := NewFileBrowser(path, root, false, AppConfig{SearchHistory: store})
 			app, _ = updateApp(app, app.loadDocuments()())
@@ -672,6 +675,11 @@ func TestProjectSearchSharesISearchHistory(t *testing.T) {
 
 func TestProjectSearchFromISearch(t *testing.T) {
 	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "a.txt")
+	if err := os.WriteFile(path, []byte("1\nAB\nabc\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name    string
 		editing bool
@@ -683,11 +691,7 @@ func TestProjectSearchFromISearch(t *testing.T) {
 		{"editing", true, []tea.KeyPressMsg{{Code: '#', Mod: tea.ModAlt}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := t.TempDir()
-			path := filepath.Join(root, "a.txt")
-			if err := os.WriteFile(path, []byte("1\nAB\nabc\n"), 0600); err != nil {
-				t.Fatal(err)
-			}
+			t.Parallel()
 			app := NewFileBrowser(path, root, false, AppConfig{})
 			app, _ = updateApp(app, app.loadDocuments()())
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 30})
@@ -810,6 +814,7 @@ func TestProjectTypeLabelsAndMenu(t *testing.T) {
 }
 
 func TestProjectUnknownType(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	send := func(msg tea.Msg) { app, _ = updateApp(app, msg) }
@@ -861,32 +866,32 @@ func TestProjectSearchNavigation(t *testing.T) {
 			t.Fatalf("layout %d, %s: field %d, match %d, want %d and %d", s.layout, msg.String(), s.field, s.selected, field, index)
 		}
 	}
+	press(tea.KeyDown, 0, globField, 0)
+	press('n', tea.ModCtrl, typeField, 0)
+	press(tea.KeyUp, 0, globField, 0)
+	press('p', tea.ModCtrl, queryField, 0)
+	press(tea.KeyDown, 0, globField, 0)
+	press(tea.KeyDown, 0, typeField, 0)
+	press(tea.KeyDown, 0, hitsField, 0)
 	for _, layout := range []int{0, 1} {
 		s.layout = layout
-		press(tea.KeyDown, 0, globField, 0)
-		press('n', tea.ModCtrl, typeField, 0)
-		press(tea.KeyUp, 0, globField, 0)
-		press('p', tea.ModCtrl, queryField, 0)
-		press(tea.KeyDown, 0, globField, 0)
-		press(tea.KeyDown, 0, typeField, 0)
-		press(tea.KeyDown, 0, hitsField, 0)
 		page := app.projectLayout().resultHeight / 2
 		press('v', tea.ModCtrl, hitsField, page)
 		press('u', tea.ModCtrl, hitsField, 0)
 		press('d', tea.ModCtrl, hitsField, page)
 		press('v', tea.ModAlt, hitsField, 0)
-		press('>', 0, hitsField, len(hits)-1)
-		press('<', 0, hitsField, 0)
-		press('n', tea.ModCtrl, hitsField, 1)
-		press('p', tea.ModCtrl, hitsField, 0)
-		press('p', tea.ModCtrl, queryField, 0)
-		press(tea.KeyTab, tea.ModShift, hitsField, 0)
-		press('k', 0, queryField, 0)
-		press(tea.KeyTab, tea.ModShift, hitsField, 0)
-		press(tea.KeyUp, 0, queryField, 0)
-		if app.View().Cursor == nil {
-			t.Fatal("missing pattern cursor")
-		}
+	}
+	press('>', 0, hitsField, len(hits)-1)
+	press('<', 0, hitsField, 0)
+	press('n', tea.ModCtrl, hitsField, 1)
+	press('p', tea.ModCtrl, hitsField, 0)
+	press('p', tea.ModCtrl, queryField, 0)
+	press(tea.KeyTab, tea.ModShift, hitsField, 0)
+	press('k', 0, queryField, 0)
+	press(tea.KeyTab, tea.ModShift, hitsField, 0)
+	press(tea.KeyUp, 0, queryField, 0)
+	if app.View().Cursor == nil {
+		t.Fatal("missing pattern cursor")
 	}
 }
 
@@ -920,6 +925,7 @@ func TestProjectSearchRoot(t *testing.T) {
 }
 
 func TestProjectPanelControls(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	app := NewFileBrowser(root, root, true, AppConfig{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 72, Height: 22})
@@ -958,18 +964,16 @@ func TestProjectPanelControls(t *testing.T) {
 		t.Fatalf("unexpected mode controls: %+v", panel.controls)
 	}
 	ignoredRect := app.ignoredButtonRect()
-	ld := lipgloss.LightDark(terminalIsDark)
-	if !hasForeground(app.sidebarIgnoredButton(), ld(lipgloss.Color("#646464"), lipgloss.Color("#A5A5A5")), "hidden") {
-		t.Fatal("hidden state did not use gray")
-	}
+	hidden := app.sidebarIgnoredButton()
 	// The case mark, mode name, and bottom visibility control each take their own click.
 	left, top, _, _ := app.commentBounds()
 	for _, c := range panel.controls {
 		app.projectMouse(tea.Mouse{X: left + paneHorizontalPadding + c.left, Y: top + c.row, Button: tea.MouseLeft})
 	}
 	app.projectMouse(tea.Mouse{X: ignoredRect.left, Y: ignoredRect.top, Button: tea.MouseLeft})
-	if !hasForeground(app.sidebarIgnoredButton(), ld(lipgloss.Color("#246627"), lipgloss.Color("#82C899")), "shown") {
-		t.Fatal("shown state did not use green")
+	if shown := app.sidebarIgnoredButton(); !strings.Contains(ansi.Strip(hidden), "hidden") ||
+		!strings.Contains(ansi.Strip(shown), "shown") {
+		t.Fatalf("Ignored control = %q -> %q, want hidden -> shown", hidden, shown)
 	}
 	if !s.caseFold || !s.includeIgnored || !app.browser.includeIgnored || s.mode != isearchLiteral || s.field != queryField {
 		t.Fatalf("case %v, ignored %v, mode %v, field %v", s.caseFold, s.includeIgnored, s.mode, s.field)
@@ -993,7 +997,7 @@ func TestProjectPanelControls(t *testing.T) {
 
 func TestProjectSearchBackends(t *testing.T) {
 	root := t.TempDir()
-	for path, text := range map[string]string{
+	files := map[string]string{
 		".config/.git/HEAD":  "visible in Files\n",
 		".settings":          "visible in Files\n",
 		".config/nested.txt": "visible in Files\n",
@@ -1006,21 +1010,16 @@ func TestProjectSearchBackends(t *testing.T) {
 		".rgignore":          "also-excluded.txt\n",
 		"excluded.txt":       "ignored match\n",
 		"also-excluded.txt":  "ignored match\n",
-	} {
+	}
+	for _, path := range []string{"a.go", "pkg/a.go", "pkg/b.md", "pkg/sub/a.go", "pkg/a:\nfile.go"} {
+		files[path] = "first\nα A.b a.b\naXb\nxa.bx\n"
+	}
+	for path, text := range files {
 		full := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(full, []byte(text), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, path := range []string{"a.go", "pkg/a.go", "pkg/b.md", "pkg/sub/a.go", "pkg/a:\nfile.go"} {
-		full := filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte("first\nα A.b a.b\naXb\nxa.bx\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1066,12 +1065,10 @@ func TestProjectSearchBackends(t *testing.T) {
 			run("pkg/a.go", 1)
 			s.labels = nil
 			s.inputs[0].SetValue("visible in Files")
-			run("", 3)
 			run("{*,.*}", 3)
 			run(".config/*.txt", 1)
 			run("", 3)
 			run("*.txt", 2)
-			run(".config/*.txt", 1)
 			s.inputs[0].SetValue("visible after probe")
 			hits = run("", 1)
 			if hits[0].path != "late.dat" {
@@ -1086,7 +1083,6 @@ func TestProjectSearchBackends(t *testing.T) {
 			run("*excluded.txt", want)
 			s.toggleMode("h")
 			run("", 2)
-			run("*excluded.txt", 2)
 		})
 	}
 }

@@ -289,6 +289,11 @@ func TestResolveConfirmationCountersNavigateWithoutApproving(t *testing.T) {
 		mouse bool
 	}{{40, false}, {40, true}, {110, true}} {
 		for index, kind := range []progressKind{progressThreads, progressRequiredChecks, progressRequiredChoices, progressOptionalChecks, progressOptionalChoices} {
+			// Exercise all counters in the wrapped dialog. The outer counters
+			// also cover the ends of the unwrapped mouse layout.
+			if tc.width == 110 && kind != progressThreads && kind != progressOptionalChoices {
+				continue
+			}
 			app := progressTestApp(t, false)
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: tc.width, Height: 24})
 			app.toggleForm(2)

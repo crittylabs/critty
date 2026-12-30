@@ -17,9 +17,10 @@ import (
 
 func TestClickRenderedDriftedBubblePreservesResolution(t *testing.T) {
 	t.Parallel()
-	for _, size := range [][2]int{{60, 24}, {80, 60}, {160, 24}} {
-		width, height := size[0], size[1]
+	for _, size := range []struct{ width, height, steps int }{{60, 24, 1}, {80, 60, 6}, {160, 24, 7}} {
+		width, height := size.width, size.height
 		t.Run(fmt.Sprintf("%dx%d", width, height), func(t *testing.T) {
+			t.Parallel()
 			app := setupPrivateAppWithDoc(t, strings.Repeat("source line\n", 20))
 			app.width, app.height = width, height
 			app.recalculateLayout()
@@ -32,8 +33,9 @@ func TestClickRenderedDriftedBubblePreservesResolution(t *testing.T) {
 			}
 			app.rebuildContent()
 			app.updateCommentSidebar()
-			// Revisit bubbles after expansion to catch double-clicks on moved controls.
-			for step := range 10 {
+			// The narrow pane shows one bubble. In the larger panes, revisit
+			// individual and grouped bubbles after expansion moves their controls.
+			for step := range size.steps {
 				rows := strings.Split(ansi.Strip(app.View().Content), "\n")
 				var bubbles []tea.Mouse
 				_, top, right, bottom := app.contentBounds()

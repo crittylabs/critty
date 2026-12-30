@@ -39,28 +39,6 @@ func TestHerdrDetectorUsesEnvironment(t *testing.T) {
 	}
 }
 
-func TestHerdrProcessIDs(t *testing.T) {
-	data := []byte(`{
-  "result": {
-    "process_info": {
-      "pane_id": "w1:p1",
-      "shell_pid": 101,
-      "foreground_processes": [
-        {"pid": 202, "name": "codex"},
-        {"pid": 303, "name": "node"}
-      ]
-    }
-  }
-}`)
-
-	got := herdrProcessIDs(data)
-	for _, want := range []int{101, 202, 303} {
-		if !slices.Contains(got, want) {
-			t.Errorf("herdrProcessIDs() = %v, missing %d", got, want)
-		}
-	}
-}
-
 func TestResolveHerdrContextFromAncestorProcess(t *testing.T) {
 	origOutput, origParent, origInspect, origLook := commandOutput, parentProcessID, inspectProcess, lookPath
 	commandOutput = func(cmd *exec.Cmd) ([]byte, error) {
@@ -70,20 +48,12 @@ func TestResolveHerdrContextFromAncestorProcess(t *testing.T) {
 		case slices.Equal(cmd.Args[1:], []string{"pane", "process-info", "--pane", "w1:p1"}):
 			return []byte(`{"result":{"process_info":{"shell_pid":100,"foreground_processes":[{"pid":200}]}}}`), nil
 		case slices.Equal(cmd.Args[1:], []string{"pane", "process-info", "--pane", "w2:p8"}):
-			return []byte(`{"result":{"process_info":{"shell_pid":300,"foreground_processes":[{"pid":400}]}}}`), nil
+			return []byte(`{"result":{"process_info":{"shell_pid":300,"foreground_processes":[{"pid":400},{"pid":401}]}}}`), nil
 		default:
 			return nil, fmt.Errorf("unexpected command: %v", cmd.Args)
 		}
 	}
 	parentProcessID = func() int { return 500 }
-	inspectProcess = func(pid int) (int, error) {
-		switch pid {
-		case 500:
-			return 400, nil
-		default:
-			return 0, fmt.Errorf("unexpected PID: %d", pid)
-		}
-	}
 	lookPath = func(name string) (string, error) {
 		if name != "herdr" {
 			return "", fmt.Errorf("unexpected binary: %s", name)
@@ -94,13 +64,17 @@ func TestResolveHerdrContextFromAncestorProcess(t *testing.T) {
 		commandOutput, parentProcessID, inspectProcess, lookPath = origOutput, origParent, origInspect, origLook
 	})
 
-	context := walkAncestorContexts([]multiplexerDetector{herdrDetector{}})
-	got, ok := context.(herdrContext)
-	if !ok {
-		t.Fatalf("walkAncestorContexts() = %T, want herdrContext", context)
-	}
-	if want := (herdrContext{workspace: "w2", tab: "w2:t4", pane: "w2:p8"}); got != want {
-		t.Errorf("walkAncestorContexts() = %+v, want %+v", got, want)
+	for _, ancestor := range []int{300, 400, 401} {
+		inspectProcess = func(pid int) (int, error) {
+			if pid == 500 {
+				return ancestor, nil
+			}
+			return 0, fmt.Errorf("unexpected PID: %d", pid)
+		}
+		got := walkAncestorContexts([]multiplexerDetector{herdrDetector{}})
+		if want := (herdrContext{workspace: "w2", tab: "w2:t4", pane: "w2:p8"}); got != want {
+			t.Errorf("context for ancestor %d = %+v, want %+v", ancestor, got, want)
+		}
 	}
 }
 

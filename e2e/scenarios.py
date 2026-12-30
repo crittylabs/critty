@@ -2462,10 +2462,9 @@ def scenarios() -> None:
         mouse.click(r"Submit RET")
         mouse.wait_screen("Required items must be completed", "required items notice")
         assert not mouse.result.exists(), "missing confirmation allowed approval"
-        # The notice opened from Submit's cell; clicking that cell again within
-        # the TUI's double-click guard (modalClickGuard) is ignored.
-        time.sleep(0.5)
-        mouse.click(r"Review r")
+        # The notice opened from Submit's cell. Click inside Review to avoid
+        # the same-cell double-click guard.
+        mouse.click(r"(?<=R)eview r")
         screen = wait_until(
             lambda: screen if re.search(r"[L] +2:\d+", screen := mouse.screen()) else None,
             "Review focuses the first unchecked item",

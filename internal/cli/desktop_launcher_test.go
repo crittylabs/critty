@@ -120,6 +120,7 @@ func TestTerminalCommandPreservesArguments(t *testing.T) {
 	value := "path with spaces;日本語 and 'quotes' $(not-a-command)"
 	command := "printf '%s' " + shellEscape(value)
 	cwd := "/path with spaces;日本語"
+	var wslShell []string
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -160,7 +161,20 @@ func TestTerminalCommandPreservesArguments(t *testing.T) {
 						t.Fatalf("payload = %q, %v", decoded, err)
 					}
 					shellIndex := slices.Index(cmd.Args, "-c")
-					out, err := exec.Command("/bin/sh", "-c", cmd.Args[shellIndex+1], "critty", payload).Output()
+					if shellIndex < 0 {
+						t.Fatalf("missing shell command: %q", cmd.Args)
+					}
+					shell := cmd.Args[shellIndex:]
+					// Run the shared WSL shell once.  Keep checking that each
+					// launcher passes those same arguments.
+					if wslShell != nil {
+						if !slices.Equal(shell, wslShell) {
+							t.Fatalf("WSL shell = %q, want %q", shell, wslShell)
+						}
+						return
+					}
+					wslShell = shell
+					out, err := exec.Command("/bin/sh", shell...).Output()
 					if err != nil || string(out) != value {
 						t.Fatalf("nested command = %q, %v", out, err)
 					}

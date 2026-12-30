@@ -318,12 +318,14 @@ func TestFinishModalConfirmation(t *testing.T) {
 	}
 }
 
-func TestFinishModalBackReturnsToReview(t *testing.T) {
+func TestFinishModalBackPreservesDraft(t *testing.T) {
 	for _, mouse := range []bool{false, true} {
 		app, ch := newFinishTestApp(t, []review.Comment{testComment()})
 		app.width, app.height = 80, 24
 		app.recalculateLayout()
 		app = pressKey(app, 'q')
+		const draft = "Unsubmitted draft."
+		app.modalTextarea.SetValue(draft)
 		var cmd tea.Cmd
 		if mouse {
 			rect := finishRegion(t, app, finishBack)
@@ -332,13 +334,17 @@ func TestFinishModalBackReturnsToReview(t *testing.T) {
 		} else {
 			app, cmd = pressKeyCmd(app, tea.KeyEscape)
 		}
-		if isQuit(cmd) || app.modal != noModal {
-			t.Fatalf("mouse %t: Back did not return to the review: modal %v", mouse, app.modal)
+		if isQuit(cmd) || app.modal != noModal || len(app.session.CJ.ReviewComments) != 0 {
+			t.Fatalf("mouse %t: Back did not return to the review without submitting: modal %v", mouse, app.modal)
 		}
 		select {
 		case <-ch:
 			t.Fatalf("mouse %t: Back emitted a finish event", mouse)
 		default:
+		}
+		app = pressKey(app, 'q')
+		if app.modalTextarea.Value() != draft {
+			t.Fatalf("mouse %t: Back lost the draft", mouse)
 		}
 	}
 }
@@ -403,40 +409,6 @@ func TestMouseClickFinishModalConfirmActions(t *testing.T) {
 	}
 }
 
-func TestFinishModal_ExplicitApprovalResolvesAll(t *testing.T) {
-	comment := testComment()
-	app, ch := newFinishTestApp(t, []review.Comment{comment})
-	app.session.CJ.ReviewComments = []review.Comment{{
-		ID: "r_test01", Body: "overall feedback", CreatedAt: review.Now(),
-	}}
-	app, _ = pressKeyCmd(app, 'q')
-	app.width = 80
-	app.height = 24
-
-	app = pressKey(app, 'a')
-	app, cmd := pressKeyCmd(app, tea.KeyEnter)
-	if app.modal != finishResolveModal || isQuit(cmd) {
-		t.Fatal("approval did not request resolve-all confirmation")
-	}
-	app, cmd = pressKeyCmd(app, 'y')
-
-	if !isQuit(cmd) {
-		t.Fatal("expected approval to quit")
-	}
-	if ev := takeEvent(t, ch); !ev.Approved {
-		t.Error("expected approved finish event")
-	}
-	if !app.tabs[0].state.Comments[0].Resolved {
-		t.Error("expected file comment resolved")
-	}
-	if !app.session.CJ.ReviewComments[0].Resolved {
-		t.Error("expected review comment resolved")
-	}
-	if got := app.tabs[0].state.Comments[0].ResolvedRound; got != 1 {
-		t.Errorf("resolved round = %d, want 1", got)
-	}
-}
-
 func TestExplicitSubmissionOutcomes(t *testing.T) {
 	for _, verdict := range []review.Verdict{review.VerdictApprove, review.VerdictReject, review.VerdictComment} {
 		for _, body := range []string{"", "Overall feedback.\nAnother line."} {
@@ -469,33 +441,6 @@ func TestExplicitSubmissionOutcomes(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestSubmissionDraftAndAbort(t *testing.T) {
-	app, ch := newFinishTestApp(t, nil)
-	app.openFinishModal()
-	app.modalTextarea.SetValue("Unsubmitted draft.")
-	app.closeFinishModal()
-	if len(app.session.CJ.ReviewComments) != 0 {
-		t.Fatal("draft was submitted")
-	}
-	app.openFinishModal()
-	if app.modalTextarea.Value() != "Unsubmitted draft." {
-		t.Fatal("draft was lost")
-	}
-	_, cmd := app.requestFinishAbort()
-	if isQuit(cmd) || app.modal != finishAbortModal {
-		t.Fatal("abort did not request confirmation")
-	}
-	_, cmd = pressKeyCmd(app, 'y')
-	if !isQuit(cmd) || app.session.CJ.RoundState.Finished {
-		t.Fatal("abort submitted the review")
-	}
-	select {
-	case <-ch:
-		t.Fatal("abort emitted a submission")
-	default:
 	}
 }
 
@@ -554,13 +499,18 @@ func TestExplicitApprovalRequiresConfirmations(t *testing.T) {
 	}
 }
 
-func TestResolveAllConfirmationCanBeDeclined(t *testing.T) {
+func TestResolveAllConfirmationDeclineAndRetry(t *testing.T) {
 	app, ch := newFinishTestApp(t, []review.Comment{testComment()})
+	app.session.CJ.ReviewComments = []review.Comment{{
+		ID: "r_test01", Body: "overall feedback", CreatedAt: review.Now(),
+	}}
 	app.width, app.height = 80, 24
 	app.openFinishModal()
+	app = pressKey(app, 'a')
 	app.modalTextarea.SetValue("Preserved draft.")
+	var cmd tea.Cmd
 	for _, cancel := range []rune{'n', tea.KeyEscape} {
-		_, cmd := app.doFinish()
+		app, cmd = pressKeyCmd(app, tea.KeyEnter)
 		if isQuit(cmd) || app.modal != finishResolveModal {
 			t.Fatal("missing resolve-all confirmation")
 		}
@@ -568,7 +518,7 @@ func TestResolveAllConfirmationCanBeDeclined(t *testing.T) {
 		if isQuit(cmd) || app.modal != finishModal || app.modalTextarea.Value() != "Preserved draft." {
 			t.Fatalf("declining with %q did not return with the draft", cancel)
 		}
-		if app.tab().state.Comments[0].Resolved || app.session.CJ.RoundState.Finished || len(app.session.CJ.ReviewComments) != 0 {
+		if app.tab().state.Comments[0].Resolved || app.session.CJ.RoundState.Finished || len(app.session.CJ.ReviewComments) != 1 || app.session.CJ.ReviewComments[0].Resolved {
 			t.Fatal("declining resolved or submitted feedback")
 		}
 		select {
@@ -577,13 +527,19 @@ func TestResolveAllConfirmationCanBeDeclined(t *testing.T) {
 		default:
 		}
 	}
-	_, cmd := app.doFinish()
+	app, cmd = pressKeyCmd(app, tea.KeyEnter)
 	if isQuit(cmd) || app.modal != finishResolveModal {
 		t.Fatal("retry skipped confirmation")
 	}
 	app, cmd = pressKeyCmd(app, 'y')
-	if !isQuit(cmd) || !takeEvent(t, ch).Approved || !app.tab().state.Comments[0].Resolved {
+	if !isQuit(cmd) || !takeEvent(t, ch).Approved {
 		t.Fatal("confirmation did not resolve and approve")
+	}
+	if comment := app.tab().state.Comments[0]; !comment.Resolved || comment.ResolvedRound != 1 {
+		t.Fatalf("wrong file comment resolution: %+v", comment)
+	}
+	if comment := app.session.CJ.ReviewComments[0]; comment.ID != "r_test01" || !comment.Resolved {
+		t.Fatalf("wrong overall comment resolution: %+v", comment)
 	}
 }
 
@@ -653,7 +609,7 @@ func TestResolveAllConfirmationFitsAndBackWorksByMouse(t *testing.T) {
 	}
 }
 
-func TestFinishAbortDeclineKeepsReviewOpen(t *testing.T) {
+func TestFinishAbortConfirmationDeclineAndRetry(t *testing.T) {
 	app, ch := newFinishTestApp(t, []review.Comment{testComment()})
 	app.openFinishModal()
 	app.modalTextarea.SetValue("Preserve this draft.")
@@ -672,6 +628,19 @@ func TestFinishAbortDeclineKeepsReviewOpen(t *testing.T) {
 			t.Fatal("declining abort emitted submission")
 		default:
 		}
+	}
+	app, cmd := pressKeyCmd(app, 'q')
+	if isQuit(cmd) || app.modal != finishAbortModal {
+		t.Fatal("retry skipped abort confirmation")
+	}
+	app, cmd = pressKeyCmd(app, 'y')
+	if !isQuit(cmd) || app.session.CJ.RoundState.Finished {
+		t.Fatal("confirmed abort did not quit without submitting")
+	}
+	select {
+	case <-ch:
+		t.Fatal("abort emitted submission")
+	default:
 	}
 }
 

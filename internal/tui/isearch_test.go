@@ -85,6 +85,7 @@ func TestISearchEditsSearchAgainFromOrigin(t *testing.T) {
 }
 
 func TestISearchMovesWithPaneFocus(t *testing.T) {
+	t.Parallel()
 	app := outlineTestApp(t, "# First\n\n## needle\n\nsecond needle\n")
 	app.tab().cursorLine = 1
 	app = ctrlKey(app, 'x')
@@ -949,9 +950,8 @@ func TestISearchSavesAndRestoresProjectHistory(t *testing.T) {
 		t.Fatalf("saved = %+v, %v", saved, err)
 	}
 
-	restarted := setupPrivateAppWithDoc(t, isearchDoc)
+	restarted := newISearchApp(t, 1)
 	restarted.searchHistory = newISearchHistory(AppConfig{SearchHistory: store})
-	restarted, _ = updateApp(restarted, tea.WindowSizeMsg{Width: 100, Height: 30})
 	restarted = ctrlKey(restarted, 's')
 	restarted = ctrlKey(restarted, 's')
 	if s := restarted.isearch; s.query != "gamma" || s.mode != isearchRegexp || s.caseFold {
@@ -1112,6 +1112,7 @@ func TestISearchBacktrackingSyntaxAndTimeout(t *testing.T) {
 }
 
 func TestSidebarISearchFilesAndOutline(t *testing.T) {
+	t.Parallel()
 	app := newFileTreeTestApp(strings.Repeat("long", 16) + "-target.md")
 	app = pressKey(app, 's')
 	origin := app.tab().path
@@ -1144,6 +1145,7 @@ func TestSidebarISearchFilesAndOutline(t *testing.T) {
 }
 
 func TestSidebarISearchCommentsIncludesEarlierReplies(t *testing.T) {
+	t.Parallel()
 	app := newCommentNavigationTestApp()
 	app.focused = commentPane
 	thread := &app.tabs[0].state.Comments[2]
