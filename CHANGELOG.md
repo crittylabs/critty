@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 4.4.1
+
 ### Fixed
 
 - Project Search in the viewer checks the first 4 KiB of matching files to skip binary files such as JAR archives.

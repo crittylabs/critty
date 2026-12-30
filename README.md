@@ -94,7 +94,7 @@ Run `critty DIR` to browse and search just that directory.  Use `critty --focus 
 
 Set [additional project markers](docs/configuration.md#project-roots) such as `.svn` or `.project` to choose where browsing starts when you open a file.  In a trusted project, press `a` and a shortcut to open the selection in a [configured application](docs/configuration.md#applications).
 
-Press `C-x /`, `M-#`, or `F3` to search the whole project.  During incremental search, any of these shortcuts carries over your query and matching options.  Recall queries from either search with `M-p` and `M-n`.
+Press `C-x /`, `M-#`, or `F3` to search the whole project.  Project Search skips binary files such as JAR archives.  During incremental search, any of these shortcuts carries over your query and matching options.  Recall queries from either search with `M-p` and `M-n`.
 
 Pin matching files to switch between them with Tab and Shift+Tab.  Repeat `--pin FILE` to open related files as tabs at startup.  Drag a pane border or press `|` to resize the focused pane with the arrow keys.  Use the shared **Ignored** control in Files and Search to include ignored files.
 
