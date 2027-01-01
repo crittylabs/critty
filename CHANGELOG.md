@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 4.4.2
+
+### Security
+
+- Filter 8-bit terminal control sequences from rendered views so text in a preview cannot send those commands to the terminal.
+
+### Fixed
+
+- Includes a fix for recursion limit handling in the regular expression engine.
+
+[Dependency update](https://github.com/crittylabs/critty/pull/124)
+
 ## 4.4.1
 
 ### Fixed

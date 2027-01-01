@@ -69,6 +69,8 @@ When you first open a project yourself, check the directory and decide whether t
 
 Reviews open alongside your conversation in supported multiplexers or in a new terminal window on a local desktop.  Over SSH, use a supported multiplexer or run Critty directly.  See the [launcher requirements](internal/cli/skill/critty-cli/references/terminals.md#review-launchers) for tmux, Herdr, cmux, Rex, Orca, and other terminals.  For Codex pane detection, see the [terminal filter setup](docs/terminal-filter.md).
 
+Critty filters 8-bit terminal control sequences from rendered views.
+
 ### Image previews
 
 Read math, Mermaid diagrams, and SVGs alongside your Markdown.  When you return to a file with Images on, Critty reserves space for previously viewed images and diagrams while they reload.
